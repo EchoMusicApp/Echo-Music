@@ -15,9 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import echo.music.iad1tya.R
 
 @Composable
 fun BitPerfectBadge(
@@ -52,7 +54,7 @@ fun BitPerfectBadge(
   ) {
     Icon(
       imageVector = Icons.Filled.Usb,
-      contentDescription = "Bit-Perfect, $bitDepth-bit, $rateText, UAC$uacVersion",
+      contentDescription = stringResource(R.string.bit_perfect_desc, bitDepth, rateText, uacVersion),
       tint = MaterialTheme.colorScheme.primary,
       modifier = Modifier.size(12.dp),
     )
