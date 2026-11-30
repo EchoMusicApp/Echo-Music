@@ -6575,6 +6575,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     val currentIndex = player.currentMediaItemIndex
     if (currentIndex == androidx.media3.common.C.INDEX_UNSET) return
+    val playingMediaId = player.currentMediaItem?.mediaId
 
     // The songs that play next, in play order: with shuffle on they are not the ones after
     // the current song in the list, and preloading those fetched songs that never played.
@@ -6584,7 +6585,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     while (upcomingMediaIds.size < preloadLimit && !timeline.isEmpty) {
       index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, player.shuffleModeEnabled)
       if (index == C.INDEX_UNSET || index == currentIndex) break
-      upcomingMediaIds.add(player.getMediaItemAt(index).mediaId)
+      val upcomingId = player.getMediaItemAt(index).mediaId
+      // A repeat of the playing song shares its cache key, so it must not be preloaded.
+      if (upcomingId != playingMediaId) upcomingMediaIds.add(upcomingId)
     }
     if (upcomingMediaIds.isEmpty()) return
 
