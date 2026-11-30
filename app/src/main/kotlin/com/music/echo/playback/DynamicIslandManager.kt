@@ -32,6 +32,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
@@ -74,6 +75,7 @@ class DynamicIslandManager(private val context: Context) {
 
   private var isAdded = false
   private var isExpanded = false
+  @Volatile private var isDestroyed = false
   @Volatile var isEnabled: Boolean = false
 
   // View components
@@ -93,6 +95,7 @@ class DynamicIslandManager(private val context: Context) {
   private val progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
   private val timeCurrent = TextView(context)
   private val timeTotal = TextView(context)
+  private val playPauseFrame = FrameLayout(context)
   private val playPauseIcon = ImageView(context)
 
   private var cachedArtworkUri: String? = null
@@ -197,7 +200,52 @@ class DynamicIslandManager(private val context: Context) {
     return if (result > 0) result else dp(24)
   }
 
+  private fun clampCapsulePosition(rawX: Int, rawY: Int): Pair<Int, Int> {
+    val capsuleW = capsuleView.width.takeIf { it > 0 } ?: rootContainer.width
+    val capsuleH = capsuleView.height.takeIf { it > 0 } ?: rootContainer.height
+    val wm = addedWindowManager ?: resolveWindowManager()
+
+    val screenW: Int
+    val usableLeft: Int
+    val usableTop: Int
+    val usableRight: Int
+    val usableBottom: Int
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+      val metrics = wm.currentWindowMetrics
+      val bounds = metrics.bounds
+      val insets =
+        metrics.windowInsets.getInsetsIgnoringVisibility(
+          WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        )
+      screenW = bounds.width()
+      usableLeft = insets.left
+      usableRight = bounds.width() - insets.right
+      usableTop = if (DynamicIslandAccessibilityService.instance != null) 0 else insets.top
+      usableBottom = bounds.height() - insets.bottom
+    } else {
+      val dm = context.resources.displayMetrics
+      screenW = dm.widthPixels
+      usableLeft = 0
+      usableRight = dm.widthPixels
+      usableTop = if (DynamicIslandAccessibilityService.instance != null) 0 else getStatusBarHeight()
+      usableBottom = dm.heightPixels
+    }
+
+    val halfScreenW = screenW / 2
+    val minX = usableLeft + (capsuleW / 2) - halfScreenW
+    val maxX = usableRight - ((capsuleW + 1) / 2) - halfScreenW
+    val minY = usableTop
+    val maxY = usableBottom - capsuleH
+
+    val clampedX = if (maxX >= minX) rawX.coerceIn(minX, maxX) else 0
+    val clampedY = if (maxY >= minY) rawY.coerceIn(minY, maxY) else minY
+    return clampedX to clampedY
+  }
+
   private fun View.addSpringTouchFeedback(onClick: () -> Unit) {
+    isClickable = true
+    setOnClickListener { onClick() }
     setOnTouchListener { v, event ->
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
@@ -208,7 +256,7 @@ class DynamicIslandManager(private val context: Context) {
         MotionEvent.ACTION_UP -> {
           v.animate().cancel()
           v.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).setDuration(110).start()
-          onClick()
+          v.performClick()
           true
         }
         MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
@@ -329,8 +377,10 @@ class DynamicIslandManager(private val context: Context) {
             isDragging = true
           }
           if (isDragging) {
-            layoutParams.x = (startX + dx).toInt()
-            layoutParams.y = (startY + dy).toInt()
+            val (clampedX, clampedY) =
+              clampCapsulePosition((startX + dx).toInt(), (startY + dy).toInt())
+            layoutParams.x = clampedX
+            layoutParams.y = clampedY
             updateOverlayLayout()
           }
           true
@@ -447,6 +497,7 @@ class DynamicIslandManager(private val context: Context) {
       setImageResource(R.drawable.close)
       setColorFilter(Color.parseColor("#DDFFFFFF"))
       setPadding(dp(7), dp(7), dp(7), dp(7))
+      contentDescription = context.getString(R.string.close)
       addSpringTouchFeedback { collapse() }
     }
     headerLayout.addView(closeBtn)
@@ -528,10 +579,12 @@ class DynamicIslandManager(private val context: Context) {
           setColor(Color.parseColor("#20FFFFFF"))
           setStroke(dp(1), Color.parseColor("#2AFFFFFF"))
         }
+      contentDescription = context.getString(R.string.previous)
       val icon = ImageView(context).apply {
         layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
         setImageResource(R.drawable.skip_previous)
         setColorFilter(Color.WHITE)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       }
       addView(icon)
       addSpringTouchFeedback {
@@ -542,7 +595,7 @@ class DynamicIslandManager(private val context: Context) {
     controlsRow.addView(prevFrame)
 
     // Play / Pause Button (56dp white circle hero)
-    val playPauseFrame = FrameLayout(context).apply {
+    playPauseFrame.apply {
       layoutParams =
         LinearLayout.LayoutParams(dp(56), dp(56)).apply {
           setMargins(dp(32), 0, dp(32), 0)
@@ -553,6 +606,7 @@ class DynamicIslandManager(private val context: Context) {
           setColor(Color.WHITE)
         }
       elevation = dpF(6f)
+      contentDescription = context.getString(R.string.play)
       addSpringTouchFeedback {
         listener?.onPlayPause()
         resetAutoCollapse()
@@ -563,6 +617,7 @@ class DynamicIslandManager(private val context: Context) {
       FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
     playPauseIcon.setImageResource(R.drawable.play)
     playPauseIcon.setColorFilter(Color.parseColor("#101014"))
+    playPauseIcon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     playPauseFrame.addView(playPauseIcon)
     controlsRow.addView(playPauseFrame)
 
@@ -575,10 +630,12 @@ class DynamicIslandManager(private val context: Context) {
           setColor(Color.parseColor("#20FFFFFF"))
           setStroke(dp(1), Color.parseColor("#2AFFFFFF"))
         }
+      contentDescription = context.getString(R.string.next)
       val icon = ImageView(context).apply {
         layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
         setImageResource(R.drawable.skip_next)
         setColorFilter(Color.WHITE)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       }
       addView(icon)
       addSpringTouchFeedback {
@@ -682,6 +739,7 @@ class DynamicIslandManager(private val context: Context) {
     currentPosition: Long
   ) {
     mainHandler.post {
+      if (isDestroyed) return@post
       if (!isEnabled || !hasOverlayPermission()) {
         if (isAdded) hide()
         return@post
@@ -710,6 +768,8 @@ class DynamicIslandManager(private val context: Context) {
 
       compactVisualizer.isPlaying = isPlaying
       playPauseIcon.setImageResource(if (isPlaying) R.drawable.pause else R.drawable.play)
+      playPauseFrame.contentDescription =
+        context.getString(if (isPlaying) R.string.pause else R.string.play)
 
       if (duration > 0) {
         progressBar.max = duration.toInt()
@@ -851,7 +911,7 @@ class DynamicIslandManager(private val context: Context) {
   }
 
   private fun showInternal() {
-    if (isAdded || !isEnabled || !hasOverlayPermission()) return
+    if (isDestroyed || isAdded || !isEnabled || !hasOverlayPermission()) return
     val wm = resolveWindowManager() ?: return
     layoutParams.type = resolveOverlayType()
     try {
@@ -872,6 +932,20 @@ class DynamicIslandManager(private val context: Context) {
     if (!isAdded) return
     try {
       collapseRunnable?.let { mainHandler.removeCallbacks(it) }
+      capsuleView.animate().cancel()
+      expandedView.animate().cancel()
+      if (isExpanded) {
+        layoutParams.x = savedCapsuleX
+        layoutParams.y = savedCapsuleY
+        expandedView.visibility = View.GONE
+        expandedView.alpha = 1f
+        expandedView.scaleX = 1f
+        expandedView.scaleY = 1f
+        capsuleView.visibility = View.VISIBLE
+        capsuleView.alpha = 1f
+        capsuleView.scaleX = 1f
+        capsuleView.scaleY = 1f
+      }
       compactVisualizer.isPlaying = false
       (addedWindowManager ?: resolveWindowManager())?.removeView(rootContainer)
     } catch (e: Exception) {
@@ -889,7 +963,7 @@ class DynamicIslandManager(private val context: Context) {
 
   fun reattachOverlayWindow() {
     mainHandler.post {
-      if (!isEnabled || !hasOverlayPermission()) return@post
+      if (isDestroyed || !isEnabled || !hasOverlayPermission()) return@post
       val targetWm = resolveWindowManager()
       val targetType = resolveOverlayType()
       if (isAdded && addedWindowManager === targetWm && layoutParams.type == targetType) {
@@ -903,6 +977,7 @@ class DynamicIslandManager(private val context: Context) {
   }
 
   fun destroy() {
+    isDestroyed = true
     DynamicIslandAccessibilityService.onServiceStateChanged = null
     gradientAnimator?.cancel()
     gradientAnimator = null

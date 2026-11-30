@@ -20,10 +20,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -209,6 +213,43 @@ fun PlayerSettings(
     rememberPreference(EnableOriginIslandKey, defaultValue = isVivo)
   val (enableDynamicIsland, onEnableDynamicIslandChange) =
     rememberPreference(EnableDynamicIslandKey, defaultValue = false)
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var hasOverlayPermission by remember {
+    mutableStateOf(Settings.canDrawOverlays(context))
+  }
+  var isAccessibilityActive by remember {
+    mutableStateOf(DynamicIslandAccessibilityService.isServiceEnabled(context))
+  }
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        isAccessibilityActive = DynamicIslandAccessibilityService.isServiceEnabled(context)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  val toggleDynamicIsland: (Boolean) -> Unit = { checked ->
+    onEnableDynamicIslandChange(checked)
+    onEnableOriginIslandChange(checked)
+    hasOverlayPermission = Settings.canDrawOverlays(context)
+    if (checked && !hasOverlayPermission) {
+      Toast.makeText(
+        context,
+        context.getString(R.string.dynamic_island_permission_required),
+        Toast.LENGTH_LONG
+      ).show()
+      val intent =
+        Intent(
+          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+          Uri.parse("package:${context.packageName}")
+        ).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+      context.startActivity(intent)
+    }
+  }
   val (historyDuration, onHistoryDurationChange) =
     rememberPreference(HistoryDuration, defaultValue = 1f)
 
@@ -1432,7 +1473,7 @@ fun PlayerSettings(
             title = { Text(stringResource(R.string.dynamic_island)) },
             description = {
               Text(
-                if (enableDynamicIsland && !Settings.canDrawOverlays(context))
+                if (enableDynamicIsland && !hasOverlayPermission)
                   stringResource(R.string.dynamic_island_permission_required)
                 else
                   stringResource(R.string.dynamic_island_desc)
@@ -1440,32 +1481,14 @@ fun PlayerSettings(
             },
             trailingContent = {
               Switch(
-                checked = enableDynamicIsland && Settings.canDrawOverlays(context),
-                onCheckedChange = { checked ->
-                  onEnableDynamicIslandChange(checked)
-                  onEnableOriginIslandChange(checked)
-                  if (checked && !Settings.canDrawOverlays(context)) {
-                    Toast.makeText(
-                      context,
-                      context.getString(R.string.dynamic_island_permission_required),
-                      Toast.LENGTH_LONG
-                    ).show()
-                    val intent =
-                      Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
-                      ).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                      }
-                    context.startActivity(intent)
-                  }
-                },
+                checked = enableDynamicIsland,
+                onCheckedChange = toggleDynamicIsland,
                 thumbContent = {
                   Icon(
                     painter =
                       painterResource(
                         id =
-                          if (enableDynamicIsland && Settings.canDrawOverlays(context))
+                          if (enableDynamicIsland)
                             R.drawable.check
                           else
                             R.drawable.close
@@ -1476,30 +1499,9 @@ fun PlayerSettings(
                 }
               )
             },
-            onClick = {
-              val currentActive = enableDynamicIsland && Settings.canDrawOverlays(context)
-              val targetState = !currentActive
-              onEnableDynamicIslandChange(targetState)
-              onEnableOriginIslandChange(targetState)
-              if (targetState && !Settings.canDrawOverlays(context)) {
-                Toast.makeText(
-                  context,
-                  context.getString(R.string.dynamic_island_permission_required),
-                  Toast.LENGTH_LONG
-                ).show()
-                val intent =
-                  Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${context.packageName}")
-                  ).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                  }
-                context.startActivity(intent)
-              }
-            }
+            onClick = { toggleDynamicIsland(!enableDynamicIsland) }
           ),
           if (enableDynamicIsland) {
-            val isAccessibilityActive = DynamicIslandAccessibilityService.isServiceEnabled(context)
             Material3SettingsItem(
               icon = painterResource(R.drawable.settings),
               title = { Text(stringResource(R.string.dynamic_island_accessibility_title)) },

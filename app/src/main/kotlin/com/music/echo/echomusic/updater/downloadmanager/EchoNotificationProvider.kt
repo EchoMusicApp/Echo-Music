@@ -40,12 +40,17 @@ class EchoNotificationProvider(
     actionFactory: MediaNotification.ActionFactory,
     onNotificationChangedCallback: MediaNotification.Provider.Callback,
   ): MediaNotification {
+    val wrappedCallback =
+      MediaNotification.Provider.Callback { updatedNotification ->
+        VivoOriginIsland.apply(updatedNotification.notification, mediaSession)
+        onNotificationChangedCallback.onNotificationChanged(updatedNotification)
+      }
     val mediaNotification =
       defaultProvider.createNotification(
         mediaSession,
         customLayout,
         actionFactory,
-        onNotificationChangedCallback
+        wrappedCallback
       )
 
     val player = mediaSession.player

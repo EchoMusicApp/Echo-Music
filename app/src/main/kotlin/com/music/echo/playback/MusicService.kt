@@ -5408,14 +5408,34 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           queueItems = queueItems
         )
 
-        dynamicIslandManager.updatePlayback(
-          title = songTitle,
-          artist = artistName,
-          artworkUri = song?.thumbnailUrl,
-          isPlaying = isPlaying,
-          duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
-          currentPosition = player.currentPosition
-        )
+        val hasMediaItem =
+          song != null || (::player.isInitialized && player.currentMediaItem != null)
+        if (!hasMediaItem) {
+          dynamicIslandManager.hide()
+        } else {
+          val islandTitle =
+            song?.title
+              ?: if (::player.isInitialized) {
+                player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+              } else {
+                ""
+              }
+          val islandArtist =
+            songData?.artists?.joinToString(", ") { it.name }
+              ?: if (::player.isInitialized) {
+                player.currentMediaItem?.mediaMetadata?.artist?.toString().orEmpty()
+              } else {
+                ""
+              }
+          dynamicIslandManager.updatePlayback(
+            title = islandTitle,
+            artist = islandArtist,
+            artworkUri = song?.thumbnailUrl,
+            isPlaying = isPlaying,
+            duration = if (::player.isInitialized && player.duration != C.TIME_UNSET) player.duration else 0,
+            currentPosition = if (::player.isInitialized) player.currentPosition else 0
+          )
+        }
       } catch (e: Exception) {}
     }
   }
