@@ -354,7 +354,7 @@ class MainActivity : ComponentActivity() {
     val wasPlaying = playerConnection?.isPlaying?.value == true
     listenTogetherManager.setPlayerConnection(null)
     playerConnection?.dispose()
-    if (dataStore.get(StopMusicOnTaskClearKey, false) && wasPlaying && isFinishing) {
+    if (dataStore.get(StopMusicOnTaskClearKey, true) && wasPlaying && isFinishing) {
       stopService(Intent(this, MusicService::class.java))
       playerConnection = null
     }

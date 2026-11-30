@@ -5274,7 +5274,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     if (
       !shouldStopPlaybackOnTaskRemoval(
-        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, false),
+        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, true),
         player.playWhenReady,
         player.playbackState,
       )
