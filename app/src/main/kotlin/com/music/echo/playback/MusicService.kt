@@ -4050,7 +4050,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun performAggressiveCacheClear(mediaId: String) {
     Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
 
     try {
       playerCache.removeResource(mediaId)
@@ -4207,7 +4207,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     incrementRetryCount(mediaId)
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
     try {
