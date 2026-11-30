@@ -168,7 +168,11 @@ class ChunkedDataSource(
       chunkRemaining = 0L
     }
     // Ranges kept coming back empty with bytes still owed: that is a truncated stream, not the
-    // end of it. Reporting END_OF_INPUT here would let a cut-off download be saved as complete.
+    // end of it. Reporting END_OF_INPUT here would let a cut-off download be saved as complete,
+    // and made playback silently skip to the next song after the first range (~1 minute).
+    // Retire the client that minted this URL too, so the refreshed URL comes from another one
+    // instead of stalling at the same place again.
+    baseSpec?.let { InnerTubeXResolver.onRefused(it.uri.toString()) }
     throw StreamTruncatedException(
       "Stream ended early: $bytesRemaining bytes missing after $MAX_EMPTY_RANGES empty ranges"
     )
