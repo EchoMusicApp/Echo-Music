@@ -672,9 +672,29 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * bytes came from, and they are dropped when the song now plays from the other. Entries older
    * than the record are judged by the format saved for the song.
    */
-  private fun claimPlayerCache(mediaId: String, fromAddon: Boolean, savedCodec: String?) {
+  private fun claimPlayerCache(
+    mediaId: String,
+    fromAddon: Boolean,
+    savedCodec: String?,
+    quality: echo.music.iad1tya.constants.AudioQuality? = null,
+  ) {
     val wanted = if (fromAddon) CACHE_SOURCE_ADDON else CACHE_SOURCE_YOUTUBE
     runCatching {
+      // YouTube bytes are cached under the media id whatever quality they were fetched at, so a
+      // changed quality setting kept replaying the old bitrate. Drop them when the tier differs.
+      if (!fromAddon && quality != null) {
+        val tier = quality.name
+        val recordedTier =
+          playerCache.getContentMetadata(mediaId).get(CACHE_QUALITY_KEY, null as String?)
+        if (isYoutubeCacheStale(recordedTier, tier) && playerCache.getCachedSpans(mediaId).isNotEmpty()) {
+          Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
+          playerCache.removeResource(mediaId)
+        }
+        playerCache.applyContentMetadataMutations(
+          mediaId,
+          androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
+        )
+      }
       val recorded = playerCache.getContentMetadata(mediaId).get(CACHE_SOURCE_KEY, null as String?)
       val cached = playerCache.getCachedSpans(mediaId).isNotEmpty()
       // A FLAC without a seek table can only be seeked when its length is known: cached bytes
@@ -4987,7 +5007,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           )
         }
         if (targetCacheKey == mediaId && !isFullyDownloaded) {
-          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs)
+          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs, lockedQuality)
         }
         return@Factory stream.resolve(dataSpec.buildUpon().setKey(targetCacheKey).build())
       }
@@ -6417,6 +6437,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val CACHE_SOURCE_KEY = "echo-source"
     private const val CACHE_SOURCE_ADDON = "addon"
     private const val CACHE_SOURCE_YOUTUBE = "youtube"
+    private const val CACHE_QUALITY_KEY = "echo-quality"
+
+    /**
+     * Cached YouTube bytes are stale when they were stored at another quality tier. Bytes cached
+     * before the tier was recorded (null) are kept, as their quality is unknown.
+     */
+    internal fun isYoutubeCacheStale(recordedTier: String?, wantedTier: String): Boolean =
+      recordedTier != null && recordedTier != wantedTier
     /** A saved episode position is applied only while the episode is still at its start. */
     private const val RESUME_START_WINDOW_MS = 5_000L
     private const val PODCAST_SAVE_INTERVAL_MS = 5_000L
@@ -6727,6 +6755,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   mediaId,
                   fromAddon = false,
                   database.format(mediaId).firstOrNull()?.codecs,
+                  quality = effectivePreloadQuality,
                 )
                 Timber.tag(TAG).d("Preloaded stream for $mediaId")
 
