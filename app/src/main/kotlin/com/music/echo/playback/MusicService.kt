@@ -6486,7 +6486,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    */
   private val songUrlGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-  private fun songUrlGeneration(mediaId: String): Long = songUrlGenerations[mediaId] ?: 0L
+  // Read under the same lock as invalidateSongUrls so a read can't interleave with a clear.
+  // The lock is reentrant, so cacheStreamIfCurrentPreferredAddonGeneration can call this too.
+  private fun songUrlGeneration(mediaId: String): Long =
+    synchronized(preferredAddonCacheLock) { songUrlGenerations[mediaId] ?: 0L }
 
   /** Drops every cached URL of [mediaId], whatever quality it was cached under. */
   private fun invalidateSongUrls(mediaId: String) {
