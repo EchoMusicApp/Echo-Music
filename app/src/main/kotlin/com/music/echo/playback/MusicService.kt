@@ -682,17 +682,26 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     runCatching {
       // YouTube bytes are cached under the media id whatever quality they were fetched at, so a
       // changed quality setting kept replaying the old bitrate. Drop them when the tier differs.
-      if (!fromAddon && quality != null) {
-        val tier = quality.name
-        val recordedTier =
+      val tier = if (!fromAddon) quality?.name else null
+      val recordedTier =
+        if (tier != null) {
           playerCache.getContentMetadata(mediaId).get(CACHE_QUALITY_KEY, null as String?)
-        if (isYoutubeCacheStale(recordedTier, tier) && playerCache.getCachedSpans(mediaId).isNotEmpty()) {
-          Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
-          playerCache.removeResource(mediaId)
+        } else {
+          null
         }
-        // Bytes cached before the tier was recorded stay untagged: their tier is unknown, so the
-        // record must not claim the requested one for them.
-        if (recordedTier != null || playerCache.getCachedSpans(mediaId).isEmpty()) {
+      if (
+        tier != null &&
+          isYoutubeCacheStale(recordedTier, tier) &&
+          playerCache.getCachedSpans(mediaId).isNotEmpty()
+      ) {
+        Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
+        playerCache.removeResource(mediaId)
+      }
+      // Bytes cached before the tier was recorded stay untagged: their tier is unknown, so the
+      // record must not claim the requested one for them. This runs after the source check, which
+      // can empty the cache, so bytes fetched next are tagged.
+      fun recordTier() {
+        if (tier != null && (recordedTier != null || playerCache.getCachedSpans(mediaId).isEmpty())) {
           playerCache.applyContentMetadataMutations(
             mediaId,
             androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
@@ -713,6 +722,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         Timber.tag(TAG).i("Dropping cached head of $mediaId: its length is unknown")
         playerCache.removeResource(mediaId)
       } else if (recorded == wanted) {
+        recordTier()
         return
       }
       val previous =
@@ -729,6 +739,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mediaId,
         androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_SOURCE_KEY, wanted),
       )
+      recordTier()
     }
       .onFailure { Timber.tag(TAG).w(it, "Could not mark the cache source of $mediaId") }
   }
