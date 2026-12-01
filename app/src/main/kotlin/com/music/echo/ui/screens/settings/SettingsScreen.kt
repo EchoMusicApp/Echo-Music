@@ -158,7 +158,7 @@ fun SettingsScreen(
             isHighlighted = (highlightKey == "Echo Connect"),
             icon = painterResource(R.drawable.ic_echo_connect),
             title = { Text("Echo Connect") },
-            description = { Text("Pair with Desktop, sync account, playlists & playback") },
+            description = { Text("Pair a device for encrypted playback and library sync") },
             onClick = { navController.navigate("settings/echo_connect") },
           ),
         )

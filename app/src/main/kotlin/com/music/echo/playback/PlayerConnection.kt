@@ -29,6 +29,7 @@ import echo.music.iad1tya.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,7 +45,7 @@ class PlayerConnection(
   context: Context,
   binder: MusicBinder,
   val database: MusicDatabase,
-  val scope: CoroutineScope,
+  private val scope: CoroutineScope,
 ) : Player.Listener {
   val context: Context = context.applicationContext
 
@@ -224,7 +225,7 @@ class PlayerConnection(
       Timber.tag(TAG).d("PlayerConnection flow observer registered")
     } catch (e: Exception) {
       Timber.tag(TAG).e(e, "Failed to initialize PlayerConnection listener or state")
-
+      dispose()
       throw e
     }
   }
@@ -662,8 +663,8 @@ class PlayerConnection(
   }
 
   fun dispose() {
+    scope.cancel()
     try {
-      sponsorBlockJob?.cancel()
       attachedPlayer?.removeListener(this)
       attachedPlayer = null
       Timber.tag(TAG).d("PlayerConnection disposed successfully")

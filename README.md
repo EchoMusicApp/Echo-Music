@@ -171,8 +171,8 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 **Echo Connect** links **Echo Music (Android)** with **[Echo Music Desktop](https://github.com/EchoMusicApp/Desktop)** over your local Wi-Fi network — with zero cloud servers.
 
 ### Key Capabilities
-- **6-Digit Device Pairing**: Open **Settings → Echo Connect** (right below **Account**) and tap your Desktop to generate a 6-digit code (auto-refreshes every 60s), or initiate pairing from Desktop and enter the code in the Android popup.
-- **Automatic Google Account Login**: Automatically signs Desktop into your YouTube Music Google account upon binding.
+- **Authenticated, encrypted device pairing**: Update both apps and exchange the pairing cards shown in **Settings → Echo Connect**. Both devices check each other's identity before sharing playback or library data.
+- **Separate YouTube Music sign-in**: Sign in on each device. Echo Connect exchanges playlists and podcasts without transferring account credentials.
 - **Bidirectional Local & Spotify Playlist Sync**: Keeps locally created playlists synced between Android and Desktop with zero overlap/duplicates, and syncs your connected Spotify playlists to Desktop's Library.
 - **Podcast Progress Sync**: Merges episode timestamps and finished status across devices.
 - **5-Minute Auto-Sync & Force Sync**: Automatically syncs every 5 minutes in the background, with a **Force Sync** button and timestamped sync history log showing what synced and when.

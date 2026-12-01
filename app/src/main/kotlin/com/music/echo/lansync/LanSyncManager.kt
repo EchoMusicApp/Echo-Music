@@ -5,15 +5,11 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
-import androidx.datastore.preferences.core.edit
 import androidx.media3.common.Player
 import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
-import echo.music.iad1tya.constants.AccountChannelHandleKey
-import echo.music.iad1tya.constants.AccountEmailKey
-import echo.music.iad1tya.constants.AccountNameKey
-import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.constants.SpotifyAccessTokenKey
 import echo.music.iad1tya.constants.SpotifySpDcKey
 import echo.music.iad1tya.constants.SpotifySpKeyKey
@@ -33,7 +29,7 @@ import echo.music.iad1tya.utils.dataStore
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
-import java.net.ServerSocket
+import java.net.BindException
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
@@ -41,8 +37,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,10 +73,7 @@ data class LanPeer(
   val host: String,
   val port: Int,
   val lastSeenMs: Long = System.currentTimeMillis(),
-) {
-  val baseUrl: String
-    get() = "http://$host:$port"
-}
+)
 
 data class LanTrackDto(
   val videoId: String,
@@ -115,21 +113,24 @@ data class LanPeerState(
   val episodes: List<LanEpisodeDto> = emptyList(),
 )
 
-/**
- * Zero-server-cost LAN sync manager using Android NsdManager (_echomusic._tcp.) and an embedded
- * lightweight HTTP/1.1 JSON server for playback handoff, Echo Connect remote control, and podcast
- * progress synchronization with Echo Music Desktop.
- */
+/** Uses mDNS for address discovery and mutual TLS for all Echo Connect requests. */
 class LanSyncManager private constructor(private val appContext: Context) {
 
   companion object {
     private const val TAG = "LanSyncManager"
-    private const val SERVICE_TYPE = "_echomusic._tcp."
+    private const val SERVICE_TYPE = "_echoconnect._tcp."
+    private const val ANDROID_PORT = 45870
+    private const val DESKTOP_PORT = 45871
+    private const val LOOPBACK = "127.0.0.1"
+    private const val USB_PROBE_INTERVAL_MS = 5_000L
+    private const val SYNC_INTERVAL_MS = 300_000L
+    private const val MAX_MESSAGE_BYTES = 4 * 1024 * 1024
+    private const val MAX_HEADER_LINE = 8 * 1024
+    private const val PAIRING_SAVED = "Peer card saved. Complete pairing on the other device."
     private const val PREFS_NAME = "lan_sync_prefs"
     private const val KEY_DEVICE_ID = "device_id"
-    private const val KEY_PAIRED_PEER_ID = "paired_peer_id"
-    private const val KEY_PAIRED_PEER_NAME = "paired_peer_name"
-    private const val KEY_PAIR_TOKEN = "pair_token"
+    private const val KEY_PAIRED_PEER_CARD = "paired_peer_card"
+    private const val KEY_PAIRED_PEER_NAME = "paired_peer_name_v2"
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
     @Volatile private var instance: LanSyncManager? = null
@@ -142,15 +143,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val httpClient =
-    OkHttpClient.Builder()
-      .connectTimeout(900, TimeUnit.MILLISECONDS)
-      .readTimeout(4, TimeUnit.SECONDS)
-      .writeTimeout(4, TimeUnit.SECONDS)
-      .build()
+  private val tls by lazy { EchoConnectTls { pairing?.fingerprint?.takeIf { running } } }
 
   val deviceId: String by lazy {
-    val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     prefs.getString(KEY_DEVICE_ID, null)
       ?: UUID.randomUUID().toString().replace("-", "").take(12).also { id ->
         prefs.edit { putString(KEY_DEVICE_ID, id) }
@@ -163,42 +158,26 @@ class LanSyncManager private constructor(private val appContext: Context) {
   @Volatile private var playerConnection: PlayerConnection? = null
   @Volatile private var database: MusicDatabase? = null
 
-  data class PairingSession(
-    val peer: LanPeer,
-    val code: String,
-    val expiresAtMs: Long,
-    val secondsLeft: Int,
-  )
-
   data class SyncDetails(
     val lastSyncAtMs: Long = 0L,
-    val accountStatus: String = "Not synced yet",
     val localPlaylistsStatus: String = "Not synced yet",
     val spotifyPlaylistsStatus: String = "Not synced yet",
     val episodesStatus: String = "Not synced yet",
   )
 
   private val prefs by lazy { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+  @Volatile
+  private var pairing =
+    prefs.getString(KEY_PAIRED_PEER_CARD, null)?.let { EchoConnectPairingCard.parse(it) }
 
-  private val _pairedPeerId = MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_ID, null))
+  private val _pairedPeerId = MutableStateFlow(pairing?.deviceId)
   val pairedPeerId: StateFlow<String?> = _pairedPeerId.asStateFlow()
 
   private val _pairedPeerName =
-    MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_NAME, null))
+    MutableStateFlow(
+      pairing?.let { prefs.getString(KEY_PAIRED_PEER_NAME, null) },
+    )
   val pairedPeerName: StateFlow<String?> = _pairedPeerName.asStateFlow()
-
-  private val _pairingSession = MutableStateFlow<PairingSession?>(null)
-  val pairingSession: StateFlow<PairingSession?> = _pairingSession.asStateFlow()
-
-  data class IncomingPairRequest(
-    val peer: LanPeer,
-    val expiresAtMs: Long,
-    val busy: Boolean = false,
-    val error: String? = null,
-  )
-
-  private val _incomingPairRequest = MutableStateFlow<IncomingPairRequest?>(null)
-  val incomingPairRequest: StateFlow<IncomingPairRequest?> = _incomingPairRequest.asStateFlow()
 
   private val _syncBusy = MutableStateFlow(false)
   val syncBusy: StateFlow<Boolean> = _syncBusy.asStateFlow()
@@ -208,8 +187,6 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   private val _syncLogs = MutableStateFlow<List<String>>(emptyList())
   val syncLogs: StateFlow<List<String>> = _syncLogs.asStateFlow()
-
-  private var pairingJob: Job? = null
 
   private val _peers = MutableStateFlow<List<LanPeer>>(emptyList())
   val peers: StateFlow<List<LanPeer>> = _peers.asStateFlow()
@@ -246,14 +223,22 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   private var observerJob: Job? = null
   private var remotePollJob: Job? = null
+  private var handoffJob: Job? = null
   @Volatile private var lastObservedTrackId: String? = null
   @Volatile private var suppressAutoMirrorUntilMs: Long = 0L
   @Volatile private var lastRemoteSeekMs: Long = 0L
 
   private val peerMap = ConcurrentHashMap<String, LanPeer>()
+  @Volatile private var usbPeer: LanPeer? = null
   private var nsdManager: NsdManager? = null
   private var multicastLock: WifiManager.MulticastLock? = null
-  private var serverSocket: ServerSocket? = null
+  @Volatile private var serverSocket: SSLServerSocket? = null
+  private val sockets = ConcurrentHashMap.newKeySet<SSLSocket>()
+  private val requestSlots = Semaphore(8)
+
+  private data class Authorization(val card: EchoConnectPairingCard, val listener: SSLServerSocket)
+
+  private var client: Pair<Authorization, OkHttpClient>? = null
   private var serverJob: Job? = null
   private var syncLoopJob: Job? = null
   private var registrationListener: NsdManager.RegistrationListener? = null
@@ -265,60 +250,73 @@ class LanSyncManager private constructor(private val appContext: Context) {
       database = connection.database
     }
     if (playerConnection === connection && observerJob?.isActive == true) return
+    if (playerConnection !== connection) handoffJob?.cancel()
     playerConnection = connection
     observerJob?.cancel()
     if (connection == null) return
     lastObservedTrackId = connection.mediaMetadata.value?.id
-    observerJob = scope.launch {
-      connection.mediaMetadata.collect { meta ->
-        val trackId = meta?.id
-        val prev = lastObservedTrackId
-        lastObservedTrackId = trackId
-        if (trackId.isNullOrBlank() || trackId == prev) return@collect
-        val target = _activeRemotePeer.value ?: return@collect
-        if (System.currentTimeMillis() < suppressAutoMirrorUntilMs) return@collect
-        // Wait briefly for queueWindows to finish updating for the newly selected song.
-        delay(180)
-        if (
-          _activeRemotePeer.value?.id == target.id &&
-            System.currentTimeMillis() >= suppressAutoMirrorUntilMs
-        ) {
-          handoffToPeer(target)
+    observerJob =
+      scope.launch(Dispatchers.Main) {
+        connection.mediaMetadata.collect { meta ->
+          val trackId = meta?.id
+          val prev = lastObservedTrackId
+          lastObservedTrackId = trackId
+          if (trackId.isNullOrBlank() || trackId == prev) return@collect
+          val target = _activeRemotePeer.value ?: return@collect
+          if (System.currentTimeMillis() < suppressAutoMirrorUntilMs) return@collect
+          // Wait briefly for queueWindows to finish updating for the newly selected song.
+          delay(180)
+          if (
+            _activeRemotePeer.value?.id == target.id &&
+              System.currentTimeMillis() >= suppressAutoMirrorUntilMs &&
+              handoffJob?.isActive != true
+          ) {
+            handoffToPeer(target)
+          }
         }
       }
-    }
   }
 
   fun disconnectRemotePeer() {
+    clearRemotePlayback()
+    _statusMessage.value = "Switched back to this phone"
+  }
+
+  private fun clearRemotePlayback() {
+    handoffJob?.cancel()
     stopRemotePolling()
     _activeRemotePeer.value = null
     _remoteMediaMetadata.value = null
     _remotePlaying.value = false
     _remotePositionMs.value = 0L
     _remoteDurationMs.value = 0L
-    _statusMessage.value = "Switched back to this phone"
   }
 
-  fun attachAsController(peer: LanPeer) {
+  private fun attachAsController(peer: LanPeer) {
+    if (authorization(peer.id) == null) return
+    handoffJob?.cancel()
     _activeRemotePeer.value = peer
     suppressAutoMirrorUntilMs = System.currentTimeMillis() + 1800L
-    scope.launch(Dispatchers.Main) { playerConnection?.player?.pause() }
+    playerConnection?.player?.pause()
     startRemotePolling(peer)
     _statusMessage.value = "Controlling ${peer.name}"
   }
 
   private fun attachAsControllerById(peerId: String) {
-    val peer = peerMap[peerId] ?: _peers.value.firstOrNull { it.id == peerId } ?: return
-    attachAsController(peer)
+    val auth = authorization(peerId) ?: return
+    attachAsController(peerMap[peerId] ?: usbPeer ?: usbCandidate(auth.card))
   }
 
   private fun startRemotePolling(peer: LanPeer) {
     remotePollJob?.cancel()
+    val auth = authorization(peer.id) ?: return
     remotePollJob = scope.launch {
       var tickCount = 0
-      while (isActive && _activeRemotePeer.value?.id == peer.id) {
+      while (isActive && isAuthorized(auth) && _activeRemotePeer.value?.id == peer.id) {
         if (tickCount % 4 == 0) {
-          refreshPeerState(peer)?.let { applyRemoteState(it) }
+          refreshPeerState(peer, auth)?.let {
+            if (isAuthorized(auth) && _activeRemotePeer.value?.id == peer.id) applyRemoteState(it)
+          }
         } else if (_remotePlaying.value && System.currentTimeMillis() - lastRemoteSeekMs > 1200L) {
           val dur = _remoteDurationMs.value
           val next = _remotePositionMs.value + 250L
@@ -352,6 +350,69 @@ class LanSyncManager private constructor(private val appContext: Context) {
   fun start() {
     if (running) return
     running = true
+    serverJob = scope.launch {
+      val listener =
+        try {
+          try {
+            tls.serverSocket(ANDROID_PORT)
+          } catch (_: BindException) {
+            tls.serverSocket(0)
+          }
+        } catch (e: Exception) {
+          synchronized(this@LanSyncManager) {
+            if (isActive && running) {
+              running = false
+              _statusMessage.value = "Could not start secure Echo Connect"
+              Log.w(TAG, "Echo Connect TLS setup failed", e)
+            }
+          }
+          return@launch
+        }
+      synchronized(this@LanSyncManager) {
+        if (!isActive || !running) {
+          listener.close()
+          return@launch
+        }
+        serverSocket = listener
+        startDiscoveryAndSync(listener.localPort)
+      }
+      while (isActive && serverSocket === listener) {
+        val socket =
+          try {
+            listener.accept() as SSLSocket
+          } catch (e: Exception) {
+            synchronized(this@LanSyncManager) {
+              if (isActive && serverSocket === listener) {
+                stop()
+                _statusMessage.value = "Secure Echo Connect listener stopped"
+                Log.w(TAG, "Echo Connect accept failed", e)
+              }
+            }
+            break
+          }
+        val auth =
+          synchronized(this@LanSyncManager) {
+            val current = authorization()?.takeIf { it.listener === listener }
+            if (current != null && requestSlots.tryAcquire()) {
+              sockets.add(socket)
+              current
+            } else null
+          }
+        if (auth == null) {
+          closeSocket(socket)
+          continue
+        }
+        launch { handleHttpsClient(socket, auth) }
+          .invokeOnCompletion {
+            closeSocket(socket)
+            sockets.remove(socket)
+            requestSlots.release()
+          }
+      }
+    }
+  }
+
+  private fun startDiscoveryAndSync(port: Int) {
     try {
       val wifi = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
       multicastLock =
@@ -363,45 +424,29 @@ class LanSyncManager private constructor(private val appContext: Context) {
       Log.w(TAG, "MulticastLock acquire failed", e)
     }
 
-    val ss =
-      try {
-        ServerSocket(45870)
-      } catch (_: Exception) {
-        ServerSocket(0)
-      }
-    serverSocket = ss
-    val localPort = ss.localPort
-    serverJob = scope.launch {
-      while (isActive && running) {
-        try {
-          val client = ss.accept()
-          launch { handleHttpClient(client) }
-        } catch (_: Exception) {
-          if (!running) break
-        }
-      }
-    }
-
-    registerNsdService(localPort)
+    registerNsdService(port)
     startDiscovery()
 
     syncLoopJob = scope.launch {
+      var nextSync = SystemClock.elapsedRealtime() + SYNC_INTERVAL_MS
       while (isActive && running) {
-        delay(300_000)
-        if (_pairedPeerId.value != null) {
+        authorization()?.let { refreshUsbPeer(it) }
+        val now = SystemClock.elapsedRealtime()
+        if (now >= nextSync) {
+          nextSync = now + SYNC_INTERVAL_MS
           forceSyncNow()
-        } else {
-          syncEpisodesWithAllPeers()
         }
+        delay(USB_PROBE_INTERVAL_MS)
       }
     }
-    Log.d(TAG, "Started LAN Sync on port $localPort as $deviceName ($deviceId)")
+    Log.d(TAG, "Started secure Echo Connect on port $port")
   }
 
   @Synchronized
   fun stop() {
     if (!running) return
     running = false
+    clearRemotePlayback()
     syncLoopJob?.cancel()
     syncLoopJob = null
     serverJob?.cancel()
@@ -410,6 +455,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
       serverSocket?.close()
     } catch (_: Exception) {}
     serverSocket = null
+    closePeerConnections()
 
     val nsd = nsdManager
     registrationListener?.let {
@@ -429,6 +475,8 @@ class LanSyncManager private constructor(private val appContext: Context) {
     } catch (_: Exception) {}
     multicastLock = null
     peerMap.clear()
+    usbPeer = null
+    _remoteStates.value = emptyMap()
     _peers.value = emptyList()
   }
 
@@ -437,14 +485,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
     nsdManager = nsd
     val info =
       NsdServiceInfo().apply {
-        serviceName = "EchoMusic-${deviceId.take(8)}"
+        serviceName = "EchoConnect-${deviceId.take(8)}"
         serviceType = SERVICE_TYPE
         setPort(port)
         setAttribute("id", deviceId)
         setAttribute("name", deviceName)
         setAttribute("platform", "android")
         localIPv4Address()?.let { setAttribute("ip", it) }
-        setAttribute("version", "1")
+        setAttribute("version", "2")
       }
     val listener =
       object : NsdManager.RegistrationListener {
@@ -476,12 +524,13 @@ class LanSyncManager private constructor(private val appContext: Context) {
         override fun onDiscoveryStarted(regType: String) {}
 
         override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-          if (!serviceInfo.serviceType.contains("_echomusic")) return
-          if (serviceInfo.serviceName.contains(deviceId.take(8))) return
+          if (discoveryListener !== this) return
+          if (serviceInfo.serviceType.trim('.') != SERVICE_TYPE.trim('.')) return
           resolvePeer(serviceInfo)
         }
 
         override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+          if (discoveryListener !== this) return
           val removed =
             peerMap.entries.removeIf { (_, p) ->
               serviceInfo.serviceName.contains(p.id.take(8)) || p.name == serviceInfo.serviceName
@@ -508,6 +557,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
   @Suppress("DEPRECATION")
   private fun resolvePeer(serviceInfo: NsdServiceInfo) {
     val nsd = nsdManager ?: return
+    val listener = serverSocket ?: return
     try {
       nsd.resolveService(
         serviceInfo,
@@ -517,13 +567,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
           }
 
           override fun onServiceResolved(resolved: NsdServiceInfo) {
+            if (serverSocket !== listener) return
             val host = resolved.host?.hostAddress ?: return
             val port = resolved.port
-            if (port <= 0) return
+            if (port !in 1..65535) return
             val attrs = resolved.attributes
+            if (attrs["version"]?.toString(StandardCharsets.UTF_8) != "2") return
             val id =
-              attrs["id"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
-                ?: resolved.serviceName
+              attrs["id"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() } ?: return
             if (id == deviceId) return
             val name =
               attrs["name"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
@@ -544,7 +595,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   private fun publishPeers() {
-    _peers.value = peerMap.values.sortedBy { it.name.lowercase() }
+    _peers.value =
+      (peerMap.values + listOfNotNull(usbPeer?.takeUnless { peerMap.containsKey(it.id) }))
+        .sortedBy { it.name.lowercase() }
   }
 
   // --- Client RPCs ---
@@ -565,52 +618,161 @@ class LanSyncManager private constructor(private val appContext: Context) {
     }
   }
 
-  private fun executeGetWithFallback(peer: LanPeer, path: String): String? {
-    val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
-      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
-    for (url in urls) {
-      try {
-        val req = Request.Builder().url(url).get().build()
-        httpClient.newCall(req).execute().use { resp ->
-          if (resp.isSuccessful) return resp.body.string()
-        }
-      } catch (_: Exception) {}
-    }
-    return null
+  private fun authorization(peerId: String? = null): Authorization? {
+    val card = pairing ?: return null
+    val listener = serverSocket ?: return null
+    return if (running && (peerId == null || peerId == card.deviceId)) {
+      Authorization(card, listener)
+    } else null
   }
 
-  private fun executePostWithFallback(peer: LanPeer, path: String, jsonBody: String): String? {
-    val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
-      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
+  private fun isAuthorized(auth: Authorization): Boolean =
+    running && pairing === auth.card && serverSocket === auth.listener
+
+  @Synchronized
+  private fun clientFor(auth: Authorization): OkHttpClient? {
+    if (!isAuthorized(auth)) return null
+    client?.let { (current, client) ->
+      if (current == auth) return client
+    }
+    val pinned = EchoConnectTls {
+      auth.card.fingerprint.takeIf { isAuthorized(auth) }
+    }
+      .createClient(
+        OkHttpClient.Builder()
+          .connectTimeout(900, TimeUnit.MILLISECONDS)
+          .readTimeout(4, TimeUnit.SECONDS)
+          .writeTimeout(4, TimeUnit.SECONDS),
+      )
+    client = auth to pinned
+    return pinned
+  }
+
+  private fun closeSocket(socket: Socket) {
+    runCatching { socket.close() }
+  }
+
+  private fun closePeerConnections() {
+    client?.second?.let {
+      it.dispatcher.cancelAll()
+      it.connectionPool.evictAll()
+    }
+    client = null
+    sockets.forEach { closeSocket(it) }
+  }
+
+  private fun peerUrls(peer: LanPeer, path: String, auth: Authorization): List<HttpUrl> =
+    buildList {
+      fun addHost(host: String) {
+        val url = runCatching {
+          HttpUrl.Builder().scheme("https").host(host).port(peer.port).encodedPath(path).build()
+        }
+          .getOrNull()
+        if (url != null) add(url)
+      }
+      if (peer.host != LOOPBACK) addHost(peer.host)
+      // USB forwarding preserves TLS and must never connect to this device's listener.
+      if (peer.port != auth.listener.localPort) addHost(LOOPBACK)
+    }
+
+  private fun requestPeer(
+    peer: LanPeer,
+    auth: Authorization,
+    path: String,
+    jsonBody: String? = null,
+  ): String? {
+    if (peer.id != auth.card.deviceId) return null
+    val httpClient = clientFor(auth) ?: return null
+    val writeStarted = if (jsonBody != null) AtomicBoolean() else null
     var lastError: Exception? = null
-    for (url in urls) {
+    for (url in peerUrls(peer, path, auth)) {
+      if (!isAuthorized(auth)) return null
       try {
-        val req = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA)).build()
+        val req =
+          Request.Builder()
+            .url(url)
+            .apply {
+              if (jsonBody != null) {
+                tag(AtomicBoolean::class.java, writeStarted)
+                post(jsonBody.toRequestBody(JSON_MEDIA))
+              }
+            }
+            .build()
         httpClient.newCall(req).execute().use { resp ->
-          if (resp.isSuccessful) return resp.body.string()
+          lastError = null
+          if (resp.isSuccessful && isAuthorized(auth)) {
+            val body = resp.peekBody(MAX_MESSAGE_BYTES.toLong() + 1L)
+            if (body.contentLength() > MAX_MESSAGE_BYTES) return null
+            return body.string().takeIf { isAuthorized(auth) }
+          }
         }
       } catch (e: Exception) {
         lastError = e
       }
+      // A reply can be lost after the peer applies a command.
+      if (writeStarted?.get() == true) break
     }
     if (lastError != null) throw lastError
     return null
   }
 
   suspend fun refreshPeerState(peer: LanPeer): LanPeerState? =
+    authorization(peer.id)?.let { refreshPeerState(peer, it) }
+
+  private suspend fun refreshPeerState(peer: LanPeer, auth: Authorization): LanPeerState? =
     withContext(Dispatchers.IO) {
       try {
-        val body = executeGetWithFallback(peer, "/v1/state") ?: return@withContext null
+        val body = requestPeer(peer, auth, "/v1/state") ?: return@withContext null
         val st = parsePeerState(JSONObject(body))
-        _remoteStates.value = _remoteStates.value + (peer.id to st)
+        synchronized(this@LanSyncManager) {
+          if (st.deviceId != auth.card.deviceId || !isAuthorized(auth)) return@withContext null
+          _remoteStates.value = _remoteStates.value + (peer.id to st)
+          val name = st.deviceName.trim().take(128)
+          if (name.isNotBlank() && name != _pairedPeerName.value) {
+            _pairedPeerName.value = name
+            prefs.edit { putString(KEY_PAIRED_PEER_NAME, name) }
+          }
+          if (_statusMessage.value == PAIRING_SAVED) {
+            _statusMessage.value = "Securely connected to ${_pairedPeerName.value ?: peer.name}"
+          }
+        }
         st
-      } catch (e: Exception) {
-        Log.w(TAG, "refreshPeerState failed for ${peer.name}", e)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
         null
       }
     }
+
+  private fun usbCandidate(card: EchoConnectPairingCard): LanPeer =
+    LanPeer(
+      card.deviceId,
+      _pairedPeerName.value ?: "Echo Music Desktop",
+      "desktop",
+      LOOPBACK,
+      DESKTOP_PORT,
+    )
+
+  private suspend fun refreshUsbPeer(auth: Authorization) {
+    val discovered = peerMap[auth.card.deviceId]
+    if (discovered != null) {
+      synchronized(this) {
+        if (isAuthorized(auth) && usbPeer != null) {
+          usbPeer = null
+          publishPeers()
+        }
+      }
+      if (!_remoteStates.value.containsKey(auth.card.deviceId)) refreshPeerState(discovered, auth)
+      return
+    }
+    val candidate = usbCandidate(auth.card)
+    val state = refreshPeerState(candidate, auth)
+    synchronized(this) {
+      if (!isAuthorized(auth)) return
+      usbPeer = state?.let { candidate.copy(name = _pairedPeerName.value ?: candidate.name) }
+      publishPeers()
+    }
+  }
 
   fun sendControl(
     peer: LanPeer,
@@ -622,6 +784,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     repeat: String? = null,
     controllerPeerId: String? = null,
   ) {
+    val auth = authorization(peer.id) ?: return
     scope.launch {
       try {
         val json =
@@ -634,16 +797,19 @@ class LanSyncManager private constructor(private val appContext: Context) {
             if (repeat != null) put("repeat", repeat)
             if (!controllerPeerId.isNullOrBlank()) put("controllerPeerId", controllerPeerId)
           }
-        val body = executePostWithFallback(peer, "/v1/control", json.toString())
+        val body = requestPeer(peer, auth, "/v1/control", json.toString())
         if (body != null) {
           val st = parsePeerState(JSONObject(body))
+          if (st.deviceId != auth.card.deviceId || !isAuthorized(auth)) return@launch
           _remoteStates.value = _remoteStates.value + (peer.id to st)
-          applyRemoteState(st)
+          if (_activeRemotePeer.value?.id == peer.id) applyRemoteState(st)
           _statusMessage.value = null
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
-        Log.w(TAG, "sendControl failed", e)
-        _statusMessage.value = "Control failed: ${e.message}"
+        if (isAuthorized(auth)) _statusMessage.value = "Could not reach the paired device"
+        Log.d(TAG, "Echo Connect control failed: ${e.javaClass.simpleName}")
       }
     }
   }
@@ -707,64 +873,83 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   fun handoffToPeer(peer: LanPeer) {
-    _activeRemotePeer.value = peer
-    suppressAutoMirrorUntilMs = System.currentTimeMillis() + 1800L
-    startRemotePolling(peer)
-    scope.launch {
-      val state = withContext(Dispatchers.Main) { buildLocalState() }
-      lastObservedTrackId = state.current?.videoId
-      if (state.current == null && state.queue.isEmpty()) {
-        _statusMessage.value = "Connected to ${peer.name} (play a song to send)"
-        return@launch
-      }
-      val items = state.queue.ifEmpty { listOfNotNull(state.current) }
-      val payload =
-        JSONObject().apply {
-          put("items", JSONArray().apply { items.forEach { put(trackToJson(it)) } })
-          put("index", state.index.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
-          put("positionMs", state.positionMs)
-          put("source", state.source ?: "android_handoff")
-          put("playImmediately", true)
-          put("episodes", JSONArray().apply { state.episodes.forEach { put(episodeToJson(it)) } })
-        }
-      withContext(Dispatchers.Main) { playerConnection?.player?.pause() }
-      try {
-        val body = executePostWithFallback(peer, "/v1/handoff", payload.toString())
-        if (body != null) {
-          val st = parsePeerState(JSONObject(body))
-          _remoteStates.value = _remoteStates.value + (peer.id to st)
-          applyRemoteState(st)
-          _statusMessage.value = "Live Sync active on ${peer.name}"
-        } else {
+    val auth = authorization(peer.id) ?: return
+    handoffJob?.cancel()
+    handoffJob =
+      scope.launch(Dispatchers.Main) {
+        if (!isAuthorized(auth)) return@launch
+        val state = buildLocalState()
+        val items = state.queue.ifEmpty { listOfNotNull(state.current) }
+        val remoteState =
+          try {
+            if (items.isEmpty()) {
+              refreshPeerState(peer, auth)
+            } else {
+              withContext(Dispatchers.IO) {
+                val payload =
+                  JSONObject().apply {
+                    put("items", JSONArray().apply { items.forEach { put(trackToJson(it)) } })
+                    put("index", state.index.coerceIn(0, items.lastIndex))
+                    put("positionMs", state.positionMs)
+                    put("source", state.source ?: "android_handoff")
+                    put("playImmediately", true)
+                    put(
+                      "episodes",
+                      JSONArray().apply { state.episodes.forEach { put(episodeToJson(it)) } },
+                    )
+                  }
+                requestPeer(peer, auth, "/v1/handoff", payload.toString())?.let {
+                  parsePeerState(JSONObject(it))
+                }
+              }
+            }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            if (isAuthorized(auth)) _statusMessage.value = "Could not reach the paired device"
+            return@launch
+          }
+        if (!isAuthorized(auth)) return@launch
+        if (remoteState == null || remoteState.deviceId != auth.card.deviceId) {
           _statusMessage.value = "Handoff failed"
+          return@launch
         }
-      } catch (e: Exception) {
-        _statusMessage.value = "Handoff error: ${e.message}"
+
+        suppressAutoMirrorUntilMs = System.currentTimeMillis() + 1800L
+        lastObservedTrackId = playerConnection?.mediaMetadata?.value?.id
+        _activeRemotePeer.value = peer
+        if (items.isNotEmpty()) playerConnection?.player?.pause()
+        _remoteStates.value = _remoteStates.value + (peer.id to remoteState)
+        applyRemoteState(remoteState)
+        startRemotePolling(peer)
+        _statusMessage.value =
+          if (items.isEmpty()) {
+            "Connected to ${peer.name} (play a song to send)"
+          } else {
+            "Live Sync active on ${peer.name}"
+          }
       }
-    }
   }
 
   fun continueFromPeer(peer: LanPeer) {
-    stopRemotePolling()
-    _activeRemotePeer.value = null
-    _remoteMediaMetadata.value = null
-    _remotePlaying.value = false
-    suppressAutoMirrorUntilMs = System.currentTimeMillis() + 2500L
-    scope.launch {
-      val st =
-        refreshPeerState(peer)
-          ?: run {
-            _statusMessage.value = "Could not reach ${peer.name}"
-            return@launch
-          }
-      val items = st.queue.ifEmpty { listOfNotNull(st.current) }
-      if (items.isEmpty()) {
-        _statusMessage.value = "${peer.name} has nothing playing"
-        return@launch
-      }
-      // Pause remote device before resuming locally and tell it this phone is now active
-      sendControl(peer, "pause", controllerPeerId = deviceId)
-      withContext(Dispatchers.Main) {
+    val auth = authorization(peer.id) ?: return
+    handoffJob?.cancel()
+    handoffJob =
+      scope.launch(Dispatchers.Main) {
+        if (!isAuthorized(auth) || playerConnection == null) return@launch
+        val st = refreshPeerState(peer, auth)
+        if (!isAuthorized(auth)) return@launch
+        if (st == null) {
+          _statusMessage.value = "Could not reach ${peer.name}"
+          return@launch
+        }
+        val items = st.queue.ifEmpty { listOfNotNull(st.current) }
+        if (items.isEmpty()) {
+          _statusMessage.value = "${peer.name} has nothing playing"
+          return@launch
+        }
+        // Pause remote device before resuming locally and tell it this phone is now active
+        sendControl(peer, "pause", controllerPeerId = deviceId)
         applyLocalHandoff(
           items = items,
           index = st.index,
@@ -773,163 +958,131 @@ class LanSyncManager private constructor(private val appContext: Context) {
           playImmediately = true,
           episodes = st.episodes,
         )
+        _statusMessage.value = "Continuing from ${peer.name}"
       }
-      _statusMessage.value = "Continuing from ${peer.name}"
-    }
   }
 
-  fun syncEpisodesWithAllPeers() {
-    val activePeers = _peers.value
-    if (activePeers.isEmpty()) return
-    val localEps = localEpisodes()
-    scope.launch {
-      for (peer in activePeers) {
-        try {
-          val payload =
-            JSONObject().apply {
-              put("episodes", JSONArray().apply { localEps.forEach { put(episodeToJson(it)) } })
-            }
-          val body =
-            executePostWithFallback(peer, "/v1/episodes/sync", payload.toString()) ?: continue
-          val arr = JSONObject(body).optJSONArray("episodes") ?: continue
-          mergeRemoteEpisodes(parseEpisodes(arr))
-        } catch (_: Exception) {}
-      }
-    }
-  }
+  // --- HTTP/1.1 over mutual TLS ---
 
-  // --- Embedded HTTP/1.1 Server ---
-
-  private suspend fun handleHttpClient(socket: Socket) {
+  private suspend fun handleHttpsClient(sock: SSLSocket, auth: Authorization) {
     try {
-      socket.use { sock ->
-        sock.soTimeout = 5000
-        val input = BufferedInputStream(sock.getInputStream())
-        val requestLine = readLine(input) ?: return
-        val parts = requestLine.split(" ")
-        if (parts.size < 2) return
-        val method = parts[0]
-        val path = parts[1].substringBefore("?")
-        var contentLength = 0
-        while (true) {
-          val header = readLine(input) ?: break
-          if (header.isEmpty()) break
-          if (header.startsWith("Content-Length:", ignoreCase = true)) {
-            contentLength = header.substringAfter(":").trim().toIntOrNull() ?: 0
-          }
-        }
-        val bodyBytes =
-          if (contentLength > 0 && contentLength < 4 * 1024 * 1024) {
-            ByteArray(contentLength).also { buf ->
-              var read = 0
-              while (read < contentLength) {
-                val n = input.read(buf, read, contentLength - read)
-                if (n <= 0) break
-                read += n
-              }
-            }
-          } else {
-            ByteArray(0)
-          }
-        val bodyStr = String(bodyBytes, StandardCharsets.UTF_8)
+      if (!isAuthorized(auth)) return
+      sock.soTimeout = 5_000
+      sock.startHandshake()
+      if (!isAuthorized(auth) || !tls.isPairedPeer(sock.session, auth.card.fingerprint)) return
 
-        val responseJson: String =
-          when {
-            method == "GET" && path == "/v1/state" -> {
-              val st = withContext(Dispatchers.Main) { buildLocalState() }
-              stateToJson(st).toString()
-            }
-            method == "POST" && path == "/v1/control" -> {
-              val obj = JSONObject(bodyStr)
-              val st = withContext(Dispatchers.Main) { applyLocalControl(obj) }
-              stateToJson(st).toString()
-            }
-            method == "POST" && path == "/v1/handoff" -> {
-              val obj = JSONObject(bodyStr)
-              val items = parseTracks(obj.optJSONArray("items"))
-              val index = obj.optInt("index", 0)
-              val positionMs = obj.optLong("positionMs", 0L)
-              val source = obj.optString("source", "")
-              val playImmediately = obj.optBoolean("playImmediately", true)
-              val episodes = parseEpisodes(obj.optJSONArray("episodes"))
-              val st =
-                withContext(Dispatchers.Main) {
-                  applyLocalHandoff(items, index, positionMs, source, playImmediately, episodes)
-                }
-              stateToJson(st).toString()
-            }
-            method == "POST" && path == "/v1/episodes/sync" -> {
-              val arr = JSONObject(bodyStr).optJSONArray("episodes")
-              mergeRemoteEpisodes(parseEpisodes(arr))
-              val merged = localEpisodes()
-              JSONObject()
-                .apply {
-                  put("episodes", JSONArray().apply { merged.forEach { put(episodeToJson(it)) } })
-                }
-                .toString()
-            }
-            method == "POST" && path == "/v1/pair/start" -> {
-              val obj = JSONObject(bodyStr)
-              val id = obj.optString("deviceId")
-              val peer =
-                peerMap[id]
-                  ?: LanPeer(
-                    id = id,
-                    name = obj.optString("deviceName").ifBlank { "Echo Desktop" },
-                    platform = obj.optString("platform", "desktop"),
-                    host =
-                      obj.optString("host").ifBlank {
-                        sock.inetAddress?.hostAddress ?: "127.0.0.1"
-                      },
-                    port = obj.optInt("port", 45871),
-                  )
-              val exp = obj.optLong("expiresAtMs", System.currentTimeMillis() + 60_000L)
-              _incomingPairRequest.value = IncomingPairRequest(peer = peer, expiresAtMs = exp)
-              JSONObject().put("ok", true).toString()
-            }
-            method == "POST" && path == "/v1/pair/verify" -> {
-              val obj = JSONObject(bodyStr)
-              handlePairVerify(
-                  peerId = obj.optString("deviceId"),
-                  peerName = obj.optString("deviceName"),
-                  code = obj.optString("code"),
-                )
-                .toString()
-            }
-            method == "POST" && path == "/v1/pair/unpair" -> {
-              val obj = JSONObject(bodyStr)
-              val id = obj.optString("deviceId")
-              if (_pairedPeerId.value == null || _pairedPeerId.value == id) {
-                clearPairingStorage("Unpaired by remote device")
-              }
-              JSONObject().put("ok", true).toString()
-            }
-            method == "POST" && path == "/v1/sync" -> {
-              val incoming = JSONObject(bodyStr)
-              applyIncomingSyncBundle(incoming)
-              buildLocalSyncBundle().toString()
-            }
-            else -> {
-              writeHttpResponse(sock, 404, "Not Found", """{"error":"not found"}""")
-              return
+      val input = BufferedInputStream(sock.getInputStream())
+      val parts = readLine(input)?.split(' ', limit = 3) ?: return
+      if (parts.size != 3 || parts[2] != "HTTP/1.1") return
+      val method = parts[0]
+      val path = parts[1].substringBefore('?')
+      var contentLength: Int? = null
+      var headerBytes = 0
+      while (true) {
+        val header = readLine(input) ?: return
+        if (header.isEmpty()) break
+        headerBytes += header.length + 2
+        if (headerBytes > MAX_HEADER_LINE * 4) return
+        when (header.substringBefore(':').lowercase(Locale.ROOT)) {
+          "content-length" -> {
+            if (contentLength != null) return
+            contentLength = header.substringAfter(':').trim().toIntOrNull() ?: return
+            if (contentLength !in 0..MAX_MESSAGE_BYTES) return
+          }
+          "transfer-encoding" -> return
+        }
+      }
+      val body = ByteArray(contentLength ?: 0)
+      var offset = 0
+      while (offset < body.size) {
+        val count = input.read(body, offset, body.size - offset)
+        if (count <= 0) return
+        offset += count
+      }
+      if (!isAuthorized(auth)) return
+      val bodyStr = String(body, StandardCharsets.UTF_8)
+      val response =
+        when {
+          method == "GET" && path == "/v1/state" -> {
+            withContext(Dispatchers.Main) {
+              if (isAuthorized(auth)) stateToJson(buildLocalState()) else null
             }
           }
-        writeHttpResponse(sock, 200, "OK", responseJson)
-      }
-    } catch (e: Exception) {
-      Log.d(TAG, "HTTP client closed/failed: ${e.message}")
+          method == "POST" && path == "/v1/control" -> {
+            val obj = JSONObject(bodyStr)
+            val controller = obj.optString("controllerPeerId")
+            if (controller.isNotBlank() && controller != auth.card.deviceId) return
+            withContext(Dispatchers.Main) {
+              if (isAuthorized(auth)) stateToJson(applyLocalControl(obj)) else null
+            }
+          }
+          method == "POST" && path == "/v1/handoff" -> {
+            val obj = JSONObject(bodyStr)
+            val items = parseTracks(obj.optJSONArray("items"))
+            val episodes = parseEpisodes(obj.optJSONArray("episodes"))
+            withContext(Dispatchers.Main) {
+              if (!isAuthorized(auth)) return@withContext null
+              handoffJob?.cancel()
+              stateToJson(
+                applyLocalHandoff(
+                  items,
+                  obj.optInt("index", 0),
+                  obj.optLong("positionMs", 0L),
+                  obj.optString("source", ""),
+                  obj.optBoolean("playImmediately", true),
+                  episodes,
+                ),
+              )
+            }
+          }
+          method == "POST" && path == "/v1/episodes/sync" -> {
+            val episodes = parseEpisodes(JSONObject(bodyStr).optJSONArray("episodes"))
+            if (!isAuthorized(auth)) return
+            mergeRemoteEpisodes(episodes)
+            JSONObject()
+              .put(
+                "episodes",
+                JSONArray().apply {
+                  localEpisodes().forEach { put(episodeToJson(it)) }
+                },
+              )
+          }
+          method == "POST" && path == "/v1/sync" -> {
+            val incoming = JSONObject(bodyStr)
+            if (incoming.optString("senderId") != auth.card.deviceId || !isAuthorized(auth)) return
+            applyIncomingSyncBundle(incoming, auth)
+            if (!isAuthorized(auth)) return
+            buildLocalSyncBundle()
+          }
+          else -> {
+            if (isAuthorized(auth)) {
+              writeHttpResponse(sock, 404, "Not Found", """{"error":"not found"}""")
+            }
+            return
+          }
+        } ?: return
+      if (isAuthorized(auth)) writeHttpResponse(sock, 200, "OK", response.toString())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      Log.d(TAG, "Echo Connect TLS request closed")
     }
   }
 
   private fun readLine(input: BufferedInputStream): String? {
     val out = ByteArrayOutputStream()
-    while (true) {
-      val b = input.read()
-      if (b == -1) return if (out.size() == 0) null else out.toString(StandardCharsets.UTF_8.name())
-      if (b == '\n'.code) break
-      if (b != '\r'.code) out.write(b)
+    while (out.size() < MAX_HEADER_LINE) {
+      when (val byte = input.read()) {
+        -1 -> return null
+        '\n'.code -> return out.toString(StandardCharsets.US_ASCII.name())
+        '\r'.code -> {
+          if (input.read() != '\n'.code) return null
+          return out.toString(StandardCharsets.US_ASCII.name())
+        }
+        else -> out.write(byte)
+      }
     }
-    return out.toString(StandardCharsets.UTF_8.name())
+    return null
   }
 
   private fun writeHttpResponse(socket: Socket, code: Int, status: String, json: String) {
@@ -1230,164 +1383,80 @@ class LanSyncManager private constructor(private val appContext: Context) {
     )
   }
 
-  // --- 6-Digit Pairing & Full Account / Playlist / Spotify Sync ---
+  // --- Local pairing and playlist / podcast sync ---
 
-  fun startPairing(peer: LanPeer) {
-    pairingJob?.cancel()
-    pairingJob = scope.launch {
-      while (isActive && _pairedPeerId.value != peer.id) {
-        val code = Random.nextInt(100_000, 1_000_000).toString()
-        val expiresAt = System.currentTimeMillis() + 60_000L
-        _pairingSession.value =
-          PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
-        val payload =
-          JSONObject().apply {
-            put("deviceId", deviceId)
-            put("deviceName", deviceName)
-            put("platform", "android")
-            localIPv4Address()?.let { put("host", it) }
-            put("port", serverSocket?.localPort ?: 45870)
-            put("expiresAtMs", expiresAt)
-          }
-        try {
-          executePostWithFallback(peer, "/v1/pair/start", payload.toString())
-        } catch (e: Exception) {
-          _statusMessage.value = "Could not reach ${peer.name}: ${e.message}"
-        }
-        for (sec in 59 downTo 0) {
-          delay(1000)
-          val cur = _pairingSession.value ?: return@launch
-          if (_pairedPeerId.value == peer.id) return@launch
-          _pairingSession.value = cur.copy(secondsLeft = sec)
-        }
-      }
-    }
+  fun pairingCode(): String? = runCatching {
+    EchoConnectPairingCard.create(deviceId, tls.fingerprint)?.encode()
   }
+    .getOrNull()
 
-  fun cancelPairing() {
-    pairingJob?.cancel()
-    pairingJob = null
-    _pairingSession.value = null
-  }
-
-  fun dismissIncomingPairRequest() {
-    _incomingPairRequest.value = null
-  }
-
-  fun submitIncomingPairCode(code: String) {
-    val req = _incomingPairRequest.value ?: return
-    val trimmed = code.trim()
-    if (trimmed.length != 6) {
-      _incomingPairRequest.value = req.copy(error = "Enter the 6-digit code")
-      return
-    }
-    _incomingPairRequest.value = req.copy(busy = true, error = null)
-    scope.launch {
-      try {
-        val payload =
-          JSONObject().apply {
-            put("deviceId", deviceId)
-            put("deviceName", deviceName)
-            put("code", trimmed)
-          }
-        val body = executePostWithFallback(req.peer, "/v1/pair/verify", payload.toString())
-        val resp = if (body != null) JSONObject(body) else null
-        if (resp?.optBoolean("ok", false) == true) {
-          val token = resp.optString("pairToken")
-          prefs.edit {
-            putString(KEY_PAIRED_PEER_ID, req.peer.id)
-            putString(KEY_PAIRED_PEER_NAME, req.peer.name)
-            putString(KEY_PAIR_TOKEN, token)
-          }
-          _pairedPeerId.value = req.peer.id
-          _pairedPeerName.value = req.peer.name
-          _incomingPairRequest.value = null
-          _statusMessage.value = "Paired with ${req.peer.name}"
-          appendSyncLog("Paired with ${req.peer.name}")
-        } else {
-          val err =
-            resp?.optString("error")?.takeIf { it.isNotBlank() } ?: "Invalid or expired code"
-          _incomingPairRequest.value = req.copy(busy = false, error = err)
-        }
-      } catch (e: Exception) {
-        _incomingPairRequest.value = req.copy(busy = false, error = e.message ?: "Pairing failed")
-      }
-    }
-  }
-
-  fun unpair(peer: LanPeer?) {
-    val target = peer ?: _peers.value.firstOrNull { it.id == _pairedPeerId.value }
-    clearPairingStorage("Unpaired")
-    if (target != null) {
-      scope.launch {
-        try {
-          executePostWithFallback(
-            target,
-            "/v1/pair/unpair",
-            JSONObject().put("deviceId", deviceId).toString(),
-          )
-        } catch (_: Exception) {}
-      }
-    }
-  }
-
-  private fun clearPairingStorage(reason: String) {
+  @Synchronized
+  fun pairWith(code: String): Boolean {
+    val card = EchoConnectPairingCard.parse(code) ?: return false
+    if (card.deviceId == deviceId) return false
+    if (pairing?.encode() == card.encode()) return true
+    val name = peerMap[card.deviceId]?.name ?: "Echo Music Desktop"
+    pairing = card
+    resetPeerState()
     prefs.edit {
-      remove(KEY_PAIRED_PEER_ID)
+      putString(KEY_PAIRED_PEER_CARD, card.encode())
+      putString(KEY_PAIRED_PEER_NAME, name)
+    }
+    _pairedPeerId.value = card.deviceId
+    _pairedPeerName.value = name
+    _statusMessage.value = PAIRING_SAVED
+    authorization(card.deviceId)?.let { auth ->
+      scope.launch {
+        val discovered = peerMap[card.deviceId]
+        if (discovered != null) refreshPeerState(discovered, auth) else refreshUsbPeer(auth)
+      }
+    }
+    return true
+  }
+
+  @Synchronized
+  fun unpair() {
+    pairing = null
+    resetPeerState()
+    prefs.edit {
+      remove(KEY_PAIRED_PEER_CARD)
       remove(KEY_PAIRED_PEER_NAME)
-      remove(KEY_PAIR_TOKEN)
     }
     _pairedPeerId.value = null
     _pairedPeerName.value = null
-    cancelPairing()
-    _statusMessage.value = reason
-    appendSyncLog(reason)
+    _statusMessage.value = "Unpaired"
+    appendSyncLog("Unpaired")
   }
 
-  private fun handlePairVerify(peerId: String, peerName: String, code: String): JSONObject {
-    val session = _pairingSession.value
-    val now = System.currentTimeMillis()
-    if (session == null || now > session.expiresAtMs) {
-      return JSONObject()
-        .put("ok", false)
-        .put("error", "Code expired. Check your phone for the new code.")
-    }
-    if (code.trim() != session.code) {
-      return JSONObject().put("ok", false).put("error", "Incorrect 6-digit code.")
-    }
-    val token = UUID.randomUUID().toString().replace("-", "")
-    val boundId = peerId.ifBlank { session.peer.id }
-    val boundName = peerName.ifBlank { session.peer.name }
-    prefs.edit {
-      putString(KEY_PAIRED_PEER_ID, boundId)
-      putString(KEY_PAIRED_PEER_NAME, boundName)
-      putString(KEY_PAIR_TOKEN, token)
-    }
-    _pairedPeerId.value = boundId
-    _pairedPeerName.value = boundName
-    cancelPairing()
-    _statusMessage.value = "Paired with $boundName"
-    appendSyncLog("Paired with $boundName")
-    return JSONObject().put("ok", true).put("pairToken", token)
+  private fun resetPeerState() {
+    closePeerConnections()
+    clearRemotePlayback()
+    usbPeer = null
+    _remoteStates.value = emptyMap()
+    publishPeers()
   }
 
   fun forceSyncNow(peerOverride: LanPeer? = null) {
     val target = peerOverride ?: _peers.value.firstOrNull { it.id == _pairedPeerId.value } ?: return
-    if (_syncBusy.value) return
-    _syncBusy.value = true
+    val auth = authorization(target.id) ?: return
+    if (!_syncBusy.compareAndSet(false, true)) return
     scope.launch {
       try {
         val bundle = buildLocalSyncBundle()
-        val body = executePostWithFallback(target, "/v1/sync", bundle.toString())
-        if (body != null) {
-          applyIncomingSyncBundle(JSONObject(body))
+        val body = requestPeer(target, auth, "/v1/sync", bundle.toString())
+        if (!isAuthorized(auth)) return@launch
+        val response = body?.let(::JSONObject)
+        if (response?.optString("senderId") == auth.card.deviceId) {
+          applyIncomingSyncBundle(response, auth)
+          if (!isAuthorized(auth)) return@launch
           _statusMessage.value = "Sync complete with ${target.name}"
         } else {
-          _statusMessage.value = "Sync failed: empty response"
+          _statusMessage.value = "No authenticated response from the paired device"
         }
-      } catch (e: Exception) {
-        _statusMessage.value = "Sync failed: ${e.message}"
-        appendSyncLog("Sync failed: ${e.message}")
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        if (isAuthorized(auth)) _statusMessage.value = "Could not sync with the paired device"
       } finally {
         _syncBusy.value = false
       }
@@ -1398,23 +1467,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     val now = System.currentTimeMillis()
     val prefsData = appContext.dataStore.data.first()
 
-    // 1. Google Account
-    val cookie = prefsData[InnerTubeCookieKey].orEmpty()
-    val acctName = prefsData[AccountNameKey].orEmpty()
-    val acctEmail = prefsData[AccountEmailKey].orEmpty()
-    val acctHandle = prefsData[AccountChannelHandleKey].orEmpty()
-    val accountJson =
-      if (cookie.isNotBlank()) {
-        JSONObject().apply {
-          put("cookie", cookie)
-          put("name", acctName)
-          put("email", acctEmail)
-          put("channelHandle", acctHandle)
-          put("updatedAtMs", now)
-        }
-      } else null
-
-    // 2. Local Playlists from Room DB (non-YouTube / local-only, excluding system playlists)
+    // Local playlists from Room DB (excluding system playlists).
     val localPlaylistsArr = JSONArray()
     val db = database
     var localCount = 0
@@ -1462,7 +1515,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
       }
     }
 
-    // 3. Spotify Playlists (if user is signed into Spotify)
+    // Spotify playlists, if the user is signed into Spotify.
     val spotifyPlaylistsArr = JSONArray()
     var spotifyCount = 0
     val spDc = prefsData[SpotifySpDcKey].orEmpty()
@@ -1518,10 +1571,6 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _syncDetails.value =
       _syncDetails.value.copy(
         lastSyncAtMs = now,
-        accountStatus =
-          if (cookie.isNotBlank())
-            "Synced (${acctName.ifBlank { acctEmail.ifBlank { "Signed in" } }})"
-          else "Not signed in",
         localPlaylistsStatus = "$localCount playlists sent",
         spotifyPlaylistsStatus =
           if (spToken.isNotBlank()) "$spotifyCount playlists sent" else "Spotify not connected",
@@ -1532,38 +1581,15 @@ class LanSyncManager private constructor(private val appContext: Context) {
       put("senderId", deviceId)
       put("senderName", deviceName)
       put("sentAtMs", now)
-      accountJson?.let { put("googleAccount", it) }
       put("localPlaylists", localPlaylistsArr)
       put("spotifyPlaylists", spotifyPlaylistsArr)
       put("episodes", JSONArray().apply { eps.forEach { put(episodeToJson(it)) } })
     }
   }
 
-  private suspend fun applyIncomingSyncBundle(obj: JSONObject) {
+  private suspend fun applyIncomingSyncBundle(obj: JSONObject, auth: Authorization) {
+    if (!isAuthorized(auth)) return
     val now = System.currentTimeMillis()
-    val acctObj = obj.optJSONObject("googleAccount")
-    var acctMsg = _syncDetails.value.accountStatus
-    if (acctObj != null) {
-      val cookie = acctObj.optString("cookie")
-      val name = acctObj.optString("name")
-      val email = acctObj.optString("email")
-      val handle = acctObj.optString("channelHandle")
-      if (cookie.isNotBlank()) {
-        val currentCookie = appContext.dataStore.data.first()[InnerTubeCookieKey].orEmpty()
-        if (currentCookie.isBlank()) {
-          appContext.dataStore.edit { p ->
-            p[InnerTubeCookieKey] = cookie
-            if (name.isNotBlank()) p[AccountNameKey] = name
-            if (email.isNotBlank()) p[AccountEmailKey] = email
-            if (handle.isNotBlank()) p[AccountChannelHandleKey] = handle
-          }
-          acctMsg = "Signed in (${name.ifBlank { email }})"
-          appendSyncLog("Google account signed in from Desktop")
-        } else {
-          acctMsg = "Synced (${name.ifBlank { "Active" }})"
-        }
-      }
-    }
 
     val localArr = obj.optJSONArray("localPlaylists")
     var mergedPlaylists = 0
@@ -1571,6 +1597,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     if (localArr != null && db != null) {
       val existing = runCatching { db.playlistsByCreateDateAsc().first() }.getOrDefault(emptyList())
       for (i in 0 until localArr.length()) {
+        if (!isAuthorized(auth)) return
         val plObj = localArr.optJSONObject(i) ?: continue
         val title = plObj.optString("title").trim()
         if (title.isBlank()) continue
@@ -1599,6 +1626,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
           val existingIds = curSongs.map { it.song.song.id }.toMutableSet()
           var pos = curSongs.size
           for (j in 0 until tracksArr.length()) {
+            if (!isAuthorized(auth)) return
             val t = tracksArr.optJSONObject(j) ?: continue
             val vid = t.optString("videoId")
             if (vid.isBlank() || existingIds.contains(vid)) continue
@@ -1618,6 +1646,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
       }
     }
 
+    if (!isAuthorized(auth)) return
     val eps = parseEpisodes(obj.optJSONArray("episodes"))
     if (eps.isNotEmpty()) {
       mergeRemoteEpisodes(eps)
@@ -1626,7 +1655,6 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _syncDetails.value =
       _syncDetails.value.copy(
         lastSyncAtMs = now,
-        accountStatus = acctMsg,
         localPlaylistsStatus =
           if (mergedPlaylists > 0) "$mergedPlaylists playlists merged"
           else _syncDetails.value.localPlaylistsStatus,

@@ -339,13 +339,23 @@ A 4-tier test suite covers database migrations, scoring algorithms, repository p
 
 Run tests with:
 ```bash
-./gradlew :core:testDebugUnitTest :app:testUniversalGmsDebugUnitTest
+./gradlew :app:testUniversalGmsDebugUnitTest \
+  :core:testDebugUnitTest :lyrics:testDebugUnitTest :innertube:testDebugUnitTest \
+  :playback:testGmsDebugUnitTest :usbaudio:testDebugUnitTest :audio-dsp:testDebugUnitTest \
+  :lrclib:testDebugUnitTest :canvas:test :domain:test :dsp-core:test :metadata:test
 ```
 
 ## CI
 
-- `.github/workflows/android-build.yml` — runs `:core:testDebugUnitTest :app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
+- `.github/workflows/android-build.yml` runs the unit test suites above before assembling APK artifacts. InnerTube's live search diagnostic is manual (`MainTest.kt`).
 - `.github/workflows/codeql.yml` — static analysis / security scanning.
+
+## Playback and Sync
+
+- `MainActivity` reuses its `PlayerConnection` when rebinding to the same `MusicService`. Disposing a connection cancels its own coroutine scope and removes its player listener.
+- Echo Connect discovers secure peers using `_echoconnect._tcp.` and requires mutual TLS over Wi-Fi and USB. Settings exchanges full certificate fingerprints via reciprocal pairing cards, and ignores legacy pairing tokens. All LAN application routes require the saved peer certificate. Sync bundles contain playlist and podcast data, and sign-in stays local to each device.
+- The Echo Connect settings page shows the local pairing code and a peer code field in a rounded panel, including when discovery finds no devices. The output picker links to settings until it has authenticated peer state. Echo Connect switches output after that peer acknowledges the handoff. The **Sync Details** card describes the data exchanged by sync.
+- Liked songs sync must separate the last sync attempt from the confirmation that a remote snapshot is complete enough to reconcile deletions.
 
 ## Local Taste Engine
 
