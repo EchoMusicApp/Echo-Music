@@ -9,7 +9,8 @@
     "Home: simpler layout ordered like YouTube Music: filters first with Surprise me, shortcuts, YouTube Music's top sections, then personal ones; lighter section titles and song rows; community playlists off by default and the featured carousel switchable in Content settings"
   ],
   "bug_fixes": [
-    "Echo Connect: require encrypted connections with verified device identities, keep YouTube Music sign-in on each device, and preserve the current output when a playback handoff fails",
+    "Echo Connect: require encrypted connections with verified device identities and keep YouTube Music sign-in on each device",
+    "Echo Connect: prevent both devices from playing when unpairing interrupts a playback handoff",
     "YouTube Music sync: preserve local likes when the remote liked songs list is empty or incomplete",
     "Playback: reuse the player connection when returning to the app and cancel observers when a connection closes",
     "Android CI: run all existing module unit test suites before building APKs",

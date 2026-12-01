@@ -354,7 +354,7 @@ Run tests with:
 
 - `MainActivity` reuses its `PlayerConnection` when rebinding to the same `MusicService`. Disposing a connection cancels its own coroutine scope and removes its player listener.
 - Echo Connect discovers secure peers using `_echoconnect._tcp.` and requires mutual TLS over Wi-Fi and USB. Settings exchanges full certificate fingerprints via reciprocal pairing cards, and ignores legacy pairing tokens. All LAN application routes require the saved peer certificate. Sync bundles contain playlist and podcast data, and sign-in stays local to each device.
-- The Echo Connect settings page shows the local pairing code and a peer code field in a rounded panel, including when discovery finds no devices. The output picker links to settings until it has authenticated peer state. Echo Connect switches output after that peer acknowledges the handoff. The **Sync Details** card describes the data exchanged by sync.
+- The Echo Connect settings page shows the local pairing code and a peer code field in a rounded panel, including when discovery finds no devices. The output picker links to settings until it has authenticated peer state. The source pauses before sending a playback handoff. The controller switches output after the peer acknowledges the handoff. If the reply is lost, the source stays paused. The **Sync Details** card describes the data exchanged by sync.
 - Liked songs sync must separate the last sync attempt from the confirmation that a remote snapshot is complete enough to reconcile deletions.
 
 ## Local Taste Engine

@@ -878,47 +878,55 @@ class LanSyncManager private constructor(private val appContext: Context) {
     handoffJob =
       scope.launch(Dispatchers.Main) {
         if (!isAuthorized(auth)) return@launch
+        val reachableState = refreshPeerState(peer, auth)
+        if (!isAuthorized(auth)) return@launch
+        if (reachableState == null) {
+          _statusMessage.value = "Could not reach the paired device"
+          return@launch
+        }
         val state = buildLocalState()
         val items = state.queue.ifEmpty { listOfNotNull(state.current) }
         val remoteState =
           try {
             if (items.isEmpty()) {
-              refreshPeerState(peer, auth)
+              reachableState
             } else {
-              withContext(Dispatchers.IO) {
-                val payload =
-                  JSONObject().apply {
-                    put("items", JSONArray().apply { items.forEach { put(trackToJson(it)) } })
-                    put("index", state.index.coerceIn(0, items.lastIndex))
-                    put("positionMs", state.positionMs)
-                    put("source", state.source ?: "android_handoff")
-                    put("playImmediately", true)
-                    put(
-                      "episodes",
-                      JSONArray().apply { state.episodes.forEach { put(episodeToJson(it)) } },
-                    )
+              val connection = playerConnection ?: return@launch
+              sendHandoffAfterPause(connection::pauseForHandoff) {
+                withContext(Dispatchers.IO) {
+                  val payload =
+                    JSONObject().apply {
+                      put("items", JSONArray().apply { items.forEach { put(trackToJson(it)) } })
+                      put("index", state.index.coerceIn(0, items.lastIndex))
+                      put("positionMs", state.positionMs)
+                      put("source", state.source ?: "android_handoff")
+                      put("playImmediately", true)
+                      put(
+                        "episodes",
+                        JSONArray().apply { state.episodes.forEach { put(episodeToJson(it)) } },
+                      )
+                    }
+                  requestPeer(peer, auth, "/v1/handoff", payload.toString())?.let {
+                    parsePeerState(JSONObject(it))
                   }
-                requestPeer(peer, auth, "/v1/handoff", payload.toString())?.let {
-                  parsePeerState(JSONObject(it))
                 }
               }
             }
           } catch (e: CancellationException) {
             throw e
           } catch (e: Exception) {
-            if (isAuthorized(auth)) _statusMessage.value = "Could not reach the paired device"
+            if (isAuthorized(auth)) _statusMessage.value = "Could not confirm the playback handoff"
             return@launch
           }
         if (!isAuthorized(auth)) return@launch
         if (remoteState == null || remoteState.deviceId != auth.card.deviceId) {
-          _statusMessage.value = "Handoff failed"
+          _statusMessage.value = "Could not confirm the playback handoff"
           return@launch
         }
 
         suppressAutoMirrorUntilMs = System.currentTimeMillis() + 1800L
         lastObservedTrackId = playerConnection?.mediaMetadata?.value?.id
         _activeRemotePeer.value = peer
-        if (items.isNotEmpty()) playerConnection?.player?.pause()
         _remoteStates.value = _remoteStates.value + (peer.id to remoteState)
         applyRemoteState(remoteState)
         startRemotePolling(peer)
@@ -948,8 +956,26 @@ class LanSyncManager private constructor(private val appContext: Context) {
           _statusMessage.value = "${peer.name} has nothing playing"
           return@launch
         }
-        // Pause remote device before resuming locally and tell it this phone is now active
-        sendControl(peer, "pause", controllerPeerId = deviceId)
+        val pausedState =
+          withContext(Dispatchers.IO) {
+            try {
+              val command = JSONObject().put("action", "pause").put("controllerPeerId", deviceId)
+              val response = requestPeer(peer, auth, "/v1/control", command.toString())
+              response?.let {
+                val json = JSONObject(it)
+                if (json.getBoolean("playing")) null else parsePeerState(json)
+              }
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              null
+            }
+          }
+        if (!isAuthorized(auth)) return@launch
+        if (pausedState?.deviceId != auth.card.deviceId) {
+          _statusMessage.value = "Could not confirm ${peer.name} paused"
+          return@launch
+        }
         applyLocalHandoff(
           items = items,
           index = st.index,
@@ -1013,7 +1039,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
             val controller = obj.optString("controllerPeerId")
             if (controller.isNotBlank() && controller != auth.card.deviceId) return
             withContext(Dispatchers.Main) {
-              if (isAuthorized(auth)) stateToJson(applyLocalControl(obj)) else null
+              if (!isAuthorized(auth)) return@withContext null
+              if (
+                obj.optString("action") == "pause" &&
+                  controller.isNotBlank() &&
+                  playerConnection == null
+              )
+                return@withContext null
+              stateToJson(applyLocalControl(obj))
             }
           }
           method == "POST" && path == "/v1/handoff" -> {
@@ -1145,10 +1178,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
           player.play()
         }
         "pause" -> {
-          player.pause()
           val ctrlId = obj.optString("controllerPeerId")
           if (ctrlId.isNotBlank()) {
+            conn.pauseForHandoff()
             attachAsControllerById(ctrlId)
+          } else {
+            player.pause()
           }
         }
         "toggle" -> {
@@ -1215,6 +1250,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
           startIndex = safeIndex,
           position = positionMs.coerceAtLeast(0L),
         ),
+        playWhenReady = playImmediately,
       )
       if (!playImmediately) {
         conn.player.pause()

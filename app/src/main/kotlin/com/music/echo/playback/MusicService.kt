@@ -564,6 +564,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private var originalQueueSize: Int = 0
   private var queueGeneration = 0L
+  private var handoffPauseGeneration = -1L
   private var loadMoreJob: Job? = null
   /** Queue [loadMoreJob] is loading the next page of. */
   private var loadMoreQueue: Queue? = null
@@ -2342,6 +2343,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  internal fun pauseForHandoff() {
+    handoffPauseGeneration = queueGeneration
+    wasPlayingBeforeAudioFocusLoss = false
+    wasPlayingBeforeVolumeMute = false
+    isPausedByVolumeMute = false
+    waitingForNetworkConnection.value = false
+    player.pause()
+    retryJob?.cancel()
+  }
+
   fun playQueue(
     queue: Queue,
     playWhenReady: Boolean = true,
@@ -2385,7 +2396,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     return scope.launch(SilentHandler) {
       try {
-        loadInitialStatus(queue, playWhenReady, restoredShuffledIndices)
+        loadInitialStatus(queue, pendingGeneration, playWhenReady, restoredShuffledIndices)
       } finally {
         if (queueGeneration == pendingGeneration && queueStatusPending) {
           pendingStatusGeneration = -1L
@@ -2414,6 +2425,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private suspend fun loadInitialStatus(
     queue: Queue,
+    generation: Long,
     playWhenReady: Boolean,
     restoredShuffledIndices: List<Int>?,
   ) {
@@ -2427,6 +2439,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
           )
       }
+    if (generation != queueGeneration) return
     if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return
     if (initialStatus.title != null) {
       queueTitle = initialStatus.title
@@ -2458,7 +2471,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       if (player.playWhenReady) {
         player.play()
       }
-      player.playWhenReady = playWhenReady
+      // A handoff may have paused this queue while its first page was loading.
+      player.playWhenReady = playWhenReady && generation != handoffPauseGeneration
     }
 
     if (player.shuffleModeEnabled) {
@@ -3945,6 +3959,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (!isFallbackError) {
       reportException(error)
     }
+    if (handoffPauseGeneration == queueGeneration && !player.playWhenReady) return
 
     // An addon stream that fails plays from YouTube instead: retrying the addon kept failing on
     // a pacing host and left the car on a source error with nothing playing.
@@ -4301,6 +4316,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   private fun handleFinalFailure() {
+    if (handoffPauseGeneration == queueGeneration && !player.playWhenReady) return
     if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
       Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
       skipOnError()
