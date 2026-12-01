@@ -2,6 +2,9 @@ package echo.music.iad1tya.utils
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
@@ -9,7 +12,9 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
+import com.music.innertube.utils.toHex
 import dagger.hilt.android.qualifiers.ApplicationContext
+import echo.music.iad1tya.constants.DataSyncIdKey
 import echo.music.iad1tya.constants.InnerTubeCookieKey
 import echo.music.iad1tya.constants.LastFMUseSendLikes
 import echo.music.iad1tya.constants.LastFullSyncKey
@@ -23,6 +28,7 @@ import echo.music.iad1tya.extensions.collectLatest
 import echo.music.iad1tya.extensions.isInternetConnected
 import echo.music.iad1tya.extensions.isSyncEnabled
 import echo.music.iad1tya.models.toMediaMetadata
+import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import javax.inject.Inject
@@ -43,6 +49,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -96,6 +104,26 @@ data class SyncState(
   val currentOperation: String = "",
 )
 
+internal data class LikedSongsSnapshot(val ids: Set<String>, val capturedAtMillis: Long) {
+  fun confirms(song: SongEntity): Boolean = song.id in ids && likePredatesSnapshot(song) == true
+
+  fun canImport(song: SongEntity, likedAtStart: Boolean): Boolean =
+    !song.isLocal && (song.liked || !likedAtStart) && likePredatesSnapshot(song) != false
+
+  private fun likePredatesSnapshot(song: SongEntity): Boolean? =
+    song.likedDate?.let { it.toInstant(ZoneOffset.UTC).toEpochMilli() <= capturedAtMillis }
+
+  companion object {
+    fun capture(
+      ids: Set<String>,
+      capturedAt: LocalDateTime,
+      hasLocalLikes: Boolean,
+    ): LikedSongsSnapshot? =
+      if (ids.isEmpty() && hasLocalLikes) null
+      else LikedSongsSnapshot(ids, capturedAt.toInstant(ZoneOffset.UTC).toEpochMilli())
+  }
+}
+
 @Singleton
 class SyncUtils
 @Inject
@@ -113,6 +141,7 @@ constructor(
   private val syncScope = CoroutineScope(Dispatchers.IO + syncJob + exceptionHandler)
 
   private val syncChannel = Channel<SyncOperation>(Channel.BUFFERED)
+  private val likedSongsSyncMutex = Mutex()
   private var processingJob: Job? = null
 
   private val _syncState = MutableStateFlow(SyncState())
@@ -124,6 +153,9 @@ constructor(
     private const val MAX_RETRIES = 3
     private const val INITIAL_RETRY_DELAY_MS = 1000L
     private const val DB_OPERATION_DELAY_MS = 50L
+    private val LikedSongsSessionKey = stringPreferencesKey("liked_songs_sync_session")
+    private val LikedSongsConfirmedIdsKey = stringSetPreferencesKey("liked_songs_confirmed_ids")
+    private val LikedSongsSnapshotTimeKey = longPreferencesKey("liked_songs_snapshot_time")
   }
 
   init {
@@ -387,8 +419,13 @@ constructor(
           }
         }
 
-        updateState { copy(overallStatus = SyncStatus.Completed, currentOperation = "") }
-        Timber.d("Full sync completed successfully")
+        updateState {
+          copy(
+            overallStatus = if (likedSongsSynced) SyncStatus.Completed else likedSongs,
+            currentOperation = "",
+          )
+        }
+        if (likedSongsSynced) Timber.d("Full sync completed successfully")
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -409,121 +446,152 @@ constructor(
         return@withContext
       }
 
-      withRetry { YouTube.likeVideo(s.id, s.liked) }
+      withRetry { YouTube.likeVideo(s.id, s.liked).getOrThrow() }
         .onFailure { e -> Timber.e(e, "Failed to like song on YouTube: ${s.id}") }
     }
 
   private suspend fun executeSyncLikedSongs(): Boolean =
     withContext(Dispatchers.IO) {
-      if (!isLoggedIn()) {
-        Timber.w("Skipping syncLikedSongs - user not logged in")
-        return@withContext false
-      }
+      likedSongsSyncMutex.withLock {
+        updateState {
+          copy(likedSongs = SyncStatus.Syncing, currentOperation = "Syncing liked songs")
+        }
 
-      updateState {
-        copy(likedSongs = SyncStatus.Syncing, currentOperation = "Syncing liked songs")
-      }
+        try {
+          val preferences = context.dataStore.data.first()
+          val cookie = preferences[InnerTubeCookieKey].orEmpty()
+          val savedDataSyncId = preferences[DataSyncIdKey]
+          val dataSyncId = savedDataSyncId?.let {
+            if (it.endsWith("||")) it.substringBefore("||") else it.substringAfter("||")
+          }
+          fun sessionIsCurrent() = YouTube.cookie == cookie && YouTube.dataSyncId == dataSyncId
 
-      var allLikesPushed = true
+          check("SAPISID" in parseCookieString(cookie) && sessionIsCurrent()) {
+            "YouTube Music account is not ready to sync"
+          }
+          val session =
+            MessageDigest.getInstance("SHA-256")
+              .digest("$dataSyncId\u0000$cookie".toByteArray())
+              .toHex()
 
-      withRetry { YouTube.playlist("LM").completed() }
-        .onSuccess { result ->
-          result
-            .onSuccess { page ->
-              try {
-                val remoteSongs = page.songs
-                val remoteIds = remoteSongs.map { it.id }.toSet()
-                val localSongs = database.likedSongsByNameAsc().first()
+          // Older full-sync timestamps cannot prove which likes YouTube has seen.
+          val previousSnapshot =
+            preferences[LikedSongsSnapshotTimeKey]
+              ?.takeIf { preferences[LikedSongsSessionKey] == session }
+              ?.let { LikedSongsSnapshot(preferences[LikedSongsConfirmedIdsKey].orEmpty(), it) }
+          val capturedAt = LocalDateTime.now()
+          val localLikes =
+            database
+              .likedSongsByNameAsc()
+              .first()
+              .filterNot { it.song.isLocal }
+              .associateBy { it.id }
+          val remoteSongs = withRetry {
+            check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+            YouTube.playlist("LM").completed(requireComplete = true).getOrThrow()
+          }
+            .getOrThrow()
+            .songs
+          check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
 
-                val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
+          val snapshot =
+            LikedSongsSnapshot.capture(
+              remoteSongs.map { it.id }.toSet(),
+              capturedAt,
+              localLikes.isNotEmpty(),
+            ) ?: error("YouTube Music returned an empty liked songs list. Local likes were kept.")
 
-                if (remoteSongs.isEmpty() && localSongs.isNotEmpty()) {
-                  Timber.w(
-                    "syncLikedSongs: Remote LM returned empty with ${localSongs.size} local liked songs; skipping removal to preserve local likes",
-                  )
-                } else {
-                  localSongs
-                    .filterNot { it.id in remoteIds || it.song.isLocal }
-                    .forEach { song ->
-                      try {
-                        val likedDate = song.song.likedDate
-                        if (
-                          lastSync == 0L ||
-                            likedDate == null ||
-                            likedDate.toEpochSecond(ZoneOffset.UTC) > lastSync
-                        ) {
-                          withRetry { YouTube.likeVideo(song.id, true) }
-                            .onFailure { e ->
-                              allLikesPushed = false
-                              Timber.e(e, "Failed to like song on YouTube: ${song.id}")
-                            }
-                          if (likedDate == null) {
-                            database.update(song.song.copy(likedDate = LocalDateTime.now()))
-                          }
-                        } else {
-                          database.update(song.song.localToggleLike())
-                        }
-                        delay(DB_OPERATION_DELAY_MS)
-                      } catch (e: Exception) {
-                        allLikesPushed = false
-                        Timber.e(e, "Failed to update song: ${song.id}")
-                      }
-                    }
-                }
-
-                val now = LocalDateTime.now()
-                remoteSongs.forEachIndexed { index, song ->
-                  try {
-                    val dbSong = database.song(song.id).firstOrNull()
-                    val timestamp = now.minusSeconds(index.toLong())
-                    val isVideoSong = song.isVideoSong
-
-                    database.transaction {
-                      if (dbSong == null) {
-                        insert(song.toMediaMetadata()) {
-                          it.copy(liked = true, likedDate = timestamp, isVideo = isVideoSong)
-                        }
-                      } else if (
-                        !dbSong.song.liked ||
-                          dbSong.song.likedDate != timestamp ||
-                          dbSong.song.isVideo != isVideoSong
-                      ) {
-                        update(
-                          dbSong.song.copy(
-                            liked = true,
-                            likedDate = timestamp,
-                            isVideo = isVideoSong,
-                          ),
-                        )
-                      }
-                    }
-                    delay(DB_OPERATION_DELAY_MS)
-                  } catch (e: Exception) {
-                    Timber.e(e, "Failed to process song: ${song.id}")
+          var fullyReconciled = true
+          for (localLike in localLikes.values) {
+            if (localLike.id in snapshot.ids) continue
+            check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+            try {
+              if (previousSnapshot?.confirms(localLike.song) == true) {
+                database.withTransaction {
+                  val current = song(localLike.id).first()?.song
+                  check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+                  if (
+                    current?.liked == true &&
+                      !current.isLocal &&
+                      current.likedDate == localLike.song.likedDate
+                  ) {
+                    updateLikedStatus(localLike.id, liked = false, likedDate = null)
                   }
                 }
-
-                updateState { copy(likedSongs = SyncStatus.Completed) }
-                Timber.d("Synced ${remoteSongs.size} liked songs")
-              } catch (e: Exception) {
-                allLikesPushed = false
-                Timber.e(e, "Error processing liked songs")
-                updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
+              } else {
+                withRetry<Unit> {
+                    val current = database.song(localLike.id).first()?.song
+                    check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+                    if (current?.liked == true && !current.isLocal) {
+                      YouTube.likeVideo(localLike.id, true).getOrThrow()
+                    }
+                  }
+                  .getOrThrow()
               }
+              delay(DB_OPERATION_DELAY_MS)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              fullyReconciled = false
+              Timber.e(e, "Failed to reconcile liked song: ${localLike.id}")
             }
-            .onFailure { e ->
-              allLikesPushed = false
-              Timber.e(e, "Failed to fetch liked songs from YouTube")
-              updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
-            }
-        }
-        .onFailure { e ->
-          allLikesPushed = false
-          Timber.e(e, "Failed to sync liked songs after retries")
-          updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
-        }
+          }
 
-      allLikesPushed
+          remoteSongs.forEachIndexed { index, remoteSong ->
+            check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+            try {
+              val timestamp = capturedAt.minusSeconds(index.toLong())
+              val isVideo = remoteSong.isVideoSong
+              database.withTransaction {
+                val current = song(remoteSong.id).first()?.song
+                check(sessionIsCurrent()) { "YouTube Music account changed during sync" }
+                // Keep local like changes made while the remote snapshot was being fetched.
+                if (current != null && !snapshot.canImport(current, remoteSong.id in localLikes)) {
+                  return@withTransaction
+                }
+                if (current == null) {
+                  insert(remoteSong.toMediaMetadata()) {
+                    it.copy(liked = true, likedDate = timestamp, isVideo = isVideo)
+                  }
+                } else if (
+                  !current.liked || current.likedDate != timestamp || current.isVideo != isVideo
+                ) {
+                  update(current.copy(liked = true, likedDate = timestamp, isVideo = isVideo))
+                }
+              }
+              delay(DB_OPERATION_DELAY_MS)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              fullyReconciled = false
+              Timber.e(e, "Failed to process liked song: ${remoteSong.id}")
+            }
+          }
+
+          check(fullyReconciled) { "Some liked songs could not be synced" }
+          context.dataStore.edit { settings ->
+            check(
+              settings[InnerTubeCookieKey] == cookie &&
+                settings[DataSyncIdKey] == savedDataSyncId &&
+                sessionIsCurrent(),
+            ) {
+              "YouTube Music account changed during sync"
+            }
+            settings[LikedSongsSessionKey] = session
+            settings[LikedSongsConfirmedIdsKey] = snapshot.ids
+            settings[LikedSongsSnapshotTimeKey] = snapshot.capturedAtMillis
+          }
+          updateState { copy(likedSongs = SyncStatus.Completed) }
+          Timber.d("Synced ${remoteSongs.size} liked songs")
+          true
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Timber.w(e, "Error syncing liked songs")
+          updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
+          false
+        }
+      }
     }
 
   private suspend fun executeSyncLibrarySongs() =
@@ -1224,6 +1292,9 @@ constructor(
         }
 
         context.dataStore.edit { settings ->
+          settings.remove(LikedSongsSessionKey)
+          settings.remove(LikedSongsConfirmedIdsKey)
+          settings.remove(LikedSongsSnapshotTimeKey)
           settings[LastFullSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
         }
 
