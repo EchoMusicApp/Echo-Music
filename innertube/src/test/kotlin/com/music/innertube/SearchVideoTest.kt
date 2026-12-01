@@ -2,8 +2,10 @@ package com.music.innertube
 
 import com.music.innertube.YouTube.SearchFilter
 import kotlinx.coroutines.runBlocking
+import org.junit.Ignore
 import org.junit.Test
 
+@Ignore("Live YouTube Music diagnostic. Run MainTest.kt for a manual check.")
 class SearchVideoTest {
   @Test
   fun testVideoSearch() {
