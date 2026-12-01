@@ -690,10 +690,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
           playerCache.removeResource(mediaId)
         }
-        playerCache.applyContentMetadataMutations(
-          mediaId,
-          androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
-        )
+        // Bytes cached before the tier was recorded stay untagged: their tier is unknown, so the
+        // record must not claim the requested one for them.
+        if (recordedTier != null || playerCache.getCachedSpans(mediaId).isEmpty()) {
+          playerCache.applyContentMetadataMutations(
+            mediaId,
+            androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
+          )
+        }
       }
       val recorded = playerCache.getContentMetadata(mediaId).get(CACHE_SOURCE_KEY, null as String?)
       val cached = playerCache.getCachedSpans(mediaId).isNotEmpty()
@@ -6589,7 +6593,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       // A repeat of the playing song shares its cache key, so it must not be preloaded.
       if (upcomingId != playingMediaId) upcomingMediaIds.add(upcomingId)
     }
-    if (upcomingMediaIds.isEmpty()) return
+    if (upcomingMediaIds.isEmpty()) {
+      // A job still waiting for the old list must not run against a queue that has moved on.
+      preloadJob?.cancel()
+      return
+    }
 
     preloadJob?.cancel()
     preloadJob =
