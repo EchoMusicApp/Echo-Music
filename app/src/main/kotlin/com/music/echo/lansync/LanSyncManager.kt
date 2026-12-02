@@ -249,7 +249,8 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   private class RestoreUnsentHandoff : CancellationException("Echo Connect handoff superseded")
 
-  private class MessageTooLarge : IOException("Echo Connect message exceeds 4 MiB")
+  private class MessageTooLarge(val unsentUpload: Boolean) :
+    IOException("Echo Connect message exceeds 4 MiB")
 
   private var client: Pair<Authorization, OkHttpClient>? = null
   private var serverJob: Job? = null
@@ -703,7 +704,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
     if (peer.id != auth.card.deviceId) return null
     val httpClient = clientFor(auth) ?: return null
     val encoded = jsonBody?.toByteArray(StandardCharsets.UTF_8)
-    if (encoded != null && encoded.size > MAX_MESSAGE_BYTES) throw MessageTooLarge()
+    if (encoded != null && encoded.size > MAX_MESSAGE_BYTES) {
+      throw MessageTooLarge(unsentUpload = true)
+    }
     val body = encoded?.toRequestBody(JSON_MEDIA)
     var lastError: Exception? = null
     for (url in peerUrls(peer, path, auth)) {
@@ -758,10 +761,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
             runCatching {
               response.use {
                 if (!continuation.isActive || !isAuthorized(auth)) return@use null
-                if (it.code == 413) throw MessageTooLarge()
+                if (it.code == 413) throw MessageTooLarge(unsentUpload = false)
                 if (!it.isSuccessful) return@use null
                 val body = it.peekBody(MAX_MESSAGE_BYTES.toLong() + 1L)
-                if (body.contentLength() > MAX_MESSAGE_BYTES) throw MessageTooLarge()
+                if (body.contentLength() > MAX_MESSAGE_BYTES) {
+                  throw MessageTooLarge(unsentUpload = false)
+                }
                 body.string().takeIf { isAuthorized(auth) }
               }
             }
@@ -949,8 +954,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     previous?.cancel(RestoreUnsentHandoff())
     val delivery = PeerRequestDelivery()
     handoffDelivery = delivery
-    handoffJob = scope.launch(Dispatchers.Main) {
-      previous?.join()
+    handoffJob = scope.launchAfterHandoffCleanup(Dispatchers.Main, previous) {
       block(delivery)
     }
   }
@@ -1604,9 +1608,16 @@ class LanSyncManager private constructor(private val appContext: Context) {
         }
       } catch (e: CancellationException) {
         throw e
-      } catch (_: MessageTooLarge) {
-        if (isAuthorized(auth)) {
-          _statusMessage.value = "The library exceeds the 4 MiB Echo Connect transfer limit"
+      } catch (e: MessageTooLarge) {
+        synchronized(this@LanSyncManager) {
+          if (isAuthorized(auth)) {
+            _statusMessage.value =
+              if (e.unsentUpload) {
+                "The local sync bundle exceeds 4 MiB and was not sent"
+              } else {
+                "Could not confirm sync within the 4 MiB limit. The peer may have applied the upload."
+              }
+          }
         }
       } catch (_: Exception) {
         if (isAuthorized(auth)) _statusMessage.value = "Could not sync with the paired device"

@@ -13,7 +13,7 @@
     "Echo Connect: prevent both devices from playing when unpairing interrupts a playback handoff",
     "Echo Connect: complete Android unpairing while an encrypted connection is active",
     "Echo Connect: keep controls available during background playback, resume from the confirmed pause position, and retry loading pairing codes",
-    "Echo Connect: cancel pending handoff requests and explain when a library exceeds the sync transfer limit",
+    "Echo Connect: cancel pending handoff requests, recover an idle source if a handoff never sent, and explain upload and reply size limits",
     "YouTube Music sync: preserve local likes when the remote liked songs list is empty or incomplete",
     "YouTube Music sync: preserve local and queued like changes across fetches and time-zone changes, keep all pages and writes in the original account, and honor remote unlikes of acknowledged songs",
     "Playback: reuse the player connection when returning to the app and cancel observers when a connection closes",

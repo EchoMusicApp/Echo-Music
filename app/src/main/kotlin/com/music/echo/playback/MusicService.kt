@@ -2389,6 +2389,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           player.currentPosition == position &&
           !player.playWhenReady
       ) {
+        if (player.playbackState == Player.STATE_IDLE) {
+          player.seekTo(player.currentMediaItemIndex, position)
+          player.prepare()
+        }
         player.play()
       }
     }

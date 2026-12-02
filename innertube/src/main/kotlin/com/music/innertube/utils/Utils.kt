@@ -50,7 +50,7 @@ internal suspend fun Result<PlaylistPage>.completed(
         throw IllegalStateException("Pagination failed while completing playlist", it)
       }
 
-    if (continuationPage.songs.isEmpty()) {
+    if (continuationPage.songs.isEmpty() && !continuationPage.hasOnlyExcludedRows) {
       check(!requireComplete) { "Empty continuation while completing playlist" }
       consecutiveEmptyResponses++
       if (consecutiveEmptyResponses >= 2) break

@@ -1,15 +1,60 @@
 package echo.music.iad1tya.lansync
 
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackHandoffTest {
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun cancellingReplacementBeforeItStartsStillWaitsForEarlierCleanup() = runTest {
+    val allowRestore = CompletableDeferred<Unit>()
+    var restored = false
+    val earlier = launch {
+      try {
+        awaitCancellation()
+      } finally {
+        withContext(NonCancellable) {
+          allowRestore.await()
+          restored = true
+        }
+      }
+    }
+    runCurrent()
+    earlier.cancel()
+    var cancelledBlockRan = false
+    val middle = launchAfterHandoffCleanup(EmptyCoroutineContext, earlier) {
+      cancelledBlockRan = true
+    }
+    middle.cancel()
+    var lastBlockRan = false
+    val last = launchAfterHandoffCleanup(EmptyCoroutineContext, middle) {
+      assertTrue(restored)
+      lastBlockRan = true
+    }
+
+    try {
+      runCurrent()
+      assertFalse(lastBlockRan)
+      assertFalse(middle.isCompleted)
+    } finally {
+      allowRestore.complete(Unit)
+    }
+    last.join()
+    assertFalse(cancelledBlockRan)
+    assertTrue(lastBlockRan)
+  }
+
   @Test
   fun cancellingBeforeWriteDisallowsLateDelivery() {
     val delivery = PeerRequestDelivery()

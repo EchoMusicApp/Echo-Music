@@ -1206,8 +1206,6 @@ object YouTube {
           )
           .body<BrowseResponse>()
 
-      val mainContents: List<MusicShelfRenderer.Content> = emptyList()
-
       val shelfContents: List<MusicShelfRenderer.Content> =
         response.continuationContents?.musicPlaylistShelfContinuation?.contents ?: emptyList()
 
@@ -1222,33 +1220,16 @@ object YouTube {
       val episodeContents: List<MusicShelfRenderer.Content> =
         response.continuationContents?.musicShelfContinuation?.contents ?: emptyList()
 
-      val allContents = mainContents + shelfContents + appendedContents + episodeContents
-
-      val songs = allContents.mapNotNull { content: MusicShelfRenderer.Content ->
-        content.musicResponsiveListItemRenderer?.let {
-          PlaylistPage.parseSong(it, requireComplete = session != null)
-        } ?: content.musicMultiRowListItemRenderer?.let { PodcastPage.episode(it) }
-      }
-
       val nextContinuation =
-        if (songs.isEmpty()) null
-        else {
-          response.continuationContents
-            ?.musicPlaylistShelfContinuation
-            ?.continuations
-            ?.getContinuation()
-            ?: response.continuationContents
-              ?.musicShelfContinuation
-              ?.continuations
-              ?.getContinuation()
-            ?: response.onResponseReceivedActions
-              ?.firstOrNull()
-              ?.appendContinuationItemsAction
-              ?.continuationItems
-              ?.getContinuation()
-        }
+        response.continuationContents?.musicPlaylistShelfContinuation?.continuations?.getContinuation()
+          ?: response.continuationContents?.musicShelfContinuation?.continuations?.getContinuation()
+          ?: appendedContents.getContinuation()
 
-      PlaylistContinuationPage(songs = songs, continuation = nextContinuation)
+      PlaylistContinuationPage.fromContents(
+        contents = shelfContents + appendedContents + episodeContents,
+        nextContinuation = nextContinuation,
+        requireComplete = session != null,
+      )
     }
 
   suspend fun home(

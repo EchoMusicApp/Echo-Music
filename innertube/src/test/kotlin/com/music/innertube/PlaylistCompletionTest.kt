@@ -5,6 +5,7 @@ import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedC
 import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig
 import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_ALBUM
 import com.music.innertube.models.MusicResponsiveListItemRenderer
+import com.music.innertube.models.MusicShelfRenderer
 import com.music.innertube.models.NavigationEndpoint
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
@@ -41,6 +42,22 @@ class PlaylistCompletionTest {
       overlay = null,
       navigationEndpoint = null,
     )
+  private val album =
+    unreadableSong.copy(
+      playlistItemData = null,
+      navigationEndpoint =
+        NavigationEndpoint(
+          browseEndpoint =
+            BrowseEndpoint(
+              browseId = "album",
+              browseEndpointContextSupportedConfigs =
+                BrowseEndpointContextSupportedConfigs(
+                  BrowseEndpointContextMusicConfig(MUSIC_PAGE_TYPE_ALBUM),
+                ),
+            ),
+        ),
+    )
+  private val albumRow = MusicShelfRenderer.Content(album, continuationItemRenderer = null)
 
   @Test
   fun strictCompletionMergesPagesThroughTheEnd() = runBlocking {
@@ -58,6 +75,40 @@ class PlaylistCompletionTest {
     val result =
       firstPage.completed(requireComplete = true) {
         Result.success(PlaylistContinuationPage(emptyList(), continuation = null))
+      }
+    assertTrue(result.isFailure)
+  }
+
+  @Test
+  fun strictCompletionContinuesPastAnExcludedOnlyPage() = runBlocking {
+    val result =
+      firstPage.completed(requireComplete = true) { token ->
+        Result.success(
+          when (token) {
+            "first" -> PlaylistContinuationPage.fromContents(listOf(albumRow), "last", true)
+            "last" -> PlaylistContinuationPage(listOf(song.copy(id = "last")), continuation = null)
+            else -> error("Unexpected continuation: $token")
+          },
+        )
+      }
+    assertEquals(listOf("track", "last"), result.getOrThrow().songs.map { it.id })
+  }
+
+  @Test
+  fun strictCompletionAcceptsAnExcludedOnlyFinalPage() = runBlocking {
+    val result =
+      firstPage.completed(requireComplete = true) {
+        Result.success(PlaylistContinuationPage.fromContents(listOf(albumRow), null, true))
+      }
+    assertEquals(listOf(song), result.getOrThrow().songs)
+  }
+
+  @Test
+  fun strictCompletionRejectsAnUnparseableRowAlongsideAnExcludedRow() = runBlocking {
+    val unknown = MusicShelfRenderer.Content(null, continuationItemRenderer = null)
+    val result =
+      firstPage.completed(requireComplete = true) {
+        Result.success(PlaylistContinuationPage.fromContents(listOf(albumRow, unknown), null, true))
       }
     assertTrue(result.isFailure)
   }
@@ -87,21 +138,6 @@ class PlaylistCompletionTest {
 
   @Test
   fun strictSongParsingSkipsAnExplicitNonSongRow() {
-    val album =
-      unreadableSong.copy(
-        playlistItemData = null,
-        navigationEndpoint =
-          NavigationEndpoint(
-            browseEndpoint =
-              BrowseEndpoint(
-                browseId = "album",
-                browseEndpointContextSupportedConfigs =
-                  BrowseEndpointContextSupportedConfigs(
-                    BrowseEndpointContextMusicConfig(MUSIC_PAGE_TYPE_ALBUM),
-                  ),
-              ),
-          ),
-      )
     assertNull(PlaylistPage.parseSong(album, requireComplete = true))
   }
 
