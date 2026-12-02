@@ -133,9 +133,10 @@ fun MusicFlowScreen(
 
   val state by viewModel.uiState.collectAsState()
   val preferences by viewModel.preferences.collectAsState()
-  val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val isLanRemote by playerConnection.lanSync.isRemoteControlling.collectAsState()
+  val mediaMetadata by playerConnection.effectiveMediaMetadata.collectAsState()
   val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-  val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
+  val currentLyrics by playerConnection.effectiveCurrentLyrics.collectAsState(initial = null)
   val currentMediaId = mediaMetadata?.id
 
   val reduceMotion = remember { context.isReducedMotion() }
@@ -151,7 +152,7 @@ fun MusicFlowScreen(
 
   LaunchedEffect(playerConnection, currentMediaId) {
     while (isActive) {
-      val (position, duration) = playerConnection.positionAndDuration()
+      val (position, duration) = playerConnection.effectivePositionAndDuration()
       positionMs = position
       durationMs = duration
       progress = if (duration > 0) position.toFloat() / duration else 0f
@@ -266,7 +267,7 @@ fun MusicFlowScreen(
                     },
                     onArtist = { navController.navigate("artist/$it") },
                     onSeek = { fraction ->
-                      val (_, duration) = playerConnection.positionAndDuration()
+                      val (_, duration) = playerConnection.effectivePositionAndDuration()
                       if (duration > 0) {
                         progress = fraction
                         playerConnection.seekTo((duration * fraction).toLong())
@@ -327,7 +328,8 @@ fun MusicFlowScreen(
       onRetryPlayback = viewModel::retryPlayback,
       onSkip = viewModel::next,
       hasPlaybackError =
-        playerConnection.error.collectAsState().value != null &&
+        !isLanRemote &&
+          playerConnection.error.collectAsState().value != null &&
           selectedItem?.songId == currentMediaId,
     )
 
@@ -545,6 +547,7 @@ private fun statusMessage(status: MusicFlowPlaybackStatus, hasPlaybackError: Boo
         when (status.reason) {
           TakeoverBlock.CASTING -> R.string.music_flow_blocked_casting
           TakeoverBlock.LISTEN_TOGETHER_GUEST -> R.string.music_flow_blocked_listen_together
+          TakeoverBlock.ECHO_CONNECT -> R.string.music_flow_blocked_echo_connect
         },
       )
     status == MusicFlowPlaybackStatus.ExternalOverride ->
@@ -654,15 +657,6 @@ private fun Context.shareSong(song: SongItem) {
       putExtra(Intent.EXTRA_TEXT, song.shareLink)
     }
   startActivity(Intent.createChooser(intent, null))
-}
-
-private fun PlayerConnection.positionAndDuration(): Pair<Long, Long> {
-  val castHandler = service.castConnectionHandler
-  return if (castHandler?.isCasting?.value == true) {
-    castHandler.castPosition.value to castHandler.castDuration.value
-  } else {
-    player.currentPosition to player.duration
-  }
 }
 
 private fun Context.isReducedMotion(): Boolean =

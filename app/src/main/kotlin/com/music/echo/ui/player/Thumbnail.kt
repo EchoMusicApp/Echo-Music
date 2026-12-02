@@ -90,7 +90,9 @@ import echo.music.iad1tya.constants.SwipeThumbnailKey
 import echo.music.iad1tya.constants.ThumbnailCornerRadius
 import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
 import echo.music.iad1tya.extensions.metadata
+import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.listentogether.RoomRole
+import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.spotify.Spotify
 import echo.music.iad1tya.ui.utils.resize
 import echo.music.iad1tya.ui.utils.ytimgFallbackUrl
@@ -137,6 +139,30 @@ private fun calculateThumbnailDimensions(
     thumbnailSize = effectiveSize,
     cornerRadius = cornerRadius * 2,
   )
+}
+
+@Stable
+private fun getEffectiveMediaItems(
+  player: Player,
+  swipeThumbnail: Boolean,
+  isLanRemote: Boolean,
+  remoteMetadata: MediaMetadata?,
+  remoteQueue: List<MediaMetadata>,
+  remoteIndex: Int,
+): MediaItemsData {
+  if (!isLanRemote) return getMediaItems(player, swipeThumbnail)
+  val currentMeta = remoteMetadata ?: remoteQueue.getOrNull(remoteIndex) ?: return getMediaItems(player, swipeThumbnail)
+  val currentItem = currentMeta.toMediaItem()
+  if (!swipeThumbnail) return MediaItemsData(listOf(currentItem), 0)
+
+  val prevMeta =
+    remoteQueue.getOrNull(remoteIndex - 1)?.takeIf { it.id != currentMeta.id }
+  val nextMeta =
+    remoteQueue.getOrNull(remoteIndex + 1)?.takeIf {
+      it.id != currentMeta.id && it.id != prevMeta?.id
+    }
+  val items = listOfNotNull(prevMeta?.toMediaItem(), currentItem, nextMeta?.toMediaItem())
+  return MediaItemsData(items, items.indexOf(currentItem).coerceAtLeast(0))
 }
 
 @Stable
@@ -261,8 +287,12 @@ fun Thumbnail(
   val context = LocalContext.current
   val layoutDirection = LocalLayoutDirection.current
 
-  val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val mediaMetadata by playerConnection.effectiveMediaMetadata.collectAsState()
+  val isLanRemote by playerConnection.lanSync.isRemoteControlling.collectAsState()
+  val remoteQueue by playerConnection.lanSync.remoteQueue.collectAsState()
+  val remoteIndex by playerConnection.lanSync.remoteIndex.collectAsState()
   val error by playerConnection.error.collectAsState()
+  val activeError = if (isLanRemote) null else error
   val queueTitle by playerConnection.queueTitle.collectAsState()
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
@@ -290,8 +320,20 @@ fun Thumbnail(
       playerConnection.player.shuffleModeEnabled,
       swipeThumbnail,
       mediaMetadata,
+      isLanRemote,
+      remoteQueue,
+      remoteIndex,
     ) {
-      derivedStateOf { getMediaItems(playerConnection.player, swipeThumbnail) }
+      derivedStateOf {
+        getEffectiveMediaItems(
+          player = playerConnection.player,
+          swipeThumbnail = swipeThumbnail,
+          isLanRemote = isLanRemote,
+          remoteMetadata = mediaMetadata,
+          remoteQueue = remoteQueue,
+          remoteIndex = remoteIndex,
+        )
+      }
     }
 
   val mediaItems = mediaItemsData.items
@@ -320,14 +362,14 @@ fun Thumbnail(
     )
       return@LaunchedEffect
 
-    if (currentItem > currentMediaIndex && canSkipNext) {
-      playerConnection.player.seekToNext()
-    } else if (currentItem < currentMediaIndex && canSkipPrevious) {
-      playerConnection.player.seekToPreviousMediaItem()
+    if (currentItem > currentMediaIndex && (canSkipNext || isLanRemote)) {
+      playerConnection.seekToNext()
+    } else if (currentItem < currentMediaIndex && (canSkipPrevious || isLanRemote)) {
+      playerConnection.skipToPreviousItem()
     }
   }
 
-  LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
+  LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext, isLanRemote, currentMediaIndex) {
     val index = maxOf(0, currentMediaIndex)
     if (index >= 0 && index < mediaItems.size) {
       try {
@@ -338,7 +380,7 @@ fun Thumbnail(
     }
   }
 
-  LaunchedEffect(playerConnection.player.currentMediaItemIndex) {
+  LaunchedEffect(playerConnection.player.currentMediaItemIndex, isLanRemote, remoteIndex) {
     val index = mediaItemsData.currentIndex
     if (index >= 0 && index != currentItem) {
       thumbnailLazyGridState.scrollToItem(index)
@@ -364,7 +406,7 @@ fun Thumbnail(
 
   Box(modifier = modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
     AnimatedVisibility(
-      visible = error != null,
+      visible = activeError != null,
       enter = fadeIn(),
       exit = fadeOut(),
       modifier =
@@ -373,7 +415,7 @@ fun Thumbnail(
           .padding(top = 56.dp, start = 32.dp, end = 32.dp, bottom = 16.dp)
           .align(Alignment.Center),
     ) {
-      error?.let { playbackError ->
+      activeError?.let { playbackError ->
         PlaybackError(
           error = playbackError,
           retry = {
@@ -387,7 +429,8 @@ fun Thumbnail(
 
     AnimatedVisibility(
       visible =
-        error == null && !(playerBackground == PlayerBackgroundStyle.APPLE_MUSIC && !isLandscape),
+        activeError == null &&
+          !(playerBackground == PlayerBackgroundStyle.APPLE_MUSIC && !isLandscape),
       enter = fadeIn(),
       exit = fadeOut(),
       modifier =
@@ -549,7 +592,7 @@ private fun ThumbnailItem(
   modifier: Modifier = Modifier,
 ) {
   val rotatingThumbnail by rememberPreference(RotatingThumbnailKey, defaultValue = false)
-  val isPlaying by playerConnection.isPlaying.collectAsState()
+  val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
   val isCurrentItem = item.mediaId == currentMediaId
 
   val infiniteTransition = rememberInfiniteTransition(label = "ThumbnailRotation")
@@ -597,14 +640,13 @@ private fun ThumbnailItem(
             alpha = androidx.compose.ui.util.lerp(1f, 0.3f, fraction)
           }
         }
-        .pointerInput(Unit) {
+        .pointerInput(isListenTogetherGuest) {
           detectTapGestures(
             onDoubleTap = { offset ->
               if (isListenTogetherGuest) return@detectTapGestures
 
-              val currentPosition = playerConnection.player.currentPosition
-              val duration = playerConnection.player.duration
-              val skipAmount = 10000
+              val (currentPosition, duration) = playerConnection.effectivePositionAndDuration()
+              val skipAmount = 10000L
 
               val leftBound = size.width * 0.33f
               val rightBound = size.width * 0.66f
@@ -617,19 +659,14 @@ private fun ThumbnailItem(
                   (layoutDirection == LayoutDirection.Rtl && offset.x < leftBound)
 
               if (isLeftSide) {
-                playerConnection.player.seekTo((currentPosition - skipAmount).coerceAtLeast(0))
-                onSeek(context.getString(R.string.seek_backward_dynamic, skipAmount / 1000), true)
+                playerConnection.seekTo((currentPosition - skipAmount).coerceAtLeast(0L))
+                onSeek(context.getString(R.string.seek_backward_dynamic, 10), true)
               } else if (isRightSide) {
-                playerConnection.player.seekTo(
-                  (currentPosition + skipAmount).coerceAtMost(duration),
-                )
-                onSeek(context.getString(R.string.seek_forward_dynamic, skipAmount / 1000), true)
+                val maxPos = if (duration > 0L) duration else Long.MAX_VALUE
+                playerConnection.seekTo((currentPosition + skipAmount).coerceAtMost(maxPos))
+                onSeek(context.getString(R.string.seek_forward_dynamic, 10), true)
               } else {
-                if (playerConnection.player.playWhenReady) {
-                  playerConnection.player.pause()
-                } else {
-                  playerConnection.player.play()
-                }
+                playerConnection.togglePlayPause()
               }
             },
           )

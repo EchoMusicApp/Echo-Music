@@ -144,7 +144,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val httpClient =
     OkHttpClient.Builder()
-      .connectTimeout(900, TimeUnit.MILLISECONDS)
+      .connectTimeout(2500, TimeUnit.MILLISECONDS)
       .readTimeout(4, TimeUnit.SECONDS)
       .writeTimeout(4, TimeUnit.SECONDS)
       .build()
@@ -238,6 +238,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private val _remoteMediaMetadata = MutableStateFlow<MediaMetadata?>(null)
   val remoteMediaMetadata: StateFlow<MediaMetadata?> = _remoteMediaMetadata.asStateFlow()
 
+  private val _remoteQueue = MutableStateFlow<List<MediaMetadata>>(emptyList())
+  val remoteQueue: StateFlow<List<MediaMetadata>> = _remoteQueue.asStateFlow()
+
+  private val _remoteIndex = MutableStateFlow(0)
+  val remoteIndex: StateFlow<Int> = _remoteIndex.asStateFlow()
+
   private val _remoteShuffle = MutableStateFlow(false)
   val remoteShuffle: StateFlow<Boolean> = _remoteShuffle.asStateFlow()
 
@@ -251,6 +257,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
   @Volatile private var lastRemoteSeekMs: Long = 0L
 
   private val peerMap = ConcurrentHashMap<String, LanPeer>()
+  private val resolveLock = Any()
+  private val resolveQueue = ArrayDeque<NsdServiceInfo>()
+  private var resolveInFlight = false
+  private val retriedServices = ConcurrentHashMap.newKeySet<String>()
   private var nsdManager: NsdManager? = null
   private var multicastLock: WifiManager.MulticastLock? = null
   private var serverSocket: ServerSocket? = null
@@ -289,13 +299,19 @@ class LanSyncManager private constructor(private val appContext: Context) {
     }
   }
 
-  fun disconnectRemotePeer() {
+  private fun clearRemotePlaybackState() {
     stopRemotePolling()
     _activeRemotePeer.value = null
     _remoteMediaMetadata.value = null
+    _remoteQueue.value = emptyList()
+    _remoteIndex.value = 0
     _remotePlaying.value = false
     _remotePositionMs.value = 0L
     _remoteDurationMs.value = 0L
+  }
+
+  fun disconnectRemotePeer() {
+    clearRemotePlaybackState()
     _statusMessage.value = "Switched back to this phone"
   }
 
@@ -345,7 +361,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
     }
     _remoteShuffle.value = st.shuffle
     _remoteRepeat.value = st.repeat
-    _remoteMediaMetadata.value = st.current?.let(::dtoToMediaMetadata)
+    val (queueMeta, queueIdx) = resolveRemoteQueueMetadata(st)
+    _remoteQueue.value = queueMeta
+    _remoteIndex.value = queueIdx
+    _remoteMediaMetadata.value = st.current?.let(::dtoToMediaMetadata) ?: queueMeta.getOrNull(queueIdx)
   }
 
   @Synchronized
@@ -424,6 +443,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
     }
     registrationListener = null
     discoveryListener = null
+    synchronized(resolveLock) {
+      resolveQueue.clear()
+      resolveInFlight = false
+    }
+    retriedServices.clear()
     try {
       multicastLock?.takeIf { it.isHeld }?.release()
     } catch (_: Exception) {}
@@ -505,41 +529,82 @@ class LanSyncManager private constructor(private val appContext: Context) {
     }
   }
 
-  @Suppress("DEPRECATION")
   private fun resolvePeer(serviceInfo: NsdServiceInfo) {
-    val nsd = nsdManager ?: return
+    synchronized(resolveLock) {
+      if (resolveQueue.none { it.serviceName == serviceInfo.serviceName }) {
+        resolveQueue.addLast(serviceInfo)
+      }
+      if (!resolveInFlight) {
+        drainResolveQueueLocked()
+      }
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun drainResolveQueueLocked() {
+    val nsd = nsdManager
+    if (nsd == null || !running) {
+      resolveQueue.clear()
+      resolveInFlight = false
+      return
+    }
+    val next = resolveQueue.removeFirstOrNull()
+    if (next == null) {
+      resolveInFlight = false
+      return
+    }
+    resolveInFlight = true
     try {
       nsd.resolveService(
-        serviceInfo,
+        next,
         object : NsdManager.ResolveListener {
           override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
             Log.w(TAG, "Resolve failed for ${info.serviceName}: $errorCode")
+            val shouldRetry =
+              errorCode == NsdManager.FAILURE_ALREADY_ACTIVE && retriedServices.add(info.serviceName)
+            synchronized(resolveLock) {
+              resolveInFlight = false
+              if (shouldRetry && running && resolveQueue.none { it.serviceName == info.serviceName }) {
+                resolveQueue.addLast(info)
+              }
+              drainResolveQueueLocked()
+            }
           }
 
           override fun onServiceResolved(resolved: NsdServiceInfo) {
-            val host = resolved.host?.hostAddress ?: return
-            val port = resolved.port
-            if (port <= 0) return
-            val attrs = resolved.attributes
-            val id =
-              attrs["id"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
-                ?: resolved.serviceName
-            if (id == deviceId) return
-            val name =
-              attrs["name"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
-                ?: resolved.serviceName
-            val platform =
-              attrs["platform"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
-                ?: "desktop"
-            peerMap[id] =
-              LanPeer(id = id, name = name, platform = platform, host = host, port = port)
-            publishPeers()
-            scope.launch { refreshPeerState(peerMap[id] ?: return@launch) }
+            retriedServices.remove(resolved.serviceName)
+            val host = resolved.host?.hostAddress?.let(::normalizeIpv4Literal)
+            if (host != null && resolved.port > 0) {
+              val attrs = resolved.attributes
+              val id =
+                attrs["id"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
+                  ?: resolved.serviceName
+              if (id != deviceId) {
+                val name =
+                  attrs["name"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
+                    ?: resolved.serviceName
+                val platform =
+                  attrs["platform"]?.toString(StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
+                    ?: "desktop"
+                val peer = LanPeer(id = id, name = name, platform = platform, host = host, port = resolved.port)
+                peerMap[id] = peer
+                publishPeers()
+                scope.launch { refreshPeerState(peer) }
+              }
+            }
+            synchronized(resolveLock) {
+              resolveInFlight = false
+              drainResolveQueueLocked()
+            }
           }
         },
       )
     } catch (e: Exception) {
       Log.w(TAG, "resolveService error", e)
+      synchronized(resolveLock) {
+        resolveInFlight = false
+        drainResolveQueueLocked()
+      }
     }
   }
 
@@ -551,15 +616,20 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   private fun localIPv4Address(): String? {
     return try {
-      java.net.NetworkInterface.getNetworkInterfaces()?.toList()?.firstNotNullOfOrNull { iface ->
-        if (!iface.isUp || iface.isLoopback) return@firstNotNullOfOrNull null
-        iface.inetAddresses
+      val candidates =
+        java.net.NetworkInterface.getNetworkInterfaces()
           ?.toList()
-          ?.firstOrNull { addr ->
-            addr is java.net.Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress
+          .orEmpty()
+          .map { iface ->
+            LocalInterfaceCandidate(
+              name = iface.name.orEmpty(),
+              isUp = iface.isUp,
+              isLoopback = iface.isLoopback,
+              isPointToPoint = iface.isPointToPoint,
+              addresses = iface.inetAddresses?.toList().orEmpty().filterIsInstance<java.net.Inet4Address>(),
+            )
           }
-          ?.hostAddress
-      }
+      selectBestLocalIPv4(candidates)
     } catch (_: Exception) {
       null
     }
@@ -590,6 +660,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
         val req = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA)).build()
         httpClient.newCall(req).execute().use { resp ->
           if (resp.isSuccessful) return resp.body.string()
+          lastError = java.io.IOException("HTTP ${resp.code}")
         }
       } catch (e: Exception) {
         lastError = e
@@ -745,10 +816,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   fun continueFromPeer(peer: LanPeer) {
-    stopRemotePolling()
-    _activeRemotePeer.value = null
-    _remoteMediaMetadata.value = null
-    _remotePlaying.value = false
+    clearRemotePlaybackState()
     suppressAutoMirrorUntilMs = System.currentTimeMillis() + 2500L
     scope.launch {
       val st =
@@ -871,18 +939,30 @@ class LanSyncManager private constructor(private val appContext: Context) {
             method == "POST" && path == "/v1/pair/start" -> {
               val obj = JSONObject(bodyStr)
               val id = obj.optString("deviceId")
+              val existing = peerMap[id]
+              val remoteIp =
+                (sock.inetAddress as? java.net.Inet4Address)?.hostAddress
+                  ?: sock.inetAddress?.hostAddress?.substringBefore('%')
+              val resolvedHost =
+                resolveIncomingPairHost(
+                  remoteIp = remoteIp,
+                  payloadHost = obj.optString("host"),
+                  existingHost = existing?.host,
+                )
+              val resolvedPort =
+                obj.optInt("port", 45871).takeIf { it in 1..65535 } ?: existing?.port ?: 45871
               val peer =
-                peerMap[id]
-                  ?: LanPeer(
-                    id = id,
-                    name = obj.optString("deviceName").ifBlank { "Echo Desktop" },
-                    platform = obj.optString("platform", "desktop"),
-                    host =
-                      obj.optString("host").ifBlank {
-                        sock.inetAddress?.hostAddress ?: "127.0.0.1"
-                      },
-                    port = obj.optInt("port", 45871),
-                  )
+                LanPeer(
+                  id = id,
+                  name = obj.optString("deviceName").ifBlank { existing?.name ?: "Echo Desktop" },
+                  platform = obj.optString("platform").ifBlank { existing?.platform ?: "desktop" },
+                  host = resolvedHost,
+                  port = resolvedPort,
+                )
+              if (id.isNotBlank()) {
+                peerMap[id] = peer
+                publishPeers()
+              }
               val exp = obj.optLong("expiresAtMs", System.currentTimeMillis() + 60_000L)
               _incomingPairRequest.value = IncomingPairRequest(peer = peer, expiresAtMs = exp)
               JSONObject().put("ok", true).toString()
@@ -1043,10 +1123,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     playImmediately: Boolean,
     episodes: List<LanEpisodeDto>,
   ): LanPeerState {
-    stopRemotePolling()
-    _activeRemotePeer.value = null
-    _remoteMediaMetadata.value = null
-    _remotePlaying.value = false
+    clearRemotePlaybackState()
     suppressAutoMirrorUntilMs = System.currentTimeMillis() + 2500L
     if (episodes.isNotEmpty()) {
       mergeRemoteEpisodes(episodes)
@@ -1112,15 +1189,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
       isPodcast = m.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
     )
 
-  private fun dtoToMediaMetadata(dto: LanTrackDto) =
-    MediaMetadata(
-      id = dto.videoId,
-      title = dto.title,
-      artists = listOf(MediaMetadata.Artist(id = null, name = dto.artist)),
-      duration = dto.durationSec,
-      thumbnailUrl = dto.thumbnail,
-      musicVideoType = if (dto.isPodcast) MUSIC_VIDEO_TYPE_PODCAST_EPISODE else null,
-    )
+  private fun dtoToMediaMetadata(dto: LanTrackDto) = dto.toMediaMetadataModel()
 
   private fun trackToJson(t: LanTrackDto) =
     JSONObject().apply {
@@ -1234,12 +1303,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   fun startPairing(peer: LanPeer) {
     pairingJob?.cancel()
+    _pairingSession.value = null
     pairingJob = scope.launch {
+      _statusMessage.value = "Sending pairing request to ${peer.name}..."
       while (isActive && _pairedPeerId.value != peer.id) {
         val code = Random.nextInt(100_000, 1_000_000).toString()
         val expiresAt = System.currentTimeMillis() + 60_000L
-        _pairingSession.value =
-          PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
         val payload =
           JSONObject().apply {
             put("deviceId", deviceId)
@@ -1251,8 +1320,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
           }
         try {
           executePostWithFallback(peer, "/v1/pair/start", payload.toString())
+          _pairingSession.value =
+            PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
+          _statusMessage.value = null
         } catch (e: Exception) {
-          _statusMessage.value = "Could not reach ${peer.name}: ${e.message}"
+          _pairingSession.value = null
+          _statusMessage.value =
+            "Could not reach ${peer.name} (${peer.host}:${peer.port}): ${e.message}. Check same Wi-Fi, allow port ${peer.port} in firewall, or connect via USB ADB."
+          return@launch
         }
         for (sec in 59 downTo 0) {
           delay(1000)
@@ -1641,3 +1716,104 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _syncLogs.value = (listOf(line) + _syncLogs.value).take(20)
   }
 }
+
+internal data class LocalInterfaceCandidate(
+  val name: String,
+  val isUp: Boolean,
+  val isLoopback: Boolean,
+  val isPointToPoint: Boolean,
+  val addresses: List<java.net.Inet4Address>,
+)
+
+internal fun isVirtualOrTunnelInterfaceName(lowerName: String): Boolean =
+  lowerName.contains("tun") ||
+    lowerName.contains("tap") ||
+    lowerName.contains("ppp") ||
+    lowerName.contains("wg") ||
+    lowerName.contains("rmnet") ||
+    lowerName.contains("ccmni") ||
+    lowerName.contains("dummy") ||
+    lowerName.startsWith("v4-") ||
+    lowerName.contains("tailscale") ||
+    lowerName.contains("zerotier") ||
+    lowerName.contains("vethernet") ||
+    lowerName.contains("wsl") ||
+    lowerName.contains("docker") ||
+    lowerName.contains("vbox") ||
+    lowerName.contains("vmware")
+
+internal fun selectBestLocalIPv4(candidates: List<LocalInterfaceCandidate>): String? {
+  var bestHost: String? = null
+  var bestScore = Int.MIN_VALUE
+  for (iface in candidates) {
+    if (!iface.isUp || iface.isLoopback) continue
+    val lower = iface.name.lowercase(Locale.ROOT)
+    val virtual = iface.isPointToPoint || isVirtualOrTunnelInterfaceName(lower)
+    for (addr in iface.addresses) {
+      if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress) continue
+      var score = 0
+      if (virtual) score -= 1000
+      if (
+        lower.startsWith("wlan") ||
+          lower.startsWith("wifi") ||
+          lower.startsWith("eth") ||
+          lower.startsWith("en")
+      ) {
+        score += 50
+      }
+      if (addr.isSiteLocalAddress) {
+        score += 20
+        val b = addr.address
+        if ((b[0].toInt() and 0xFF) == 192 && (b[1].toInt() and 0xFF) == 168) {
+          score += 10
+        }
+      }
+      if (bestHost == null || score > bestScore) {
+        bestHost = addr.hostAddress
+        bestScore = score
+      }
+    }
+  }
+  return bestHost
+}
+
+internal fun normalizeIpv4Literal(rawHost: String?): String? {
+  val trimmed = rawHost?.trim()?.substringBefore('%')?.takeIf { it.isNotEmpty() } ?: return null
+  val parts = trimmed.split('.')
+  if (parts.size != 4) return null
+  for (p in parts) {
+    val n = p.toIntOrNull() ?: return null
+    if (n !in 0..255) return null
+  }
+  if (trimmed == "0.0.0.0" || trimmed.startsWith("169.254.")) return null
+  return trimmed
+}
+
+internal fun LanTrackDto.toMediaMetadataModel(): MediaMetadata =
+  MediaMetadata(
+    id = videoId,
+    title = title,
+    artists = listOf(MediaMetadata.Artist(id = null, name = artist)),
+    duration = durationSec,
+    thumbnailUrl = thumbnail,
+    musicVideoType = if (isPodcast) MUSIC_VIDEO_TYPE_PODCAST_EPISODE else null,
+  )
+
+internal fun resolveRemoteQueueMetadata(state: LanPeerState): Pair<List<MediaMetadata>, Int> {
+  val queueMeta =
+    if (state.queue.isNotEmpty()) state.queue.map { it.toMediaMetadataModel() }
+    else listOfNotNull(state.current?.toMediaMetadataModel())
+  val index =
+    if (queueMeta.isEmpty()) 0 else state.index.coerceIn(0, queueMeta.lastIndex)
+  return queueMeta to index
+}
+
+internal fun resolveIncomingPairHost(
+  remoteIp: String?,
+  payloadHost: String?,
+  existingHost: String?,
+): String =
+  normalizeIpv4Literal(remoteIp)
+    ?: normalizeIpv4Literal(payloadHost)
+    ?: existingHost?.takeIf { it.isNotBlank() }
+    ?: "127.0.0.1"

@@ -42,6 +42,8 @@ class MusicFlowCoordinator(
 
   fun ownsPlayback(): Boolean = session.queueHandle?.let(player::ownsQueue) == true
 
+  fun currentBlock(): TakeoverBlock? = player.takeoverBlock()
+
   fun select(
     requestId: Long,
     songId: String,
@@ -51,6 +53,10 @@ class MusicFlowCoordinator(
     if (requestId < latestRequestId) return MusicFlowPlaybackStatus.Switching
     if (player.currentMediaId() == songId) return MusicFlowPlaybackStatus.Synced
 
+    player.takeoverBlock()?.let {
+      return MusicFlowPlaybackStatus.Blocked(it)
+    }
+
     val handle = session.queueHandle
     if (handle != null && player.ownsQueue(handle)) {
       val queueIndex = player.queueMediaIds().indexOf(songId)
@@ -58,10 +64,6 @@ class MusicFlowCoordinator(
         player.seekTo(queueIndex, playWhenReady)
         return MusicFlowPlaybackStatus.Switching
       }
-    }
-
-    player.takeoverBlock()?.let {
-      return MusicFlowPlaybackStatus.Blocked(it)
     }
 
     val items = session.state.value.items

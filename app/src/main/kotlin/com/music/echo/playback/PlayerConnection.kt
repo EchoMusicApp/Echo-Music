@@ -142,9 +142,20 @@ class PlayerConnection(
       )
 
   val mediaMetadata = MutableStateFlow(player.currentMetadata)
+  val effectiveMediaMetadata: kotlinx.coroutines.flow.StateFlow<echo.music.iad1tya.models.MediaMetadata?> =
+    combine(mediaMetadata, lanSync.isRemoteControlling, lanSync.remoteMediaMetadata) {
+        local,
+        isLanRemote,
+        lanMeta ->
+        if (isLanRemote) (lanMeta ?: local) else local
+      }
+      .stateIn(scope, SharingStarted.Lazily, player.currentMetadata)
   val currentSong = mediaMetadata.flatMapLatest { database.song(it?.id) }
   val currentLyrics = mediaMetadata.flatMapLatest { mediaMetadata ->
     database.lyrics(mediaMetadata?.id)
+  }
+  val effectiveCurrentLyrics = effectiveMediaMetadata.flatMapLatest { meta ->
+    database.lyrics(meta?.id)
   }
   val currentFormat = mediaMetadata.flatMapLatest { mediaMetadata ->
     database.format(mediaMetadata?.id)
@@ -247,6 +258,17 @@ class PlayerConnection(
     Timber.tag(TAG).d("Attached to new player instance: $newPlayer")
 
     startSponsorBlockPolling()
+  }
+
+  fun effectivePositionAndDuration(): Pair<Long, Long> {
+    val castHandler = service.castConnectionHandler
+    return when {
+      castHandler?.isCasting?.value == true ->
+        castHandler.castPosition.value to castHandler.castDuration.value
+      lanSync.isRemoteControlling.value ->
+        lanSync.remotePositionMs.value to lanSync.remoteDurationMs.value
+      else -> player.currentPosition to player.duration
+    }
   }
 
   fun playQueue(queue: Queue) {

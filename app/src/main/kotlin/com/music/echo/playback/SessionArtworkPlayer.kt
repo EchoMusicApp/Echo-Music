@@ -4,8 +4,11 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
+import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -19,9 +22,31 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ForwardingTimeline
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import echo.music.iad1tya.R
 import echo.music.iad1tya.utils.AutomotiveArtwork.withAutomotiveArtworkUri
+
+/** Narrow proxy allowing [SessionArtworkPlayer] to expose an active remote device session. */
+interface RemotePlaybackProxy {
+  val isActive: Boolean
+  val currentMediaItem: MediaItem?
+  val mediaMetadata: MediaMetadata?
+  val isPlaying: Boolean
+  val positionMs: Long
+  val durationMs: Long
+
+  fun play()
+
+  fun pause()
+
+  fun next()
+
+  fun previous()
+
+  fun seekTo(positionMs: Long)
+}
 
 /**
  * The player exposed through the [androidx.media3.session.MediaSession].
@@ -36,10 +61,12 @@ import echo.music.iad1tya.utils.AutomotiveArtwork.withAutomotiveArtworkUri
  * header instead of an unnamed list, and adds the current song's synced lyrics as `lyricInfo` for
  * ColorOS / OxygenOS lock-screen and AOD lyrics (see [OplusLyricInfo]).
  */
+@OptIn(UnstableApi::class)
 class SessionArtworkPlayer(
   private val context: Context,
   player: Player,
   private val lyricInfo: SessionLyricInfo? = null,
+  private val remoteProxy: RemotePlaybackProxy? = null,
 ) : ForwardingPlayer(player) {
 
   private val listeners = HashMap<Player.Listener, Player.Listener>()
@@ -47,8 +74,16 @@ class SessionArtworkPlayer(
   /** Last timeline seen and its wrapper, so repeated reads reuse mapped items. */
   private var lastSourceTimeline: Timeline? = null
   private var lastMappedTimeline: Timeline? = null
+  private var lastMappedRemoteMediaId: String? = null
+  private var lastMappedRemoteActive: Boolean = false
 
-  override fun getMediaMetadata(): MediaMetadata = sessionMetadata(super.getMediaMetadata())
+  private fun activeRemote(): RemotePlaybackProxy? = remoteProxy?.takeIf { it.isActive }
+
+  override fun getMediaMetadata(): MediaMetadata {
+    val remote = activeRemote()
+    val raw = remote?.mediaMetadata ?: super.getMediaMetadata()
+    return sessionMetadata(raw)
+  }
 
   /**
    * ExoPlayer merges the item's metadata with the metadata inside the stream, and Media3 prefers
@@ -71,7 +106,8 @@ class SessionArtworkPlayer(
    * to any existing station) that alternates with every new payload.
    */
   private fun withLyricInfo(metadata: MediaMetadata): MediaMetadata {
-    val info = lyricInfo?.current(super.getCurrentMediaItem()?.mediaId) ?: return metadata
+    val mediaId = (activeRemote()?.currentMediaItem ?: super.getCurrentMediaItem())?.mediaId
+    val info = lyricInfo?.current(mediaId) ?: return metadata
     val extras =
       Bundle(metadata.extras ?: Bundle()).apply {
         putString(OplusLyricInfo.METADATA_KEY, info.json)
@@ -83,37 +119,201 @@ class SessionArtworkPlayer(
       .build()
   }
 
-  private fun playerMediaMetadata(): MediaMetadata = super.getMediaMetadata()
+  private fun playerMediaMetadata(): MediaMetadata =
+    activeRemote()?.mediaMetadata ?: super.getMediaMetadata()
 
   /** Republishes the session metadata after [SessionLyricInfo] changed. */
   fun onLyricInfoChanged() {
     val dispatch = Runnable {
       val metadata = playerMediaMetadata()
-      listeners.values.toList().forEach { it.onMediaMetadataChanged(metadata) }
+      listeners.keys.toList().forEach { it.onMediaMetadataChanged(sessionMetadata(metadata)) }
+    }
+    if (Looper.myLooper() == applicationLooper) dispatch.run()
+    else Handler(applicationLooper).post(dispatch)
+  }
+
+  /** Republishes metadata, playback state, and commands when remote control state changes. */
+  fun onRemotePlaybackChanged() {
+    val dispatch = Runnable {
+      lastMappedTimeline = null
+      val mappedMeta = mediaMetadata
+      val mappedItem = currentMediaItem
+      val mappedTimeline = currentTimeline
+      val playing = isPlaying
+      val state = playbackState
+      val cmds = availableCommands
+      val events =
+        Player.Events(
+          FlagSet.Builder()
+            .addAll(
+              Player.EVENT_MEDIA_METADATA_CHANGED,
+              Player.EVENT_MEDIA_ITEM_TRANSITION,
+              Player.EVENT_TIMELINE_CHANGED,
+              Player.EVENT_PLAY_WHEN_READY_CHANGED,
+              Player.EVENT_PLAYBACK_STATE_CHANGED,
+              Player.EVENT_IS_PLAYING_CHANGED,
+              Player.EVENT_AVAILABLE_COMMANDS_CHANGED,
+              Player.EVENT_POSITION_DISCONTINUITY,
+            )
+            .build(),
+        )
+      listeners.keys.toList().forEach { delegate ->
+        delegate.onAvailableCommandsChanged(cmds)
+        delegate.onTimelineChanged(mappedTimeline, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED)
+        delegate.onMediaItemTransition(mappedItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        delegate.onMediaMetadataChanged(mappedMeta)
+        delegate.onPlaybackStateChanged(state)
+        delegate.onPlayWhenReadyChanged(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+        delegate.onIsPlayingChanged(playing)
+        delegate.onEvents(this, events)
+      }
     }
     if (Looper.myLooper() == applicationLooper) dispatch.run()
     else Handler(applicationLooper).post(dispatch)
   }
 
   override fun getCurrentMediaItem(): MediaItem? =
-    super.getCurrentMediaItem()?.withAutomotiveArtworkUri(context)
+    (activeRemote()?.currentMediaItem ?: super.getCurrentMediaItem())?.withAutomotiveArtworkUri(
+      context,
+    )
 
-  override fun getMediaItemAt(index: Int): MediaItem =
-    super.getMediaItemAt(index).withAutomotiveArtworkUri(context)
+  override fun getMediaItemAt(index: Int): MediaItem {
+    val remoteItem = activeRemote()?.currentMediaItem
+    val isCurrentRemoteSlot =
+      remoteItem != null &&
+        ((super.getCurrentTimeline().isEmpty && index == 0) ||
+          index == super.getCurrentMediaItemIndex())
+    return if (isCurrentRemoteSlot) {
+      remoteItem!!.withAutomotiveArtworkUri(context)
+    } else {
+      super.getMediaItemAt(index).withAutomotiveArtworkUri(context)
+    }
+  }
+
+  override fun getMediaItemCount(): Int =
+    if (activeRemote()?.currentMediaItem != null && super.getMediaItemCount() == 0) 1
+    else super.getMediaItemCount()
+
+  override fun getCurrentMediaItemIndex(): Int =
+    if (activeRemote()?.currentMediaItem != null && super.getCurrentMediaItemIndex() == C.INDEX_UNSET) 0
+    else super.getCurrentMediaItemIndex()
 
   override fun getCurrentTimeline(): Timeline = mapTimeline(super.getCurrentTimeline())
+
+  override fun getPlayWhenReady(): Boolean = activeRemote()?.isPlaying ?: super.getPlayWhenReady()
+
+  override fun getPlaybackState(): Int =
+    if (activeRemote() != null) Player.STATE_READY else super.getPlaybackState()
+
+  override fun isPlaying(): Boolean = activeRemote()?.isPlaying ?: super.isPlaying()
+
+  override fun getDuration(): Long =
+    activeRemote()?.let { it.durationMs.takeIf { d -> d > 0 } ?: C.TIME_UNSET }
+      ?: super.getDuration()
+
+  override fun getCurrentPosition(): Long = activeRemote()?.positionMs ?: super.getCurrentPosition()
+
+  override fun getContentPosition(): Long = activeRemote()?.positionMs ?: super.getContentPosition()
+
+  override fun getBufferedPosition(): Long =
+    activeRemote()?.positionMs ?: super.getBufferedPosition()
+
+  override fun getContentBufferedPosition(): Long =
+    activeRemote()?.positionMs ?: super.getContentBufferedPosition()
+
+  override fun getAvailableCommands(): Player.Commands {
+    val base = super.getAvailableCommands()
+    if (activeRemote() == null) return base
+    return base
+      .buildUpon()
+      .addAll(
+        Player.COMMAND_PLAY_PAUSE,
+        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+        Player.COMMAND_SEEK_BACK,
+        Player.COMMAND_SEEK_FORWARD,
+        Player.COMMAND_SEEK_TO_PREVIOUS,
+        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_NEXT,
+        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_GET_TIMELINE,
+        Player.COMMAND_GET_METADATA,
+      )
+      .build()
+  }
+
+  override fun isCommandAvailable(command: Int): Boolean =
+    if (activeRemote() != null) availableCommands.contains(command)
+    else super.isCommandAvailable(command)
+
+  override fun hasNextMediaItem(): Boolean =
+    if (activeRemote() != null) true else super.hasNextMediaItem()
+
+  override fun hasPreviousMediaItem(): Boolean =
+    if (activeRemote() != null) true else super.hasPreviousMediaItem()
+
+  override fun play() {
+    activeRemote()?.play() ?: super.play()
+  }
+
+  override fun pause() {
+    activeRemote()?.pause() ?: super.pause()
+  }
+
+  override fun setPlayWhenReady(playWhenReady: Boolean) {
+    val remote = activeRemote()
+    if (remote != null) {
+      if (playWhenReady) remote.play() else remote.pause()
+    } else {
+      super.setPlayWhenReady(playWhenReady)
+    }
+  }
+
+  override fun seekTo(positionMs: Long) {
+    activeRemote()?.seekTo(positionMs) ?: super.seekTo(positionMs)
+  }
+
+  override fun seekToDefaultPosition() {
+    activeRemote()?.seekTo(0L) ?: super.seekToDefaultPosition()
+  }
+
+  override fun seekBack() {
+    val remote = activeRemote()
+    if (remote != null) {
+      remote.seekTo((remote.positionMs - seekBackIncrement).coerceAtLeast(0L))
+    } else {
+      super.seekBack()
+    }
+  }
+
+  override fun seekForward() {
+    val remote = activeRemote()
+    if (remote != null) {
+      val max = remote.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+      remote.seekTo((remote.positionMs + seekForwardIncrement).coerceAtMost(max))
+    } else {
+      super.seekForward()
+    }
+  }
 
   // After a playback error the player is idle, and a skip from Android Auto only
   // moved the position: the next track never started and Auto kept showing the
   // error. Skips from the session restart playback in that case.
-  override fun seekToNext() = seekRecoveringFromError { super.seekToNext() }
+  override fun seekToNext() {
+    activeRemote()?.next() ?: seekRecoveringFromError { super.seekToNext() }
+  }
 
-  override fun seekToNextMediaItem() = seekRecoveringFromError { super.seekToNextMediaItem() }
+  override fun seekToNextMediaItem() {
+    activeRemote()?.next() ?: seekRecoveringFromError { super.seekToNextMediaItem() }
+  }
 
-  override fun seekToPrevious() = seekRecoveringFromError { super.seekToPrevious() }
+  override fun seekToPrevious() {
+    activeRemote()?.previous() ?: seekRecoveringFromError { super.seekToPrevious() }
+  }
 
-  override fun seekToPreviousMediaItem() = seekRecoveringFromError {
-    super.seekToPreviousMediaItem()
+  override fun seekToPreviousMediaItem() {
+    activeRemote()?.previous() ?: seekRecoveringFromError { super.seekToPreviousMediaItem() }
   }
 
   override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekRecoveringFromError {
@@ -147,16 +347,36 @@ class SessionArtworkPlayer(
   }
 
   private fun mapTimeline(timeline: Timeline): Timeline {
-    if (timeline.isEmpty) return timeline
-    if (timeline === lastSourceTimeline) return lastMappedTimeline ?: timeline
-    val mapped = ArtworkTimeline(timeline)
+    val remote = activeRemote()
+    val remoteItem = remote?.currentMediaItem?.withAutomotiveArtworkUri(context)
+    val remoteActive = remote != null && remoteItem != null
+    val remoteMediaId = remoteItem?.mediaId
+    if (timeline.isEmpty) {
+      if (!remoteActive) return timeline
+      val durationUs = remote!!.durationMs.takeIf { it > 0 }?.let { it * 1000L } ?: C.TIME_UNSET
+      return SinglePeriodTimeline(durationUs, true, false, false, null, remoteItem!!)
+    }
+    if (
+      timeline === lastSourceTimeline &&
+        lastMappedTimeline != null &&
+        lastMappedRemoteActive == remoteActive &&
+        lastMappedRemoteMediaId == remoteMediaId
+    ) {
+      return lastMappedTimeline!!
+    }
+    val mapped = ArtworkTimeline(timeline, if (remoteActive) remoteItem else null)
     lastSourceTimeline = timeline
     lastMappedTimeline = mapped
+    lastMappedRemoteActive = remoteActive
+    lastMappedRemoteMediaId = remoteMediaId
     return mapped
   }
 
   /** Rewrites the artwork of every window's item; mapped items are cached per index. */
-  private inner class ArtworkTimeline(timeline: Timeline) : ForwardingTimeline(timeline) {
+  private inner class ArtworkTimeline(
+    timeline: Timeline,
+    private val activeRemoteItem: MediaItem?,
+  ) : ForwardingTimeline(timeline) {
     private val mappedItems = arrayOfNulls<MediaItem>(timeline.windowCount)
 
     override fun getWindow(
@@ -165,6 +385,10 @@ class SessionArtworkPlayer(
       defaultPositionProjectionUs: Long,
     ): Window {
       super.getWindow(windowIndex, window, defaultPositionProjectionUs)
+      if (activeRemoteItem != null && windowIndex == currentWindowIndexSafe()) {
+        window.mediaItem = activeRemoteItem
+        return window
+      }
       val source = window.mediaItem
       val cached = mappedItems[windowIndex]
       window.mediaItem =
@@ -175,6 +399,13 @@ class SessionArtworkPlayer(
         }
       return window
     }
+
+    private fun currentWindowIndexSafe(): Int =
+      try {
+        this@SessionArtworkPlayer.currentMediaItemIndex
+      } catch (_: Exception) {
+        C.INDEX_UNSET
+      }
   }
 
   /**
@@ -187,21 +418,30 @@ class SessionArtworkPlayer(
    */
   @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
   private inner class MappingListener(private val delegate: Player.Listener) : Player.Listener {
-    override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) =
-      delegate.onMediaMetadataChanged(sessionMetadata(mediaMetadata))
+    private fun suppressLocal(): Boolean = activeRemote() != null
+
+    override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+      if (!suppressLocal()) delegate.onMediaMetadataChanged(sessionMetadata(mediaMetadata))
+    }
 
     // Every timeline change must reach the session: source updates carry the
     // duration of a manually chosen track, which Auto needs for its progress bar.
-    override fun onTimelineChanged(timeline: Timeline, reason: Int) =
-      delegate.onTimelineChanged(mapTimeline(timeline), reason)
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+      if (!suppressLocal()) delegate.onTimelineChanged(mapTimeline(timeline), reason)
+    }
 
     override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) =
       delegate.onPlaylistMetadataChanged(playlistMetadata)
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) =
-      delegate.onMediaItemTransition(mediaItem?.withAutomotiveArtworkUri(context), reason)
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      if (!suppressLocal()) {
+        delegate.onMediaItemTransition(mediaItem?.withAutomotiveArtworkUri(context), reason)
+      }
+    }
 
-    override fun onEvents(player: Player, events: Player.Events) = delegate.onEvents(player, events)
+    override fun onEvents(player: Player, events: Player.Events) {
+      if (!suppressLocal()) delegate.onEvents(player, events)
+    }
 
     override fun onTracksChanged(tracks: Tracks) = delegate.onTracksChanged(tracks)
 
@@ -209,25 +449,31 @@ class SessionArtworkPlayer(
 
     override fun onLoadingChanged(isLoading: Boolean) = delegate.onLoadingChanged(isLoading)
 
-    override fun onAvailableCommandsChanged(availableCommands: Player.Commands) =
-      delegate.onAvailableCommandsChanged(availableCommands)
+    override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+      if (!suppressLocal()) delegate.onAvailableCommandsChanged(availableCommands)
+    }
 
     override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) =
       delegate.onTrackSelectionParametersChanged(parameters)
 
-    override fun onPlayerStateChanged(playWhenReady: Boolean, playbackState: Int) =
-      delegate.onPlayerStateChanged(playWhenReady, playbackState)
+    override fun onPlayerStateChanged(playWhenReady: Boolean, playbackState: Int) {
+      if (!suppressLocal()) delegate.onPlayerStateChanged(playWhenReady, playbackState)
+    }
 
-    override fun onPlaybackStateChanged(playbackState: Int) =
-      delegate.onPlaybackStateChanged(playbackState)
+    override fun onPlaybackStateChanged(playbackState: Int) {
+      if (!suppressLocal()) delegate.onPlaybackStateChanged(playbackState)
+    }
 
-    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) =
-      delegate.onPlayWhenReadyChanged(playWhenReady, reason)
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+      if (!suppressLocal()) delegate.onPlayWhenReadyChanged(playWhenReady, reason)
+    }
 
     override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) =
       delegate.onPlaybackSuppressionReasonChanged(playbackSuppressionReason)
 
-    override fun onIsPlayingChanged(isPlaying: Boolean) = delegate.onIsPlayingChanged(isPlaying)
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+      if (!suppressLocal()) delegate.onIsPlayingChanged(isPlaying)
+    }
 
     override fun onRepeatModeChanged(repeatMode: Int) = delegate.onRepeatModeChanged(repeatMode)
 
@@ -239,13 +485,19 @@ class SessionArtworkPlayer(
     override fun onPlayerErrorChanged(error: PlaybackException?) =
       delegate.onPlayerErrorChanged(error)
 
-    override fun onPositionDiscontinuity(reason: Int) = delegate.onPositionDiscontinuity(reason)
+    override fun onPositionDiscontinuity(reason: Int) {
+      if (!suppressLocal()) delegate.onPositionDiscontinuity(reason)
+    }
 
     override fun onPositionDiscontinuity(
       oldPosition: Player.PositionInfo,
       newPosition: Player.PositionInfo,
       reason: Int,
-    ) = delegate.onPositionDiscontinuity(oldPosition.mapped(), newPosition.mapped(), reason)
+    ) {
+      if (!suppressLocal()) {
+        delegate.onPositionDiscontinuity(oldPosition.mapped(), newPosition.mapped(), reason)
+      }
+    }
 
     private fun Player.PositionInfo.mapped(): Player.PositionInfo =
       Player.PositionInfo(
