@@ -14,7 +14,7 @@ class PlayerConnectionMusicFlowPlayer(
   private val service: MusicService
     get() = connection.service
 
-  override fun currentMediaId(): String? = connection.player.currentMediaItem?.mediaId
+  override fun currentMediaId(): String? = connection.effectiveMediaMetadata.value?.id
 
   override fun queueMediaIds(): List<String> {
     val player = connection.player
@@ -29,6 +29,7 @@ class PlayerConnectionMusicFlowPlayer(
     when {
       connection.shouldBlockPlaybackChanges?.invoke() == true -> TakeoverBlock.LISTEN_TOGETHER_GUEST
       service.castConnectionHandler?.isCasting?.value == true -> TakeoverBlock.CASTING
+      connection.lanSync.isRemoteControlling.value -> TakeoverBlock.ECHO_CONNECT
       else -> null
     }
 
@@ -67,5 +68,5 @@ class PlayerConnectionMusicFlowPlayer(
       service.restoreQueueSnapshot(snapshot, playWhenReady)
   }
 
-  override fun isPlaying(): Boolean = connection.isPlaying.value
+  override fun isPlaying(): Boolean = connection.isEffectivelyPlaying.value
 }

@@ -21,6 +21,7 @@ import echo.music.iad1tya.musicflow.MusicFlowSession
 import echo.music.iad1tya.musicflow.MusicFlowSource
 import echo.music.iad1tya.musicflow.MusicFlowUiState
 import echo.music.iad1tya.musicflow.PlayerConnectionMusicFlowPlayer
+import echo.music.iad1tya.musicflow.TakeoverBlock
 import echo.music.iad1tya.musicflow.toMusicFlowSongItem
 import echo.music.iad1tya.musicflow.trackKey
 import echo.music.iad1tya.playback.PlayerConnection
@@ -120,13 +121,13 @@ constructor(
             playWhenReady = request.playWhenReady,
             autoNext = preferences.value.autoNext,
           )
-        refreshStatus(playerConnection.player.currentMediaItem?.mediaId, flowCoordinator)
+        refreshStatus(playerConnection.effectiveMediaMetadata.value?.id, flowCoordinator)
         canRestore.value = flowCoordinator.canRestorePreviousQueue()
       }
     }
 
     attachedJobs += viewModelScope.launch {
-      playerConnection.mediaMetadata
+      playerConnection.effectiveMediaMetadata
         .map { it?.id }
         .distinctUntilChanged()
         .collect { mediaId -> onActiveMediaChanged(mediaId, flowCoordinator) }
@@ -136,7 +137,13 @@ constructor(
       playerConnection.service.activeQueue.collect {
         flowCoordinator.invalidateIfSuperseded()
         canRestore.value = flowCoordinator.canRestorePreviousQueue()
-        refreshStatus(playerConnection.player.currentMediaItem?.mediaId, flowCoordinator)
+        refreshStatus(playerConnection.effectiveMediaMetadata.value?.id, flowCoordinator)
+      }
+    }
+
+    attachedJobs += viewModelScope.launch {
+      playerConnection.lanSync.isRemoteControlling.collect {
+        refreshStatus(playerConnection.effectiveMediaMetadata.value?.id, flowCoordinator)
       }
     }
 
@@ -146,7 +153,7 @@ constructor(
 
     attachedJobs += viewModelScope.launch {
       combine(
-          playerConnection.mediaMetadata.distinctUntilChangedBy { it?.id },
+          playerConnection.effectiveMediaMetadata.distinctUntilChangedBy { it?.id },
           preferences.map { it.lyrics && !it.dataSaver }.distinctUntilChanged(),
         ) { metadata, enabled ->
           metadata.takeIf { enabled }
@@ -155,7 +162,7 @@ constructor(
     }
 
     attachedJobs += viewModelScope.launch {
-      playerConnection.isPlaying.collect { isPlaying ->
+      playerConnection.isEffectivelyPlaying.collect { isPlaying ->
         if (isPlaying) consecutiveFailures = 0
       }
     }
@@ -188,17 +195,18 @@ constructor(
     connection = null
   }
 
+  private fun PlayerConnection.activeNowPlayingItem(): MusicFlowItem? =
+    effectiveMediaMetadata.value
+      ?.takeIf { lanSync.isRemoteControlling.value || player.mediaItemCount > 0 }
+      ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
+
   private suspend fun enter(
     playerConnection: PlayerConnection,
     flowCoordinator: MusicFlowCoordinator,
   ) {
-    val nowPlaying =
-      playerConnection.mediaMetadata.value
-        ?.takeIf { playerConnection.player.mediaItemCount > 0 }
-        ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
-    session.start(nowPlaying)
+    session.start(playerConnection.activeNowPlayingItem())
 
-    val currentId = playerConnection.player.currentMediaItem?.mediaId
+    val currentId = playerConnection.effectiveMediaMetadata.value?.id
     val playingIndex = session.indexOf(currentId)
     if (flowCoordinator.ownsPlayback() && playingIndex >= 0) {
       session.select(playingIndex)
@@ -208,7 +216,7 @@ constructor(
 
     val selected = uiState.value.selectedSongId ?: return
     val prefs = preferences.first()
-    if (prefs.autoplay && !playerConnection.isPlaying.value && currentId != selected) {
+    if (prefs.autoplay && !playerConnection.isEffectivelyPlaying.value && currentId != selected) {
       request(selected, playWhenReady = true)
     }
     prefetchIfNeeded()
@@ -232,7 +240,7 @@ constructor(
   fun togglePlayPause() {
     val playerConnection = connection ?: return
     val selected = uiState.value.selectedSongId ?: return
-    if (playerConnection.player.currentMediaItem?.mediaId == selected) {
+    if (playerConnection.effectiveMediaMetadata.value?.id == selected) {
       playerConnection.togglePlayPause()
     } else {
       request(selected, playWhenReady = true)
@@ -251,20 +259,15 @@ constructor(
   fun retryPlayback() {
     consecutiveFailures = 0
     val selected = uiState.value.selectedSongId ?: return
-    connection?.play()
+    if (connection?.lanSync?.isRemoteControlling?.value != true) {
+      connection?.play()
+    }
     request(selected, playWhenReady = true)
   }
 
   fun retryFeed() {
     viewModelScope.launch {
-      val playerConnection = connection
-      val nowPlaying =
-        playerConnection
-          ?.mediaMetadata
-          ?.value
-          ?.takeIf { playerConnection.player.mediaItemCount > 0 }
-          ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
-      session.reset(nowPlaying)
+      session.reset(connection?.activeNowPlayingItem())
     }
   }
 
@@ -338,7 +341,14 @@ constructor(
         selected != null && mediaId == selected -> {
           MusicFlowPlaybackStatus.Synced
         }
-        current is MusicFlowPlaybackStatus.Blocked -> current
+        current is MusicFlowPlaybackStatus.Blocked -> {
+          val activeBlock = flowCoordinator.currentBlock()
+          when {
+            activeBlock != null -> MusicFlowPlaybackStatus.Blocked(activeBlock)
+            mediaId == null -> MusicFlowPlaybackStatus.Idle
+            else -> MusicFlowPlaybackStatus.ExternalOverride
+          }
+        }
         current == MusicFlowPlaybackStatus.Switching && flowCoordinator.ownsPlayback() -> current
         mediaId == null -> MusicFlowPlaybackStatus.Idle
         else -> MusicFlowPlaybackStatus.ExternalOverride

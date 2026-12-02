@@ -453,10 +453,63 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
   val currentMediaMetadata = MutableStateFlow<echo.music.iad1tya.models.MediaMetadata?>(null)
+  private val lanSync by lazy { echo.music.iad1tya.lansync.LanSyncManager.getInstance(this) }
   private val currentSong =
     currentMediaMetadata
       .flatMapLatest { mediaMetadata -> database.song(mediaMetadata?.id) }
       .stateIn(scope, SharingStarted.Lazily, null)
+  private val currentRemoteSong by lazy {
+    lanSync.remoteMediaMetadata
+      .flatMapLatest { mediaMetadata -> database.song(mediaMetadata?.id) }
+      .stateIn(scope, SharingStarted.Lazily, null)
+  }
+
+  private val remotePlaybackProxy =
+    object : RemotePlaybackProxy {
+      override val isActive: Boolean
+        get() = lanSync.isRemoteControlling.value && lanSync.remoteMediaMetadata.value != null
+
+      override val currentMediaItem: MediaItem?
+        get() = lanSync.remoteMediaMetadata.value?.toMediaItem()
+
+      override val mediaMetadata: androidx.media3.common.MediaMetadata?
+        get() = lanSync.remoteMediaMetadata.value?.toMediaItem()?.mediaMetadata
+
+      override val isPlaying: Boolean
+        get() = lanSync.remotePlaying.value
+
+      override val positionMs: Long
+        get() = lanSync.remotePositionMs.value
+
+      override val durationMs: Long
+        get() = lanSync.remoteDurationMs.value
+
+      override fun play() = lanSync.playRemote()
+
+      override fun pause() = lanSync.pauseRemote()
+
+      override fun next() = lanSync.nextRemote()
+
+      override fun previous() = lanSync.previousRemote()
+
+      override fun seekTo(positionMs: Long) = lanSync.seekRemote(positionMs)
+    }
+
+  private fun createSessionArtworkPlayer(target: Player): SessionArtworkPlayer =
+    SessionArtworkPlayer(this, target, sessionLyricInfo, remotePlaybackProxy)
+
+  private fun isLanRemotePlaying(): Boolean =
+    lanSync.isRemoteControlling.value && lanSync.remotePlaying.value
+
+  private fun effectiveIsPlaying(): Boolean =
+    if (lanSync.isRemoteControlling.value) lanSync.remotePlaying.value else player.isPlaying
+
+  private fun lanRemoteRepeatMode(): Int =
+    when (lanSync.remoteRepeat.value) {
+      "one" -> REPEAT_MODE_ONE
+      "all" -> REPEAT_MODE_ALL
+      else -> REPEAT_MODE_OFF
+    }
   private val currentFormat = currentMediaMetadata.flatMapLatest { mediaMetadata ->
     database.format(mediaMetadata?.id)
   }
@@ -886,7 +939,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaSession =
       MediaLibrarySession.Builder(
           this,
-          SessionArtworkPlayer(this, player, sessionLyricInfo),
+          createSessionArtworkPlayer(player),
           mediaLibrarySessionCallback,
         )
         .setSessionActivity(
@@ -1130,8 +1183,40 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     currentSong.debounce(1000).collect(scope) { song ->
       updateNotification()
-      updateWidgetUI(player.isPlaying)
+      updateWidgetUI(effectiveIsPlaying())
     }
+
+    var wasLanRemoteActive = false
+    combine(
+        lanSync.isRemoteControlling,
+        lanSync.remoteMediaMetadata,
+        lanSync.remotePlaying,
+        lanSync.remoteShuffle,
+        lanSync.remoteRepeat,
+        currentRemoteSong,
+      ) { values ->
+        val isRemote = values[0] as Boolean
+        val remoteMeta = values[1] as? echo.music.iad1tya.models.MediaMetadata
+        isRemote to remoteMeta
+      }
+      .collect(scope) { (isRemote, remoteMeta) ->
+        if (!isRemote && !wasLanRemoteActive) return@collect
+        wasLanRemoteActive = isRemote
+        remoteMeta?.thumbnailUrl?.toUri()?.let { sessionBitmapLoader.prefetch(it) }
+        if (isRemote) {
+          val queue = lanSync.remoteQueue.value
+          val idx = lanSync.remoteIndex.value
+          queue.drop(idx + 1).take(2).forEach { next ->
+            next.thumbnailUrl?.toUri()?.let { sessionBitmapLoader.prefetch(it) }
+          }
+        }
+        if (::mediaSession.isInitialized) {
+          (mediaSession.player as? SessionArtworkPlayer)?.onRemotePlaybackChanged()
+        }
+        updateNotification()
+        updateWidgetUI(effectiveIsPlaying())
+        if (player.isPlaying || isLanRemotePlaying()) startWidgetUpdates() else stopWidgetUpdates()
+      }
 
     combine(
         currentMediaMetadata.distinctUntilChangedBy { it?.id },
@@ -2194,16 +2279,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * and shuffle come first.
    */
   private fun updateNotification() {
-    if (isCurrentEpisode) {
+    val isLanRemote = lanSync.isRemoteControlling.value
+    if (!isLanRemote && isCurrentEpisode) {
       mediaSession.setCustomLayout(episodePlayerButtons())
       return
     }
+    val activeSong = if (isLanRemote) currentRemoteSong.value else currentSong.value
+    val activeShuffle = if (isLanRemote) lanSync.remoteShuffle.value else player.shuffleModeEnabled
+    val activeRepeat = if (isLanRemote) lanRemoteRepeatMode() else player.repeatMode
     mediaSession.setCustomLayout(
       listOf(
         CommandButton.Builder()
           .setDisplayName(
             getString(
-              if (currentSong.value?.song?.liked == true) {
+              if (activeSong?.song?.liked == true) {
                 R.string.action_remove_like
               } else {
                 R.string.action_like
@@ -2211,28 +2300,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             ),
           )
           .setIconResId(
-            if (currentSong.value?.song?.liked == true) R.drawable.ic_heart
-            else R.drawable.ic_heart_outline,
+            if (activeSong?.song?.liked == true) R.drawable.ic_heart else R.drawable.ic_heart_outline,
           )
           .setSessionCommand(CommandToggleLike)
-          .setEnabled(currentSong.value != null)
+          .setEnabled(activeSong != null)
           .build(),
         CommandButton.Builder()
           .setDisplayName(
             getString(
-              if (player.shuffleModeEnabled) R.string.action_shuffle_off
-              else R.string.action_shuffle_on,
+              if (activeShuffle) R.string.action_shuffle_off else R.string.action_shuffle_on,
             ),
           )
-          .setIconResId(
-            if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle,
-          )
+          .setIconResId(if (activeShuffle) R.drawable.shuffle_on else R.drawable.shuffle)
           .setSessionCommand(CommandToggleShuffle)
           .build(),
         CommandButton.Builder()
           .setDisplayName(
             getString(
-              when (player.repeatMode) {
+              when (activeRepeat) {
                 REPEAT_MODE_OFF -> R.string.repeat_mode_off
                 REPEAT_MODE_ONE -> R.string.repeat_mode_one
                 REPEAT_MODE_ALL -> R.string.repeat_mode_all
@@ -2241,7 +2326,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             ),
           )
           .setIconResId(
-            when (player.repeatMode) {
+            when (activeRepeat) {
               REPEAT_MODE_OFF -> R.drawable.repeat
               REPEAT_MODE_ONE -> R.drawable.repeat_one_on
               REPEAT_MODE_ALL -> R.drawable.repeat_on
@@ -2254,7 +2339,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .setDisplayName(getString(R.string.start_radio))
           .setIconResId(R.drawable.radio)
           .setSessionCommand(CommandToggleStartRadio)
-          .setEnabled(currentSong.value != null)
+          .setEnabled(!isLanRemote && activeSong != null)
           .build(),
       ),
     )
@@ -3017,7 +3102,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   fun toggleLike() {
-    scope.launch { toggleLike(currentSong.first()) }
+    scope.launch {
+      val song =
+        if (lanSync.isRemoteControlling.value) currentRemoteSong.first() else currentSong.first()
+      toggleLike(song)
+    }
   }
 
   /** Likes or unlikes [songId], e.g. from an Android Auto browse action. */
@@ -3653,12 +3742,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
     if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
-      updateWidgetUI(player.isPlaying)
-      if (player.isPlaying) {
+      updateWidgetUI(effectiveIsPlaying())
+      if (player.isPlaying || isLanRemotePlaying()) {
         startWidgetUpdates()
-        acquireWifiLock()
       } else {
         stopWidgetUpdates()
+      }
+      if (player.isPlaying) {
+        acquireWifiLock()
+      } else {
         releaseWifiLock()
       }
       if (
@@ -5302,50 +5394,84 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (::mediaSession.isInitialized && !isSessionReleased) mediaSession else null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val isLanRemote = lanSync.isRemoteControlling.value
     when (intent?.action) {
       MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-        if (player.isPlaying) player.pause() else player.play()
-        updateWidgetUI(player.isPlaying)
+        if (isLanRemote) {
+          lanSync.togglePlayRemote()
+          updateWidgetUI(lanSync.remotePlaying.value)
+        } else {
+          if (player.isPlaying) player.pause() else player.play()
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_LIKE -> {
         toggleLike()
       }
       MusicWidgetReceiver.ACTION_NEXT -> {
-        player.seekToNext()
-        updateWidgetUI(player.isPlaying)
+        if (isLanRemote) {
+          lanSync.nextRemote()
+        } else {
+          player.seekToNext()
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_PREVIOUS -> {
-        player.seekToPrevious()
-        updateWidgetUI(player.isPlaying)
+        if (isLanRemote) {
+          lanSync.previousRemote()
+        } else {
+          player.seekToPrevious()
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_SHUFFLE -> {
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
-        updateWidgetUI(player.isPlaying)
+        if (isLanRemote) {
+          lanSync.setShuffleRemote(!lanSync.remoteShuffle.value)
+          updateWidgetUI(lanSync.remotePlaying.value)
+        } else {
+          player.shuffleModeEnabled = !player.shuffleModeEnabled
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_REPEAT -> {
-        val nextRepeat =
-          when (player.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-          }
-        player.repeatMode = nextRepeat
-        updateWidgetUI(player.isPlaying)
+        if (isLanRemote) {
+          val nextMode =
+            when (lanSync.remoteRepeat.value) {
+              "off" -> "all"
+              "all" -> "one"
+              else -> "off"
+            }
+          lanSync.setRepeatRemote(nextMode)
+          updateWidgetUI(lanSync.remotePlaying.value)
+        } else {
+          val nextRepeat =
+            when (player.repeatMode) {
+              Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+              Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+              else -> Player.REPEAT_MODE_OFF
+            }
+          player.repeatMode = nextRepeat
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_MUTE -> {
         toggleMute()
-        updateWidgetUI(player.isPlaying)
+        updateWidgetUI(effectiveIsPlaying())
       }
       MusicWidgetReceiver.ACTION_SKIP_TO_QUEUE_ITEM -> {
         val targetIndex = intent.getIntExtra(MusicWidgetReceiver.EXTRA_QUEUE_INDEX, -1)
-        if (targetIndex in 0 until player.mediaItemCount) {
+        if (isLanRemote) {
+          if (targetIndex in 0 until lanSync.remoteQueue.value.size) {
+            lanSync.playIndexRemote(targetIndex)
+          }
+        } else if (targetIndex in 0 until player.mediaItemCount) {
           player.seekToDefaultPosition(targetIndex)
           if (!player.isPlaying) player.play()
           updateWidgetUI(true)
         }
       }
       MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {
-        updateWidgetUI(player.isPlaying)
+        updateWidgetUI(effectiveIsPlaying())
       }
       "echo.music.iad1tya.ACTION_CLEAR_SONG_CACHE" -> {
         val songId = intent.getStringExtra("songId")
@@ -5363,6 +5489,44 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun updateWidgetUI(isPlaying: Boolean) {
     scope.launch {
       try {
+        val remoteMeta =
+          if (lanSync.isRemoteControlling.value) lanSync.remoteMediaMetadata.value else null
+        if (remoteMeta != null) {
+          val remoteQueue = lanSync.remoteQueue.value
+          val remoteIdx = lanSync.remoteIndex.value
+          val queueItems =
+            remoteQueue
+              .drop((remoteIdx + 1).coerceAtLeast(0))
+              .take(50)
+              .mapIndexed { offset, meta ->
+                WidgetQueueItem(
+                  index = remoteIdx + 1 + offset,
+                  title = meta.title.ifBlank { "Track ${remoteIdx + 2 + offset}" },
+                  artist = meta.artists.joinToString(", ") { it.name },
+                  isCurrent = false,
+                )
+              }
+          widgetManager.updateWidgets(
+            title = remoteMeta.title.ifBlank { getString(R.string.no_song_playing) },
+            artist =
+              remoteMeta.artists
+                .joinToString(", ") { it.name }
+                .ifBlank { getString(R.string.tap_to_open) },
+            artworkUri = remoteMeta.thumbnailUrl,
+            isPlaying = lanSync.remotePlaying.value,
+            isLiked = currentRemoteSong.value?.song?.liked == true,
+            duration =
+              lanSync.remoteDurationMs.value.takeIf { it > 0L }
+                ?: (remoteMeta.duration * 1000L).coerceAtLeast(0L),
+            currentPosition = lanSync.remotePositionMs.value,
+            isShuffle = lanSync.remoteShuffle.value,
+            repeatMode = lanRemoteRepeatMode(),
+            isMuted = isMuted.value,
+            queueItems = queueItems,
+          )
+          return@launch
+        }
+
         val songData = currentSong.value
         val song = songData?.song
         val songTitle = song?.title ?: getString(R.string.no_song_playing)
@@ -5432,7 +5596,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     widgetUpdateJob?.cancel()
     widgetUpdateJob = scope.launch {
       while (isActive) {
-        if (player.isPlaying) {
+        if (effectiveIsPlaying()) {
           updateWidgetUI(true)
         }
         // Each tick fully rebuilds and re-sends the widget's RemoteViews (album art
@@ -6227,7 +6391,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     sleepTimer.player = player
 
     try {
-      (mediaSession as MediaSession).player = SessionArtworkPlayer(this, player, sessionLyricInfo)
+      (mediaSession as MediaSession).player = createSessionArtworkPlayer(player)
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }

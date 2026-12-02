@@ -43,6 +43,7 @@ sealed interface MusicFlowPlaybackStatus {
 enum class TakeoverBlock {
   CASTING,
   LISTEN_TOGETHER_GUEST,
+  ECHO_CONNECT,
 }
 
 enum class MusicFlowFeedError {

@@ -23,6 +23,7 @@
     <string name="music_flow_feedback_saved">Thanks, Flow will adjust</string>
     <string name="music_flow_blocked_casting">Music Flow can\'t switch songs while casting</string>
     <string name="music_flow_blocked_listen_together">Only the host can change songs in Listen Together</string>
+    <string name="music_flow_blocked_echo_connect">Music Flow can\'t switch songs while Echo Connect is active</string>
     <string name="music_flow_external">Playing from another queue · tap play to listen here</string>
     <string name="music_flow_playback_error">This song couldn\'t be played</string>
     <string name="music_flow_skip">Skip</string>

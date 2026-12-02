@@ -143,7 +143,8 @@ private fun buildMediaSource(
 fun PodcastVideoScreen(navController: NavController) {
   val context = LocalContext.current
   val playerConnection = LocalPlayerConnection.current ?: return
-  val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+  val liveMetadata by playerConnection.effectiveMediaMetadata.collectAsState()
+  val mediaMetadata = remember { playerConnection.effectiveMediaMetadata.value } ?: liveMetadata
   val activity = context as? Activity
 
   val videoId =
@@ -156,16 +157,20 @@ fun PodcastVideoScreen(navController: NavController) {
   val author = mediaMetadata?.artists?.firstOrNull()?.name.orEmpty()
   val isEpisode =
     mediaMetadata?.let { metadata ->
-      val durationMs = maxOf(playerConnection.player.duration, metadata.duration * 1000L)
+      val durationMs =
+        maxOf(playerConnection.effectivePositionAndDuration().second, metadata.duration * 1000L)
       PodcastProgress.get(metadata.id) != null ||
         PodcastProgress.isEpisode(metadata, durationMs) ||
         metadata.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE ||
         metadata.artists.any { it.id?.startsWith(PODCAST_BROWSE_PREFIX) == true }
     } == true
-  val startPositionMs = remember { playerConnection.player.currentPosition }
+  val startPositionMs =
+    remember { playerConnection.effectivePositionAndDuration().first.coerceAtLeast(0L) }
 
   var lastKnownPosition by remember { mutableLongStateOf(startPositionMs) }
   var isVideoReady by remember { mutableStateOf(false) }
+  var pausedAudioOnHandover by remember { mutableStateOf(false) }
+  var didHandBack by remember { mutableStateOf(false) }
 
   val exoPlayer = remember {
     ExoPlayer.Builder(context).build().apply {
@@ -178,15 +183,31 @@ fun PodcastVideoScreen(navController: NavController) {
   var currentPosition by remember { mutableLongStateOf(startPositionMs) }
   var duration by remember { mutableLongStateOf(0L) }
 
+  fun pauseActiveAudioIfPlaying() {
+    if (playerConnection.isEffectivelyPlaying.value) {
+      pausedAudioOnHandover = true
+      playerConnection.pause()
+    }
+  }
+
+  fun handBackAudio(exitPos: Long, shouldResume: Boolean) {
+    if (didHandBack) return
+    didHandBack = true
+    if (!isVideoReady && !pausedAudioOnHandover) return
+    if (exitPos > 0L) {
+      playerConnection.seekTo(exitPos)
+    }
+    if (shouldResume) {
+      playerConnection.play()
+    }
+  }
+
   fun exitVideoPlayer() {
     val exitPos =
       if (exoPlayer.currentPosition > 0) exoPlayer.currentPosition else lastKnownPosition
     val wasPlaying = isPlaying
     activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    playerConnection.player.seekTo(exitPos)
-    if (wasPlaying) {
-      playerConnection.player.play()
-    }
+    handBackAudio(exitPos, wasPlaying)
     exoPlayer.stop()
     navController.popBackStack()
   }
@@ -211,12 +232,7 @@ fun PodcastVideoScreen(navController: NavController) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         windowInsetsController?.show(WindowInsetsCompat.Type.systemBars())
       }
-      if (lastKnownPosition > 0) {
-        playerConnection.player.seekTo(lastKnownPosition)
-      }
-      if (isPlaying) {
-        playerConnection.player.play()
-      }
+      handBackAudio(lastKnownPosition, isPlaying)
     }
   }
 
@@ -271,10 +287,8 @@ fun PodcastVideoScreen(navController: NavController) {
       object : Player.Listener {
         override fun onRenderedFirstFrame() {
           isVideoReady = true
-          // Seamless audio handover: pause main audio player only when video is decoded
-          if (playerConnection.player.isPlaying) {
-            playerConnection.player.pause()
-          }
+          // Seamless audio handover: pause active audio player only when video is decoded
+          pauseActiveAudioIfPlaying()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -284,9 +298,7 @@ fun PodcastVideoScreen(navController: NavController) {
             if (d > 0) duration = d
             if (!isVideoReady) {
               isVideoReady = true
-              if (playerConnection.player.isPlaying) {
-                playerConnection.player.pause()
-              }
+              pauseActiveAudioIfPlaying()
             }
           }
         }
@@ -361,8 +373,8 @@ fun PodcastVideoScreen(navController: NavController) {
       exoPlayer.setMediaSource(mediaSource)
       exoPlayer.prepare()
 
-      // Sync position with current audio playback
-      val currentAudioPos = playerConnection.player.currentPosition
+      // Sync position with current active audio playback
+      val currentAudioPos = playerConnection.effectivePositionAndDuration().first
       if (currentAudioPos > 0) {
         exoPlayer.seekTo(currentAudioPos)
       }
