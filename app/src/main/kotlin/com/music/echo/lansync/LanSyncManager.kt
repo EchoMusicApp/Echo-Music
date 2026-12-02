@@ -653,12 +653,17 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   private fun closePeerConnections() {
-    client?.second?.let {
-      it.dispatcher.cancelAll()
-      it.connectionPool.evictAll()
-    }
+    val previousClient = client?.second
     client = null
-    sockets.forEach { closeSocket(it) }
+    val previousSockets = sockets.toTypedArray()
+    // Revocation is already visible to handlers. TLS teardown can write to the network.
+    scope.launch {
+      runCatching { previousClient?.dispatcher?.cancelAll() }
+        .onFailure { Log.d(TAG, "Echo Connect call cleanup failed: ${it.javaClass.simpleName}") }
+      runCatching { previousClient?.connectionPool?.evictAll() }
+        .onFailure { Log.d(TAG, "Echo Connect pool cleanup failed: ${it.javaClass.simpleName}") }
+      previousSockets.forEach(::closeSocket)
+    }
   }
 
   private fun peerUrls(peer: LanPeer, path: String, auth: Authorization): List<HttpUrl> =

@@ -11,6 +11,7 @@
   "bug_fixes": [
     "Echo Connect: require encrypted connections with verified device identities and keep YouTube Music sign-in on each device",
     "Echo Connect: prevent both devices from playing when unpairing interrupts a playback handoff",
+    "Echo Connect: complete Android unpairing while an encrypted connection is active",
     "YouTube Music sync: preserve local likes when the remote liked songs list is empty or incomplete",
     "Playback: reuse the player connection when returning to the app and cancel observers when a connection closes",
     "Android CI: run all existing module unit test suites before building APKs",
