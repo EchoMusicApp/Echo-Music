@@ -110,11 +110,6 @@ object ListenTogetherServers {
       null
     }
   }
-
-  val defaultServerUrl: String
-    get() = defaultStore.defaultServerUrl
-
-  fun findByUrl(url: String): ListenTogetherServer? = defaultStore.findByUrl(url)
 }
 
 internal class ListenTogetherServerStore(
