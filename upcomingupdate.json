@@ -15,7 +15,7 @@
     "Echo Connect: keep controls available during background playback, resume from the confirmed pause position, and retry loading pairing codes",
     "Echo Connect: cancel pending handoff requests and explain when a library exceeds the sync transfer limit",
     "YouTube Music sync: preserve local likes when the remote liked songs list is empty or incomplete",
-    "YouTube Music sync: preserve local like edits across time-zone changes, keep all liked-song pages and writes in the original account, and honor remote unlikes of acknowledged songs",
+    "YouTube Music sync: preserve local and queued like changes across fetches and time-zone changes, keep all pages and writes in the original account, and honor remote unlikes of acknowledged songs",
     "Playback: reuse the player connection when returning to the app and cancel observers when a connection closes",
     "Android CI: run all existing module unit test suites before building APKs",
     "Queue: fix snackbar saying a song was removed from the playlist when swiping it out of the playback queue (#866)",

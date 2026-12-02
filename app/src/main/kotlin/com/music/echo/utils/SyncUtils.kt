@@ -152,6 +152,9 @@ internal fun SongEntity.likeWriteKey(): String? {
 private fun SongEntity.hasSameLikeEdit(other: SongEntity): Boolean =
   liked == other.liked && likedEditTimeMs == other.likedEditTimeMs && likeWriteKey() == other.likeWriteKey()
 
+internal fun SongEntity.wasReimportedAfter(unlike: SongEntity): Boolean =
+  liked && !unlike.liked && unlike.likedEditTimeMs != null && likedEditTimeMs == unlike.likedEditTimeMs
+
 private fun likedSongsSessionHash(cookie: String, dataSyncId: String?): String =
   MessageDigest.getInstance("SHA-256").digest("$dataSyncId\u0000$cookie".toByteArray()).toHex()
 
@@ -492,8 +495,15 @@ constructor(
             // Bulk edits can queue their writes before the enclosing Room transaction commits.
             var matches = false
             database.withTransaction {
-              val current = song(s.id).first()?.song
-              matches = current != null && !current.isLocal && current.hasSameLikeEdit(s)
+              val current = song(s.id).first()?.song ?: return@withTransaction
+              if (current.isLocal) return@withTransaction
+              if (current.wasReimportedAfter(s)) {
+                // A fetch ahead of this write may still contain the song the user unliked.
+                updateLikedStatus(s.id, liked = false, likedDate = null)
+                matches = true
+              } else {
+                matches = current.hasSameLikeEdit(s)
+              }
             }
             if (!matches) return@withRetry false
             YouTube.likeVideo(s.id, s.liked, session).getOrThrow()

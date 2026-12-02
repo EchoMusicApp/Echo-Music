@@ -80,4 +80,15 @@ class LikedSongsSnapshotTest {
     )
     assertNull(edited.copy(liked = false).likeWriteKey())
   }
+
+  @Test
+  fun queuedUnlikeSurvivesRemoteImportWithoutOverwritingNewerEdit() {
+    val unlike = localLike.copy(liked = false, likedDate = null, likedEditTimeMs = capturedAtMillis)
+    val reimported = unlike.copy(liked = true, likedDate = capturedAt.plusSeconds(1))
+
+    assertTrue(reimported.wasReimportedAfter(unlike))
+    assertFalse(reimported.copy(likedEditTimeMs = capturedAtMillis + 1000L).wasReimportedAfter(unlike))
+    assertFalse(unlike.wasReimportedAfter(unlike))
+    assertFalse(localLike.wasReimportedAfter(unlike.copy(likedEditTimeMs = null)))
+  }
 }
