@@ -352,10 +352,10 @@ Run tests with:
 
 ## Playback and Sync
 
-- `MainActivity` reuses its `PlayerConnection` when rebinding to the same `MusicService`. Disposing a connection cancels its own coroutine scope and removes its player listener.
+- `MusicService` owns the `PlayerConnection` used by Echo Connect and the activity. The activity clears its UI reference when destroyed. The service disposes the connection and stops Echo Connect before releasing the player.
 - Echo Connect discovers secure peers using `_echoconnect._tcp.` and requires mutual TLS over Wi-Fi and USB. Settings exchanges full certificate fingerprints via reciprocal pairing cards, and ignores legacy pairing tokens. All LAN application routes require the saved peer certificate. Pairing revocation takes effect immediately, and TLS connection cleanup runs on the I/O dispatcher. Sync bundles contain playlist and podcast data, and sign-in stays local to each device.
-- The Echo Connect settings page shows the local pairing code and a peer code field in a rounded panel, including when discovery finds no devices. The output picker links to settings until it has authenticated peer state. The source pauses before sending a playback handoff. The controller switches output after the peer acknowledges the handoff. If the reply is lost, the source stays paused. The **Sync Details** card describes the data exchanged by sync.
-- Liked songs sync must separate the last sync attempt from the confirmation that a remote snapshot is complete enough to reconcile deletions.
+- The Echo Connect settings page shows the local pairing code and a peer code field in a rounded panel, including when discovery finds no devices. The panel offers Retry when the local code cannot load, and Settings search matches the Echo Connect description. The output picker links to settings until it has authenticated peer state. The source pauses before sending a playback handoff. The controller switches output after the peer acknowledges the handoff. A connection failure before delivery can restore playback if the attempt still owns the source pause. A lost reply leaves the source paused. Move here uses the queue and playhead from the pause reply. The **Sync Details** card describes the data exchanged by sync.
+- Liked-song sync keeps complete remote snapshots and acknowledged writes scoped to their YouTube Music account. The database v49 `song.likedEditedAt` timestamp preserves local like and unlike edits made during a fetch. Acknowledged writes track the exact local like sent, and clearing synced content takes the liked-song mutex before deleting its state.
 
 ## Local Taste Engine
 

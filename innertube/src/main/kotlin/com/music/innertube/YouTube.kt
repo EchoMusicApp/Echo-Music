@@ -1854,8 +1854,18 @@ object YouTube {
     )
   }
 
-  suspend fun likeVideo(videoId: String, like: Boolean) = runCatching {
-    if (like) innerTube.likeVideo(WEB_REMIX, videoId) else innerTube.unlikeVideo(WEB_REMIX, videoId)
+  fun accountSession(): YouTubeAccountSession = innerTube.accountSession()
+
+  fun isCurrentSession(session: YouTubeAccountSession): Boolean =
+    innerTube.isCurrentSession(session)
+
+  suspend fun likeVideo(
+    videoId: String,
+    like: Boolean,
+    session: YouTubeAccountSession = accountSession(),
+  ) = runCatching {
+    if (like) innerTube.likeVideo(WEB_REMIX, videoId, session)
+    else innerTube.unlikeVideo(WEB_REMIX, videoId, session)
   }
 
   suspend fun likePlaylist(playlistId: String, like: Boolean) = runCatching {

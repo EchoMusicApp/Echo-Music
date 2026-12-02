@@ -250,7 +250,7 @@ class PlayerConnection(
     startSponsorBlockPolling()
   }
 
-  internal fun pauseForHandoff() = service.pauseForHandoff()
+  internal fun pauseForHandoff(): (() -> Unit)? = service.pauseForHandoff()
 
   fun playQueue(queue: Queue, playWhenReady: Boolean = true) {
     if (!playerReadinessFlow.value) {

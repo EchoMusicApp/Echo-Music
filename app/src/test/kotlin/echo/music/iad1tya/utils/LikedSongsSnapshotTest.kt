@@ -3,6 +3,7 @@ package echo.music.iad1tya.utils
 import echo.music.iad1tya.db.entities.SongEntity
 import java.time.LocalDateTime
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,7 +40,24 @@ class LikedSongsSnapshotTest {
     val unliked = localLike.copy(liked = false, likedDate = null)
     assertFalse(snapshot.canImport(unliked, likedAtStart = true))
     assertTrue(snapshot.canImport(unliked, likedAtStart = false))
+    assertFalse(
+      snapshot.canImport(
+        unliked.copy(likedEditedAt = capturedAt.plusSeconds(1)),
+        likedAtStart = false,
+      ),
+    )
     assertFalse(snapshot.canImport(localLike.copy(likedDate = capturedAt.plusSeconds(1)), true))
     assertFalse(snapshot.canImport(localLike.copy(isLocal = true), false))
+  }
+
+  @Test
+  fun acknowledgedWriteOnlyConfirmsTheSameLocalLike() {
+    val acknowledged = setOf(requireNotNull(localLike.likeWriteKey()))
+    assertTrue(localLike.likeWriteKey() in acknowledged)
+    assertNotEquals(
+      localLike.likeWriteKey(),
+      localLike.copy(likedEditedAt = capturedAt.plusSeconds(1)).likeWriteKey(),
+    )
+    assertNull(localLike.copy(liked = false).likeWriteKey())
   }
 }

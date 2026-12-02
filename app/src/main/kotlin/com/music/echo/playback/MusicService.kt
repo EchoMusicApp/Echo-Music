@@ -388,6 +388,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
   private val binder = MusicBinder()
+  internal lateinit var playerConnection: PlayerConnection
+    private set
+
+  private val lanSyncManager by lazy {
+    echo.music.iad1tya.lansync.LanSyncManager.getInstance(applicationContext)
+  }
 
   inner class MusicBinder : Binder() {
     val service: MusicService
@@ -750,7 +756,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
         if (hasBluetooth) {
           if (dataStore.get(ResumeOnBluetoothConnectKey, false)) {
-            if (player.playbackState == Player.STATE_READY && !player.isPlaying) {
+            if (
+              handoffPauseGeneration != queueGeneration &&
+                player.playbackState == Player.STATE_READY &&
+                !player.isPlaying
+            ) {
               player.play()
             }
           }
@@ -929,6 +939,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playerVolume = MutableStateFlow(restorePlayerVolume(dataStore.get(PlayerVolumeKey, 1f)))
 
     initializeCast()
+    val connectionScope =
+      CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    playerConnection = PlayerConnection(this, binder, database, connectionScope)
+    lanSyncManager.attachPlayerConnection(playerConnection)
+    scope.launch {
+      dataStore.data
+        .map { it[echo.music.iad1tya.constants.LanSyncEnabledKey] ?: true }
+        .distinctUntilChanged()
+        .collect { enabled ->
+          if (enabled) lanSyncManager.start() else lanSyncManager.stop()
+        }
+    }
 
     scope.launch {
       eqProfileRepository.activeProfile.collect { profile ->
@@ -2343,7 +2365,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
-  internal fun pauseForHandoff() {
+  internal fun pauseForHandoff(): (() -> Unit)? {
+    val sourcePlayer = player
+    val sourceGeneration = queueGeneration
+    val wasPlaying = player.playWhenReady
     handoffPauseGeneration = queueGeneration
     wasPlayingBeforeAudioFocusLoss = false
     wasPlayingBeforeVolumeMute = false
@@ -2351,6 +2376,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     waitingForNetworkConnection.value = false
     player.pause()
     retryJob?.cancel()
+    if (!wasPlaying) return null
+    val item = player.currentMediaItem
+    val position = player.currentPosition
+    return {
+      if (
+        player === sourcePlayer &&
+          queueGeneration == sourceGeneration &&
+          handoffPauseGeneration == sourceGeneration &&
+          player.currentMediaItem == item &&
+          player.currentPosition == position &&
+          !player.playWhenReady
+      ) {
+        player.play()
+      }
+    }
   }
 
   fun playQueue(
@@ -3623,6 +3663,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
       if (playWhenReady) {
+        handoffPauseGeneration = -1L
         isPausedByVolumeMute = false
       }
 
@@ -5236,6 +5277,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onDestroy() {
     isRunning = false
+    lanSyncManager.stop()
+    lanSyncManager.attachPlayerConnection(null)
+    if (::playerConnection.isInitialized) playerConnection.dispose()
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
     crossfadeJob?.cancel()

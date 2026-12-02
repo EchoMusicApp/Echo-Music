@@ -93,10 +93,12 @@ fun EchoConnectSettingsScreen(
 
   var ownCode by remember { mutableStateOf<String?>(null) }
   var loadingCode by remember { mutableStateOf(true) }
+  var codeAttempt by remember { mutableStateOf(0) }
   var codeCopied by remember { mutableStateOf(false) }
   var peerCode by rememberSaveable { mutableStateOf("") }
   var pairingError by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(lanManager) {
+  LaunchedEffect(lanManager, codeAttempt) {
+    loadingCode = true
     ownCode = withContext(Dispatchers.IO) { lanManager.pairingCode() }
     loadingCode = false
   }
@@ -209,6 +211,9 @@ fun EchoConnectSettingsScreen(
               else "This device's code is unavailable.",
               style = MaterialTheme.typography.bodySmall,
             )
+            if (!loadingCode) {
+              OutlinedButton(onClick = { codeAttempt++ }) { Text("Retry") }
+            }
           } else {
             SelectionContainer {
               Text(

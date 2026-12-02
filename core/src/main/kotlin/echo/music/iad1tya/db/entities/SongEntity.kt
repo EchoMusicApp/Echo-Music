@@ -38,26 +38,30 @@ data class SongEntity(
   @ColumnInfo(name = "isUploaded", defaultValue = false.toString()) val isUploaded: Boolean = false,
   @ColumnInfo(name = "isVideo", defaultValue = false.toString()) val isVideo: Boolean = false,
   @ColumnInfo(defaultValue = "0") val hideFromQuickPicks: Boolean = false,
+  val likedEditedAt: LocalDateTime? = null,
 ) {
-  fun localToggleLike() =
-    copy(
+  fun localToggleLike(): SongEntity {
+    val editedAt = LocalDateTime.now()
+    return copy(
       liked = !liked,
-      likedDate = if (!liked) LocalDateTime.now() else null,
+      likedDate = if (!liked) editedAt else null,
+      likedEditedAt = editedAt,
     )
+  }
 
-  fun toggleLike() =
-    copy(
-        liked = !liked,
-        likedDate = if (!liked) LocalDateTime.now() else null,
-        inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary,
-      )
-      .also { CoroutineScope(Dispatchers.IO).launch { YouTube.likeVideo(id, !liked) } }
+  fun toggleLike(): SongEntity {
+    val session = YouTube.accountSession()
+    return localToggleLike()
+      .copy(inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary)
+      .also { CoroutineScope(Dispatchers.IO).launch { YouTube.likeVideo(id, it.liked, session) } }
+  }
 
   fun toggleLibrary(syncToYouTube: Boolean = true) =
     copy(
         liked = if (inLibrary == null) liked else false,
         inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
         likedDate = if (inLibrary == null) likedDate else null,
+        likedEditedAt = if (inLibrary != null && liked) LocalDateTime.now() else likedEditedAt,
       )
       .also {
         if (syncToYouTube) {

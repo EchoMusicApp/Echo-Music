@@ -34,9 +34,10 @@ constructor(
   }
 
   override suspend fun updateLiked(id: String, isLiked: Boolean) {
-    val likedDate = if (isLiked) LocalDateTime.now() else null
+    val editedAt = LocalDateTime.now()
+    val likedDate = if (isLiked) editedAt else null
     database.query {
-      updateLikedStatus(id, isLiked, likedDate)
+      updateLikedStatus(id, isLiked, likedDate, editedAt)
     }
   }
 

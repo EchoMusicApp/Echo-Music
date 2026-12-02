@@ -237,10 +237,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -324,22 +322,13 @@ class MainActivity : ComponentActivity() {
     }
 
   private fun connectPlayer(binder: MusicBinder) {
-    val parentContext = lifecycleScope.coroutineContext
-    val scope = CoroutineScope(parentContext + SupervisorJob(parentContext[Job]))
-    val connection =
-      try {
-        PlayerConnection(this, binder, database, scope)
-      } catch (e: Exception) {
-        scope.cancel()
-        throw e
-      }
+    val connection = binder.service.playerConnection
     playerConnection = connection
     listenTogetherManager.setPlayerConnection(connection)
   }
 
   private fun clearPlayerConnection() {
     listenTogetherManager.setPlayerConnection(null)
-    playerConnection?.dispose()
     playerConnection = null
   }
 
@@ -1324,18 +1313,6 @@ class MainActivity : ComponentActivity() {
 
         val expandPlayer =
           remember(playerBottomSheetState) { { playerBottomSheetState.expandSoft() } }
-        val (lanSyncEnabled) =
-          rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
-        val lanSyncManager =
-          remember(context) { echo.music.iad1tya.lansync.LanSyncManager.getInstance(context) }
-        DisposableEffect(lanSyncManager, playerConnection) {
-          lanSyncManager.attachPlayerConnection(playerConnection)
-          onDispose { lanSyncManager.attachPlayerConnection(null) }
-        }
-        LaunchedEffect(lanSyncEnabled) {
-          if (lanSyncEnabled) lanSyncManager.start() else lanSyncManager.stop()
-        }
-
         CompositionLocalProvider(
           LocalHapticFeedback provides customHapticFeedback,
           LocalGlassEffectConfig provides glassEffectConfig,
@@ -1351,10 +1328,11 @@ class MainActivity : ComponentActivity() {
           LocalSyncUtils provides syncUtils,
           LocalListenTogetherManager provides listenTogetherManager,
           LocalExpandPlayer provides expandPlayer,
-          LocalOpenEchoConnectSettings provides {
-            playerBottomSheetState.collapseSoft()
-            navController.navigate("settings/echo_connect") { launchSingleTop = true }
-          },
+          LocalOpenEchoConnectSettings provides
+            {
+              playerBottomSheetState.collapseSoft()
+              navController.navigate("settings/echo_connect") { launchSingleTop = true }
+            },
         ) {
           Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
