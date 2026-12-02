@@ -1,5 +1,11 @@
 package com.music.innertube
 
+import com.music.innertube.models.BrowseEndpoint
+import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs
+import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig
+import com.music.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_ALBUM
+import com.music.innertube.models.MusicResponsiveListItemRenderer
+import com.music.innertube.models.NavigationEndpoint
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.pages.PlaylistContinuationPage
@@ -8,6 +14,8 @@ import com.music.innertube.utils.completed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +29,17 @@ class PlaylistCompletionTest {
         songsContinuation = "first",
         continuation = null,
       ),
+    )
+  private val unreadableSong =
+    MusicResponsiveListItemRenderer(
+      badges = null,
+      fixedColumns = null,
+      flexColumns = emptyList(),
+      thumbnail = null,
+      menu = null,
+      playlistItemData = MusicResponsiveListItemRenderer.PlaylistItemData(null, "unreadable"),
+      overlay = null,
+      navigationEndpoint = null,
     )
 
   @Test
@@ -41,6 +60,49 @@ class PlaylistCompletionTest {
         Result.success(PlaylistContinuationPage(emptyList(), continuation = null))
       }
     assertTrue(result.isFailure)
+  }
+
+  @Test
+  fun strictSongParsingRejectsAnUnreadableInitialRow() {
+    assertThrows(IllegalStateException::class.java) {
+      PlaylistPage.parseSong(unreadableSong, requireComplete = true)
+    }
+    assertNull(PlaylistPage.parseSong(unreadableSong, requireComplete = false))
+  }
+
+  @Test
+  fun strictCompletionRejectsAnUnreadableRowOnTheFinalPage() = runBlocking {
+    val result =
+      firstPage.completed(requireComplete = true) {
+        runCatching {
+          PlaylistContinuationPage(
+            songs =
+              listOfNotNull(song, PlaylistPage.parseSong(unreadableSong, requireComplete = true)),
+            continuation = null,
+          )
+        }
+      }
+    assertTrue(result.isFailure)
+  }
+
+  @Test
+  fun strictSongParsingSkipsAnExplicitNonSongRow() {
+    val album =
+      unreadableSong.copy(
+        playlistItemData = null,
+        navigationEndpoint =
+          NavigationEndpoint(
+            browseEndpoint =
+              BrowseEndpoint(
+                browseId = "album",
+                browseEndpointContextSupportedConfigs =
+                  BrowseEndpointContextSupportedConfigs(
+                    BrowseEndpointContextMusicConfig(MUSIC_PAGE_TYPE_ALBUM),
+                  ),
+              ),
+          ),
+      )
+    assertNull(PlaylistPage.parseSong(album, requireComplete = true))
   }
 
   @Test

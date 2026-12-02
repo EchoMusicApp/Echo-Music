@@ -3,6 +3,7 @@ package echo.music.iad1tya.lansync
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.annotation.Keep
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -14,7 +15,6 @@ import java.security.PrivateKey
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLServerSocket
@@ -102,7 +102,9 @@ internal class EchoConnectTls(private val peerFingerprint: () -> String?) {
           chain.connection()?.handshake()?.peerCertificates?.firstOrNull() as? X509Certificate
         if (!trustManager.matches(leaf))
           throw SSLPeerUnverifiedException("Echo Connect peer changed")
-        chain.request().tag(AtomicBoolean::class.java)?.set(true)
+        if (chain.request().tag(PeerRequestDelivery::class.java)?.beginWrite() == false) {
+          throw IOException("Echo Connect request cancelled before sending")
+        }
         chain.proceed(chain.request())
       }
       .build()

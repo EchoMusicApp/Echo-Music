@@ -19,6 +19,26 @@ data class PlaylistPage(
   val related: List<YTItem>? = null,
 ) {
   companion object {
+    internal fun parseSong(
+      renderer: MusicResponsiveListItemRenderer,
+      requireComplete: Boolean,
+    ): SongItem? {
+      val song = fromMusicResponsiveListItemRenderer(renderer)
+      if (!requireComplete) return song
+      if (
+        song == null &&
+          renderer.playlistItemData == null &&
+          !renderer.isSong &&
+          (renderer.isAlbum || renderer.isArtist || renderer.isPlaylist)
+      ) {
+        return null
+      }
+      check(song != null && song.id.isNotBlank() && song.title.isNotBlank()) {
+        "Playlist contains an unreadable song"
+      }
+      return song
+    }
+
     fun fromMusicResponsiveListItemRenderer(renderer: MusicResponsiveListItemRenderer): SongItem? {
       // Extract library tokens using the new method that properly handles multiple toggle items
       val libraryTokens =

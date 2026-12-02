@@ -31,6 +31,7 @@ import echo.music.iad1tya.db.entities.BeatInfoEntity
 import echo.music.iad1tya.db.entities.Event
 import echo.music.iad1tya.db.entities.EventWithSong
 import echo.music.iad1tya.db.entities.FormatEntity
+import echo.music.iad1tya.db.entities.LikedSongAcknowledgement
 import echo.music.iad1tya.db.entities.LyricsEntity
 import echo.music.iad1tya.db.entities.PlayCountEntity
 import echo.music.iad1tya.db.entities.Playlist
@@ -1343,14 +1344,32 @@ interface DatabaseDao {
 
   @Query(
     "UPDATE song SET liked = :liked, likedDate = :likedDate, " +
-      "likedEditedAt = COALESCE(:likedEditedAt, likedEditedAt) WHERE id = :songId",
+      "likedEditTimeMs = COALESCE(:likedEditTimeMs, likedEditTimeMs) WHERE id = :songId",
   )
   fun updateLikedStatus(
     songId: String,
     liked: Boolean,
     likedDate: LocalDateTime?,
-    likedEditedAt: LocalDateTime? = null,
+    likedEditTimeMs: Long? = null,
   )
+
+  @Query("SELECT * FROM liked_song_acknowledgement WHERE sessionHash = :sessionHash")
+  fun likedSongAcknowledgements(sessionHash: String): List<LikedSongAcknowledgement>
+
+  @Upsert
+  fun acknowledgeLikedSong(entry: LikedSongAcknowledgement)
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  fun importLikedSongAcknowledgements(entries: List<LikedSongAcknowledgement>)
+
+  @Query("DELETE FROM liked_song_acknowledgement")
+  fun clearLikedSongAcknowledgements()
+
+  @Query(
+    "DELETE FROM liked_song_acknowledgement WHERE NOT EXISTS " +
+      "(SELECT 1 FROM song WHERE id = liked_song_acknowledgement.songId AND liked = 1)",
+  )
+  fun pruneLikedSongAcknowledgements()
 
   @Query(
     "UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month",

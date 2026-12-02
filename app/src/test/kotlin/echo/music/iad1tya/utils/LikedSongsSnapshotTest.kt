@@ -2,6 +2,8 @@ package echo.music.iad1tya.utils
 
 import echo.music.iad1tya.db.entities.SongEntity
 import java.time.LocalDateTime
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -10,15 +12,18 @@ import org.junit.Test
 
 class LikedSongsSnapshotTest {
   private val capturedAt = LocalDateTime.of(2026, 12, 1, 12, 0)
+  private val capturedAtMillis = capturedAt.toInstant(ZoneOffset.UTC).toEpochMilli()
   private val localLike =
     SongEntity(id = "local-like", title = "Song", liked = true, likedDate = capturedAt.minusDays(1))
 
   @Test
   fun emptyResponseDoesNotConfirmOldLocalLikes() {
-    assertNull(LikedSongsSnapshot.capture(emptySet(), capturedAt, hasLocalLikes = true))
+    assertNull(
+      LikedSongsSnapshot.capture(emptySet(), capturedAtMillis, capturedAt, hasLocalLikes = true),
+    )
     val laterSnapshot =
       requireNotNull(
-        LikedSongsSnapshot.capture(setOf("another-like"), capturedAt.plusDays(1), true),
+        LikedSongsSnapshot.capture(setOf("another-like"), capturedAtMillis, capturedAt, true),
       )
     assertFalse(laterSnapshot.confirms(localLike))
   }
@@ -26,7 +31,7 @@ class LikedSongsSnapshotTest {
   @Test
   fun onlyPreviouslySeenLikesCanBeCleared() {
     val previousSnapshot =
-      requireNotNull(LikedSongsSnapshot.capture(setOf(localLike.id), capturedAt, true))
+      requireNotNull(LikedSongsSnapshot.capture(setOf(localLike.id), capturedAtMillis, capturedAt, true))
     assertTrue(previousSnapshot.confirms(localLike))
     assertFalse(
       previousSnapshot.confirms(localLike.copy(likedDate = capturedAt.plusNanos(1_000_000))),
@@ -36,13 +41,14 @@ class LikedSongsSnapshotTest {
 
   @Test
   fun remoteImportPreservesLocalChangesMadeDuringFetch() {
-    val snapshot = requireNotNull(LikedSongsSnapshot.capture(setOf(localLike.id), capturedAt, true))
+    val snapshot =
+      requireNotNull(LikedSongsSnapshot.capture(setOf(localLike.id), capturedAtMillis, capturedAt, true))
     val unliked = localLike.copy(liked = false, likedDate = null)
     assertFalse(snapshot.canImport(unliked, likedAtStart = true))
     assertTrue(snapshot.canImport(unliked, likedAtStart = false))
     assertFalse(
       snapshot.canImport(
-        unliked.copy(likedEditedAt = capturedAt.plusSeconds(1)),
+        unliked.copy(likedEditTimeMs = capturedAtMillis + 1000L),
         likedAtStart = false,
       ),
     )
@@ -51,13 +57,27 @@ class LikedSongsSnapshotTest {
   }
 
   @Test
+  fun utcEditTimeProtectsNewLikeEvenWhenWallTimeWentBack() {
+    val snapshot =
+      requireNotNull(LikedSongsSnapshot.capture(setOf(localLike.id), capturedAtMillis, capturedAt, true))
+    val newerLike =
+      localLike.copy(
+        likedDate = capturedAt.minusHours(4),
+        likedEditTimeMs = capturedAtMillis + 1000L,
+      )
+    assertFalse(snapshot.canImport(newerLike, likedAtStart = false))
+    assertFalse(snapshot.confirms(newerLike))
+  }
+
+  @Test
   fun acknowledgedWriteOnlyConfirmsTheSameLocalLike() {
-    val acknowledged = setOf(requireNotNull(localLike.likeWriteKey()))
-    assertTrue(localLike.likeWriteKey() in acknowledged)
+    val edited = localLike.copy(likedEditTimeMs = capturedAtMillis - 1000L)
+    val key = edited.likeWriteKey()
+    assertEquals(key, edited.copy(likedDate = capturedAt.minusHours(3)).likeWriteKey())
     assertNotEquals(
-      localLike.likeWriteKey(),
-      localLike.copy(likedEditedAt = capturedAt.plusSeconds(1)).likeWriteKey(),
+      key,
+      edited.copy(likedEditTimeMs = capturedAtMillis + 1000L).likeWriteKey(),
     )
-    assertNull(localLike.copy(liked = false).likeWriteKey())
+    assertNull(edited.copy(liked = false).likeWriteKey())
   }
 }

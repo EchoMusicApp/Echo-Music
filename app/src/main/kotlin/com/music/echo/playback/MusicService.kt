@@ -67,6 +67,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.music.echo.spotify.SpotifyQueue
 import com.music.innertube.YouTube
+import com.music.innertube.YouTubeAccountSession
 import com.music.innertube.models.IpVersion
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
@@ -3071,20 +3072,25 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   fun toggleLike() {
-    scope.launch { toggleLike(currentSong.first()) }
+    val session = YouTube.accountSession()
+    scope.launch { toggleLike(currentSong.first(), session) }
   }
 
   /** Likes or unlikes [songId], e.g. from an Android Auto browse action. */
   fun toggleLike(songId: String) {
-    scope.launch { toggleLike(database.song(songId).first()) }
+    val session = YouTube.accountSession()
+    scope.launch { toggleLike(database.song(songId).first(), session) }
   }
 
-  private suspend fun toggleLike(songToToggle: echo.music.iad1tya.db.entities.Song?) {
+  private fun toggleLike(
+    songToToggle: echo.music.iad1tya.db.entities.Song?,
+    session: YouTubeAccountSession,
+  ) {
     songToToggle?.let {
-      val song = it.song.toggleLike()
+      val song = it.song.toggleLike(syncToYouTube = false)
       database.query {
         update(song)
-        syncUtils.likeSong(song)
+        syncUtils.likeSong(song, session)
 
         if (dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {
 

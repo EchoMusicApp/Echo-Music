@@ -6,9 +6,29 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackHandoffTest {
+  @Test
+  fun cancellingBeforeWriteDisallowsLateDelivery() {
+    val delivery = PeerRequestDelivery()
+
+    assertTrue(delivery.cancelBeforeWrite())
+    assertFalse(delivery.beginWrite())
+    assertTrue(delivery.cancelBeforeWrite())
+    assertFalse(delivery.mayHaveReachedPeer)
+  }
+
+  @Test
+  fun cancellingAfterWriteKeepsDeliveryUncertain() {
+    val delivery = PeerRequestDelivery()
+
+    assertTrue(delivery.beginWrite())
+    assertFalse(delivery.cancelBeforeWrite())
+    assertTrue(delivery.mayHaveReachedPeer)
+  }
+
   @Test
   fun unpairAfterReceiverStartsLeavesSourcePaused() = runTest {
     var sourcePlaying = true

@@ -330,13 +330,21 @@ class InnerTube {
     params: String? = null,
     continuation: String? = null,
     setLogin: Boolean = false,
+    session: YouTubeAccountSession? = null,
   ) = withRetry {
-    val effectiveLogin = (setLogin || useLoginForBrowse) && !cookie.isNullOrEmpty()
+    check(session == null || isCurrentSession(session)) { "YouTube Music account changed during sync" }
+    val requestSession = session ?: accountSession()
+    val effectiveLogin = (setLogin || useLoginForBrowse) && !requestSession.cookie.isNullOrEmpty()
     httpClient.post("browse") {
-      ytClient(client, setLogin = effectiveLogin)
+      ytClient(client, setLogin = effectiveLogin, loginCookie = requestSession.cookie)
       setBody(
         BrowseBody(
-          context = client.toContext(locale, visitorData, if (effectiveLogin) dataSyncId else null),
+          context =
+            client.toContext(
+              locale,
+              visitorData,
+              if (effectiveLogin) requestSession.dataSyncId else null,
+            ),
           browseId = browseId,
           params = params,
           continuation = continuation,

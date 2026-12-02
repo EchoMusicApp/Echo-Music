@@ -371,6 +371,7 @@ fun YouTubeSelectionSongMenu(
               )
             },
             onClick = {
+              val session = YouTube.accountSession()
               database.transaction {
                 songSelection.forEach { song ->
                   val metadata = song.toMediaMetadata()
@@ -386,15 +387,15 @@ fun YouTubeSelectionSongMenu(
                         thumbnailUrl = metadata.thumbnailUrl,
                         albumId = metadata.album?.id,
                         albumName = metadata.album?.title,
-                        liked = !metadata.liked,
+                        liked = metadata.liked,
                         totalPlayTime = 0,
                         inLibrary = metadata.inLibrary,
                         isLocal = false,
                         libraryAddToken = metadata.libraryAddToken,
                         libraryRemoveToken = metadata.libraryRemoveToken,
-                      )
+                      ).localToggleLike()
                     update(songEntity)
-                    syncUtils.likeSong(songEntity)
+                    syncUtils.likeSong(songEntity, session)
                   }
                 }
               }

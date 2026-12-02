@@ -261,17 +261,19 @@ fun YouTubeSongMenu(
       trailingContent = {
         IconButton(
           onClick = {
+            val session = YouTube.accountSession()
             database.transaction {
               librarySong.let { librarySong ->
                 val s: SongEntity
                 if (librarySong == null) {
-                  insert(song.toMediaMetadata(), SongEntity::toggleLike)
-                  s = song.toMediaMetadata().toSongEntity().let(SongEntity::toggleLike)
+                  val metadata = song.toMediaMetadata()
+                  s = metadata.toSongEntity().toggleLike(syncToYouTube = false)
+                  insert(metadata) { s }
                 } else {
-                  s = librarySong.song.toggleLike()
+                  s = librarySong.song.toggleLike(syncToYouTube = false)
                   update(s)
                 }
-                syncUtils.likeSong(s)
+                syncUtils.likeSong(s, session)
               }
             }
           },

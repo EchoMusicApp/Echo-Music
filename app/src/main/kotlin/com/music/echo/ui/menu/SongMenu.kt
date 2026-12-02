@@ -361,9 +361,12 @@ fun SongMenu(
     trailingContent = {
       IconButton(
         onClick = {
-          val s = song.song.toggleLike()
-          database.query { update(s) }
-          syncUtils.likeSong(s)
+          val session = YouTube.accountSession()
+          val s = song.song.toggleLike(syncToYouTube = false)
+          database.query {
+            update(s)
+            syncUtils.likeSong(s, session)
+          }
         },
       ) {
         HeartBurstIcon(isLiked = song.song.liked, iconSize = 24.dp)

@@ -38,22 +38,26 @@ data class SongEntity(
   @ColumnInfo(name = "isUploaded", defaultValue = false.toString()) val isUploaded: Boolean = false,
   @ColumnInfo(name = "isVideo", defaultValue = false.toString()) val isVideo: Boolean = false,
   @ColumnInfo(defaultValue = "0") val hideFromQuickPicks: Boolean = false,
+  // Version 49 stored local wall time. Keep it to recover existing write acknowledgements.
   val likedEditedAt: LocalDateTime? = null,
+  val likedEditTimeMs: Long? = null,
 ) {
-  fun localToggleLike(): SongEntity {
-    val editedAt = LocalDateTime.now()
-    return copy(
+  fun localToggleLike(): SongEntity =
+    copy(
       liked = !liked,
-      likedDate = if (!liked) editedAt else null,
-      likedEditedAt = editedAt,
+      likedDate = if (!liked) LocalDateTime.now() else null,
+      likedEditTimeMs = System.currentTimeMillis(),
     )
-  }
 
-  fun toggleLike(): SongEntity {
-    val session = YouTube.accountSession()
+  fun toggleLike(syncToYouTube: Boolean = true): SongEntity {
+    val session = if (syncToYouTube) YouTube.accountSession() else null
     return localToggleLike()
       .copy(inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary)
-      .also { CoroutineScope(Dispatchers.IO).launch { YouTube.likeVideo(id, it.liked, session) } }
+      .also {
+        if (session != null) {
+          CoroutineScope(Dispatchers.IO).launch { YouTube.likeVideo(id, it.liked, session) }
+        }
+      }
   }
 
   fun toggleLibrary(syncToYouTube: Boolean = true) =
@@ -61,7 +65,7 @@ data class SongEntity(
         liked = if (inLibrary == null) liked else false,
         inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
         likedDate = if (inLibrary == null) likedDate else null,
-        likedEditedAt = if (inLibrary != null && liked) LocalDateTime.now() else likedEditedAt,
+        likedEditTimeMs = if (inLibrary != null && liked) System.currentTimeMillis() else likedEditTimeMs,
       )
       .also {
         if (syncToYouTube) {

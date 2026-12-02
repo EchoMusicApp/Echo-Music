@@ -70,6 +70,7 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.utils.completed
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import java.net.Proxy
@@ -959,10 +960,23 @@ object YouTube {
       }
     }
 
-  suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatching {
+  /** Read a complete liked-song snapshot with the same account on every page. */
+  suspend fun likedSongs(session: YouTubeAccountSession): Result<List<SongItem>> =
+    playlist("LM", session)
+      .completed(requireComplete = true) { continuation ->
+        playlistContinuation(continuation, session)
+      }
+      .map { it.songs }
+
+  suspend fun playlist(playlistId: String): Result<PlaylistPage> = playlist(playlistId, null)
+
+  private suspend fun playlist(
+    playlistId: String,
+    session: YouTubeAccountSession?,
+  ): Result<PlaylistPage> = runCatching {
     val response =
       innerTube
-        .browse(client = WEB_REMIX, browseId = "VL$playlistId", setLogin = true)
+        .browse(client = WEB_REMIX, browseId = "VL$playlistId", setLogin = true, session = session)
         .body<BrowseResponse>()
     val base =
       response.contents
@@ -1000,7 +1014,7 @@ object YouTube {
         .let { types ->
           types.isNotEmpty() && types.all { it == MUSIC_VIDEO_TYPE_PODCAST_EPISODE }
         }
-    if (header == null || isPodcastPlaylist) {
+    if (session == null && (header == null || isPodcastPlaylist)) {
       podcast(playlistId)
         .getOrNull()
         ?.takeIf { it.songs.isNotEmpty() }
@@ -1013,9 +1027,11 @@ object YouTube {
     val secondarySectionList =
       response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
 
-    var related = secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
+    var related =
+      if (session == null) secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
+      else null
 
-    if (related.isNullOrEmpty()) {
+    if (session == null && related.isNullOrEmpty()) {
       secondarySectionList?.continuations?.getContinuation()?.let { continuationToken ->
         val continuationResponse =
           innerTube
@@ -1070,18 +1086,7 @@ object YouTube {
               ?.watchPlaylistEndpoint,
           isEditable = editable,
         ),
-      songs =
-        response.contents
-          ?.twoColumnBrowseResultsRenderer
-          ?.secondaryContents
-          ?.sectionListRenderer
-          ?.contents
-          ?.firstOrNull()
-          ?.let { content ->
-            content.musicPlaylistShelfRenderer?.contents?.getItems()
-              ?: content.musicShelfRenderer?.contents?.getItems()
-          }
-          ?.mapNotNull { PlaylistPage.fromMusicResponsiveListItemRenderer(it) } ?: emptyList(),
+      songs = vlItems.mapNotNull { PlaylistPage.parseSong(it, requireComplete = session != null) },
       songsContinuation =
         response.contents
           ?.twoColumnBrowseResultsRenderer
@@ -1184,10 +1189,21 @@ object YouTube {
   }
 
   suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> =
+    playlistContinuation(continuation, null)
+
+  private suspend fun playlistContinuation(
+    continuation: String,
+    session: YouTubeAccountSession?,
+  ): Result<PlaylistContinuationPage> =
     runCatching {
       val response =
         innerTube
-          .browse(client = WEB_REMIX, continuation = continuation, setLogin = true)
+          .browse(
+            client = WEB_REMIX,
+            continuation = continuation,
+            setLogin = true,
+            session = session,
+          )
           .body<BrowseResponse>()
 
       val mainContents: List<MusicShelfRenderer.Content> = emptyList()
@@ -1210,7 +1226,7 @@ object YouTube {
 
       val songs = allContents.mapNotNull { content: MusicShelfRenderer.Content ->
         content.musicResponsiveListItemRenderer?.let {
-          PlaylistPage.fromMusicResponsiveListItemRenderer(it)
+          PlaylistPage.parseSong(it, requireComplete = session != null)
         } ?: content.musicMultiRowListItemRenderer?.let { PodcastPage.episode(it) }
       }
 
