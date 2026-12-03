@@ -130,6 +130,8 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
   For AI lyrics translation, select **API Route** in the AI settings, enter your [API key](https://www.api-route.com/api-keys), and choose a model available to that key. The preset uses `https://global.api-route.com/v1/chat/completions` with `claude-fable-5-1`; you can enter another exact model ID from the authenticated `/v1/models` catalog using the custom model option. Model availability depends on your key's group and permissions. See the [quickstart](https://www.api-route.com/docs/quickstart).
 
+  To use [AI/ML API](https://aimlapi.com), select **AI/ML API** in the AI settings and enter your [API key](https://aimlapi.com/app/keys). The preset uses the OpenAI-compatible `https://api.aimlapi.com/v1/chat/completions` endpoint with `openai/gpt-4o-mini` and a few other chat models; any other chat model ID from `https://api.aimlapi.com/v1/models` can be entered with the custom model option. See the [docs](https://docs.aimlapi.com).
+
 </details>
 
 <details>
