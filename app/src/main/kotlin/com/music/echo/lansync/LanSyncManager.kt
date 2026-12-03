@@ -34,6 +34,7 @@ import java.net.BindException
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
+import java.time.LocalDateTime
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -61,6 +62,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -70,6 +72,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class LanPeer(
@@ -131,6 +134,8 @@ class LanSyncManager private constructor(private val appContext: Context) {
     private const val USB_PROBE_INTERVAL_MS = 5_000L
     private const val SYNC_INTERVAL_MS = 300_000L
     private const val MAX_MESSAGE_BYTES = 4 * 1024 * 1024
+    private const val LIBRARY_SYNC_TIMEOUT_MS = 120_000L
+    private const val LIBRARY_SYNC_REQUEST_TIMEOUT_SECONDS = 45L
     private const val MAX_HEADER_LINE = 8 * 1024
     private const val PAIRING_SAVED = "Peer card saved. Complete pairing on the other device."
     private const val PEER_UNREACHABLE = "Could not reach the paired device"
@@ -252,7 +257,16 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private class MessageTooLarge(val unsentUpload: Boolean) :
     IOException("Echo Connect message exceeds 4 MiB")
 
+  private class IncomingLibrarySync(val id: String) {
+    var upload: LibrarySyncBuffer? = LibrarySyncBuffer()
+    var reply: ByteArray? = null
+    val applying: Boolean
+      get() = upload == null && reply == null
+  }
+
   private var client: Pair<Authorization, OkHttpClient>? = null
+  private var incomingLibrarySync: IncomingLibrarySync? = null
+  private var incomingLibrarySyncExpiry: Job? = null
   private var serverJob: Job? = null
   private var syncLoopJob: Job? = null
   private var registrationListener: NsdManager.RegistrationListener? = null
@@ -667,6 +681,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   private fun closePeerConnections() {
+    clearIncomingLibrarySync()
     val previousClient = client?.second
     client = null
     val previousSockets = sockets.toTypedArray()
@@ -702,7 +717,19 @@ class LanSyncManager private constructor(private val appContext: Context) {
     delivery: PeerRequestDelivery? = if (jsonBody != null) PeerRequestDelivery() else null,
   ): String? {
     if (peer.id != auth.card.deviceId) return null
-    val httpClient = clientFor(auth) ?: return null
+    val pinned = clientFor(auth) ?: return null
+    val paged = path == LIBRARY_SYNC_PAGE_PATH
+    val httpClient =
+      if (paged) {
+        pinned
+          .newBuilder()
+          .callTimeout(LIBRARY_SYNC_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+          .readTimeout(LIBRARY_SYNC_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+          .writeTimeout(LIBRARY_SYNC_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+          .build()
+      } else {
+        pinned
+      }
     val encoded = jsonBody?.toByteArray(StandardCharsets.UTF_8)
     if (encoded != null && encoded.size > MAX_MESSAGE_BYTES) {
       throw MessageTooLarge(unsentUpload = true)
@@ -723,12 +750,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
               }
             }
             .build()
-        val response = awaitPeerResponse(httpClient.newCall(req), auth, delivery)
+        val response = awaitPeerResponse(httpClient.newCall(req), auth, delivery, paged)
         lastError = null
         if (response != null) return response
       } catch (e: CancellationException) {
         throw e
       } catch (e: MessageTooLarge) {
+        throw e
+      } catch (e: LibrarySyncPageError) {
         throw e
       } catch (e: Exception) {
         lastError = e
@@ -744,6 +773,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     call: Call,
     auth: Authorization,
     delivery: PeerRequestDelivery?,
+    paged: Boolean,
   ): String? = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation {
       delivery?.cancelBeforeWrite()
@@ -761,6 +791,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
             runCatching {
               response.use {
                 if (!continuation.isActive || !isAuthorized(auth)) return@use null
+                if (paged && !it.isSuccessful) throw LibrarySyncPageError(it.code)
                 if (it.code == 413) throw MessageTooLarge(unsentUpload = false)
                 if (!it.isSuccessful) return@use null
                 val body = it.peekBody(MAX_MESSAGE_BYTES.toLong() + 1L)
@@ -769,10 +800,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
                 }
                 body.string().takeIf { isAuthorized(auth) }
               }
-            }
+            },
           )
         }
-      }
+      },
     )
   }
 
@@ -949,14 +980,16 @@ class LanSyncManager private constructor(private val appContext: Context) {
   @Synchronized
   private fun startHandoff(block: suspend (PeerRequestDelivery) -> Unit) {
     val previous = handoffJob
-    // An in-flight handoff may have reached the peer. Let its reply settle before changing direction.
+    // An in-flight handoff may have reached the peer. Let its reply settle before changing
+    // direction.
     if (previous?.isActive == true && handoffDelivery?.cancelBeforeWrite() == false) return
     previous?.cancel(RestoreUnsentHandoff())
     val delivery = PeerRequestDelivery()
     handoffDelivery = delivery
-    handoffJob = scope.launchAfterHandoffCleanup(Dispatchers.Main, previous) {
-      block(delivery)
-    }
+    handoffJob =
+      scope.launchAfterHandoffCleanup(Dispatchers.Main, previous) {
+        block(delivery)
+      }
   }
 
   fun handoffToPeer(peer: LanPeer) {
@@ -1022,7 +1055,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
             } else {
               "Could not confirm the playback handoff"
             }
-          }
+        }
         return@startHandoff
       }
 
@@ -1190,6 +1223,15 @@ class LanSyncManager private constructor(private val appContext: Context) {
                 },
               )
           }
+          method == "POST" && path == LIBRARY_SYNC_PAGE_PATH -> {
+            val page =
+              try {
+                LibrarySyncPage.parse(JSONObject(bodyStr))
+              } catch (_: JSONException) {
+                throw LibrarySyncPageError(400)
+              }
+            receiveLibrarySyncPage(page, auth).toJson()
+          }
           method == "POST" && path == "/v1/sync" -> {
             val incoming = JSONObject(bodyStr)
             if (incoming.optString("senderId") != auth.card.deviceId || !isAuthorized(auth)) return
@@ -1207,6 +1249,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
       if (isAuthorized(auth)) writeHttpResponse(sock, 200, "OK", response.toString())
     } catch (e: CancellationException) {
       throw e
+    } catch (e: LibrarySyncPageError) {
+      if (isAuthorized(auth)) {
+        writeHttpResponse(sock, e.status, "Sync Error", """{"error":"paged sync request failed"}""")
+      }
     } catch (_: Exception) {
       Log.d(TAG, "Echo Connect TLS request closed")
     }
@@ -1589,25 +1635,177 @@ class LanSyncManager private constructor(private val appContext: Context) {
     publishPeers()
   }
 
+  private fun clearIncomingLibrarySync() {
+    incomingLibrarySyncExpiry?.cancel()
+    incomingLibrarySyncExpiry = null
+    incomingLibrarySync = null
+  }
+
+  // Called with the manager lock held, as are the pairing changes that discard this transfer.
+  private fun keepIncomingLibrarySync(transfer: IncomingLibrarySync) {
+    incomingLibrarySyncExpiry?.cancel()
+    incomingLibrarySync = transfer
+    incomingLibrarySyncExpiry = scope.launch {
+      delay(LIBRARY_SYNC_TIMEOUT_MS)
+      synchronized(this@LanSyncManager) {
+        if (incomingLibrarySync === transfer && !transfer.applying) clearIncomingLibrarySync()
+      }
+    }
+  }
+
+  private suspend fun receiveLibrarySyncPage(
+    page: LibrarySyncPage,
+    auth: Authorization,
+  ): LibrarySyncPage {
+    if (page.senderId != auth.card.deviceId) throw LibrarySyncPageError(403)
+    if (page.operation == LibrarySyncOperation.Download) {
+      if (page.data != null || page.last) throw LibrarySyncPageError(400)
+      val snapshot =
+        synchronized(this) {
+          if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
+          val transfer = incomingLibrarySync?.takeIf { it.id == page.transferId }
+          val reply = transfer?.reply ?: throw LibrarySyncPageError(409)
+          if (page.index == (reply.size - 1) / LIBRARY_SYNC_PAGE_BYTES) clearIncomingLibrarySync()
+          reply
+        }
+      return LibrarySyncPage.fromBundle(
+        deviceId,
+        page.transferId,
+        page.operation,
+        page.index,
+        snapshot,
+      )
+    }
+
+    val bytes = page.decodeData()
+    val (transfer, complete) =
+      synchronized(this) {
+        if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
+        val current = incomingLibrarySync
+        val transfer =
+          if (current?.id == page.transferId) {
+            current
+          } else {
+            if (page.index != 0 || current?.applying == true) throw LibrarySyncPageError(409)
+            IncomingLibrarySync(page.transferId).also(::keepIncomingLibrarySync)
+          }
+        val buffer = transfer.upload ?: throw LibrarySyncPageError(409)
+        val complete = buffer.append(page, bytes)
+        if (complete != null) {
+          transfer.upload = null
+          incomingLibrarySyncExpiry?.cancel()
+          incomingLibrarySyncExpiry = null
+        }
+        transfer to complete
+      }
+    if (complete != null) {
+      try {
+        val incoming = decodeLibrarySyncBundle(complete, auth.card.deviceId)
+        // Save the peer's independent reply before importing the uploaded library.
+        val reply = buildLocalSyncBundle().toString().toByteArray(StandardCharsets.UTF_8)
+        if (reply.size > MAX_LIBRARY_SYNC_BYTES) throw LibrarySyncPageError(413)
+        applyIncomingSyncBundle(incoming, auth)
+        synchronized(this) {
+          if (!isAuthorized(auth) || incomingLibrarySync !== transfer)
+            throw LibrarySyncPageError(403)
+          transfer.reply = reply
+          keepIncomingLibrarySync(transfer)
+        }
+      } finally {
+        synchronized(this) {
+          if (incomingLibrarySync === transfer && transfer.applying) clearIncomingLibrarySync()
+        }
+      }
+    }
+    return page.copy(senderId = deviceId, data = null)
+  }
+
+  private suspend fun exchangeLibrarySync(
+    peer: LanPeer,
+    auth: Authorization,
+    outgoing: JSONObject,
+  ): JSONObject {
+    val json = outgoing.toString()
+    val bytes = json.toByteArray(StandardCharsets.UTF_8)
+    if (bytes.size > MAX_LIBRARY_SYNC_BYTES) throw LibrarySyncPageError(413)
+    val transferId = UUID.randomUUID().toString().replace("-", "")
+    val pages = (bytes.size + LIBRARY_SYNC_PAGE_BYTES - 1) / LIBRARY_SYNC_PAGE_BYTES
+    for (index in 0 until pages) {
+      val page =
+        LibrarySyncPage.fromBundle(deviceId, transferId, LibrarySyncOperation.Upload, index, bytes)
+      val reply =
+        try {
+          exchangeLibrarySyncPage(peer, auth, page)
+        } catch (e: LibrarySyncPageError) {
+          if (index != 0 || e.status != 404) throw e
+          val legacyReply =
+            requestPeer(peer, auth, "/v1/sync", json)
+              ?: throw IOException("Missing library sync reply")
+          return decodeLibrarySyncBundle(
+            legacyReply.toByteArray(StandardCharsets.UTF_8),
+            auth.card.deviceId,
+          )
+        }
+      if (reply.data != null || reply.last != page.last) throw LibrarySyncPageError(400)
+    }
+
+    val downloaded = LibrarySyncBuffer()
+    for (index in 0 until MAX_LIBRARY_SYNC_PAGES) {
+      val page = LibrarySyncPage(deviceId, transferId, LibrarySyncOperation.Download, index)
+      val reply = exchangeLibrarySyncPage(peer, auth, page)
+      val complete = downloaded.append(reply, reply.decodeData())
+      if (complete != null) return decodeLibrarySyncBundle(complete, auth.card.deviceId)
+    }
+    throw LibrarySyncPageError(400)
+  }
+
+  private suspend fun exchangeLibrarySyncPage(
+    peer: LanPeer,
+    auth: Authorization,
+    page: LibrarySyncPage,
+  ): LibrarySyncPage {
+    val body =
+      requestPeer(peer, auth, LIBRARY_SYNC_PAGE_PATH, page.toJson().toString())
+        ?: throw IOException("Missing library sync page reply")
+    val reply = LibrarySyncPage.parse(JSONObject(body))
+    if (
+      reply.senderId != auth.card.deviceId ||
+        reply.transferId != page.transferId ||
+        reply.operation != page.operation ||
+        reply.index != page.index
+    )
+      throw LibrarySyncPageError(400)
+    return reply
+  }
+
   fun forceSyncNow(peerOverride: LanPeer? = null) {
     val target = peerOverride ?: _peers.value.firstOrNull { it.id == _pairedPeerId.value } ?: return
     val auth = authorization(target.id) ?: return
     if (!_syncBusy.compareAndSet(false, true)) return
     scope.launch {
       try {
-        val bundle = buildLocalSyncBundle()
-        val body = requestPeer(target, auth, "/v1/sync", bundle.toString())
-        if (!isAuthorized(auth)) return@launch
-        val response = body?.let(::JSONObject)
-        if (response?.optString("senderId") == auth.card.deviceId) {
-          applyIncomingSyncBundle(response, auth)
-          if (!isAuthorized(auth)) return@launch
-          _statusMessage.value = "Sync complete with ${target.name}"
-        } else {
-          _statusMessage.value = "No authenticated response from the paired device"
+        val complete =
+          withTimeoutOrNull(LIBRARY_SYNC_TIMEOUT_MS) {
+            val response = exchangeLibrarySync(target, auth, buildLocalSyncBundle())
+            applyIncomingSyncBundle(response, auth)
+            true
+          } ?: false
+        synchronized(this@LanSyncManager) {
+          if (isAuthorized(auth)) {
+            _statusMessage.value =
+              if (complete) "Sync complete with ${target.name}" else "Library sync timed out"
+          }
         }
       } catch (e: CancellationException) {
         throw e
+      } catch (e: LibrarySyncPageError) {
+        synchronized(this@LanSyncManager) {
+          if (isAuthorized(auth)) {
+            _statusMessage.value =
+              if (e.status == 413) "The library exceeds the 32 MiB Echo Connect sync limit"
+              else "Could not sync with the paired device"
+          }
+        }
       } catch (e: MessageTooLarge) {
         synchronized(this@LanSyncManager) {
           if (isAuthorized(auth)) {
@@ -1620,7 +1818,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
           }
         }
       } catch (_: Exception) {
-        if (isAuthorized(auth)) _statusMessage.value = "Could not sync with the paired device"
+        synchronized(this@LanSyncManager) {
+          if (isAuthorized(auth)) _statusMessage.value = "Could not sync with the paired device"
+        }
       } finally {
         _syncBusy.value = false
       }
@@ -1752,65 +1952,82 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   private suspend fun applyIncomingSyncBundle(obj: JSONObject, auth: Authorization) {
-    if (!isAuthorized(auth)) return
+    if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
     val now = System.currentTimeMillis()
 
     val localArr = obj.optJSONArray("localPlaylists")
     var mergedPlaylists = 0
-    val db = database
-    if (localArr != null && db != null) {
-      val existing = runCatching { db.playlistsByCreateDateAsc().first() }.getOrDefault(emptyList())
-      for (i in 0 until localArr.length()) {
-        if (!isAuthorized(auth)) return
-        val plObj = localArr.optJSONObject(i) ?: continue
-        val title = plObj.optString("title").trim()
-        if (title.isBlank()) continue
-        val match = existing.firstOrNull {
-          (it.playlist.isLocal || it.playlist.browseId.isNullOrBlank()) &&
-            it.playlist.name.equals(title, ignoreCase = true)
-        }
-        val playlistId =
-          match?.playlist?.id
-            ?: PlaylistEntity.generatePlaylistId().also { newId ->
-              db.insert(
-                PlaylistEntity(
-                  id = newId,
+    if (localArr != null && localArr.length() > 0) {
+      val db = database ?: throw LibrarySyncPageError(503)
+      db.withTransaction {
+        val bookmarkedAt = LocalDateTime.now()
+        val existing =
+          localPlaylistsForSync()
+            .filterNot {
+              it.id == PlaylistEntity.LIKED_PLAYLIST_ID ||
+                it.id == PlaylistEntity.DOWNLOADED_PLAYLIST_ID
+            }
+            .toMutableList()
+        for (i in 0 until localArr.length()) {
+          if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
+          val plObj = localArr.optJSONObject(i) ?: continue
+          val title = plObj.optString("title").trim()
+          if (title.isBlank()) continue
+          val playlist =
+            existing.firstOrNull { it.name.equals(title, ignoreCase = true) }
+              ?: PlaylistEntity(
+                  id = PlaylistEntity.generatePlaylistId(),
                   name = title,
                   thumbnailUrl = plObj.optString("thumbnail").takeIf { it.isNotBlank() },
+                  bookmarkedAt = bookmarkedAt,
                   isLocal = true,
+                )
+                .also {
+                  insert(it)
+                  existing.add(it)
+                }
+          if (playlist.bookmarkedAt == null) {
+            // An older sync may have stored the playlist without making it visible in Library.
+            update(playlist.copy(bookmarkedAt = bookmarkedAt))
+          }
+
+          val tracksArr = plObj.optJSONArray("tracks")
+          if (tracksArr != null) {
+            val current = playlistSongMaps(playlist.id, from = 0)
+            val existingIds = current.map { it.songId }.toMutableSet()
+            var position = (current.lastOrNull()?.position ?: -1) + 1
+            val songs = mutableListOf<SongEntity>()
+            val maps = mutableListOf<PlaylistSongMap>()
+            for (j in 0 until tracksArr.length()) {
+              currentCoroutineContext().ensureActive()
+              if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
+              val track = tracksArr.optJSONObject(j) ?: continue
+              val id = track.optString("videoId")
+              if (id.isBlank() || !existingIds.add(id)) continue
+              songs.add(
+                SongEntity(
+                  id = id,
+                  title = track.optString("title"),
+                  duration = track.optInt("durationSec", 0),
+                  thumbnailUrl = track.optString("thumbnail").takeIf { it.isNotBlank() },
                 ),
               )
+              maps.add(
+                PlaylistSongMap(playlistId = playlist.id, songId = id, position = position++),
+              )
             }
-        val tracksArr = plObj.optJSONArray("tracks")
-        if (tracksArr != null) {
-          val curSongs = runCatching {
-            db.playlistSongs(playlistId).first()
+            if (songs.isNotEmpty()) {
+              insertSongs(songs)
+              insertPlaylistSongs(maps)
+            }
           }
-            .getOrDefault(emptyList())
-          val existingIds = curSongs.map { it.song.song.id }.toMutableSet()
-          var pos = curSongs.size
-          for (j in 0 until tracksArr.length()) {
-            if (!isAuthorized(auth)) return
-            val t = tracksArr.optJSONObject(j) ?: continue
-            val vid = t.optString("videoId")
-            if (vid.isBlank() || existingIds.contains(vid)) continue
-            db.insert(
-              SongEntity(
-                id = vid,
-                title = t.optString("title"),
-                duration = t.optInt("durationSec", 0),
-                thumbnailUrl = t.optString("thumbnail").takeIf { it.isNotBlank() },
-              ),
-            )
-            db.insert(PlaylistSongMap(playlistId = playlistId, songId = vid, position = pos++))
-            existingIds.add(vid)
-          }
+          mergedPlaylists++
         }
-        mergedPlaylists++
+        if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
       }
     }
 
-    if (!isAuthorized(auth)) return
+    if (!isAuthorized(auth)) throw LibrarySyncPageError(403)
     val eps = parseEpisodes(obj.optJSONArray("episodes"))
     if (eps.isNotEmpty()) {
       mergeRemoteEpisodes(eps)

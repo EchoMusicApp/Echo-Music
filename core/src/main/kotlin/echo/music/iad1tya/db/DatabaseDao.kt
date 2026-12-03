@@ -1056,6 +1056,12 @@ interface DatabaseDao {
   )
   fun playlistsByCreateDateAsc(): Flow<List<Playlist>>
 
+  @Query(
+    "SELECT * FROM playlist WHERE isLocal OR browseId IS NULL OR trim(browseId) = '' " +
+      "ORDER BY bookmarkedAt IS NULL, rowId",
+  )
+  fun localPlaylistsForSync(): List<PlaylistEntity>
+
   @Transaction
   @Query(
     "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY lastUpdateTime",
@@ -1356,14 +1362,12 @@ interface DatabaseDao {
   @Query("SELECT * FROM liked_song_acknowledgement WHERE sessionHash = :sessionHash")
   fun likedSongAcknowledgements(sessionHash: String): List<LikedSongAcknowledgement>
 
-  @Upsert
-  fun acknowledgeLikedSong(entry: LikedSongAcknowledgement)
+  @Upsert fun acknowledgeLikedSong(entry: LikedSongAcknowledgement)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   fun importLikedSongAcknowledgements(entries: List<LikedSongAcknowledgement>)
 
-  @Query("DELETE FROM liked_song_acknowledgement")
-  fun clearLikedSongAcknowledgements()
+  @Query("DELETE FROM liked_song_acknowledgement") fun clearLikedSongAcknowledgements()
 
   @Query(
     "DELETE FROM liked_song_acknowledgement WHERE NOT EXISTS " +
@@ -1455,6 +1459,8 @@ interface DatabaseDao {
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(song: SongEntity): Long
 
+  @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertSongs(songs: List<SongEntity>)
+
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(artist: ArtistEntity)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(album: AlbumEntity): Long
@@ -1492,6 +1498,9 @@ interface DatabaseDao {
   }
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertInternal(map: PlaylistSongMap)
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  fun insertPlaylistSongs(maps: List<PlaylistSongMap>)
 
   fun insert(map: PlaylistSongMap) {
     try {
