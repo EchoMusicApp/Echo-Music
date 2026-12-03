@@ -67,6 +67,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.music.echo.spotify.SpotifyQueue
 import com.music.innertube.YouTube
+import com.music.innertube.YouTubeAccountSession
 import com.music.innertube.models.IpVersion
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
@@ -388,6 +389,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
   private val binder = MusicBinder()
+  internal lateinit var playerConnection: PlayerConnection
+    private set
+
+  private val lanSyncManager by lazy {
+    echo.music.iad1tya.lansync.LanSyncManager.getInstance(applicationContext)
+  }
 
   inner class MusicBinder : Binder() {
     val service: MusicService
@@ -564,6 +571,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private var originalQueueSize: Int = 0
   private var queueGeneration = 0L
+  private var handoffPauseGeneration = -1L
   private var loadMoreJob: Job? = null
   /** Queue [loadMoreJob] is loading the next page of. */
   private var loadMoreQueue: Queue? = null
@@ -749,7 +757,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
         if (hasBluetooth) {
           if (dataStore.get(ResumeOnBluetoothConnectKey, false)) {
-            if (player.playbackState == Player.STATE_READY && !player.isPlaying) {
+            if (
+              handoffPauseGeneration != queueGeneration &&
+                player.playbackState == Player.STATE_READY &&
+                !player.isPlaying
+            ) {
               player.play()
             }
           }
@@ -928,6 +940,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playerVolume = MutableStateFlow(restorePlayerVolume(dataStore.get(PlayerVolumeKey, 1f)))
 
     initializeCast()
+    val connectionScope =
+      CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    playerConnection = PlayerConnection(this, binder, database, connectionScope)
+    lanSyncManager.attachPlayerConnection(playerConnection)
+    scope.launch {
+      dataStore.data
+        .map { it[echo.music.iad1tya.constants.LanSyncEnabledKey] ?: true }
+        .distinctUntilChanged()
+        .collect { enabled ->
+          if (enabled) lanSyncManager.start() else lanSyncManager.stop()
+        }
+    }
 
     scope.launch {
       eqProfileRepository.activeProfile.collect { profile ->
@@ -2342,6 +2366,38 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  internal fun pauseForHandoff(): (() -> Unit)? {
+    val sourcePlayer = player
+    val sourceGeneration = queueGeneration
+    val wasPlaying = player.playWhenReady
+    handoffPauseGeneration = queueGeneration
+    wasPlayingBeforeAudioFocusLoss = false
+    wasPlayingBeforeVolumeMute = false
+    isPausedByVolumeMute = false
+    waitingForNetworkConnection.value = false
+    player.pause()
+    retryJob?.cancel()
+    if (!wasPlaying) return null
+    val item = player.currentMediaItem
+    val position = player.currentPosition
+    return {
+      if (
+        player === sourcePlayer &&
+          queueGeneration == sourceGeneration &&
+          handoffPauseGeneration == sourceGeneration &&
+          player.currentMediaItem == item &&
+          player.currentPosition == position &&
+          !player.playWhenReady
+      ) {
+        if (player.playbackState == Player.STATE_IDLE) {
+          player.seekTo(player.currentMediaItemIndex, position)
+          player.prepare()
+        }
+        player.play()
+      }
+    }
+  }
+
   fun playQueue(
     queue: Queue,
     playWhenReady: Boolean = true,
@@ -2385,7 +2441,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     return scope.launch(SilentHandler) {
       try {
-        loadInitialStatus(queue, playWhenReady, restoredShuffledIndices)
+        loadInitialStatus(queue, pendingGeneration, playWhenReady, restoredShuffledIndices)
       } finally {
         if (queueGeneration == pendingGeneration && queueStatusPending) {
           pendingStatusGeneration = -1L
@@ -2414,6 +2470,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private suspend fun loadInitialStatus(
     queue: Queue,
+    generation: Long,
     playWhenReady: Boolean,
     restoredShuffledIndices: List<Int>?,
   ) {
@@ -2427,6 +2484,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
           )
       }
+    if (generation != queueGeneration) return
     if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return
     if (initialStatus.title != null) {
       queueTitle = initialStatus.title
@@ -2458,7 +2516,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       if (player.playWhenReady) {
         player.play()
       }
-      player.playWhenReady = playWhenReady
+      // A handoff may have paused this queue while its first page was loading.
+      player.playWhenReady = playWhenReady && generation != handoffPauseGeneration
     }
 
     if (player.shuffleModeEnabled) {
@@ -3017,20 +3076,25 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   fun toggleLike() {
-    scope.launch { toggleLike(currentSong.first()) }
+    val session = YouTube.accountSession()
+    scope.launch { toggleLike(currentSong.first(), session) }
   }
 
   /** Likes or unlikes [songId], e.g. from an Android Auto browse action. */
   fun toggleLike(songId: String) {
-    scope.launch { toggleLike(database.song(songId).first()) }
+    val session = YouTube.accountSession()
+    scope.launch { toggleLike(database.song(songId).first(), session) }
   }
 
-  private suspend fun toggleLike(songToToggle: echo.music.iad1tya.db.entities.Song?) {
+  private fun toggleLike(
+    songToToggle: echo.music.iad1tya.db.entities.Song?,
+    session: YouTubeAccountSession,
+  ) {
     songToToggle?.let {
-      val song = it.song.toggleLike()
+      val song = it.song.toggleLike(syncToYouTube = false)
       database.query {
         update(song)
-        syncUtils.likeSong(song)
+        syncUtils.likeSong(song, session)
 
         if (dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {
 
@@ -3609,6 +3673,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
       if (playWhenReady) {
+        handoffPauseGeneration = -1L
         isPausedByVolumeMute = false
       }
 
@@ -3945,6 +4010,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (!isFallbackError) {
       reportException(error)
     }
+    if (handoffPauseGeneration == queueGeneration && !player.playWhenReady) return
 
     // An addon stream that fails plays from YouTube instead: retrying the addon kept failing on
     // a pacing host and left the car on a source error with nothing playing.
@@ -4301,6 +4367,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   private fun handleFinalFailure() {
+    if (handoffPauseGeneration == queueGeneration && !player.playWhenReady) return
     if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
       Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
       skipOnError()
@@ -5220,6 +5287,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onDestroy() {
     isRunning = false
+    lanSyncManager.stop()
+    lanSyncManager.attachPlayerConnection(null)
+    if (::playerConnection.isInitialized) playerConnection.dispose()
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
     crossfadeJob?.cancel()

@@ -29,6 +29,15 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 
+class YouTubeAccountSession
+internal constructor(
+  internal val cookie: String?,
+  internal val dataSyncId: String?,
+) {
+  fun matches(cookie: String?, dataSyncId: String?): Boolean =
+    this.cookie == cookie && this.dataSyncId == dataSyncId
+}
+
 /** Provide access to InnerTube endpoints. For making HTTP requests, not parsing response. */
 @OptIn(ExperimentalEncodingApi::class)
 class InnerTube {
@@ -37,7 +46,8 @@ class InnerTube {
   var locale =
     YouTubeLocale(gl = Locale.getDefault().country, hl = Locale.getDefault().toLanguageTag())
   var visitorData: String? = null
-  var dataSyncId: String? = null
+  @Volatile var dataSyncId: String? = null
+  @Volatile
   var cookie: String? = null
     set(value) {
       field = value
@@ -138,7 +148,16 @@ class InnerTube {
       }
     }
 
-  private fun HttpRequestBuilder.ytClient(client: YouTubeClient, setLogin: Boolean = false) {
+  internal fun accountSession() = YouTubeAccountSession(cookie, dataSyncId)
+
+  internal fun isCurrentSession(session: YouTubeAccountSession) =
+    session.matches(cookie, dataSyncId)
+
+  private fun HttpRequestBuilder.ytClient(
+    client: YouTubeClient,
+    setLogin: Boolean = false,
+    loginCookie: String? = cookie,
+  ) {
     contentType(ContentType.Application.Json)
     headers {
       append("X-Goog-Api-Format-Version", "1")
@@ -158,12 +177,11 @@ class InnerTube {
       // `loginSupported` in YouTubeClient.toContext (`onBehalfOfUser`).
       visitorData?.let { append("X-Goog-Visitor-Id", it) }
       if (setLogin && client.loginSupported) {
-        cookie?.let { cookie ->
+        loginCookie?.let { cookie ->
           append("cookie", cookie)
-          if ("SAPISID" !in cookieMap) return@let
+          val sapisid = parseCookieString(cookie)["SAPISID"] ?: return@let
           val currentTime = System.currentTimeMillis() / 1000
-          val sapisidHash =
-            sha1("$currentTime ${cookieMap["SAPISID"]} ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
+          val sapisidHash = sha1("$currentTime $sapisid ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
           append("Authorization", "SAPISIDHASH ${currentTime}_${sapisidHash}")
         }
       }
@@ -312,13 +330,21 @@ class InnerTube {
     params: String? = null,
     continuation: String? = null,
     setLogin: Boolean = false,
+    session: YouTubeAccountSession? = null,
   ) = withRetry {
-    val effectiveLogin = (setLogin || useLoginForBrowse) && !cookie.isNullOrEmpty()
+    check(session == null || isCurrentSession(session)) { "YouTube Music account changed during sync" }
+    val requestSession = session ?: accountSession()
+    val effectiveLogin = (setLogin || useLoginForBrowse) && !requestSession.cookie.isNullOrEmpty()
     httpClient.post("browse") {
-      ytClient(client, setLogin = effectiveLogin)
+      ytClient(client, setLogin = effectiveLogin, loginCookie = requestSession.cookie)
       setBody(
         BrowseBody(
-          context = client.toContext(locale, visitorData, if (effectiveLogin) dataSyncId else null),
+          context =
+            client.toContext(
+              locale,
+              visitorData,
+              if (effectiveLogin) requestSession.dataSyncId else null,
+            ),
           browseId = browseId,
           params = params,
           continuation = continuation,
@@ -424,27 +450,27 @@ class InnerTube {
   suspend fun likeVideo(
     client: YouTubeClient,
     videoId: String,
-  ) = withRetry {
-    httpClient.post("like/like") {
-      ytClient(client, setLogin = true)
-      setBody(
-        LikeBody(
-          context = client.toContext(locale, visitorData, dataSyncId),
-          target = LikeBody.Target.VideoTarget(videoId),
-        ),
-      )
-    }
-  }
+    session: YouTubeAccountSession = accountSession(),
+  ) = rateVideo(client, videoId, "like/like", session)
 
   suspend fun unlikeVideo(
     client: YouTubeClient,
     videoId: String,
+    session: YouTubeAccountSession = accountSession(),
+  ) = rateVideo(client, videoId, "like/removelike", session)
+
+  private suspend fun rateVideo(
+    client: YouTubeClient,
+    videoId: String,
+    path: String,
+    session: YouTubeAccountSession,
   ) = withRetry {
-    httpClient.post("like/removelike") {
-      ytClient(client, setLogin = true)
+    check(isCurrentSession(session)) { "YouTube Music account changed before updating the like" }
+    httpClient.post(path) {
+      ytClient(client, setLogin = true, loginCookie = session.cookie)
       setBody(
         LikeBody(
-          context = client.toContext(locale, visitorData, dataSyncId),
+          context = client.toContext(locale, visitorData, session.dataSyncId),
           target = LikeBody.Target.VideoTarget(videoId),
         ),
       )

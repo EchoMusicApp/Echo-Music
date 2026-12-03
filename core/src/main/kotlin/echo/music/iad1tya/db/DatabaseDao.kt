@@ -31,6 +31,7 @@ import echo.music.iad1tya.db.entities.BeatInfoEntity
 import echo.music.iad1tya.db.entities.Event
 import echo.music.iad1tya.db.entities.EventWithSong
 import echo.music.iad1tya.db.entities.FormatEntity
+import echo.music.iad1tya.db.entities.LikedSongAcknowledgement
 import echo.music.iad1tya.db.entities.LyricsEntity
 import echo.music.iad1tya.db.entities.PlayCountEntity
 import echo.music.iad1tya.db.entities.Playlist
@@ -1055,6 +1056,12 @@ interface DatabaseDao {
   )
   fun playlistsByCreateDateAsc(): Flow<List<Playlist>>
 
+  @Query(
+    "SELECT * FROM playlist WHERE isLocal OR browseId IS NULL OR trim(browseId) = '' " +
+      "ORDER BY bookmarkedAt IS NULL, rowId",
+  )
+  fun localPlaylistsForSync(): List<PlaylistEntity>
+
   @Transaction
   @Query(
     "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY lastUpdateTime",
@@ -1341,8 +1348,32 @@ interface DatabaseDao {
   @Query("UPDATE song SET totalPlayTime = totalPlayTime + :playTime WHERE id = :songId")
   fun incrementTotalPlayTime(songId: String, playTime: Long)
 
-  @Query("UPDATE song SET liked = :liked, likedDate = :likedDate WHERE id = :songId")
-  fun updateLikedStatus(songId: String, liked: Boolean, likedDate: LocalDateTime?)
+  @Query(
+    "UPDATE song SET liked = :liked, likedDate = :likedDate, " +
+      "likedEditTimeMs = COALESCE(:likedEditTimeMs, likedEditTimeMs) WHERE id = :songId",
+  )
+  fun updateLikedStatus(
+    songId: String,
+    liked: Boolean,
+    likedDate: LocalDateTime?,
+    likedEditTimeMs: Long? = null,
+  )
+
+  @Query("SELECT * FROM liked_song_acknowledgement WHERE sessionHash = :sessionHash")
+  fun likedSongAcknowledgements(sessionHash: String): List<LikedSongAcknowledgement>
+
+  @Upsert fun acknowledgeLikedSong(entry: LikedSongAcknowledgement)
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  fun importLikedSongAcknowledgements(entries: List<LikedSongAcknowledgement>)
+
+  @Query("DELETE FROM liked_song_acknowledgement") fun clearLikedSongAcknowledgements()
+
+  @Query(
+    "DELETE FROM liked_song_acknowledgement WHERE NOT EXISTS " +
+      "(SELECT 1 FROM song WHERE id = liked_song_acknowledgement.songId AND liked = 1)",
+  )
+  fun pruneLikedSongAcknowledgements()
 
   @Query(
     "UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month",
@@ -1428,6 +1459,8 @@ interface DatabaseDao {
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(song: SongEntity): Long
 
+  @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertSongs(songs: List<SongEntity>)
+
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(artist: ArtistEntity)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(album: AlbumEntity): Long
@@ -1465,6 +1498,9 @@ interface DatabaseDao {
   }
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertInternal(map: PlaylistSongMap)
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  fun insertPlaylistSongs(maps: List<PlaylistSongMap>)
 
   fun insert(map: PlaylistSongMap) {
     try {

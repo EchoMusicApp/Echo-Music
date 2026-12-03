@@ -2,6 +2,7 @@ package com.music.innertube.utils
 
 import com.music.innertube.YouTube
 import com.music.innertube.pages.LibraryPage
+import com.music.innertube.pages.PlaylistContinuationPage
 import com.music.innertube.pages.PlaylistPage
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,13 @@ private fun <T> Result<T>.rethrowCancellation(): Result<T> = also {
 }
 
 @JvmName("completedLibrary")
-suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching {
+suspend fun Result<PlaylistPage>.completed(requireComplete: Boolean = false): Result<PlaylistPage> =
+  completed(requireComplete, YouTube::playlistContinuation)
+
+internal suspend fun Result<PlaylistPage>.completed(
+  requireComplete: Boolean,
+  fetchNextPage: suspend (String) -> Result<PlaylistContinuationPage>,
+): Result<PlaylistPage> = runCatching {
   val page = getOrThrow()
   val songs = page.songs.toMutableList()
   var continuation = page.songsContinuation
@@ -38,12 +45,13 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
     // (e.g. unliking songs missing from a resync) would wrongly treat the missing tail
     // as deliberately removed. Propagate the failure instead so the whole result fails.
     val continuationPage =
-      YouTube.playlistContinuation(continuation).getOrElse {
+      fetchNextPage(continuation).getOrElse {
         if (it is CancellationException) throw it
         throw IllegalStateException("Pagination failed while completing playlist", it)
       }
 
-    if (continuationPage.songs.isEmpty()) {
+    if (continuationPage.songs.isEmpty() && !continuationPage.hasOnlyExcludedRows) {
+      check(!requireComplete) { "Empty continuation while completing playlist" }
       consecutiveEmptyResponses++
       if (consecutiveEmptyResponses >= 2) break
     } else {
@@ -53,6 +61,7 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
 
     continuation = continuationPage.continuation
   }
+  check(!requireComplete || continuation == null) { "Playlist pagination stopped before the end" }
   PlaylistPage(
     playlist = page.playlist,
     songs = songs,

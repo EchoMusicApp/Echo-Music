@@ -54,7 +54,10 @@ jobs:
     - name: Run Unit Tests
       run: |
         chmod +x gradlew
-        ./gradlew :core:testDebugUnitTest :lyrics:testDebugUnitTest :app:testUniversalGmsDebugUnitTest
+        ./gradlew :app:testUniversalGmsDebugUnitTest \
+          :core:testDebugUnitTest :lyrics:testDebugUnitTest :innertube:testDebugUnitTest \
+          :playback:testGmsDebugUnitTest :usbaudio:testDebugUnitTest :audio-dsp:testDebugUnitTest \
+          :lrclib:testDebugUnitTest :canvas:test :domain:test :dsp-core:test :metadata:test
 
     - name: Decode Keystore
       if: ${{ env.KEYSTORE_BASE64 != '' }}

@@ -188,6 +188,7 @@ fun QueueMenu(
     trailingContent = {
       IconButton(
         onClick = {
+          val session = YouTube.accountSession()
           coroutineScope.launch(Dispatchers.IO) {
             database.transaction {
               if (librarySong == null) {
@@ -196,9 +197,11 @@ fun QueueMenu(
             }
             val song = database.song(mediaMetadata.id).firstOrNull()
             song?.let {
-              val s = it.song.toggleLike()
-              database.query { update(s) }
-              syncUtils.likeSong(s)
+              val s = it.song.toggleLike(syncToYouTube = false)
+              database.query {
+                update(s)
+                syncUtils.likeSong(s, session)
+              }
             }
           }
         },

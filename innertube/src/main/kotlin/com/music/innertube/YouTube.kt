@@ -70,6 +70,7 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.utils.completed
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import java.net.Proxy
@@ -959,10 +960,23 @@ object YouTube {
       }
     }
 
-  suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatching {
+  /** Read a complete liked-song snapshot with the same account on every page. */
+  suspend fun likedSongs(session: YouTubeAccountSession): Result<List<SongItem>> =
+    playlist("LM", session)
+      .completed(requireComplete = true) { continuation ->
+        playlistContinuation(continuation, session)
+      }
+      .map { it.songs }
+
+  suspend fun playlist(playlistId: String): Result<PlaylistPage> = playlist(playlistId, null)
+
+  private suspend fun playlist(
+    playlistId: String,
+    session: YouTubeAccountSession?,
+  ): Result<PlaylistPage> = runCatching {
     val response =
       innerTube
-        .browse(client = WEB_REMIX, browseId = "VL$playlistId", setLogin = true)
+        .browse(client = WEB_REMIX, browseId = "VL$playlistId", setLogin = true, session = session)
         .body<BrowseResponse>()
     val base =
       response.contents
@@ -1000,7 +1014,7 @@ object YouTube {
         .let { types ->
           types.isNotEmpty() && types.all { it == MUSIC_VIDEO_TYPE_PODCAST_EPISODE }
         }
-    if (header == null || isPodcastPlaylist) {
+    if (session == null && (header == null || isPodcastPlaylist)) {
       podcast(playlistId)
         .getOrNull()
         ?.takeIf { it.songs.isNotEmpty() }
@@ -1013,9 +1027,11 @@ object YouTube {
     val secondarySectionList =
       response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
 
-    var related = secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
+    var related =
+      if (session == null) secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
+      else null
 
-    if (related.isNullOrEmpty()) {
+    if (session == null && related.isNullOrEmpty()) {
       secondarySectionList?.continuations?.getContinuation()?.let { continuationToken ->
         val continuationResponse =
           innerTube
@@ -1070,18 +1086,7 @@ object YouTube {
               ?.watchPlaylistEndpoint,
           isEditable = editable,
         ),
-      songs =
-        response.contents
-          ?.twoColumnBrowseResultsRenderer
-          ?.secondaryContents
-          ?.sectionListRenderer
-          ?.contents
-          ?.firstOrNull()
-          ?.let { content ->
-            content.musicPlaylistShelfRenderer?.contents?.getItems()
-              ?: content.musicShelfRenderer?.contents?.getItems()
-          }
-          ?.mapNotNull { PlaylistPage.fromMusicResponsiveListItemRenderer(it) } ?: emptyList(),
+      songs = vlItems.mapNotNull { PlaylistPage.parseSong(it, requireComplete = session != null) },
       songsContinuation =
         response.contents
           ?.twoColumnBrowseResultsRenderer
@@ -1184,13 +1189,22 @@ object YouTube {
   }
 
   suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> =
+    playlistContinuation(continuation, null)
+
+  private suspend fun playlistContinuation(
+    continuation: String,
+    session: YouTubeAccountSession?,
+  ): Result<PlaylistContinuationPage> =
     runCatching {
       val response =
         innerTube
-          .browse(client = WEB_REMIX, continuation = continuation, setLogin = true)
+          .browse(
+            client = WEB_REMIX,
+            continuation = continuation,
+            setLogin = true,
+            session = session,
+          )
           .body<BrowseResponse>()
-
-      val mainContents: List<MusicShelfRenderer.Content> = emptyList()
 
       val shelfContents: List<MusicShelfRenderer.Content> =
         response.continuationContents?.musicPlaylistShelfContinuation?.contents ?: emptyList()
@@ -1206,33 +1220,16 @@ object YouTube {
       val episodeContents: List<MusicShelfRenderer.Content> =
         response.continuationContents?.musicShelfContinuation?.contents ?: emptyList()
 
-      val allContents = mainContents + shelfContents + appendedContents + episodeContents
-
-      val songs = allContents.mapNotNull { content: MusicShelfRenderer.Content ->
-        content.musicResponsiveListItemRenderer?.let {
-          PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-        } ?: content.musicMultiRowListItemRenderer?.let { PodcastPage.episode(it) }
-      }
-
       val nextContinuation =
-        if (songs.isEmpty()) null
-        else {
-          response.continuationContents
-            ?.musicPlaylistShelfContinuation
-            ?.continuations
-            ?.getContinuation()
-            ?: response.continuationContents
-              ?.musicShelfContinuation
-              ?.continuations
-              ?.getContinuation()
-            ?: response.onResponseReceivedActions
-              ?.firstOrNull()
-              ?.appendContinuationItemsAction
-              ?.continuationItems
-              ?.getContinuation()
-        }
+        response.continuationContents?.musicPlaylistShelfContinuation?.continuations?.getContinuation()
+          ?: response.continuationContents?.musicShelfContinuation?.continuations?.getContinuation()
+          ?: appendedContents.getContinuation()
 
-      PlaylistContinuationPage(songs = songs, continuation = nextContinuation)
+      PlaylistContinuationPage.fromContents(
+        contents = shelfContents + appendedContents + episodeContents,
+        nextContinuation = nextContinuation,
+        requireComplete = session != null,
+      )
     }
 
   suspend fun home(
@@ -1854,8 +1851,18 @@ object YouTube {
     )
   }
 
-  suspend fun likeVideo(videoId: String, like: Boolean) = runCatching {
-    if (like) innerTube.likeVideo(WEB_REMIX, videoId) else innerTube.unlikeVideo(WEB_REMIX, videoId)
+  fun accountSession(): YouTubeAccountSession = innerTube.accountSession()
+
+  fun isCurrentSession(session: YouTubeAccountSession): Boolean =
+    innerTube.isCurrentSession(session)
+
+  suspend fun likeVideo(
+    videoId: String,
+    like: Boolean,
+    session: YouTubeAccountSession = accountSession(),
+  ) = runCatching {
+    if (like) innerTube.likeVideo(WEB_REMIX, videoId, session)
+    else innerTube.unlikeVideo(WEB_REMIX, videoId, session)
   }
 
   suspend fun likePlaylist(playlistId: String, like: Boolean) = runCatching {

@@ -238,6 +238,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -286,6 +288,7 @@ class MainActivity : ComponentActivity() {
   private var pendingIntent: Intent? = null
 
   private var playerConnection by mutableStateOf<PlayerConnection?>(null)
+  private var playerConnectionRetry: Job? = null
 
   /** Voice requests seen so far; only the latest one may start playback. */
   private var voiceRequestCount = 0
@@ -293,37 +296,41 @@ class MainActivity : ComponentActivity() {
   private val serviceConnection =
     object : ServiceConnection {
       override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-        if (service is MusicBinder) {
-          try {
-            playerConnection =
-              PlayerConnection(this@MainActivity, service, database, lifecycleScope)
-            Timber.tag("MainActivity").d("PlayerConnection created successfully")
-
-            listenTogetherManager.setPlayerConnection(playerConnection)
-          } catch (e: Exception) {
-            Timber.tag("MainActivity").e(e, "Failed to create PlayerConnection")
-
-            lifecycleScope.launch {
-              delay(500)
-              try {
-                playerConnection =
-                  PlayerConnection(this@MainActivity, service, database, lifecycleScope)
-                listenTogetherManager.setPlayerConnection(playerConnection)
-              } catch (e2: Exception) {
-                Timber.tag("MainActivity").e(e2, "Failed to create PlayerConnection on retry")
-              }
+        // Rebinding to a service that kept playing only needs the existing connection.
+        if (service !is MusicBinder || playerConnection?.service === service.service) return
+        playerConnectionRetry?.cancel()
+        clearPlayerConnection()
+        try {
+          connectPlayer(service)
+        } catch (e: Exception) {
+          Timber.tag("MainActivity").e(e, "Failed to create PlayerConnection")
+          playerConnectionRetry = lifecycleScope.launch {
+            delay(500)
+            try {
+              connectPlayer(service)
+            } catch (e2: Exception) {
+              Timber.tag("MainActivity").e(e2, "Failed to create PlayerConnection on retry")
             }
           }
         }
       }
 
       override fun onServiceDisconnected(name: ComponentName?) {
-
-        listenTogetherManager.setPlayerConnection(null)
-        playerConnection?.dispose()
-        playerConnection = null
+        playerConnectionRetry?.cancel()
+        clearPlayerConnection()
       }
     }
+
+  private fun connectPlayer(binder: MusicBinder) {
+    val connection = binder.service.playerConnection
+    playerConnection = connection
+    listenTogetherManager.setPlayerConnection(connection)
+  }
+
+  private fun clearPlayerConnection() {
+    listenTogetherManager.setPlayerConnection(null)
+    playerConnection = null
+  }
 
   override fun onStart() {
     super.onStart()
@@ -345,6 +352,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onStop() {
+    playerConnectionRetry?.cancel()
     unbindService(serviceConnection)
     super.onStop()
   }
@@ -352,11 +360,9 @@ class MainActivity : ComponentActivity() {
   override fun onDestroy() {
     super.onDestroy()
     val wasPlaying = playerConnection?.isPlaying?.value == true
-    listenTogetherManager.setPlayerConnection(null)
-    playerConnection?.dispose()
+    clearPlayerConnection()
     if (dataStore.get(StopMusicOnTaskClearKey, false) && wasPlaying && isFinishing) {
       stopService(Intent(this, MusicService::class.java))
-      playerConnection = null
     }
   }
 
@@ -1307,17 +1313,6 @@ class MainActivity : ComponentActivity() {
 
         val expandPlayer =
           remember(playerBottomSheetState) { { playerBottomSheetState.expandSoft() } }
-        val (lanSyncEnabled) =
-          rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
-        val lanSyncManager =
-          remember(context) { echo.music.iad1tya.lansync.LanSyncManager.getInstance(context) }
-        LaunchedEffect(playerConnection) {
-          lanSyncManager.attachPlayerConnection(playerConnection)
-        }
-        LaunchedEffect(lanSyncEnabled) {
-          if (lanSyncEnabled) lanSyncManager.start() else lanSyncManager.stop()
-        }
-
         CompositionLocalProvider(
           LocalHapticFeedback provides customHapticFeedback,
           LocalGlassEffectConfig provides glassEffectConfig,
@@ -1333,6 +1328,11 @@ class MainActivity : ComponentActivity() {
           LocalSyncUtils provides syncUtils,
           LocalListenTogetherManager provides listenTogetherManager,
           LocalExpandPlayer provides expandPlayer,
+          LocalOpenEchoConnectSettings provides
+            {
+              playerBottomSheetState.collapseSoft()
+              navController.navigate("settings/echo_connect") { launchSingleTop = true }
+            },
         ) {
           Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1876,62 +1876,6 @@ class MainActivity : ComponentActivity() {
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
           }
 
-          val incomingPair by lanSyncManager.incomingPairRequest.collectAsState()
-          incomingPair?.let { pairReq ->
-            var codeInput by remember(pairReq.peer.id, pairReq.expiresAtMs) { mutableStateOf("") }
-            androidx.compose.material3.AlertDialog(
-              onDismissRequest = { lanSyncManager.dismissIncomingPairRequest() },
-              title = { Text("Pair with ${pairReq.peer.name}") },
-              text = {
-                Column(
-                  verticalArrangement =
-                    androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                ) {
-                  Text(
-                    "Enter the 6-digit Echo Connect code shown on ${pairReq.peer.name} to bind devices and sync.",
-                  )
-                  androidx.compose.material3.OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = { next ->
-                      if (next.length <= 6 && next.all { it.isDigit() }) {
-                        codeInput = next
-                      }
-                    },
-                    label = { Text("6-digit code") },
-                    singleLine = true,
-                    keyboardOptions =
-                      androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                      ),
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  if (!pairReq.error.isNullOrBlank()) {
-                    Text(
-                      text = pairReq.error!!,
-                      color = MaterialTheme.colorScheme.error,
-                      style = MaterialTheme.typography.bodySmall,
-                    )
-                  }
-                }
-              },
-              confirmButton = {
-                androidx.compose.material3.Button(
-                  onClick = { lanSyncManager.submitIncomingPairCode(codeInput) },
-                  enabled = !pairReq.busy && codeInput.length == 6,
-                ) {
-                  Text(if (pairReq.busy) "Pairing..." else "Pair")
-                }
-              },
-              dismissButton = {
-                androidx.compose.material3.TextButton(
-                  onClick = { lanSyncManager.dismissIncomingPairRequest() },
-                ) {
-                  Text("Cancel")
-                }
-              },
-            )
-          }
-
           sharedSong?.let { song ->
             playerConnection?.let {
               Dialog(
@@ -2282,3 +2226,4 @@ val LocalListenTogetherManager =
   staticCompositionLocalOf<echo.music.iad1tya.listentogether.ListenTogetherManager?> { null }
 val LocalIsPlayerExpanded = compositionLocalOf { false }
 val LocalExpandPlayer = staticCompositionLocalOf<() -> Unit> { {} }
+internal val LocalOpenEchoConnectSettings = staticCompositionLocalOf<() -> Unit> { {} }

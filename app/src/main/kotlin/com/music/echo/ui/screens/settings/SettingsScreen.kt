@@ -132,6 +132,7 @@ fun SettingsScreen(
       modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
     )
 
+    val echoConnectDescription = "Pair a device for encrypted playback and library sync"
     val itemsList = buildList {
       if (
         accountText.lowercase().contains(searchLower) ||
@@ -150,6 +151,7 @@ fun SettingsScreen(
 
       if (
         "echo connect".contains(searchLower) ||
+          echoConnectDescription.lowercase().contains(searchLower) ||
           "sync".contains(searchLower) ||
           "desktop".contains(searchLower)
       ) {
@@ -158,7 +160,7 @@ fun SettingsScreen(
             isHighlighted = (highlightKey == "Echo Connect"),
             icon = painterResource(R.drawable.ic_echo_connect),
             title = { Text("Echo Connect") },
-            description = { Text("Pair with Desktop, sync account, playlists & playback") },
+            description = { Text(echoConnectDescription) },
             onClick = { navController.navigate("settings/echo_connect") },
           ),
         )

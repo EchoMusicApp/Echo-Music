@@ -616,15 +616,18 @@ private fun toggleLike(
   song: SongItem,
   librarySong: Song?,
 ) {
+  val session = YouTube.accountSession()
   database.transaction {
     val updated: SongEntity =
       if (librarySong == null) {
-        insert(song.toMediaMetadata(), SongEntity::toggleLike)
-        song.toMediaMetadata().toSongEntity().let(SongEntity::toggleLike)
+        val metadata = song.toMediaMetadata()
+        val songToLike = metadata.toSongEntity().toggleLike(syncToYouTube = false)
+        insert(metadata) { songToLike }
+        songToLike
       } else {
-        librarySong.song.toggleLike().also(::update)
+        librarySong.song.toggleLike(syncToYouTube = false).also(::update)
       }
-    syncUtils.likeSong(updated)
+    syncUtils.likeSong(updated, session)
   }
 }
 
