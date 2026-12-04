@@ -1027,4 +1027,22 @@
     <!-- Theme & UI -->
     <string name="theme_mode_monochrome">Monochrome</string>
     <string name="theme_mode_monochrome_desc">Pure neutral grayscale with high contrast</string>
+
+    <!-- Merge Playlists -->
+    <string name="merge_playlists">Merge playlists</string>
+    <string name="merge_playlists_desc">Combine multiple playlists into a new one</string>
+    <string name="merge_with">Merge with…</string>
+    <string name="merge_with_desc">Combine with other playlists into a new playlist</string>
+    <string name="merge_playlists_select_hint">Select 2 or more playlists in the order you want them combined</string>
+    <string name="merge_playlists_need_two">You need at least 2 playlists to merge</string>
+    <string name="merge_playlists_new_title">New merged playlist</string>
+    <string name="merge_playlists_name_label">Playlist name</string>
+    <string name="merge_playlists_skip_duplicates">Skip duplicate songs</string>
+    <string name="merge_playlists_skip_duplicates_desc">Include each song only once in the merged playlist</string>
+    <string name="merge_playlists_selected_summary">%1$d selected • %2$d songs</string>
+    <string name="merge_playlists_action">Merge</string>
+    <string name="merge_playlists_back">Back</string>
+    <string name="merge_playlists_next">Next</string>
+    <string name="merge_playlists_empty_songs">Selected playlists have no songs to merge</string>
+    <string name="merge_playlists_success">Merged %1$d songs into %2$s</string>
 </resources>
