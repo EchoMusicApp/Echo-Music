@@ -491,6 +491,7 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
+                <action android:name="com.vivo.musicwidgetmix.support.service" />
             </intent-filter>
         </service>
 
@@ -525,7 +526,7 @@
             android:exported="false" />
 
         <receiver
-            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:name=".playback.EchoMediaButtonReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

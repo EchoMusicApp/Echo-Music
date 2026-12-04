@@ -158,8 +158,15 @@ class PlayerConnection(
           } catch (_: Exception) {
             androidx.media3.common.C.TIME_UNSET
           }
+        // Metadata of another track (e.g. while skipping quickly) must not set this one's length.
+        val currentId =
+          try {
+            player.currentMediaItem?.mediaId
+          } catch (_: Exception) {
+            null
+          }
         echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
-          meta?.duration,
+          meta?.takeIf { it.id == currentId }?.duration,
           playerDur,
         )
       }
