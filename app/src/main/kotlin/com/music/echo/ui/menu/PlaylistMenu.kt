@@ -87,6 +87,7 @@ fun PlaylistMenu(
   autoPlaylist: Boolean? = false,
   downloadPlaylist: Boolean? = false,
   songList: List<Song>? = emptyList(),
+  onPlaylistMerged: ((String) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val database = LocalDatabase.current
@@ -258,6 +259,19 @@ fun PlaylistMenu(
   }
 
   var showDeletePlaylistDialog by remember { mutableStateOf(false) }
+  var showMergeDialog by remember { mutableStateOf(false) }
+
+  if (showMergeDialog) {
+    echo.music.iad1tya.ui.component.MergePlaylistsDialog(
+      preselectedPlaylistId = playlist.id,
+      onDismiss = { showMergeDialog = false },
+      onPlaylistMerged = { mergedPlaylistId ->
+        showMergeDialog = false
+        onDismiss()
+        onPlaylistMerged?.invoke(mergedPlaylistId)
+      },
+    )
+  }
 
   if (showDeletePlaylistDialog) {
     DefaultDialog(
@@ -511,6 +525,21 @@ fun PlaylistMenu(
                     )
                   },
                   onClick = { showEditDialog = true },
+                ),
+              )
+            }
+            if (autoPlaylist != true && !isGuest) {
+              add(
+                Material3MenuItemData(
+                  title = { Text(text = stringResource(R.string.merge_with)) },
+                  description = { Text(text = stringResource(R.string.merge_with_desc)) },
+                  icon = {
+                    Icon(
+                      painter = painterResource(R.drawable.playlist_add),
+                      contentDescription = null,
+                    )
+                  },
+                  onClick = { showMergeDialog = true },
                 ),
               )
             }

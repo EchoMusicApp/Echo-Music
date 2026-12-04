@@ -163,6 +163,9 @@ fun LibraryPlaylistListItem(
                 playlist = playlist,
                 coroutineScope = coroutineScope,
                 onDismiss = menuState::dismiss,
+                onPlaylistMerged = { mergedId ->
+                  navController.navigate("local_playlist/$mergedId")
+                },
               )
             } else {
               playlist.playlist.browseId?.let { browseId ->
@@ -250,6 +253,9 @@ fun LibraryPlaylistGridItem(
                   playlist = playlist,
                   coroutineScope = coroutineScope,
                   onDismiss = menuState::dismiss,
+                  onPlaylistMerged = { mergedId ->
+                    navController.navigate("local_playlist/$mergedId")
+                  },
                 )
               } else {
                 playlist.playlist.browseId?.let { browseId ->

@@ -179,6 +179,10 @@ interface DatabaseDao {
   fun playlistSongs(playlistId: String): Flow<List<PlaylistSong>>
 
   @Transaction
+  @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
+  fun playlistSongsSync(playlistId: String): List<PlaylistSong>
+
+  @Transaction
   @Query(
     "SELECT song.* FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = :artistId AND inLibrary IS NOT NULL ORDER BY inLibrary",
   )
@@ -1159,6 +1163,68 @@ interface DatabaseDao {
     songIds.forEach { id ->
       insert(PlaylistSongMap(songId = id, playlistId = playlist.id, position = position++))
     }
+  }
+
+  /**
+   * Collects merged song IDs and non-local syncable song IDs from [sourcePlaylistIds] in order,
+   * without modifying any existing playlists.
+   */
+  @Transaction
+  fun collectMergedSongs(
+    sourcePlaylistIds: List<String>,
+    skipDuplicates: Boolean = true,
+  ): Pair<List<String>, List<String>> {
+    val perPlaylistTracks = sourcePlaylistIds.map { playlistSongsSync(it) }
+    val mergedSongIds =
+      PlaylistMergeUtils.mergeSongIds(
+        perPlaylistTracks.map { tracks -> tracks.map { it.map.songId } },
+        skipDuplicates = skipDuplicates,
+      )
+    val localSongIds =
+      perPlaylistTracks
+        .asSequence()
+        .flatten()
+        .filter { it.song.song.isLocal }
+        .map { it.map.songId }
+        .toHashSet()
+    val syncableIds = mergedSongIds.filterNot { it in localSongIds }
+    return mergedSongIds to syncableIds
+  }
+
+  /**
+   * Creates a new editable playlist populated with the merged songs from [sourcePlaylistIds].
+   * Source playlists and their track mappings are left untouched.
+   */
+  @Transaction
+  fun mergePlaylistsToNew(
+    sourcePlaylistIds: List<String>,
+    targetName: String,
+    skipDuplicates: Boolean = true,
+    browseId: String? = null,
+    isLocal: Boolean = browseId == null,
+    now: LocalDateTime = LocalDateTime.now(),
+  ): PlaylistMergeResult {
+    val (mergedSongIds, syncableIds) =
+      collectMergedSongs(sourcePlaylistIds = sourcePlaylistIds, skipDuplicates = skipDuplicates)
+    val newPlaylist =
+      PlaylistEntity(
+        name = targetName.trim().ifEmpty { "Merged Playlist" },
+        browseId = browseId,
+        createdAt = now,
+        lastUpdateTime = now,
+        bookmarkedAt = now,
+        isEditable = true,
+        isLocal = isLocal,
+      )
+    insert(newPlaylist)
+    mergedSongIds.forEachIndexed { index, songId ->
+      insert(PlaylistSongMap(songId = songId, playlistId = newPlaylist.id, position = index))
+    }
+    return PlaylistMergeResult(
+      playlistId = newPlaylist.id,
+      songIds = mergedSongIds,
+      syncableSongIds = syncableIds,
+    )
   }
 
   fun downloadedSongs(sortType: SongSortType, descending: Boolean): Flow<List<Song>> =

@@ -79,7 +79,8 @@ class CrashHandler private constructor(private val applicationContext: Context) 
    * cause chain, stopping only when a throwable repeats, so cyclic chains can't loop forever.
    */
   private fun isNetworkFailure(throwable: Throwable): Boolean {
-    val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    val visited =
+      java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
     var current: Throwable? = throwable
     while (current != null && visited.add(current)) {
       if (

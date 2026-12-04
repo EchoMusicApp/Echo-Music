@@ -32,6 +32,7 @@ fun LocalPlaylistMenu(
   onExport: () -> Unit,
   onModifyWithAi: () -> Unit,
   onQueue: () -> Unit,
+  onMerge: (() -> Unit)? = null,
   onDismiss: () -> Unit,
 ) {
   val listenTogetherManager = LocalListenTogetherManager.current
@@ -121,6 +122,22 @@ fun LocalPlaylistMenu(
         },
       ),
     )
+
+    if (onMerge != null && !isGuest) {
+      add(
+        Material3MenuItemData(
+          title = { Text(stringResource(R.string.merge_with)) },
+          description = { Text(stringResource(R.string.merge_with_desc)) },
+          icon = {
+            Icon(painter = painterResource(R.drawable.playlist_add), contentDescription = null)
+          },
+          onClick = {
+            onMerge()
+            onDismiss()
+          },
+        ),
+      )
+    }
 
     if (isYouTubePlaylist) {
       add(

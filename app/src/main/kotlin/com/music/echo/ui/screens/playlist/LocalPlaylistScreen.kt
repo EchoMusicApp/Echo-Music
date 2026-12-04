@@ -143,6 +143,7 @@ import echo.music.iad1tya.ui.component.EmptyPlaceholder
 import echo.music.iad1tya.ui.component.ExpandableText
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.LocalMenuState
+import echo.music.iad1tya.ui.component.MergePlaylistsDialog
 import echo.music.iad1tya.ui.component.OverlayEditButton
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.SortHeader
@@ -489,6 +490,9 @@ fun LocalPlaylistScreen(
                 onStartSearch = { isSearching = true },
                 onExport = {
                   exportCsvLauncher.launchSafely("${playlist.playlist.name}_export.csv", context)
+                },
+                onPlaylistMerged = { mergedId ->
+                  navController.navigate("local_playlist/$mergedId")
                 },
                 snackbarHostState = snackbarHostState,
                 modifier = Modifier.animateItem(),
@@ -879,6 +883,7 @@ fun LocalPlaylistHeader(
   onshowDeletePlaylistDialog: () -> Unit,
   onStartSearch: () -> Unit,
   onExport: () -> Unit,
+  onPlaylistMerged: (String) -> Unit,
   snackbarHostState: SnackbarHostState,
   modifier: Modifier,
 ) {
@@ -889,6 +894,7 @@ fun LocalPlaylistHeader(
   val syncUtils = LocalSyncUtils.current
   val scope = rememberCoroutineScope()
   var showAiModifyDialog by rememberSaveable { mutableStateOf(false) }
+  var showMergeDialog by rememberSaveable { mutableStateOf(false) }
 
   val playlistLength = remember(songs) { songs.fastSumBy { it.song.song.duration } }
 
@@ -1341,6 +1347,7 @@ fun LocalPlaylistHeader(
               },
               onDelete = onshowDeletePlaylistDialog,
               onModifyWithAi = { showAiModifyDialog = true },
+              onMerge = { showMergeDialog = true },
               onDownload = {
                 val downloads = downloadUtil.downloads.value
                 val missingSongs = songs.filter { song ->
@@ -1426,6 +1433,17 @@ fun LocalPlaylistHeader(
       playlistId = playlist.id,
       currentSongs = songs,
       onDismiss = { showAiModifyDialog = false },
+    )
+  }
+
+  if (showMergeDialog) {
+    MergePlaylistsDialog(
+      preselectedPlaylistId = playlist.id,
+      onDismiss = { showMergeDialog = false },
+      onPlaylistMerged = { mergedId ->
+        showMergeDialog = false
+        onPlaylistMerged(mergedId)
+      },
     )
   }
 }

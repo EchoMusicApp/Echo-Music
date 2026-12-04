@@ -124,6 +124,7 @@ fun LibraryScreen(navController: NavController) {
   var showCreatePlaylistOptionsDialog by rememberSaveable { mutableStateOf(false) }
   var showTasteGenerationDialog by rememberSaveable { mutableStateOf(false) }
   var showAiPlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showMergePlaylistsDialog by rememberSaveable { mutableStateOf(false) }
   val context = LocalContext.current
 
   BackHandler(
@@ -329,6 +330,14 @@ fun LibraryScreen(navController: NavController) {
                   showImportMenu = true
                 },
               ),
+              Material3SettingsItem(
+                title = { Text(stringResource(R.string.merge_playlists)) },
+                icon = painterResource(R.drawable.playlist_add),
+                onClick = {
+                  showFabMenu = false
+                  showMergePlaylistsDialog = true
+                },
+              ),
             ),
         )
       }
@@ -477,6 +486,16 @@ fun LibraryScreen(navController: NavController) {
       onDismiss = { showTasteGenerationDialog = false },
       onPlaylistCreated = { playlistId ->
         showTasteGenerationDialog = false
+        navController.navigate("local_playlist/$playlistId")
+      },
+    )
+  }
+
+  if (showMergePlaylistsDialog) {
+    echo.music.iad1tya.ui.component.MergePlaylistsDialog(
+      onDismiss = { showMergePlaylistsDialog = false },
+      onPlaylistMerged = { playlistId ->
+        showMergePlaylistsDialog = false
         navController.navigate("local_playlist/$playlistId")
       },
     )
