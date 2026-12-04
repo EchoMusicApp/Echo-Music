@@ -4086,7 +4086,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun performAggressiveCacheClear(mediaId: String) {
     Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
 
     try {
       playerCache.removeResource(mediaId)
@@ -4243,7 +4243,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     incrementRetryCount(mediaId)
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
     try {
@@ -4576,6 +4576,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       dataSpec ->
       val mediaId = dataSpec.key ?: error("No media id")
       val resolutionGeneration = preferredAddonGeneration.get()
+      val urlGeneration = songUrlGeneration(mediaId)
       if (mediaId.isLocalMediaId()) {
         val localUri = android.net.Uri.parse(mediaId)
         try {
@@ -5014,6 +5015,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             resolutionGeneration,
             "${mediaId}_${lockedQuality.name}",
             stream,
+            mediaId,
+            urlGeneration,
           )
         ) {
           throw PlaybackException(
@@ -6538,16 +6541,44 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun isPreferredAddonGenerationCurrent(generation: Long): Boolean =
     synchronized(preferredAddonCacheLock) { preferredAddonGeneration.get() == generation }
 
+  /**
+   * Per-song invalidation counter for [songUrlCache]. Clearing a song's URLs bumps it, so a
+   * resolution that started before the clear can't write its (possibly refused) URL back in.
+   */
+  private val songUrlGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+  // Read under the same lock as invalidateSongUrls so a read can't interleave with a clear.
+  // The lock is reentrant, so cacheStreamIfCurrentPreferredAddonGeneration can call this too.
+  private fun songUrlGeneration(mediaId: String): Long =
+    synchronized(preferredAddonCacheLock) { songUrlGenerations[mediaId] ?: 0L }
+
+  /** Drops every cached URL of [mediaId], whatever quality it was cached under. */
+  private fun invalidateSongUrls(mediaId: String) {
+    synchronized(preferredAddonCacheLock) {
+      songUrlGenerations.merge(mediaId, 1L, Long::plus)
+      songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
+    }
+  }
+
+  /**
+   * Caches [stream] unless the preferred addon changed during resolution (returns false). When
+   * [mediaId]'s URLs were invalidated after [mediaGeneration] was taken, the stale result is simply
+   * not cached; that is not an error, so it still returns true.
+   */
   private fun cacheStreamIfCurrentPreferredAddonGeneration(
     generation: Long,
     cacheKey: String,
     stream: ResolvedStream,
+    mediaId: String? = null,
+    mediaGeneration: Long = 0L,
   ): Boolean =
     synchronized(preferredAddonCacheLock) {
       if (preferredAddonGeneration.get() != generation) {
         false
       } else {
-        songUrlCache[cacheKey] = stream
+        if (mediaId == null || songUrlGeneration(mediaId) == mediaGeneration) {
+          songUrlCache[cacheKey] = stream
+        }
         true
       }
     }
@@ -6640,6 +6671,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             continue
           }
           val resolutionGeneration = preferredAddonGeneration.get()
+          val urlGeneration = songUrlGeneration(mediaId)
           val isFullyDownloaded = downloadCache.getCachedSpans(mediaId).isNotEmpty()
           val effectivePreloadQuality = getEffectiveAudioQuality()
           val cachedPreload = songUrlCache["${mediaId}_${effectivePreloadQuality.name}"]
@@ -6747,6 +6779,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 )
                   return@runCatching
@@ -6788,6 +6822,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 )
                   return@runCatching
