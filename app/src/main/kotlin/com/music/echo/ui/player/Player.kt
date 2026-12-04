@@ -1089,6 +1089,17 @@ fun BottomSheetPlayer(
     }
   }
 
+  // The polling loop below only restarts on play/pause, so it must read the latest metadata
+  // rather than the value captured when playback started: while skipping songs during playback,
+  // every song otherwise got the first song's length, and seeking past the real end skipped ahead.
+  val latestMediaMetadata by rememberUpdatedState(mediaMetadata)
+
+  // Only trust a metadata duration that belongs to the track actually playing.
+  fun currentTrackMetadataDuration(): Int? =
+    latestMediaMetadata
+      ?.takeIf { it.id == playerConnection.player.currentMediaItem?.mediaId }
+      ?.duration
+
   LaunchedEffect(isPlaying, isCasting, isLanRemote) {
     if (!isCasting && !isLanRemote && isPlaying) {
       while (isActive) {
@@ -1097,7 +1108,7 @@ fun BottomSheetPlayer(
           position = playerConnection.player.currentPosition
           duration =
             echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
-              mediaMetadata?.duration,
+              currentTrackMetadataDuration(),
               playerConnection.player.duration,
             )
         }
@@ -1110,7 +1121,7 @@ fun BottomSheetPlayer(
       position = playerConnection.player.currentPosition
       duration =
         echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
-          mediaMetadata?.duration,
+          currentTrackMetadataDuration(),
           playerConnection.player.duration,
         )
     }

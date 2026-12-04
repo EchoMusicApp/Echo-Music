@@ -55,15 +55,20 @@ class PlaybackCutoffGuard(
   fun getRetryCount(): Int = retryCount
 
   companion object {
+    /**
+     * The duration to show for the current track: the longer of the catalog (metadata) duration and
+     * what the decoder reports. The catalog value guards against a stream that reports a truncated
+     * length while buffering; the decoder value wins when the stream is genuinely longer than the
+     * catalog entry (e.g. metadata from a shorter version of the song), which otherwise showed the
+     * wrong total and flickered between the two.
+     */
     fun computeEffectiveDuration(canonicalDurationSeconds: Int?, playerDurationMs: Long): Long {
-      val canonicalSeconds = canonicalDurationSeconds ?: 0
-      return if (canonicalSeconds > 0) {
-        canonicalSeconds * 1000L
-      } else {
+      val canonicalMs = (canonicalDurationSeconds ?: 0).coerceAtLeast(0) * 1000L
+      val playerMs =
         if (playerDurationMs != androidx.media3.common.C.TIME_UNSET && playerDurationMs > 0L)
           playerDurationMs
         else 0L
-      }
+      return maxOf(canonicalMs, playerMs)
     }
   }
 }
