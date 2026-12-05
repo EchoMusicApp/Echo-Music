@@ -10,6 +10,7 @@
     "Settings: new \"Collapse navigation bar while scrolling\" option under Liquid Glass settings (on by default) for the default bottom navigation bar; turn it off to keep that bar expanded while scrolling. The Apple style floating bar keeps its own shrink behavior"
   ],
   "bug_fixes": [
+    "Android player: label TalkBack controls, expose accessible queue reordering, and keep mini-player artist text visible at large font sizes.",
     "Queue: fix snackbar saying a song was removed from the playlist when swiping it out of the playback queue (#866)",
     "Stats: fix NullPointerException crash when opening Stats by making SongWithStats thumbnailUrl and play counts safely nullable, removing unsafe forced unwraps, and guarding date sequence boundaries (#646)",
     "Playback: fix custom addon (BitChord) queue repeating the first track audio when advancing, caused by stale trackedMediaItem metadata and loose title-only matching; resolve per-mediaId metadata with strict title+artist+duration match and addon-aware preload",

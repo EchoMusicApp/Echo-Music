@@ -93,6 +93,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -356,6 +360,7 @@ fun Queue(
             )
 
           PlayerQueueButton(
+            label = stringResource(R.string.queue),
             icon = R.drawable.queue_music,
             onClick = { state.expandSoft() },
             isActive = false,
@@ -369,6 +374,7 @@ fun Queue(
           )
 
           PlayerQueueButton(
+            label = stringResource(R.string.sleep_timer),
             icon = R.drawable.bedtime,
             onClick = {
               if (sleepTimerEnabled) {
@@ -391,6 +397,7 @@ fun Queue(
 
           if (!isEpisode) {
             PlayerQueueButton(
+              label = stringResource(R.string.lyrics),
               icon = R.drawable.lyrics,
               onClick = { onToggleLyrics() },
               isActive = showInlineLyrics,
@@ -406,6 +413,7 @@ fun Queue(
 
           if (showCommentButton) {
             PlayerQueueButton(
+              label = stringResource(R.string.comments),
               icon = R.drawable.chat_msg,
               onClick = { showCommentSheet = true },
               isActive = showCommentSheet,
@@ -421,6 +429,7 @@ fun Queue(
 
           val shuffleModeEnabledInside by playerConnection.shuffleModeEnabled.collectAsState()
           PlayerQueueButton(
+            label = stringResource(R.string.shuffle),
             icon = R.drawable.shuffle,
             onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside },
             isActive = shuffleModeEnabledInside,
@@ -435,6 +444,11 @@ fun Queue(
           )
 
           PlayerQueueButton(
+            label = stringResource(when (repeatMode) {
+              Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
+              Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
+              else -> R.string.repeat_mode_off
+            }),
             icon =
               when (repeatMode) {
                 Player.REPEAT_MODE_ALL -> R.drawable.repeat
@@ -702,26 +716,33 @@ fun Queue(
         mutableQueueWindows.move(safeFrom, safeTo)
       }
 
+    fun moveQueueItem(safeFrom: Int, safeTo: Int) {
+      if (!playerConnection.player.shuffleModeEnabled) {
+        playerConnection.player.moveMediaItem(safeFrom, safeTo)
+      } else {
+        playerConnection.player.setShuffleOrder(
+          DefaultShuffleOrder(
+            queueWindows
+              .map { it.firstPeriodIndex }
+              .toMutableList()
+              .move(safeFrom, safeTo)
+              .toIntArray(),
+            System.currentTimeMillis(),
+          ),
+        )
+      }
+    }
+
+    val moveUp = stringResource(R.string.queue_move_up)
+    val moveDown = stringResource(R.string.queue_move_down)
+
     LaunchedEffect(reorderableState.isAnyItemDragging) {
       if (!reorderableState.isAnyItemDragging) {
         dragInfo?.let { (from, to) ->
           val safeFrom = (from - headerItems).coerceIn(0, queueWindows.lastIndex)
           val safeTo = (to - headerItems).coerceIn(0, queueWindows.lastIndex)
 
-          if (!playerConnection.player.shuffleModeEnabled) {
-            playerConnection.player.moveMediaItem(safeFrom, safeTo)
-          } else {
-            playerConnection.player.setShuffleOrder(
-              DefaultShuffleOrder(
-                queueWindows
-                  .map { it.firstPeriodIndex }
-                  .toMutableList()
-                  .move(safeFrom, safeTo)
-                  .toIntArray(),
-                System.currentTimeMillis(),
-              ),
-            )
-          }
+          moveQueueItem(safeFrom, safeTo)
           dragInfo = null
         }
       }
@@ -1229,6 +1250,25 @@ fun Queue(
                     },
                     modifier =
                       Modifier.fillMaxWidth()
+                        .semantics {
+                          if (!locked && !isListenTogetherGuest && !inSelectMode) {
+                            customActions = buildList {
+                              fun addMove(label: String, offset: Int) {
+                                if (index + offset !in queueWindows.indices) return
+                                add(CustomAccessibilityAction(label) {
+                                  val current = queueWindows.indexOfFirst { it.uid == window.uid }
+                                  if (current < 0 || current + offset !in queueWindows.indices) false
+                                  else {
+                                    moveQueueItem(current, current + offset)
+                                    true
+                                  }
+                                })
+                              }
+                              addMove(moveUp, -1)
+                              addMove(moveDown, 1)
+                            }
+                          }
+                        }
                         .combinedClickable(
                           onClick = {
                             if (inSelectMode) {
@@ -1431,6 +1471,7 @@ fun Queue(
 
 @Composable
 private fun PlayerQueueButton(
+  label: String,
   icon: Int,
   onClick: () -> Unit,
   isActive: Boolean,
@@ -1444,7 +1485,7 @@ private fun PlayerQueueButton(
   textBackgroundColor: Color,
   playerBackground: PlayerBackgroundStyle,
 ) {
-  val buttonModifier = Modifier.clip(shape).clickable(enabled = enabled, onClick = onClick)
+  val buttonModifier = Modifier.clip(shape).semantics { contentDescription = label }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
 
   val alphaFactor = if (enabled) 1f else 0.35f
 
