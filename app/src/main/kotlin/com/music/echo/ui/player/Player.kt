@@ -3168,6 +3168,7 @@ fun BottomSheetPlayer(
 
               Spacer(Modifier.width(8.dp))
 
+              val replayLocalTrack = !isCasting && !isLanRemote && playbackState == STATE_ENDED
               Box(
                 modifier =
                   Modifier.size(100.dp).clip(RoundedCornerShape(playPauseRoundness)).clickable(
@@ -3184,7 +3185,7 @@ fun BottomSheetPlayer(
                       } else {
                         castHandler?.play()
                       }
-                    } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                    } else if (replayLocalTrack) {
                       playerConnection.player.seekTo(0, 0)
                       playerConnection.player.playWhenReady = true
                     } else {
@@ -3197,7 +3198,7 @@ fun BottomSheetPlayer(
                     painterResource(
                       if (isListenTogetherGuest) {
                         if (isMuted) R.drawable.volume_off else R.drawable.volume_up
-                      } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                      } else if (replayLocalTrack) {
                         R.drawable.replay
                       } else if (effectiveIsPlaying) {
                         R.drawable.pause_applemusic
@@ -3207,7 +3208,7 @@ fun BottomSheetPlayer(
                     ),
                   contentDescription = stringResource(when {
                     isListenTogetherGuest -> if (isMuted) R.string.unmute else R.string.mute
-                    !isLanRemote && playbackState == STATE_ENDED -> R.string.replay_track
+                    replayLocalTrack -> R.string.replay_track
                     effectiveIsPlaying -> R.string.pause
                     else -> R.string.play
                   }),

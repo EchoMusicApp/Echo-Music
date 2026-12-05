@@ -1056,6 +1056,20 @@ class MainActivity : ComponentActivity() {
         val hasDockedPlayerAccessory =
           useFloatingNavBar && mediaMetadata != null && !showRail && shouldShowNavigationBar
 
+        val showPlayerOnRoute =
+          currentRoute != "update" &&
+            currentRoute != "listen_together/chat" &&
+            currentRoute != "ambient_mode" &&
+            currentRoute != "music_flow" &&
+            currentRoute != "podcast_video" &&
+            currentRoute != "uptime" &&
+            currentRoute != "wrapped" &&
+            currentRoute?.startsWith("settings") != true
+        val coveredContentModifier =
+          if (showPlayerOnRoute && playerConnection != null && playerBottomSheetState.isExpanded)
+            Modifier.clearAndSetSemantics {}
+          else Modifier
+
         val playerAwareWindowInsets =
           remember(
             bottomInset,
@@ -1064,13 +1078,16 @@ class MainActivity : ComponentActivity() {
             showRail,
             miniHeight,
             hasDockedPlayerAccessory,
+            playerBottomSheetState.collapsedBound,
           ) {
             var bottom = bottomInset
             if (shouldShowNavigationBar && !showRail) {
               bottom += NavigationBarHeight
             }
-            if (!playerBottomSheetState.isDismissed || hasDockedPlayerAccessory)
-              bottom += miniHeight
+            if (hasDockedPlayerAccessory) bottom += miniHeight
+            else if (!playerBottomSheetState.isDismissed) {
+              bottom = maxOf(bottom, playerBottomSheetState.collapsedBound)
+            }
             windowsInsets
               .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
               .add(WindowInsets(top = AppBarHeight, bottom = bottom))
@@ -1346,7 +1363,7 @@ class MainActivity : ComponentActivity() {
             topBar = {
               AnimatedVisibility(
                 visible = shouldShowTopBar,
-                modifier = if (playerBottomSheetState.isExpanded) Modifier.clearAndSetSemantics {} else Modifier,
+                modifier = coveredContentModifier,
                 enter = fadeIn(animationSpec = tween(durationMillis = 300)),
                 exit = fadeOut(animationSpec = tween(durationMillis = 200)),
               ) {
@@ -1507,17 +1524,7 @@ class MainActivity : ComponentActivity() {
                   }
                 }
 
-              if (
-                !showRail &&
-                  currentRoute != "update" &&
-                  currentRoute != "listen_together/chat" &&
-                  currentRoute != "ambient_mode" &&
-                  currentRoute != "music_flow" &&
-                  currentRoute != "podcast_video" &&
-                  currentRoute != "uptime" &&
-                  currentRoute != "wrapped" &&
-                  currentRoute?.startsWith("settings") != true
-              ) {
+              if (!showRail && showPlayerOnRoute) {
                 Box {
                   BottomSheetPlayer(
                     state = playerBottomSheetState,
@@ -1665,16 +1672,7 @@ class MainActivity : ComponentActivity() {
                   }
                 }
               } else {
-                if (
-                  currentRoute != "update" &&
-                    currentRoute != "listen_together/chat" &&
-                    currentRoute != "ambient_mode" &&
-                    currentRoute != "music_flow" &&
-                    currentRoute != "podcast_video" &&
-                    currentRoute != "uptime" &&
-                    currentRoute != "wrapped" &&
-                    currentRoute?.startsWith("settings") != true
-                ) {
+                if (showPlayerOnRoute) {
                   BottomSheetPlayer(
                     state = playerBottomSheetState,
                     navController = navController,
@@ -1721,7 +1719,7 @@ class MainActivity : ComponentActivity() {
                   },
                 ),
           ) {
-            Row(Modifier.fillMaxSize().then(if (playerBottomSheetState.isExpanded) Modifier.clearAndSetSemantics {} else Modifier)) {
+            Row(Modifier.fillMaxSize().then(coveredContentModifier)) {
               val onRailItemClick: (Screens, Boolean) -> Unit =
                 remember(
                   navController,

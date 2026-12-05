@@ -6,13 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -72,11 +70,9 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import echo.music.iad1tya.LocalDatabase
+import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
-import echo.music.iad1tya.constants.MiniPlayerBottomSpacing
-import echo.music.iad1tya.constants.MiniPlayerHeight
-import echo.music.iad1tya.constants.NavigationBarHeight
 import echo.music.iad1tya.constants.PauseSearchHistoryKey
 import echo.music.iad1tya.db.entities.SearchHistory
 import echo.music.iad1tya.models.toMediaMetadata
@@ -354,7 +350,8 @@ fun OnlineSearchResult(
 
         LazyColumn(
           state = lazyListState,
-          contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
+          contentPadding =
+            LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
           modifier = Modifier.fillMaxWidth(),
         ) {
           if (searchFilter == null) {
@@ -404,13 +401,6 @@ fun OnlineSearchResult(
               searchFilter != null && itemsPage == null
           ) {
             item { ShimmerHost { repeat(8) { ListItemPlaceHolder() } } }
-          }
-
-          item(key = "bottom_spacer") {
-            Spacer(
-              modifier =
-                Modifier.height(MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight),
-            )
           }
         }
       }
