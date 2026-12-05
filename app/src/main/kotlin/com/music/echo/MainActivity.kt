@@ -1073,17 +1073,13 @@ class MainActivity : ComponentActivity() {
         val playerAwareWindowInsets =
           remember(
             bottomInset,
-            shouldShowNavigationBar,
+            navPadding,
             playerBottomSheetState.isDismissed,
-            showRail,
             miniHeight,
             hasDockedPlayerAccessory,
             playerBottomSheetState.collapsedBound,
           ) {
-            var bottom = bottomInset
-            if (shouldShowNavigationBar && !showRail) {
-              bottom += NavigationBarHeight
-            }
+            var bottom = bottomInset + navPadding
             if (hasDockedPlayerAccessory) bottom += miniHeight
             else if (!playerBottomSheetState.isDismissed) {
               bottom = maxOf(bottom, playerBottomSheetState.collapsedBound)
