@@ -3131,10 +3131,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return autoDownloadMutex.withLock {
       val currentDownloads = downloadUtil.downloads.value
       val existingDownload = currentDownloads[songId]
+      // Only a failed *automatic* download may be retried here. Any manual entry (even a failed
+      // one) belongs to the user: re-adding it with automatic metadata would turn it into an
+      // auto-download and count it toward the cap.
+      val canRetryExisting =
+        existingDownload != null &&
+          existingDownload.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED &&
+          DownloadUtil.isAutomaticDownload(existingDownload)
       if (
-        (existingDownload != null &&
-          existingDownload.state != androidx.media3.exoplayer.offline.Download.STATE_FAILED) ||
-          songId in pendingAutoDownloads
+        (existingDownload != null && !canRetryExisting) || songId in pendingAutoDownloads
       ) {
         return@withLock false
       }
