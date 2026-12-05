@@ -984,11 +984,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     scope.launch {
       usbDacManager.activeDacFlow
-        .map { it is echo.music.usbaudio.DacDeviceState.Connected }
-        .distinctUntilChanged()
+        .map { it as? echo.music.usbaudio.DacDeviceState.Connected }
+        .distinctUntilChanged { old, new -> old === new }
         .drop(1)
         .collect {
-          if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+          // Seek on both connect and disconnect (even while paused) so RoutingAudioSink
+          // flushes/reselects between UsbDacAudioSink and DefaultAudioSink and resets stream
+          // timing while preserving paused state.
+          if (player.playbackState == Player.STATE_READY) {
             player.seekTo(player.currentPosition)
           }
         }
@@ -1006,9 +1009,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           } else {
             usbDacManager.unregister()
           }
-          if (
-            wasEnabled != enabled && player.playbackState == Player.STATE_READY && player.isPlaying
-          ) {
+          // Refresh the sink even when paused so RoutingAudioSink/UsbDacAudioSink rebases its
+          // stream timing on resume while preserving the paused state.
+          if (wasEnabled != enabled && player.playbackState == Player.STATE_READY) {
             player.seekTo(player.currentPosition)
           }
         }
