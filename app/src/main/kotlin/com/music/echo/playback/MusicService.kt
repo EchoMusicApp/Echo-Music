@@ -5343,9 +5343,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         )
         if (completed && dataStore.get(AutoDownloadOnListenKey, false)) {
           // Only cache tracks with repeated completed listens and recent activity.
-          // Failed entries stay eligible so enqueueAutomaticDownload can retry them. Queued,
-          // downloading, paused, completed and removing entries are excluded; a removed song
-          // becomes eligible again on a later listen once the removal has completed.
+          // Failed *automatic* downloads stay eligible so enqueueAutomaticDownload can retry them.
+          // Every other existing entry is excluded: queued, downloading, paused, completed and
+          // removing ones, and any manual download (failed or not), which stays the user's own.
+          // A removed song becomes eligible again on a later listen once the removal has completed.
           val downloads = downloadUtil.downloads.value
           val candidates =
             songPlayStatsRepository.automaticDownloadCandidates(
@@ -5353,9 +5354,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               isExcluded = { songId ->
                 // Non-YouTube IDs (e.g. local tracks) can never be downloaded, so keep them from
                 // filling the candidate window; enqueueAutomaticDownload still checks as a guard.
-                val state = downloads[songId]?.state
-                !YOUTUBE_VIDEO_ID.matches(songId) ||
-                  (state != null && state != androidx.media3.exoplayer.offline.Download.STATE_FAILED)
+                val download = downloads[songId]
+                val retryableAutomatic =
+                  download != null &&
+                    download.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED &&
+                    DownloadUtil.isAutomaticDownload(download)
+                !YOUTUBE_VIDEO_ID.matches(songId) || (download != null && !retryableAutomatic)
               },
               // Unlimited cap (0): return every eligible candidate. A configured cap keeps the
               // bounded window; enqueueAutomaticDownload enforces the cap itself.
