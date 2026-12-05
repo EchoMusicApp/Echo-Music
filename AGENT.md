@@ -324,6 +324,10 @@ NDK `27.0.12077973`. JDK 21 (kotlin/java toolchain).
 - Never commit: `local.properties`, `*.keystore`, real `google-services.json`,
   any `gradle.properties` containing signing credentials.
 
+## Playback queue restoration
+
+A persisted shuffle order describes the current queue. Restore its traversal even when shuffle carryover to newly selected queues is disabled. `QueueShuffleTest` covers the policy and Media3 traversal.
+
 ## Recommendation query safety
 
 `DatabaseDao.quickPicks` and `forgottenFavorites` use a bound, per-invocation random seed to order song row IDs deterministically (including Quick Picks' fallback seeds). Do not use SQLite `RANDOM()` in queries returning Room relations: Room resets and re-executes the parent statement while building relations, so a randomized `LIMIT` can return different IDs and crash with `NoSuchElementException` from the generated relation map even inside `@Transaction`. A new invocation gets a new seed, preserving refresh variety without a schema migration.
