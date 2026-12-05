@@ -1031,4 +1031,7 @@
     <string name="theme_mode_monochrome">Monochrome</string>
     <string name="theme_mode_monochrome_desc">Pure neutral grayscale with high contrast</string>
     <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+    <string name="replay_track">Replay track</string>
 </resources>

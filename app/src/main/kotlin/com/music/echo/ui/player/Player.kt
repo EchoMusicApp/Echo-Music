@@ -2985,7 +2985,7 @@ fun BottomSheetPlayer(
               ) {
                 Icon(
                   painter = painterResource(R.drawable.skip_previous),
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.previous),
                   modifier = Modifier.size(if (showSeekButtons) 28.dp else 36.dp),
                 )
               }
@@ -3142,7 +3142,7 @@ fun BottomSheetPlayer(
               ) {
                 Icon(
                   painter = painterResource(R.drawable.skip_next),
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.next),
                   modifier = Modifier.size(if (showSeekButtons) 28.dp else 36.dp),
                 )
               }
@@ -3155,6 +3155,7 @@ fun BottomSheetPlayer(
               Box(modifier = Modifier.weight(1f)) {
                 ResizableIconButton(
                   icon = R.drawable.apple_skip_previous,
+                  description = stringResource(R.string.previous),
                   enabled = (canSkipPrevious || isLanRemote) && !isListenTogetherGuest,
                   color = TextBackgroundColor,
                   modifier =
@@ -3204,7 +3205,12 @@ fun BottomSheetPlayer(
                         R.drawable.play_applemusic
                       },
                     ),
-                  contentDescription = null,
+                  contentDescription = stringResource(when {
+                    isListenTogetherGuest -> if (isMuted) R.string.unmute else R.string.mute
+                    !isLanRemote && playbackState == STATE_ENDED -> R.string.replay_track
+                    effectiveIsPlaying -> R.string.pause
+                    else -> R.string.play
+                  }),
                   colorFilter = ColorFilter.tint(TextBackgroundColor),
                   modifier = Modifier.align(Alignment.Center).size(72.dp),
                 )
@@ -3215,6 +3221,7 @@ fun BottomSheetPlayer(
               Box(modifier = Modifier.weight(1f)) {
                 ResizableIconButton(
                   icon = R.drawable.apple_skip_next,
+                  description = stringResource(R.string.next),
                   enabled = (canSkipNext || isLanRemote) && !isListenTogetherGuest,
                   color = TextBackgroundColor,
                   modifier =

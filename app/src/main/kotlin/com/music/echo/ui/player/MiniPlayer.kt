@@ -177,6 +177,12 @@ class ProgressState(
     }
 }
 
+internal val miniPlayerContentHeight: androidx.compose.ui.unit.Dp
+  @Composable get() = with(androidx.compose.ui.platform.LocalDensity.current) {
+    // Reserve two scaled text lines plus the row padding at large font sizes.
+    MiniPlayerHeight * fontScale.coerceAtLeast(1f)
+  }
+
 @Composable
 fun MiniPlayer(
   positionState: MutableLongState,
@@ -242,7 +248,7 @@ fun MiniPlayer(
       modifier =
         modifier
           .fillMaxWidth()
-          .height(MiniPlayerHeight)
+          .height(miniPlayerContentHeight)
           .padding(horizontal = 16.dp, vertical = 8.dp),
       contentAlignment = Alignment.Center,
     ) {
@@ -444,7 +450,7 @@ private fun NewMiniPlayer(
         .padding(start = animatedStartPadding, end = 12.dp)
         .wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = 340.dp)
-        .height(MiniPlayerHeight)
+        .height(miniPlayerContentHeight)
         .let { baseModifier ->
           if (swipeThumbnail) {
             baseModifier.pointerInput(Unit) {
@@ -509,7 +515,7 @@ private fun NewMiniPlayer(
             if (isTabletLandscape) Modifier.width(480.dp).align(Alignment.Center)
             else Modifier.fillMaxWidth(),
           )
-          .height(MiniPlayerHeight)
+          .height(miniPlayerContentHeight)
           .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
           .let { m ->
             val shape = RoundedCornerShape(percent = 50)
@@ -793,7 +799,7 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
         .fillMaxWidth()
         .wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = 340.dp)
-        .height(MiniPlayerHeight)
+        .height(miniPlayerContentHeight)
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
         .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
         .background(

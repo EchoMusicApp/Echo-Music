@@ -93,6 +93,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -167,7 +168,7 @@ import echo.music.iad1tya.constants.LiquidGlassVibrancyKey
 import echo.music.iad1tya.constants.ListenTogetherInTopBarKey
 import echo.music.iad1tya.constants.ListenTogetherUsernameKey
 import echo.music.iad1tya.constants.MiniPlayerBottomSpacing
-import echo.music.iad1tya.constants.MiniPlayerHeight
+import echo.music.iad1tya.ui.player.miniPlayerContentHeight
 import echo.music.iad1tya.constants.MusicFlowEnabledKey
 import echo.music.iad1tya.constants.NavigationBarAnimationSpec
 import echo.music.iad1tya.constants.NavigationBarHeight
@@ -951,6 +952,7 @@ class MainActivity : ComponentActivity() {
             shouldShowNavigationBar &&
             floatingNavBarScrollConnection.isInline
 
+        val miniHeight = miniPlayerContentHeight
         val playerBottomSheetState =
           rememberBottomSheetState(
             dismissedBound = 0.dp,
@@ -958,12 +960,12 @@ class MainActivity : ComponentActivity() {
               if (useFloatingNavBar && !showRail && shouldShowNavigationBar) {
                 0.dp
               } else if (isDefaultNavCollapsed) {
-                bottomInset + FloatingToolbarBottomPadding + MiniPlayerHeight
+                bottomInset + FloatingToolbarBottomPadding + miniHeight
               } else {
                 bottomInset +
                   (if (!showRail && shouldShowNavigationBar) navPadding else 0.dp) +
                   (if (useNewMiniPlayerDesign) MiniPlayerBottomSpacing else 0.dp) +
-                  MiniPlayerHeight
+                  miniHeight
               },
             expandedBound = maxHeight,
             collapsedBoundAnimationSpec =
@@ -1060,6 +1062,7 @@ class MainActivity : ComponentActivity() {
             shouldShowNavigationBar,
             playerBottomSheetState.isDismissed,
             showRail,
+            miniHeight,
             hasDockedPlayerAccessory,
           ) {
             var bottom = bottomInset
@@ -1067,7 +1070,7 @@ class MainActivity : ComponentActivity() {
               bottom += NavigationBarHeight
             }
             if (!playerBottomSheetState.isDismissed || hasDockedPlayerAccessory)
-              bottom += MiniPlayerHeight
+              bottom += miniHeight
             windowsInsets
               .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
               .add(WindowInsets(top = AppBarHeight, bottom = bottom))
@@ -1343,6 +1346,7 @@ class MainActivity : ComponentActivity() {
             topBar = {
               AnimatedVisibility(
                 visible = shouldShowTopBar,
+                modifier = if (playerBottomSheetState.isExpanded) Modifier.clearAndSetSemantics {} else Modifier,
                 enter = fadeIn(animationSpec = tween(durationMillis = 300)),
                 exit = fadeOut(animationSpec = tween(durationMillis = 200)),
               ) {
@@ -1717,7 +1721,7 @@ class MainActivity : ComponentActivity() {
                   },
                 ),
           ) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().then(if (playerBottomSheetState.isExpanded) Modifier.clearAndSetSemantics {} else Modifier)) {
               val onRailItemClick: (Screens, Boolean) -> Unit =
                 remember(
                   navController,

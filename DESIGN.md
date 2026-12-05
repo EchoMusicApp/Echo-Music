@@ -103,3 +103,7 @@ Vertical swipe discovery, laid out like a Resso-style "For You" page (interactio
 ## Ambient Mode Canvas
 
 Ambient Mode may layer muted Canvas video artwork inside the existing album-art square. Keep the original square size, rounded clipping, and interaction surface unchanged; Canvas is a non-interactive visual layer above the normal album art and follows playback state. The existing glow background remains separate underneath the screen.
+
+### Player accessibility
+
+The expanded player hides covered navigation from accessibility. Queue rows offer Move up and Move down according to their position and editing permissions. The mini-player reserves vertical space for both text lines as the system font scale increases.
