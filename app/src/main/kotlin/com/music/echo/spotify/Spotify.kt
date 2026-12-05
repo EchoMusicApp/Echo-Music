@@ -830,8 +830,9 @@ object Spotify {
       response.obj("data")?.obj("playlistV2")?.obj("content")
         ?: throw SpotifyException(500, "No content in fetchPlaylist response")
 
+    val rawItems = content.arr("items")
     val tracks =
-      content.arr("items")?.mapNotNull { elem ->
+      rawItems?.mapNotNull { elem ->
         val itemWrapper = elem.jsonObject.obj("itemV2") ?: return@mapNotNull null
         val itemData = itemWrapper.obj("data") ?: return@mapNotNull null
         val wrapperUri = itemWrapper.str("_uri") ?: itemWrapper.str("uri")
@@ -847,6 +848,7 @@ object Spotify {
       total = content.int("totalCount") ?: 0,
       limit = limit,
       offset = offset,
+      rawItemCount = rawItems?.size ?: 0,
     )
   }
 
@@ -977,8 +979,9 @@ object Spotify {
       response.obj("data")?.obj("me")?.obj("library")?.obj("tracks")
         ?: throw SpotifyException(500, "Invalid fetchLibraryTracks response")
 
+    val rawItems = tracksData.arr("items")
     val savedTracks =
-      tracksData.arr("items")?.mapNotNull { elem ->
+      rawItems?.mapNotNull { elem ->
         val trackWrapper = elem.jsonObject.obj("track") ?: return@mapNotNull null
         val trackData = trackWrapper.obj("data") ?: return@mapNotNull null
         val wrapperUri = trackWrapper.str("_uri") ?: trackWrapper.str("uri")
@@ -990,6 +993,7 @@ object Spotify {
       total = tracksData.int("totalCount") ?: 0,
       limit = limit,
       offset = offset,
+      rawItemCount = rawItems?.size ?: 0,
     )
   }
 
