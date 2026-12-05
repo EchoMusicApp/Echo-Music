@@ -2402,10 +2402,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // just searched for, before its own radio.
     automixItems.value = emptyList()
     val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-    val previousShuffleEnabled = player.shuffleModeEnabled
-    if (!persistShuffleAcrossQueues) {
-      player.shuffleModeEnabled = false
-    }
+    player.shuffleModeEnabled = shuffleEnabledForQueue(
+      restoredShuffledIndices, persistShuffleAcrossQueues, player.shuffleModeEnabled,
+    )
 
     originalQueueSize = 0
     // The queue's own songs are on their way: a radio of the started song must not get in first.
@@ -2498,15 +2497,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
     if (player.shuffleModeEnabled) {
-      if (
-        restoredShuffledIndices != null && restoredShuffledIndices.size == player.mediaItemCount
-      ) {
-        player.setShuffleOrder(
-          androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(
-            restoredShuffledIndices.toIntArray(),
-            System.currentTimeMillis(),
-          ),
-        )
+      val restoredOrder = restoredShuffledIndices.toRestoredShuffleOrder(player.mediaItemCount)
+      if (restoredOrder != null) {
+        player.setShuffleOrder(restoredOrder)
       } else {
         val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
         applyShuffleOrder(
