@@ -2420,13 +2420,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     return scope.launch(SilentHandler) {
       try {
-        loadInitialStatus(queue, playWhenReady, restoredShuffledIndices)
+        loadInitialStatus(queue, playWhenReady, restoredShuffledIndices, pendingGeneration)
       } finally {
         if (queueGeneration == pendingGeneration && queueStatusPending) {
           pendingStatusGeneration = -1L
-          // Nothing came: continue the started song with related ones, as any short queue.
+          // A preloaded song or restored queue can extend once its final traversal is known.
           if (
             player.mediaItemCount > 0 &&
+              !isCurrentEpisode &&
+              player.repeatMode == REPEAT_MODE_OFF &&
               dataStore.get(AutoLoadMoreKey, true) &&
               !currentQueue.hasNextPage() &&
               remainingInPlayOrder(QUEUE_EXTEND_THRESHOLD + 1) <= QUEUE_EXTEND_THRESHOLD
@@ -2439,7 +2441,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   /**
-   * The queue generation whose first page is loading, after it started from one song. Tied to the
+   * The queue generation waiting for its first page or its saved shuffle order. Tied to the
    * generation, so a queue replaced in the meantime (by the car, say) leaves nothing pending.
    */
   @Volatile private var pendingStatusGeneration = -1L
@@ -2451,6 +2453,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     queue: Queue,
     playWhenReady: Boolean,
     restoredShuffledIndices: List<Int>?,
+    generation: Long,
   ) {
     val initialStatus =
       withContext(Dispatchers.IO) {
@@ -2462,6 +2465,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
           )
       }
+    if (generation != queueGeneration) return
     if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return
     if (initialStatus.title != null) {
       queueTitle = initialStatus.title
@@ -2469,7 +2473,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (initialStatus.items.isEmpty()) return
 
     originalQueueSize = initialStatus.items.size
-    pendingStatusGeneration = -1L
+    // setMediaItems can synchronously signal a transition using a temporary shuffle order.
+    pendingStatusGeneration = if (restoredShuffledIndices != null) generation else -1L
     if (queue.preloadItem != null) {
       val safeIndex =
         initialStatus.mediaItemIndex.coerceIn(0, (initialStatus.items.size - 1).coerceAtLeast(0))
@@ -2500,6 +2505,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       val restoredOrder = restoredShuffledIndices.toRestoredShuffleOrder(player.mediaItemCount)
       if (restoredOrder != null) {
         player.setShuffleOrder(restoredOrder)
+        preloadUpcomingItems()
       } else {
         val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
         applyShuffleOrder(
@@ -3375,15 +3381,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               currentQueue === queueAtStart &&
               currentQueue != EmptyQueue
           ) {
-            player.addMediaItems(mediaItems)
-            if (player.shuffleModeEnabled) {
-              val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-              applyShuffleOrder(
-                player.currentMediaItemIndex,
-                player.mediaItemCount,
-                shufflePlaylistFirst,
-              )
-            }
+            appendQueueItems(mediaItems)
           }
         }
     }
@@ -3498,15 +3496,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toHashSet()
         val newItems = items.filter { it.mediaId !in queued }
         if (newItems.isEmpty()) return@launch
-        player.addMediaItems(newItems)
+        appendQueueItems(newItems)
         currentQueue = radioQueue
-        if (player.shuffleModeEnabled) {
-          applyShuffleOrder(
-            player.currentMediaItemIndex,
-            player.mediaItemCount,
-            dataStore.get(ShufflePlaylistFirstKey, false),
-          )
-        }
       } finally {
         extendingQueue = false
       }
@@ -5153,6 +5144,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  private fun currentShuffleIndices(): List<Int>? {
+    val timeline = player.currentTimeline
+    if (!player.shuffleModeEnabled || timeline.isEmpty) return null
+    return buildList {
+      var index = timeline.getFirstWindowIndex(true)
+      while (index != C.INDEX_UNSET) {
+        add(index)
+        index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, true)
+      }
+    }
+  }
+
+  private fun appendQueueItems(items: List<MediaItem>) {
+    val existing = currentShuffleIndices()
+    player.addMediaItems(items)
+    if (existing != null) {
+      player.setShuffleOrder(existing.withShuffledTail(items.size))
+      preloadUpcomingItems()
+    }
+  }
+
   private fun saveQueueToDisk() {
     if (!queueRestored) {
       Timber.tag(TAG).d("Skipping saveQueueToDisk - queue has not been restored yet")
@@ -5166,22 +5178,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     try {
 
-      val timeline = player.currentTimeline
-      val shuffledIndicesList =
-        if (!timeline.isEmpty && player.shuffleModeEnabled) {
-          val indices = mutableListOf<Int>()
-          var index = timeline.getFirstWindowIndex(true)
-          while (index != androidx.media3.common.C.INDEX_UNSET) {
-            indices.add(index)
-            index =
-              timeline.getNextWindowIndex(
-                index,
-                androidx.media3.common.Player.REPEAT_MODE_OFF,
-                true,
-              )
-          }
-          indices
-        } else null
+      val shuffledIndicesList = currentShuffleIndices()
 
       val persistQueue =
         currentQueue

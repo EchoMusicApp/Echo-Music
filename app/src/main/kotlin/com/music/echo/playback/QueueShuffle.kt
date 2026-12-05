@@ -18,3 +18,9 @@ internal fun List<Int>?.toRestoredShuffleOrder(itemCount: Int): DefaultShuffleOr
   }
   return DefaultShuffleOrder(toIntArray(), System.currentTimeMillis())
 }
+
+/** Keep the current traversal intact and shuffle only the newly appended items. */
+internal fun List<Int>.withShuffledTail(addedCount: Int): DefaultShuffleOrder {
+  val tail = (size until size + addedCount).shuffled()
+  return DefaultShuffleOrder((this + tail).toIntArray(), System.currentTimeMillis())
+}
