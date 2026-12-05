@@ -208,6 +208,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -957,7 +958,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     registerReceiver(screenStateReceiver, screenStateFilter)
 
     audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
-    usbDacManager.register()
 
     audioQuality = getEffectiveAudioQuality()
     ipVersion = dataStore.get(IpVersionKey).toEnum(IpVersion.AUTO)
@@ -983,11 +983,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
     scope.launch {
-      usbDacManager.activeDacFlow.collect {
-        if (player.playbackState == Player.STATE_READY && player.isPlaying) {
-          player.seekTo(player.currentPosition)
+      usbDacManager.activeDacFlow
+        .map { it is echo.music.usbaudio.DacDeviceState.Connected }
+        .distinctUntilChanged()
+        .drop(1)
+        .collect {
+          if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+            player.seekTo(player.currentPosition)
+          }
         }
-      }
     }
 
     scope.launch {
@@ -995,8 +999,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .map { it[EnableBitPerfectUsbDacKey] ?: false }
         .distinctUntilChanged()
         .collect { enabled ->
+          val wasEnabled = isBitPerfectEnabled
           isBitPerfectEnabled = enabled
-          if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+          if (enabled) {
+            usbDacManager.register()
+          } else {
+            usbDacManager.unregister()
+          }
+          if (
+            wasEnabled != enabled && player.playbackState == Player.STATE_READY && player.isPlaying
+          ) {
             player.seekTo(player.currentPosition)
           }
         }
