@@ -672,9 +672,42 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * bytes came from, and they are dropped when the song now plays from the other. Entries older
    * than the record are judged by the format saved for the song.
    */
-  private fun claimPlayerCache(mediaId: String, fromAddon: Boolean, savedCodec: String?) {
+  private fun claimPlayerCache(
+    mediaId: String,
+    fromAddon: Boolean,
+    savedCodec: String?,
+    quality: echo.music.iad1tya.constants.AudioQuality? = null,
+  ) {
     val wanted = if (fromAddon) CACHE_SOURCE_ADDON else CACHE_SOURCE_YOUTUBE
     runCatching {
+      // YouTube bytes are cached under the media id whatever quality they were fetched at, so a
+      // changed quality setting kept replaying the old bitrate. Drop them when the tier differs.
+      val tier = if (!fromAddon) quality?.name else null
+      val recordedTier =
+        if (tier != null) {
+          playerCache.getContentMetadata(mediaId).get(CACHE_QUALITY_KEY, null as String?)
+        } else {
+          null
+        }
+      if (
+        tier != null &&
+          isYoutubeCacheStale(recordedTier, tier) &&
+          playerCache.getCachedSpans(mediaId).isNotEmpty()
+      ) {
+        Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
+        playerCache.removeResource(mediaId)
+      }
+      // Bytes cached before the tier was recorded stay untagged: their tier is unknown, so the
+      // record must not claim the requested one for them. This runs after the source check, which
+      // can empty the cache, so bytes fetched next are tagged.
+      fun recordTier() {
+        if (tier != null && (recordedTier != null || playerCache.getCachedSpans(mediaId).isEmpty())) {
+          playerCache.applyContentMetadataMutations(
+            mediaId,
+            androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
+          )
+        }
+      }
       val recorded = playerCache.getContentMetadata(mediaId).get(CACHE_SOURCE_KEY, null as String?)
       val cached = playerCache.getCachedSpans(mediaId).isNotEmpty()
       // A FLAC without a seek table can only be seeked when its length is known: cached bytes
@@ -689,6 +722,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         Timber.tag(TAG).i("Dropping cached head of $mediaId: its length is unknown")
         playerCache.removeResource(mediaId)
       } else if (recorded == wanted) {
+        recordTier()
         return
       }
       val previous =
@@ -705,6 +739,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mediaId,
         androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_SOURCE_KEY, wanted),
       )
+      recordTier()
     }
       .onFailure { Timber.tag(TAG).w(it, "Could not mark the cache source of $mediaId") }
   }
@@ -776,6 +811,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   override fun onCreate() {
     super.onCreate()
     isRunning = true
+    instanceRef = java.lang.ref.WeakReference(this)
 
     // Workaround for ForegroundServiceStartNotAllowedException
     setListener(
@@ -4050,7 +4086,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun performAggressiveCacheClear(mediaId: String) {
     Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
 
     try {
       playerCache.removeResource(mediaId)
@@ -4207,7 +4243,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     incrementRetryCount(mediaId)
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
     try {
@@ -4540,6 +4576,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       dataSpec ->
       val mediaId = dataSpec.key ?: error("No media id")
       val resolutionGeneration = preferredAddonGeneration.get()
+      val urlGeneration = songUrlGeneration(mediaId)
       if (mediaId.isLocalMediaId()) {
         val localUri = android.net.Uri.parse(mediaId)
         try {
@@ -4978,6 +5015,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             resolutionGeneration,
             "${mediaId}_${lockedQuality.name}",
             stream,
+            mediaId,
+            urlGeneration,
           )
         ) {
           throw PlaybackException(
@@ -4987,7 +5026,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           )
         }
         if (targetCacheKey == mediaId && !isFullyDownloaded) {
-          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs)
+          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs, lockedQuality)
         }
         return@Factory stream.resolve(dataSpec.buildUpon().setKey(targetCacheKey).build())
       }
@@ -5220,6 +5259,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onDestroy() {
     isRunning = false
+    instanceRef = null
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
     crossfadeJob?.cancel()
@@ -5274,7 +5314,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     if (
       !shouldStopPlaybackOnTaskRemoval(
-        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, false),
+        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, true),
         player.playWhenReady,
         player.playbackState,
       )
@@ -6417,6 +6457,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val CACHE_SOURCE_KEY = "echo-source"
     private const val CACHE_SOURCE_ADDON = "addon"
     private const val CACHE_SOURCE_YOUTUBE = "youtube"
+    private const val CACHE_QUALITY_KEY = "echo-quality"
+
+    /**
+     * Cached YouTube bytes are stale when they were stored at another quality tier. Bytes cached
+     * before the tier was recorded (null) are kept, as their quality is unknown.
+     */
+    internal fun isYoutubeCacheStale(recordedTier: String?, wantedTier: String): Boolean =
+      recordedTier != null && recordedTier != wantedTier
     /** A saved episode position is applied only while the episode is still at its start. */
     private const val RESUME_START_WINDOW_MS = 5_000L
     private const val PODCAST_SAVE_INTERVAL_MS = 5_000L
@@ -6468,6 +6516,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     @Volatile
     var isRunning = false
       private set
+
+    /** The running service, held weakly so the companion can't leak it. */
+    @Volatile private var instanceRef: java.lang.ref.WeakReference<MusicService>? = null
+
+    /**
+     * True when a media button can actually start playback: the service is running and has a
+     * queue. Otherwise Media3 would start the service in the foreground and wait for playback
+     * resumption, which Echo deliberately never provides outside Android Auto, so no notification
+     * appears and Android raises an ANR ("did not then call Service.startForeground()").
+     * Must be called on the main thread (the player is main-looper bound).
+     */
+    fun canHandleMediaButton(): Boolean {
+      if (!isRunning) return false
+      val service = instanceRef?.get() ?: return false
+      return runCatching { service.player.mediaItemCount > 0 }.getOrDefault(false)
+    }
   }
 
   private var preloadJob: kotlinx.coroutines.Job? = null
@@ -6477,16 +6541,44 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun isPreferredAddonGenerationCurrent(generation: Long): Boolean =
     synchronized(preferredAddonCacheLock) { preferredAddonGeneration.get() == generation }
 
+  /**
+   * Per-song invalidation counter for [songUrlCache]. Clearing a song's URLs bumps it, so a
+   * resolution that started before the clear can't write its (possibly refused) URL back in.
+   */
+  private val songUrlGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+  // Read under the same lock as invalidateSongUrls so a read can't interleave with a clear.
+  // The lock is reentrant, so cacheStreamIfCurrentPreferredAddonGeneration can call this too.
+  private fun songUrlGeneration(mediaId: String): Long =
+    synchronized(preferredAddonCacheLock) { songUrlGenerations[mediaId] ?: 0L }
+
+  /** Drops every cached URL of [mediaId], whatever quality it was cached under. */
+  private fun invalidateSongUrls(mediaId: String) {
+    synchronized(preferredAddonCacheLock) {
+      songUrlGenerations.merge(mediaId, 1L, Long::plus)
+      songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
+    }
+  }
+
+  /**
+   * Caches [stream] unless the preferred addon changed during resolution (returns false). When
+   * [mediaId]'s URLs were invalidated after [mediaGeneration] was taken, the stale result is simply
+   * not cached; that is not an error, so it still returns true.
+   */
   private fun cacheStreamIfCurrentPreferredAddonGeneration(
     generation: Long,
     cacheKey: String,
     stream: ResolvedStream,
+    mediaId: String? = null,
+    mediaGeneration: Long = 0L,
   ): Boolean =
     synchronized(preferredAddonCacheLock) {
       if (preferredAddonGeneration.get() != generation) {
         false
       } else {
-        songUrlCache[cacheKey] = stream
+        if (mediaId == null || songUrlGeneration(mediaId) == mediaGeneration) {
+          songUrlCache[cacheKey] = stream
+        }
         true
       }
     }
@@ -6547,6 +6639,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     val currentIndex = player.currentMediaItemIndex
     if (currentIndex == androidx.media3.common.C.INDEX_UNSET) return
+    val playingMediaId = player.currentMediaItem?.mediaId
 
     // The songs that play next, in play order: with shuffle on they are not the ones after
     // the current song in the list, and preloading those fetched songs that never played.
@@ -6556,9 +6649,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     while (upcomingMediaIds.size < preloadLimit && !timeline.isEmpty) {
       index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, player.shuffleModeEnabled)
       if (index == C.INDEX_UNSET || index == currentIndex) break
-      upcomingMediaIds.add(player.getMediaItemAt(index).mediaId)
+      val upcomingId = player.getMediaItemAt(index).mediaId
+      // A repeat of the playing song shares its cache key, so it must not be preloaded.
+      if (upcomingId != playingMediaId) upcomingMediaIds.add(upcomingId)
     }
-    if (upcomingMediaIds.isEmpty()) return
+    if (upcomingMediaIds.isEmpty()) {
+      // A job still waiting for the old list must not run against a queue that has moved on.
+      preloadJob?.cancel()
+      return
+    }
 
     preloadJob?.cancel()
     preloadJob =
@@ -6572,6 +6671,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             continue
           }
           val resolutionGeneration = preferredAddonGeneration.get()
+          val urlGeneration = songUrlGeneration(mediaId)
           val isFullyDownloaded = downloadCache.getCachedSpans(mediaId).isNotEmpty()
           val effectivePreloadQuality = getEffectiveAudioQuality()
           val cachedPreload = songUrlCache["${mediaId}_${effectivePreloadQuality.name}"]
@@ -6679,6 +6779,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 )
                   return@runCatching
@@ -6720,6 +6822,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 )
                   return@runCatching
@@ -6727,6 +6831,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   mediaId,
                   fromAddon = false,
                   database.format(mediaId).firstOrNull()?.codecs,
+                  quality = effectivePreloadQuality,
                 )
                 Timber.tag(TAG).d("Preloaded stream for $mediaId")
 

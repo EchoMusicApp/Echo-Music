@@ -172,6 +172,12 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/ai",
     ),
     SearchableSetting(
+      stringResource(R.string.ai_provider_aimlapi_help),
+      stringResource(R.string.ai_provider_aimlapi_help_desc),
+      "AI Lyrics Translation",
+      "settings/ai",
+    ),
+    SearchableSetting(
       stringResource(R.string.ai_provider_xai_help),
       stringResource(R.string.ai_provider_xai_help_desc),
       "AI Lyrics Translation",
@@ -1787,6 +1793,12 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.floating_nav_bar),
       stringResource(R.string.floating_nav_bar_desc),
+      "Liquid Glass",
+      "settings/appearance/liquidglass",
+    ),
+    SearchableSetting(
+      stringResource(R.string.collapse_nav_bar_on_scroll),
+      stringResource(R.string.collapse_nav_bar_on_scroll_desc),
       "Liquid Glass",
       "settings/appearance/liquidglass",
     ),
