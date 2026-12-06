@@ -5144,7 +5144,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
 
-    if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
+    if (
+      playbackStats.totalPlayTimeMs >= historyDurationMs &&
+        !dataStore.get(PauseListenHistoryKey, false) &&
+        !YouTube.cookie.isNullOrEmpty()
+    ) {
       scope.launch(Dispatchers.IO) {
         val playbackUrl =
           database.format(mediaItem.mediaId).first()?.playbackUrl
@@ -5154,7 +5158,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               ?.videostatsPlaybackUrl
               ?.baseUrl
         playbackUrl?.let {
-          YouTube.registerPlayback(null, playbackUrl).onFailure { reportException(it) }
+          YouTube.registerPlayback(null, it).onFailure { reportException(it) }
         }
       }
     }
