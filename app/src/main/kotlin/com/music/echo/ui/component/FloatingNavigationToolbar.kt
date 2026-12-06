@@ -167,11 +167,11 @@ fun FloatingNavigationToolbar(
     animateFloatAsState(
       targetValue = if (isCollapsed && activeScreen != null) 1f else 0f,
       animationSpec =
-        tween(
-          durationMillis = if (isCollapsed) 190 else 230,
-          delayMillis = if (isCollapsed) 0 else 20,
-          easing = FastOutSlowInEasing,
+        androidx.compose.animation.core.spring(
+          stiffness = 500f,
+          dampingRatio = 0.9f,
         ),
+      visibilityThreshold = 0.001f,
       label = "navCollapseProgress",
     )
 
@@ -186,15 +186,6 @@ fun FloatingNavigationToolbar(
       else maxAvailableWidth
 
     val isMorphing = collapseProgress > 0f
-    val pillShape = RoundedCornerShape(percent = 50)
-    val morphedToolbarModifier =
-      if (useGlass) {
-          Modifier.clip(pillShape).liquidGlass(config = glassConfig, shape = pillShape)
-        } else {
-          Modifier.clip(pillShape).background(toolbarContainerColor)
-        }
-        .border(1.dp, outlineColor.copy(alpha = 0.3f), pillShape)
-
     val currentWidth = lerp(effectiveFullWidth, MiniPlayerHeight, collapseProgress)
     val currentHeight = lerp(NavigationBarHeight, MiniPlayerHeight, collapseProgress)
     val expandedXOffset = ((maxWidth - effectiveFullWidth) / 2f).coerceAtLeast(0.dp)
@@ -202,18 +193,19 @@ fun FloatingNavigationToolbar(
 
     Box(
       modifier = Modifier.fillMaxSize(),
-      contentAlignment = if (isMorphing) Alignment.BottomStart else Alignment.Center,
+      contentAlignment = Alignment.BottomStart,
     ) {
       Box(
         modifier =
-          if (isMorphing) {
-            Modifier.offset(x = currentXOffset)
-              .width(currentWidth)
-              .height(currentHeight)
-              .then(morphedToolbarModifier)
-          } else {
-            Modifier.widthIn(max = 480.dp).then(toolbarModifier)
-          },
+          (if (isMorphing) {
+              Modifier.graphicsLayer { translationX = currentXOffset.toPx() }
+                .width(currentWidth)
+                .height(currentHeight)
+            } else {
+              Modifier.graphicsLayer { translationX = expandedXOffset.toPx() }
+                .widthIn(max = 480.dp)
+            })
+            .then(toolbarModifier),
         contentAlignment = Alignment.CenterStart,
       ) {
         val expandedAlpha = (1f - collapseProgress * 2.2f).coerceIn(0f, 1f)
