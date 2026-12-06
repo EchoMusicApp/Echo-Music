@@ -321,6 +321,8 @@ fun rememberBottomSheetState(
       )
     }
 
+  var hasInitializedBounds by remember { mutableStateOf(false) }
+
   LaunchedEffect(dismissedBound, expandedBound, collapsedBound) {
     state.collapsedBound = collapsedBound
     val targetValue =
@@ -331,7 +333,12 @@ fun rememberBottomSheetState(
         else -> error("Unknown BottomSheet anchor")
       }
     animatable.updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
-    animatable.animateTo(targetValue, collapsedBoundAnimationSpec)
+    if (!hasInitializedBounds) {
+      hasInitializedBounds = true
+      animatable.snapTo(targetValue)
+    } else {
+      animatable.animateTo(targetValue, collapsedBoundAnimationSpec)
+    }
   }
 
   return state
