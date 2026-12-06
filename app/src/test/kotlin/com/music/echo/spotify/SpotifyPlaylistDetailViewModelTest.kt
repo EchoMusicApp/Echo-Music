@@ -197,6 +197,43 @@ class SpotifyPlaylistDetailViewModelTest {
     }
 
   @Test
+  fun paginateSpotifyTracksEmitsTerminalCallbackAfterFilteredEmptyPage() =
+    runTest(testDispatcher) {
+      val callbacks = mutableListOf<Triple<Int, Int, Boolean>>()
+
+      val result =
+        paginateSpotifyTracks(
+          pageSize = 50,
+          fetchPage = { limit, offset ->
+            when (offset) {
+              0 ->
+                SpotifyPaging(
+                  items = emptyList(),
+                  total = 0,
+                  limit = limit,
+                  offset = offset,
+                  rawItemCount = 50,
+                )
+              else ->
+                SpotifyPaging(
+                  items = emptyList(),
+                  total = 0,
+                  limit = limit,
+                  offset = offset,
+                  rawItemCount = 0,
+                )
+            }
+          },
+          onPageLoaded = { tracks, total, hasMore ->
+            callbacks += Triple(tracks.size, total, hasMore)
+          },
+        )
+
+      assertTrue(result.isEmpty())
+      assertEquals(listOf(Triple(0, 0, true), Triple(0, 0, false)), callbacks)
+    }
+
+  @Test
   fun viewModelLoadsAllLikedSongsAcrossPagesProgressively() =
     runTest(testDispatcher) {
       val catalog = (1..125).map(::track)

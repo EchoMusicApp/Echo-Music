@@ -697,9 +697,7 @@ internal suspend fun paginateSpotifyTracks(
     }
     val consumed = page.rawItemCount.coerceAtLeast(page.items.size)
     if (consumed <= 0) {
-      if (tracks.isNotEmpty() || offset == 0) {
-        onPageLoaded(tracks.toList(), maxOf(knownTotal, tracks.size), false)
-      }
+      onPageLoaded(tracks.toList(), maxOf(knownTotal, tracks.size), false)
       break
     }
 
