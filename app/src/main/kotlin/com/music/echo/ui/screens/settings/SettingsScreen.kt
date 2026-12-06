@@ -149,6 +149,22 @@ fun SettingsScreen(
       }
 
       if (
+        "profiles".contains(searchLower) ||
+          "pin".contains(searchLower) ||
+          "lock".contains(searchLower)
+      ) {
+        add(
+          Material3SettingsItem(
+            isHighlighted = (highlightKey == "Profiles & PIN Lock"),
+            icon = painterResource(R.drawable.person),
+            title = { Text("Profiles & PIN Lock") },
+            description = { Text("Switch listener profiles and protect with a 6-digit PIN") },
+            onClick = { navController.navigate("settings/profiles") },
+          ),
+        )
+      }
+
+      if (
         "echo connect".contains(searchLower) ||
           "sync".contains(searchLower) ||
           "desktop".contains(searchLower)

@@ -48,6 +48,11 @@ import echo.music.iad1tya.constants.AutoplayOnAutomotiveConnectKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
 import echo.music.iad1tya.constants.CrossfadeGaplessKey
+import echo.music.iad1tya.constants.CrossmixLengthKey
+import echo.music.iad1tya.constants.CrossmixStuntsKey
+import echo.music.iad1tya.constants.CrossmixStyleKey
+import echo.music.iad1tya.playback.smart.CrossmixLength
+import echo.music.iad1tya.playback.smart.CrossmixStyle
 import echo.music.iad1tya.constants.DisableLoadMoreWhenRepeatAllKey
 import echo.music.iad1tya.constants.DownloadOnWifiOnlyKey
 import echo.music.iad1tya.constants.DownloadWithMetadataKey
@@ -116,6 +121,16 @@ fun PlayerSettings(
     rememberPreference(AutomixDebugOverlayKey, defaultValue = false)
   val (crossfadeGapless, onCrossfadeGaplessChange) =
     rememberPreference(CrossfadeGaplessKey, defaultValue = true)
+  val (crossmixStyleName, onCrossmixStyleChange) =
+    rememberPreference(CrossmixStyleKey, defaultValue = CrossmixStyle.AUTO.name)
+  val (crossmixLengthName, onCrossmixLengthChange) =
+    rememberPreference(CrossmixLengthKey, defaultValue = CrossmixLength.MEDIUM.name)
+  val (crossmixStunts, onCrossmixStuntsChange) =
+    rememberPreference(CrossmixStuntsKey, defaultValue = true)
+  val crossmixStyle =
+    runCatching { CrossmixStyle.valueOf(crossmixStyleName) }.getOrDefault(CrossmixStyle.AUTO)
+  val crossmixLength =
+    runCatching { CrossmixLength.valueOf(crossmixLengthName) }.getOrDefault(CrossmixLength.MEDIUM)
   val (persistentQueue, onPersistentQueueChange) =
     rememberPreference(PersistentQueueKey, defaultValue = true)
   val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
@@ -385,6 +400,36 @@ fun PlayerSettings(
       .padding(horizontal = 16.dp),
   ) {
     var showCrossfadeBetaDialog by remember { mutableStateOf(false) }
+    var showCrossmixStyleDialog by remember { mutableStateOf(false) }
+    var showCrossmixLengthDialog by remember { mutableStateOf(false) }
+
+    if (showCrossmixStyleDialog) {
+      EnumDialog(
+        onDismiss = { showCrossmixStyleDialog = false },
+        onSelect = {
+          onCrossmixStyleChange(it.name)
+          showCrossmixStyleDialog = false
+        },
+        title = "Crossmix Transition Style",
+        current = crossmixStyle,
+        values = CrossmixStyle.entries,
+        valueText = { "${it.title} — ${it.subtitle}" },
+      )
+    }
+
+    if (showCrossmixLengthDialog) {
+      EnumDialog(
+        onDismiss = { showCrossmixLengthDialog = false },
+        onSelect = {
+          onCrossmixLengthChange(it.name)
+          showCrossmixLengthDialog = false
+        },
+        title = "Crossmix Length",
+        current = crossmixLength,
+        values = CrossmixLength.entries,
+        valueText = { "${it.label} (${it.defaultSeconds.toInt()}s base)" },
+      )
+    }
 
     if (showCrossfadeBetaDialog) {
       DefaultDialog(
@@ -751,6 +796,48 @@ fun PlayerSettings(
               ),
             )
           }
+          if (crossfadeEnabled || automixCrossfade) {
+            add(
+              Material3SettingsItem(
+                icon = painterResource(R.drawable.graphic_eq),
+                title = { Text("Crossmix transition style") },
+                description = { Text("${crossmixStyle.title} — ${crossmixStyle.subtitle}") },
+                onClick = { showCrossmixStyleDialog = true },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                icon = painterResource(R.drawable.timer),
+                title = { Text("Crossmix length preset") },
+                description = { Text(crossmixLength.label) },
+                onClick = { showCrossmixLengthDialog = true },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                icon = painterResource(R.drawable.graphic_eq),
+                title = { Text("Crossmix DJ stunts") },
+                description = { Text("Allow energy lifts, filter sweeps, and tape-stop transitions") },
+                trailingContent = {
+                  Switch(
+                    checked = crossmixStunts,
+                    onCheckedChange = onCrossmixStuntsChange,
+                    thumbContent = {
+                      Icon(
+                        painter =
+                          painterResource(
+                            id = if (crossmixStunts) R.drawable.check else R.drawable.close,
+                          ),
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                      )
+                    },
+                  )
+                },
+                onClick = { onCrossmixStuntsChange(!crossmixStunts) },
+              ),
+            )
+          }
 
           add(
             Material3SettingsItem(
@@ -1104,6 +1191,14 @@ fun PlayerSettings(
               title = { Text(stringResource(R.string.echo_equalizer)) },
               description = { Text(stringResource(R.string.echo_equalizer_desc)) },
               onClick = { navController.navigate("settings/equalizer") },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              icon = painterResource(R.drawable.graphic_eq),
+              title = { Text("Audio Lab & Signal Path") },
+              description = { Text("Progenitor studio reverb, Spatial 8D orbit, and live DSP signal path") },
+              onClick = { navController.navigate("settings/audio_lab") },
             ),
           )
         },
