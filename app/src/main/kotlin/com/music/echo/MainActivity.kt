@@ -511,24 +511,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    com.music.echo.profiles.EchoProfiles.load(this)
-
     setContent {
-      val profileUnlocked by com.music.echo.profiles.EchoProfiles.sessionUnlocked.collectAsState()
-      val activeProfile = com.music.echo.profiles.EchoProfiles.activeProfile(this@MainActivity)
       echomusicApp(
         playerConnection = playerConnection,
         database = database,
         downloadUtil = downloadUtil,
         syncUtils = syncUtils,
       )
-      if (!profileUnlocked && activeProfile != null && activeProfile.hasPasscode) {
-        com.music.echo.ui.screens.settings.ProfileUnlockDialog(
-          profile = activeProfile,
-          onDismiss = null,
-          onUnlocked = { com.music.echo.profiles.EchoProfiles.markSessionUnlocked() },
-        )
-      }
     }
   }
 

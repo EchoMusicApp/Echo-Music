@@ -346,12 +346,6 @@ fun NavGraphBuilder.navigationBuilder(
   }
 
   composable(
-    route = "settings/profiles",
-  ) {
-    com.music.echo.ui.screens.settings.ProfilesScreen(navController, scrollBehavior)
-  }
-
-  composable(
     route = "settings/account?highlightKey={highlightKey}",
     arguments =
       listOf(
