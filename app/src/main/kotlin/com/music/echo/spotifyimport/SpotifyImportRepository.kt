@@ -30,6 +30,7 @@ import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.spotify.Spotify
 import echo.music.iad1tya.spotify.SpotifyAuth
 import echo.music.iad1tya.spotify.SpotifyMapper
+import echo.music.iad1tya.spotify.models.SpotifyPaging
 import echo.music.iad1tya.spotify.models.SpotifyPlaylist
 import echo.music.iad1tya.spotify.models.SpotifyPlaylistTracksRef
 import echo.music.iad1tya.spotify.models.SpotifyTrack
@@ -426,46 +427,58 @@ constructor(
       null
     }
 
-  private suspend fun fetchAllTracks(source: SpotifyImportSource): List<SpotifyTrack> {
-    val tracks = ArrayList<SpotifyTrack>()
-    var offset = 0
-    val limit = 50
+  /**
+   * Fetches all tracks across pages for `"liked"` (Spotify Liked Songs) or a Spotify playlist ID,
+   * invoking [onPageLoaded] after each fetched page so callers can render partial results
+   * progressively.
+   */
+  suspend fun fetchPlaylistTracks(
+    playlistId: String,
+    onPageLoaded: suspend (tracks: List<SpotifyTrack>, total: Int, hasMore: Boolean) -> Unit =
+      { _, _, _ ->
+      },
+  ): List<SpotifyTrack> =
+    paginateSpotifyTracks(
+      pageSize = TRACKS_PAGE_SIZE,
+      fetchPage = { limit, offset ->
+        fetchPlaylistTracksPage(playlistId = playlistId, limit = limit, offset = offset)
+      },
+      onPageLoaded = onPageLoaded,
+    )
 
-    while (true) {
-      val page =
-        when (source) {
-          is SpotifyImportSource.LikedSongs -> {
-            val paging = spotifyCallWithTokenRetry {
-              Spotify.likedSongs(limit = limit, offset = offset).getOrThrow()
-            }
-            SpotifyTrackPage(
-              items = paging.items.map { it.track },
-              total = paging.total,
-            )
-          }
-          is SpotifyImportSource.Playlist -> {
-            val paging = spotifyCallWithTokenRetry {
-              Spotify.playlistTracks(
-                  playlistId = source.spotifyId,
-                  limit = limit,
-                  offset = offset,
-                )
-                .getOrThrow()
-            }
-            SpotifyTrackPage(
-              items = paging.items.mapNotNull { it.track },
-              total = paging.total,
-            )
-          }
-        }
-
-      if (page.items.isEmpty()) break
-      tracks += page.items.filter { it.name.isNotBlank() }
-      offset += page.items.size
-      if (offset >= page.total || page.items.size < limit) break
+  private suspend fun fetchPlaylistTracksPage(
+    playlistId: String,
+    limit: Int,
+    offset: Int,
+  ): SpotifyPaging<SpotifyTrack> = spotifyCallWithTokenRetry {
+    if (playlistId == LIKED_SONGS_ID) {
+      val paging = Spotify.likedSongs(limit = limit, offset = offset).getOrThrow()
+      paging.copyWithTracks(paging.items.map { it.track })
+    } else {
+      val paging =
+        Spotify.playlistTracks(playlistId = playlistId, limit = limit, offset = offset).getOrThrow()
+      paging.copyWithTracks(paging.items.mapNotNull { it.track })
     }
+  }
 
-    return tracks
+  private fun <T> SpotifyPaging<T>.copyWithTracks(
+    tracks: List<SpotifyTrack>,
+  ): SpotifyPaging<SpotifyTrack> =
+    SpotifyPaging(
+      items = tracks,
+      total = total,
+      limit = limit,
+      offset = offset,
+      rawItemCount = rawItemCount,
+    )
+
+  private suspend fun fetchAllTracks(source: SpotifyImportSource): List<SpotifyTrack> {
+    val targetId =
+      when (source) {
+        is SpotifyImportSource.LikedSongs -> LIKED_SONGS_ID
+        is SpotifyImportSource.Playlist -> source.spotifyId
+      }
+    return fetchPlaylistTracks(targetId).filter { it.name.isNotBlank() }
   }
 
   /**
@@ -645,23 +658,64 @@ constructor(
       .coerceIn(0, 100)
   }
 
-  private data class SpotifyTrackPage(
-    val items: List<SpotifyTrack>,
-    val total: Int,
-  )
-
   private data class MatchedTrack(
     val index: Int,
     val metadata: MediaMetadata,
   )
 
   companion object {
+    const val LIKED_SONGS_ID = "liked"
+    private const val TRACKS_PAGE_SIZE = 50
     private const val MAX_CONCURRENT_MATCHES = 4
     private const val MAX_CONCURRENT_SPOTIFY_COUNT_REQUESTS = 4
     private const val TOKEN_EXPIRY_GRACE_MS = 60_000L
     private val PLAYLIST_REFERENCE_REGEX = Regex("""playlist[/:]([A-Za-z0-9]+)""")
     private val BARE_ID_REGEX = Regex("""[A-Za-z0-9]{16,}""")
   }
+}
+
+/**
+ * Fetches all track pages starting at offset 0 until the backend returns no further items or the
+ * reported total is reached, emitting accumulated progress after each page.
+ */
+internal suspend fun paginateSpotifyTracks(
+  pageSize: Int = 50,
+  fetchPage: suspend (limit: Int, offset: Int) -> SpotifyPaging<SpotifyTrack>,
+  onPageLoaded: suspend (tracks: List<SpotifyTrack>, total: Int, hasMore: Boolean) -> Unit =
+    { _, _, _ ->
+    },
+): List<SpotifyTrack> {
+  require(pageSize > 0) { "pageSize must be positive" }
+  val tracks = ArrayList<SpotifyTrack>()
+  var offset = 0
+  var knownTotal = 0
+
+  while (true) {
+    val page = fetchPage(pageSize, offset)
+    if (page.total > 0) {
+      knownTotal = maxOf(knownTotal, page.total)
+    }
+    val consumed = page.rawItemCount.coerceAtLeast(page.items.size)
+    if (consumed <= 0) {
+      onPageLoaded(tracks.toList(), maxOf(knownTotal, tracks.size), false)
+      break
+    }
+
+    tracks.addAll(page.items)
+    offset += consumed
+
+    val reachedEnd =
+      if (knownTotal > 0) {
+        offset >= knownTotal
+      } else {
+        consumed < pageSize
+      }
+
+    onPageLoaded(tracks.toList(), maxOf(knownTotal, tracks.size), !reachedEnd)
+    if (reachedEnd) break
+  }
+
+  return tracks
 }
 
 data class SpotifyImportSession(
