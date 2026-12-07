@@ -41,7 +41,7 @@ class SessionArtworkPlayer(
   player: Player,
   private val lyricInfo: SessionLyricInfo? = null,
   /** Wraps notification/lock-screen/headset skips so they can fade (see MusicService). */
-  private val skipWithFade: ((() -> Unit) -> Unit)? = null,
+  private val skipWithFade: ((Boolean, () -> Unit) -> Unit)? = null,
 ) : ForwardingPlayer(player) {
 
   private val listeners = HashMap<Player.Listener, Player.Listener>()
@@ -120,23 +120,25 @@ class SessionArtworkPlayer(
   // After a playback error the player is idle, and a skip from Android Auto only
   // moved the position: the next track never started and Auto kept showing the
   // error. Skips from the session restart playback in that case.
-  override fun seekToNext() = withSkipFade { seekRecoveringFromError { super.seekToNext() } }
+  override fun seekToNext() = withSkipFade(towardNext = true) {
+    seekRecoveringFromError { super.seekToNext() }
+  }
 
-  override fun seekToNextMediaItem() = withSkipFade {
+  override fun seekToNextMediaItem() = withSkipFade(towardNext = true) {
     seekRecoveringFromError { super.seekToNextMediaItem() }
   }
 
-  override fun seekToPrevious() = withSkipFade {
+  override fun seekToPrevious() = withSkipFade(towardNext = false) {
     seekRecoveringFromError { super.seekToPrevious() }
   }
 
-  override fun seekToPreviousMediaItem() = withSkipFade {
+  override fun seekToPreviousMediaItem() = withSkipFade(towardNext = false) {
     seekRecoveringFromError { super.seekToPreviousMediaItem() }
   }
 
-  private fun withSkipFade(skip: () -> Unit) {
+  private fun withSkipFade(towardNext: Boolean, skip: () -> Unit) {
     val wrapper = skipWithFade
-    if (wrapper != null) wrapper(skip) else skip()
+    if (wrapper != null) wrapper(towardNext, skip) else skip()
   }
 
   override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekRecoveringFromError {

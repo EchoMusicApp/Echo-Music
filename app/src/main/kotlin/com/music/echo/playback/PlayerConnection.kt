@@ -445,7 +445,7 @@ class PlayerConnection(
         lanSync.nextRemote()
         return
       }
-      service.runWithSkipFade { player.seekToNext() }
+      service.runWithSkipFade(towardNext = true) { player.seekToNext() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
@@ -482,7 +482,7 @@ class PlayerConnection(
         onRestartSong?.invoke()
       } else {
 
-        service.runWithSkipFade { player.seekToPreviousMediaItem() }
+        service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
         if (
           player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
         ) {
@@ -508,7 +508,7 @@ class PlayerConnection(
         return
       }
       if (!player.hasPreviousMediaItem()) return
-      service.runWithSkipFade { player.seekToPreviousMediaItem() }
+      service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
