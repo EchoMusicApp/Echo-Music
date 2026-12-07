@@ -175,18 +175,29 @@ object WrappedShareHelper {
   }
 
   suspend fun shareImage(context: Context, bitmap: Bitmap, data: WrappedData) {
-    val uri =
-      withContext(Dispatchers.IO) { cacheUri(context, bitmap, "echo_wrapped_${data.yearLabel}") }
+    shareImage(
+      context = context,
+      bitmap = bitmap,
+      fileName = "echo_wrapped_${data.yearLabel}",
+      caption =
+        "My ${data.yearLabel} Wrapped on Echo Music\n" +
+          "Top song: ${data.topSong?.title ?: "-"}\n" +
+          "Top artist: ${data.topArtist?.title ?: "-"}",
+    )
+  }
+
+  suspend fun shareImage(
+    context: Context,
+    bitmap: Bitmap,
+    fileName: String,
+    caption: String,
+  ) {
+    val uri = withContext(Dispatchers.IO) { cacheUri(context, bitmap, fileName) }
     val intent =
       Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(
-          Intent.EXTRA_TEXT,
-          "My ${data.yearLabel} Wrapped on Echo Music\n" +
-            "Top song: ${data.topSong?.title ?: "-"}\n" +
-            "Top artist: ${data.topArtist?.title ?: "-"}",
-        )
+        putExtra(Intent.EXTRA_TEXT, caption)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
     context.startActivity(
