@@ -45,11 +45,14 @@ class UsbDacManager(
   private val _activeDacFlow = MutableStateFlow<DacDeviceState>(DacDeviceState.Disconnected)
   val activeDacFlow: StateFlow<DacDeviceState> = _activeDacFlow.asStateFlow()
 
+  @Volatile private var isRegistered = false
+
   var onDeviceDetachedCallback: (() -> Unit)? = null
 
   private val usbReceiver =
     object : BroadcastReceiver() {
       override fun onReceive(context: Context?, intent: Intent?) {
+        if (!isRegistered) return
         when (intent?.action) {
           UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
             val device: UsbDevice? =
@@ -88,6 +91,8 @@ class UsbDacManager(
     }
 
   fun register() {
+    if (isRegistered) return
+    isRegistered = true
     val filter =
       IntentFilter().apply {
         addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -103,9 +108,12 @@ class UsbDacManager(
   }
 
   fun unregister() {
-    try {
-      context.unregisterReceiver(usbReceiver)
-    } catch (_: Exception) {}
+    if (isRegistered) {
+      isRegistered = false
+      try {
+        context.unregisterReceiver(usbReceiver)
+      } catch (_: Exception) {}
+    }
     disconnectCurrent()
   }
 
@@ -138,7 +146,16 @@ class UsbDacManager(
   }
 
   private fun handleDeviceAttached(device: UsbDevice) {
-    if (!detector.isUsbAudioDevice(device)) return
+    if (!isRegistered || !detector.isUsbAudioDevice(device)) return
+    val current = _activeDacFlow.value
+    if (current is DacDeviceState.Connected && current.device.deviceId == device.deviceId) {
+      return
+    }
+    if (
+      current is DacDeviceState.PermissionRequired && current.device.deviceId == device.deviceId
+    ) {
+      return
+    }
     val manager = usbManager ?: return
     if (manager.hasPermission(device)) {
       connectDevice(device)
@@ -153,6 +170,12 @@ class UsbDacManager(
     if (current is DacDeviceState.Connected && current.device.deviceId == device.deviceId) {
       disconnectCurrent()
       onDeviceDetachedCallback?.invoke()
+    } else if (
+      current is DacDeviceState.PermissionRequired && current.device.deviceId == device.deviceId
+    ) {
+      _activeDacFlow.value = DacDeviceState.Disconnected
+    } else if (current is DacDeviceState.Error) {
+      _activeDacFlow.value = DacDeviceState.Disconnected
     }
   }
 

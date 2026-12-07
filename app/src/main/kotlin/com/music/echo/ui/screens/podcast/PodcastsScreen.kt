@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package echo.music.iad1tya.ui.screens.podcast
 
@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -57,6 +62,10 @@ import echo.music.iad1tya.ui.component.EmptyPlaceholder
 import echo.music.iad1tya.ui.component.NavigationTitle
 import echo.music.iad1tya.ui.component.podcastHome
 import echo.music.iad1tya.ui.component.rememberEpisodesInProgress
+import echo.music.iad1tya.ui.component.shimmer.GridItemPlaceHolder
+import echo.music.iad1tya.ui.component.shimmer.ListItemPlaceHolder
+import echo.music.iad1tya.ui.component.shimmer.ShimmerHost
+import echo.music.iad1tya.ui.component.shimmer.TextPlaceholder
 import echo.music.iad1tya.viewmodels.PodcastsViewModel
 
 @Composable
@@ -253,18 +262,48 @@ fun PodcastsScreen(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             contentAlignment = Alignment.Center,
           ) {
-            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            LoadingIndicator(modifier = Modifier.size(36.dp))
           }
         }
       }
 
       if (isLoading && exploreSections.isEmpty() && podcasts.isEmpty()) {
         item(key = "podcast_loading") {
-          Box(
-            modifier = Modifier.fillMaxWidth().padding(32.dp),
-            contentAlignment = Alignment.Center,
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            CircularProgressIndicator()
+            Box(
+              modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              ContainedLoadingIndicator()
+            }
+            ShimmerHost(modifier = Modifier.fillMaxWidth()) {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                TextPlaceholder(
+                  height = 24.dp,
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.width(160.dp),
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                  repeat(3) { GridItemPlaceHolder(modifier = Modifier.weight(1f)) }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                TextPlaceholder(
+                  height = 24.dp,
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.width(190.dp),
+                )
+                repeat(4) { ListItemPlaceHolder() }
+              }
+            }
           }
         }
       } else if (

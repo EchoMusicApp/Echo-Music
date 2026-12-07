@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -273,6 +274,7 @@ fun LibraryMixScreen(
     state = pullRefreshState,
     isRefreshing = isRefreshing,
     onRefresh = viewModel::refresh,
+    modifier = Modifier.fillMaxSize(),
     indicator = {
       PullToRefreshDefaults.LoadingIndicator(
         state = pullRefreshState,
@@ -286,6 +288,7 @@ fun LibraryMixScreen(
         LazyColumn(
           state = lazyListState,
           contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+          modifier = Modifier.fillMaxSize(),
         ) {
           item(
             key = "filter",
@@ -301,10 +304,10 @@ fun LibraryMixScreen(
             FlowRow(
               maxItemsInEachRow = 2,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                  .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 2.dp),
             ) {
               val itemModifier = Modifier.weight(1f)
               if (showLiked) {
@@ -376,34 +379,6 @@ fun LibraryMixScreen(
                 onClick = { navController.navigate("generate") },
                 modifier = itemModifier,
               )
-            }
-          }
-
-          val totalPlaylists = allPlaylists.size
-          item(
-            key = "playlists_header",
-            contentType = CONTENT_TYPE_HEADER,
-          ) {
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = stringResource(R.string.filter_playlists),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              if (totalPlaylists > 0) {
-                Text(
-                  text = pluralStringResource(R.plurals.n_playlist, totalPlaylists, totalPlaylists),
-                  style = MaterialTheme.typography.titleSmall,
-                  color = MaterialTheme.colorScheme.secondary,
-                )
-              }
             }
           }
 
@@ -569,6 +544,7 @@ fun LibraryMixScreen(
                 GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
             ),
           contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+          modifier = Modifier.fillMaxSize(),
         ) {
           item(
             key = "filter",
@@ -586,10 +562,10 @@ fun LibraryMixScreen(
             FlowRow(
               maxItemsInEachRow = 2,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                  .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 2.dp),
             ) {
               val itemModifier = Modifier.weight(1f)
               if (showLiked) {
@@ -661,35 +637,6 @@ fun LibraryMixScreen(
                 onClick = { navController.navigate("generate") },
                 modifier = itemModifier,
               )
-            }
-          }
-
-          val totalPlaylists = allPlaylists.size
-          item(
-            key = "playlists_header",
-            span = { GridItemSpan(maxLineSpan) },
-            contentType = CONTENT_TYPE_HEADER,
-          ) {
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = stringResource(R.string.filter_playlists),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              if (totalPlaylists > 0) {
-                Text(
-                  text = pluralStringResource(R.plurals.n_playlist, totalPlaylists, totalPlaylists),
-                  style = MaterialTheme.typography.titleSmall,
-                  color = MaterialTheme.colorScheme.secondary,
-                )
-              }
             }
           }
 

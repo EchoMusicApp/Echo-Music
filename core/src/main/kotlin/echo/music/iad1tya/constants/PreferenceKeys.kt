@@ -189,9 +189,12 @@ val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
 val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhenRepeatAll")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
+val AutoDownloadOnListenKey = booleanPreferencesKey("autoDownloadOnListen")
+val AutoDownloadLimitKey = intPreferencesKey("autoDownloadLimit")
 val SimilarContent = booleanPreferencesKey("similarContent")
 val AutoSkipNextOnErrorKey = booleanPreferencesKey("autoSkipNextOnError")
 val StopMusicOnTaskClearKey = booleanPreferencesKey("stopMusicOnTaskClear")
+val ScreenOffVolumeKeyControlsKey = booleanPreferencesKey("screenOffVolumeKeyControls")
 val ShufflePlaylistFirstKey = booleanPreferencesKey("shufflePlaylistFirst")
 val PreventDuplicateTracksInQueueKey = booleanPreferencesKey("preventDuplicateTracksInQueue")
 val CrossfadeEnabledKey = booleanPreferencesKey("crossfadeEnabled")
@@ -199,6 +202,19 @@ val CrossfadeDurationKey = floatPreferencesKey("crossfadeDuration")
 val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
 val AutomixCrossfadeKey = booleanPreferencesKey("automixCrossfade")
 val AutomixDebugOverlayKey = booleanPreferencesKey("automixDebugOverlay")
+val CrossmixStyleKey = stringPreferencesKey("crossmixStyle")
+val CrossmixLengthKey = stringPreferencesKey("crossmixLength")
+val CrossmixStuntsKey = booleanPreferencesKey("crossmixStunts")
+
+val DspReverbPresetKey = stringPreferencesKey("dspReverbPreset")
+val DspReverbWetKey = floatPreferencesKey("dspReverbWet")
+val DspReverbRoomSizeKey = floatPreferencesKey("dspReverbRoomSize")
+val DspSpatial8dEnabledKey = booleanPreferencesKey("dspSpatial8dEnabled")
+val DspSpatial8dSpeedKey = floatPreferencesKey("dspSpatial8dSpeed")
+val DspSpatial8dDepthKey = floatPreferencesKey("dspSpatial8dDepth")
+
+val JioSaavnSourceEnabledKey = booleanPreferencesKey("jioSaavnSourceEnabled")
+val MonochromeSourceEnabledKey = booleanPreferencesKey("monochromeSourceEnabled")
 
 val MaxImageCacheSizeKey = intPreferencesKey("maxImageCacheSize")
 val MaxSongCacheSizeKey = intPreferencesKey("maxSongCacheSize")
@@ -853,6 +869,7 @@ val LiquidGlassMiniPlayerEnabledKey = booleanPreferencesKey("liquidGlassMiniPlay
 val LiquidGlassNavBarEnabledKey = booleanPreferencesKey("liquidGlassNavBarEnabled")
 
 val UseFloatingNavBarKey = booleanPreferencesKey("useFloatingNavBar")
+val CollapseNavBarOnScrollKey = booleanPreferencesKey("collapseNavBarOnScroll")
 val SavedAccountsKey = stringPreferencesKey("savedAccounts")
 val LiveBlurDensityKey = floatPreferencesKey("live_blur_density")
 
@@ -894,3 +911,5 @@ enum class RecommendationSource {
 }
 
 val RecommendationSourceKey = stringPreferencesKey("recommendation_source")
+val DismissDesktopReleaseBannerKey = booleanPreferencesKey("dismissDesktopReleaseBanner")
+val LanSyncEnabledKey = booleanPreferencesKey("lanSyncEnabled")

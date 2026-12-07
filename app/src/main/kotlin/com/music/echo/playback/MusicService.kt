@@ -75,6 +75,8 @@ import com.music.innertube.pages.PodcastPage
 import dagger.hilt.android.AndroidEntryPoint
 import echo.music.dsp.audio.AutomixDuckAudioProcessor
 import echo.music.dsp.audio.CustomEqualizerAudioProcessor
+import echo.music.dsp.audio.ReverbPreset
+import echo.music.dsp.audio.SpatialReverbAudioProcessor
 import echo.music.dsp.audio.StereoWidenerAudioProcessor
 import echo.music.dsp.controller.DspController
 import echo.music.dsp.data.EQProfileRepository
@@ -83,15 +85,29 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AudioNormalizationKey
 import echo.music.iad1tya.constants.AudioOffload
 import echo.music.iad1tya.constants.AudioQuality
+import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
+import echo.music.iad1tya.constants.AutoDownloadLimitKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
 import echo.music.iad1tya.constants.CrossfadeGaplessKey
+import echo.music.iad1tya.constants.CrossmixLengthKey
+import echo.music.iad1tya.playback.smart.CrossmixLength
+import echo.music.iad1tya.playback.smart.CrossmixPlanner
 import echo.music.iad1tya.constants.DisableLoadMoreWhenRepeatAllKey
 import echo.music.iad1tya.constants.DiscordTokenKey
+import echo.music.iad1tya.constants.DspReverbPresetKey
+import echo.music.iad1tya.constants.DspReverbRoomSizeKey
+import echo.music.iad1tya.constants.DspReverbWetKey
+import echo.music.iad1tya.constants.DspSpatial8dDepthKey
+import echo.music.iad1tya.constants.DspSpatial8dEnabledKey
+import echo.music.iad1tya.constants.DspSpatial8dSpeedKey
+import echo.music.iad1tya.constants.JioSaavnSourceEnabledKey
+import echo.music.iad1tya.constants.MonochromeSourceEnabledKey
+import echo.music.iad1tya.data.sources.extra.ExtraAudioSources
 import echo.music.iad1tya.constants.EnableBitPerfectUsbDacKey
 import echo.music.iad1tya.constants.EnableDiscordRPCKey
 import echo.music.iad1tya.constants.EnableLastFMScrobblingKey
@@ -113,6 +129,7 @@ import echo.music.iad1tya.constants.PauseOnMute
 import echo.music.iad1tya.constants.PersistentQueueKey
 import echo.music.iad1tya.constants.PersistentShuffleAcrossQueuesKey
 import echo.music.iad1tya.constants.PlayerVolumeKey
+import echo.music.iad1tya.constants.ScreenOffVolumeKeyControlsKey
 import echo.music.iad1tya.constants.PreferExtensionAudioKey
 import echo.music.iad1tya.constants.PreferredAudioAddonIdKey
 import echo.music.iad1tya.constants.PreloadLyricsEnabledKey
@@ -208,6 +225,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -219,6 +237,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -235,6 +254,7 @@ private const val INSTANT_SILENCE_SKIP_SETTLE_MS = 350L
 @AndroidEntryPoint
 class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListener.Callback {
   @Inject lateinit var database: MusicDatabase
+  @Inject lateinit var downloadUtil: DownloadUtil
   @Inject lateinit var extensionManager: com.music.echo.extensions.ExtensionManager
 
   @Inject lateinit var lyricsHelper: echo.music.iad1tya.lyrics.LyricsHelper
@@ -386,6 +406,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
   private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+  private val autoDownloadMutex = Mutex()
+  private val pendingAutoDownloads = mutableSetOf<String>()
+  /** Retries scheduled per liked song whose automatic download failed; only touched by its collector. */
+  private val likedAutoDownloadRetryAttempts = mutableMapOf<String, Int>()
+  /** Song IDs with a retry currently waiting or running; main-thread only, like the collector. */
+  private val pendingLikedAutoDownloadRetries = mutableSetOf<String>()
+  private val maxLikedAutoDownloadRetries = 3
+  private val likedAutoDownloadRetryBaseDelayMs = 30_000L
 
   private val binder = MusicBinder()
 
@@ -513,6 +541,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private lateinit var mediaSession: MediaLibrarySession
   private val sessionLyricInfo = SessionLyricInfo()
   private var isSessionReleased = false
+  private var screenOffVolumeKeyController: ScreenOffVolumeKeyController? = null
 
   private fun releaseMediaSessionSafely() {
     if (::mediaSession.isInitialized && !isSessionReleased) {
@@ -967,6 +996,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     fromAddon: Boolean,
     savedCodec: String?,
     addonUrl: String? = null,
+    quality: echo.music.iad1tya.constants.AudioQuality? = null,
   ) {
     // An addon cache also records which addon track it holds: once a better match replaces a
     // wrong one, its cached bytes would otherwise keep playing the wrong song.
@@ -977,6 +1007,34 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         CACHE_SOURCE_YOUTUBE
       }
     runCatching {
+      // YouTube bytes are cached under the media id whatever quality they were fetched at, so a
+      // changed quality setting kept replaying the old bitrate. Drop them when the tier differs.
+      val tier = if (!fromAddon) quality?.name else null
+      val recordedTier =
+        if (tier != null) {
+          playerCache.getContentMetadata(mediaId).get(CACHE_QUALITY_KEY, null as String?)
+        } else {
+          null
+        }
+      if (
+        tier != null &&
+          isYoutubeCacheStale(recordedTier, tier) &&
+          playerCache.getCachedSpans(mediaId).isNotEmpty()
+      ) {
+        Timber.tag(TAG).i("Dropping $recordedTier cache of $mediaId: quality is now $tier")
+        playerCache.removeResource(mediaId)
+      }
+      // Bytes cached before the tier was recorded stay untagged: their tier is unknown, so the
+      // record must not claim the requested one for them. This runs after the source check, which
+      // can empty the cache, so bytes fetched next are tagged.
+      fun recordTier() {
+        if (tier != null && (recordedTier != null || playerCache.getCachedSpans(mediaId).isEmpty())) {
+          playerCache.applyContentMetadataMutations(
+            mediaId,
+            androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_QUALITY_KEY, tier),
+          )
+        }
+      }
       val recorded = playerCache.getContentMetadata(mediaId).get(CACHE_SOURCE_KEY, null as String?)
       val cached = playerCache.getCachedSpans(mediaId).isNotEmpty()
       // A FLAC without a seek table can only be seeked when its length is known: cached bytes
@@ -991,6 +1049,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         Timber.tag(TAG).i("Dropping cached head of $mediaId: its length is unknown")
         playerCache.removeResource(mediaId)
       } else if (recorded == wanted) {
+        recordTier()
         return
       }
       val previous =
@@ -1007,6 +1066,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mediaId,
         androidx.media3.datasource.cache.ContentMetadataMutations().set(CACHE_SOURCE_KEY, wanted),
       )
+      recordTier()
     }
       .onFailure { Timber.tag(TAG).w(it, "Could not mark the cache source of $mediaId") }
   }
@@ -1026,11 +1086,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
+            screenOffVolumeKeyController?.update(
+              playWhenReady = player.playWhenReady,
+              playbackState = player.playbackState,
+            )
             if (!player.isPlaying) {
               scope.launch(Dispatchers.IO) { DiscordPresenceManager.stop() }
             }
           }
           Intent.ACTION_SCREEN_ON -> {
+            screenOffVolumeKeyController?.update(
+              playWhenReady = player.playWhenReady,
+              playbackState = player.playbackState,
+            )
             if (player.isPlaying) {
               scope.launch { currentSong.value?.let { song -> ensurePresenceManager() } }
             }
@@ -1078,6 +1146,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   override fun onCreate() {
     super.onCreate()
     isRunning = true
+    instanceRef = java.lang.ref.WeakReference(this)
 
     // Workaround for ForegroundServiceStartNotAllowedException
     setListener(
@@ -1202,6 +1271,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .setBitmapLoader(sessionBitmapLoader)
         .setCommandButtonsForMediaItems(automotiveItemActions())
         .build()
+    screenOffVolumeKeyController =
+      ScreenOffVolumeKeyController(
+        context = this,
+        audioManager = audioManager,
+        isPlaybackRequested = { player.playWhenReady },
+        onPlayRequested = { player.play() },
+        onPauseRequested = { player.pause() },
+        onNextTrack = { player.seekToNext() },
+        onPreviousTrack = { player.seekToPrevious() },
+        onLongPressPreviousTrack = { player.seekToPreviousMediaItem() },
+        onFastForwardRequested = { player.seekForward() },
+        onRewindRequested = { player.seekBack() },
+        onStopRequested = { player.stop() },
+      )
+    observeFailedLikedAutoDownloads()
+    scope.launch {
+      dataStore.data
+        .map { it[ScreenOffVolumeKeyControlsKey] ?: true }
+        .distinctUntilChanged()
+        .collect { screenOffVolumeKeyController?.setUserEnabled(it) }
+    }
     player.repeatMode = dataStore.get(RepeatModeKey, REPEAT_MODE_OFF)
 
     if (dataStore.get(RememberShuffleAndRepeatKey, true)) {
@@ -1223,7 +1313,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     registerReceiver(screenStateReceiver, screenStateFilter)
 
     audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
-    usbDacManager.register()
 
     audioQuality = getEffectiveAudioQuality()
     ipVersion = dataStore.get(IpVersionKey).toEnum(IpVersion.AUTO)
@@ -1249,11 +1338,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
     scope.launch {
-      usbDacManager.activeDacFlow.collect {
-        if (player.playbackState == Player.STATE_READY && player.isPlaying) {
-          player.seekTo(player.currentPosition)
+      usbDacManager.activeDacFlow
+        .map { it as? echo.music.usbaudio.DacDeviceState.Connected }
+        .distinctUntilChanged { old, new -> old === new }
+        .drop(1)
+        .collect {
+          // Seek on both connect and disconnect (even while paused) so RoutingAudioSink
+          // flushes/reselects between UsbDacAudioSink and DefaultAudioSink and resets stream
+          // timing while preserving paused state.
+          if (player.playbackState == Player.STATE_READY) {
+            player.seekTo(player.currentPosition)
+          }
         }
-      }
     }
 
     scope.launch {
@@ -1261,8 +1357,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .map { it[EnableBitPerfectUsbDacKey] ?: false }
         .distinctUntilChanged()
         .collect { enabled ->
+          val wasEnabled = isBitPerfectEnabled
           isBitPerfectEnabled = enabled
-          if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+          if (enabled) {
+            usbDacManager.register()
+          } else {
+            usbDacManager.unregister()
+          }
+          // Refresh the sink even when paused so RoutingAudioSink/UsbDacAudioSink rebases its
+          // stream timing on resume while preserving the paused state.
+          if (wasEnabled != enabled && player.playbackState == Player.STATE_READY) {
             player.seekTo(player.currentPosition)
           }
         }
@@ -1598,9 +1702,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     combine(
         dataStore.data.map { prefs ->
+          val baseDuration = prefs[CrossfadeDurationKey] ?: 5f
+          val lengthName = prefs[CrossmixLengthKey] ?: CrossmixLength.MEDIUM.name
+          val length = runCatching { CrossmixLength.valueOf(lengthName) }.getOrDefault(CrossmixLength.MEDIUM)
           Triple(
             prefs[CrossfadeEnabledKey] ?: false,
-            prefs[CrossfadeDurationKey] ?: 5f,
+            CrossmixPlanner.effectiveDurationMs(baseDuration, length) / 1000f,
             prefs[CrossfadeGaplessKey] ?: true,
           )
         },
@@ -2158,19 +2265,31 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
 
     val stereoWidener = StereoWidenerAudioProcessor()
+    val spatialReverb = SpatialReverbAudioProcessor()
 
     runBlocking {
       val skipSilence = dataStore.get(SkipSilenceKey, false)
       val instantSkip = dataStore.get(SkipSilenceInstantKey, false)
       silenceProcessor.instantModeEnabled = skipSilence && instantSkip
       stereoWidener.width = if (dataStore.get(SpatialAudioKey, false)) SPATIAL_AUDIO_WIDTH else 1f
+      val preset =
+        runCatching { ReverbPreset.valueOf(dataStore.get(DspReverbPresetKey, ReverbPreset.OFF.name)) }
+          .getOrDefault(ReverbPreset.OFF)
+      val roomSize = dataStore.get(DspReverbRoomSizeKey, preset.defaultRoomSize)
+      val wet = dataStore.get(DspReverbWetKey, preset.defaultWet)
+      val spatial8d = dataStore.get(DspSpatial8dEnabledKey, false)
+      val speed8d = dataStore.get(DspSpatial8dSpeedKey, 0.14f)
+      val depth8d = dataStore.get(DspSpatial8dDepthKey, 0.75f)
+      dspController.setReverb(preset, roomSize, wet)
+      dspController.setSpatial8d(spatial8d, speed8d, depth8d)
     }
+    dspController.addSpatialReverb(spatialReverb)
 
     val player =
       ExoPlayer.Builder(this)
         .setMediaSourceFactory(createMediaSourceFactory())
         .setRenderersFactory(
-          createRenderersFactory(eqProcessor, silenceProcessor, duckProcessor, stereoWidener),
+          createRenderersFactory(eqProcessor, silenceProcessor, duckProcessor, stereoWidener, spatialReverb),
         )
         .setLoadControl(
           DefaultLoadControl.Builder()
@@ -3333,23 +3452,175 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       database.query {
         update(song)
         syncUtils.likeSong(song)
-
-        if (dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {
-
-          val downloadRequest =
-            androidx.media3.exoplayer.offline.DownloadRequest.Builder(song.id, song.id.toUri())
-              .setCustomCacheKey(song.id)
-              .setData(song.title.toByteArray())
-              .build()
-          androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
-            this@MusicService,
-            ExoDownloadService::class.java,
-            downloadRequest,
-            false,
-          )
-        }
+      }
+      if (song.liked && dataStore.get(AutoDownloadOnLikeKey, false)) {
+        enqueueAutomaticDownload(song.id, song.title)
       }
       currentMediaMetadata.value = player.currentMetadata
+    }
+  }
+
+  /**
+   * Queues a frequently played song while the automatic-download collection is below its cap.
+   * Manual downloads are neither counted nor removed; an already-downloaded song is left alone.
+   */
+  private suspend fun enqueueAutomaticDownload(songId: String, title: String): Boolean {
+    if (!YOUTUBE_VIDEO_ID.matches(songId)) {
+      Timber.tag(TAG).d("Skipping automatic download for non-YouTube media ID: $songId")
+      return false
+    }
+
+    return autoDownloadMutex.withLock {
+      val currentDownloads = downloadUtil.downloads.value
+      val existingDownload = currentDownloads[songId]
+      // Only a failed *automatic* download may be retried here. Any manual entry (even a failed
+      // one) belongs to the user: re-adding it with automatic metadata would turn it into an
+      // auto-download and count it toward the cap.
+      val canRetryExisting =
+        existingDownload != null &&
+          existingDownload.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED &&
+          DownloadUtil.isAutomaticDownload(existingDownload)
+      if (
+        (existingDownload != null && !canRetryExisting) || songId in pendingAutoDownloads
+      ) {
+        return@withLock false
+      }
+
+      val limit = dataStore.get(AutoDownloadLimitKey, 25).coerceAtLeast(0)
+      // Reservations not already in automaticDownloadCount, so overlapping entries count once:
+      // a removing automatic entry is counted there and must not be counted again here.
+      val pendingNotYetCounted =
+        pendingAutoDownloads.count { pendingId ->
+          val download = currentDownloads[pendingId]
+          download == null ||
+            download.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED ||
+            !DownloadUtil.isAutomaticDownload(download)
+        }
+      val currentAutoDownloads =
+        DownloadUtil.automaticDownloadCount(currentDownloads) + pendingNotYetCounted
+      if (limit != 0 && currentAutoDownloads >= limit) {
+        Timber.tag(TAG).d("Auto-download limit reached ($limit); skipping $songId")
+        return@withLock false
+      }
+
+      pendingAutoDownloads.add(songId)
+      try {
+        val downloadRequest =
+          androidx.media3.exoplayer.offline.DownloadRequest.Builder(songId, songId.toUri())
+            .setCustomCacheKey(songId)
+            .setData(DownloadUtil.autoDownloadData(title))
+            .build()
+        androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
+          this@MusicService,
+          ExoDownloadService::class.java,
+          downloadRequest,
+          false
+        )
+      } catch (error: Exception) {
+        pendingAutoDownloads.remove(songId)
+        Timber.tag(TAG).w(error, "Could not queue auto-download for $songId")
+        return@withLock false
+      }
+
+      // Release the reservation as soon as ExoPlayer's DownloadManager reports the request.
+      // A retried FAILED entry is already present in the map, so wait for a newer Download
+      // instance (DownloadManager publishes a fresh object for every state change) instead of
+      // releasing the reservation on the stale failed entry.
+      val isAcknowledged: (Map<String, androidx.media3.exoplayer.offline.Download>) -> Boolean =
+        { downloads ->
+          val download = downloads[songId]
+          download != null &&
+            download !== existingDownload &&
+            download.state != androidx.media3.exoplayer.offline.Download.STATE_REMOVING
+        }
+      scope.launch {
+        val acknowledged = withTimeoutOrNull(15_000) {
+          downloadUtil.downloads.first { isAcknowledged(it) }
+        }
+        if (acknowledged == null) {
+          Timber.tag(TAG).w("Auto-download acknowledgement timed out; retaining reservation for $songId")
+          // Keep the reservation until a late acknowledgement or a removal/absence is observed.
+          // The add request was sent successfully; absence now means the manager did not retain it.
+          var requestWasObserved = true
+          downloadUtil.downloads.first { downloads ->
+            val current = downloads[songId]
+            when {
+              isAcknowledged(downloads) -> true
+              current?.state == androidx.media3.exoplayer.offline.Download.STATE_REMOVING -> true
+              current != null -> {
+                if (current !== existingDownload) requestWasObserved = true
+                false
+              }
+              else -> requestWasObserved
+            }
+          }
+        }
+        autoDownloadMutex.withLock { pendingAutoDownloads.remove(songId) }
+      }
+      true
+    }
+  }
+
+  /**
+   * Retries automatic downloads of liked songs that end in STATE_FAILED, without waiting for
+   * another like toggle or for listen-based downloads. Each song gets at most
+   * [maxLikedAutoDownloadRetries] retries per service lifetime, with exponential backoff, and every
+   * retry goes through [enqueueAutomaticDownload] so the limit and pending-request guards apply.
+   */
+  private fun observeFailedLikedAutoDownloads() {
+    scope.launch {
+      combine(
+        downloadUtil.downloads.map { downloads ->
+          val failedIds = downloads.values
+            .filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED && DownloadUtil.isAutomaticDownload(it) }
+            .map { it.request.id }
+            .toSet()
+          failedIds to DownloadUtil.automaticDownloadCount(downloads)
+        }.distinctUntilChanged(),
+        dataStore.data.map { preferences ->
+          (preferences[AutoDownloadOnLikeKey] == true) to (preferences[AutoDownloadLimitKey] ?: 25)
+        }.distinctUntilChanged(),
+      ) { downloadState, settings ->
+        Triple(downloadState.first, downloadState.second, settings)
+      }
+        .distinctUntilChanged()
+        .collect { (failedIds, _, settings) ->
+          val autoDownloadOnLike = settings.first
+          if (failedIds.isEmpty() || !autoDownloadOnLike) return@collect
+          failedIds.forEach { songId ->
+            // One retry per song at a time; don't count an attempt while one is still pending.
+            if (songId in pendingLikedAutoDownloadRetries) return@forEach
+            val attempts = likedAutoDownloadRetryAttempts[songId] ?: 0
+            if (attempts >= maxLikedAutoDownloadRetries) return@forEach
+            val song = database.song(songId).first()?.song ?: return@forEach
+            if (!song.liked) return@forEach
+            pendingLikedAutoDownloadRetries.add(songId)
+            scope.launch {
+              try {
+                delay(likedAutoDownloadRetryBaseDelayMs shl attempts)
+                // Re-check after the wait: the song may have been unliked or deleted meanwhile,
+                // and the user may have removed the failed download, which must not be recreated.
+                val current = database.song(songId).first()?.song
+                val download = downloadUtil.downloads.value[songId]
+                if (
+                  current != null &&
+                    current.liked &&
+                    download != null &&
+                    download.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED &&
+                    DownloadUtil.isAutomaticDownload(download) &&
+                    dataStore.get(AutoDownloadOnLikeKey, false)
+                ) {
+                  if (enqueueAutomaticDownload(songId, current.title)) {
+                    likedAutoDownloadRetryAttempts[songId] = attempts + 1
+                  }
+                }
+              } finally {
+                // Runs on completion and cancellation, so later failures can retry again.
+                pendingLikedAutoDownloadRetries.remove(songId)
+              }
+            }
+          }
+        }
     }
   }
 
@@ -3943,6 +4214,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player: Player,
     events: Player.Events,
   ) {
+    screenOffVolumeKeyController?.update(
+      playWhenReady = player.playWhenReady,
+      playbackState = player.playbackState,
+      refreshPriority = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION),
+    )
     if (
       events.containsAny(
         Player.EVENT_PLAYBACK_STATE_CHANGED,
@@ -4389,7 +4665,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun performAggressiveCacheClear(mediaId: String) {
     Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
 
     try {
       playerCache.removeResource(mediaId)
@@ -4546,7 +4822,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     incrementRetryCount(mediaId)
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    invalidateSongUrls(mediaId)
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
     try {
@@ -4940,6 +5216,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       val mediaId = dataSpec.key ?: error("No media id")
       val resolutionGeneration = preferredAddonGeneration.get()
       resolvedFromAddon.remove(mediaId)
+      val urlGeneration = songUrlGeneration(mediaId)
       if (mediaId.isLocalMediaId()) {
         val localUri = android.net.Uri.parse(mediaId)
         try {
@@ -4995,7 +5272,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           (preferExtensionAudio || lockedQuality.permitsAddons()) &&
           addonAllowedFor(mediaId) &&
           losslessFitsNetwork(lockedQuality)
-      val hasEnabledAddons = runBlocking(Dispatchers.IO) { extensionManager.hasEnabledAddons() }
+      val hasExtraSources =
+        runBlocking(Dispatchers.IO) {
+          dataStore.get(MonochromeSourceEnabledKey, false) ||
+            dataStore.get(JioSaavnSourceEnabledKey, false)
+        }
+      val hasEnabledAddons =
+        runBlocking(Dispatchers.IO) { extensionManager.hasEnabledAddons() } || hasExtraSources
       val canBypassForAddon = canUseAddon && hasEnabledAddons
       if (hasEnabledAddons && !canUseAddon) {
         // Logged in release builds too: why a song plays from YouTube is otherwise invisible.
@@ -5183,13 +5466,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               if (canUseAddon && hasEnabledAddons) {
                 pendingAddonLookups.add(mediaId)
                 try {
-                  extensionManager.resolveStream(
-                    knownTitle,
-                    knownArtist,
-                    knownDuration,
-                    mediaId,
-                    dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
-                  )
+                  (if (extensionManager.hasEnabledAddons()) {
+                    extensionManager.resolveStream(
+                      knownTitle,
+                      knownArtist,
+                      knownDuration,
+                      mediaId,
+                      dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
+                    )
+                  } else null)
+                    ?: ExtraAudioSources.resolveAsAddonStream(
+                      title = knownTitle,
+                      artist = knownArtist,
+                      enableMonochrome = dataStore.get(MonochromeSourceEnabledKey, false),
+                      enableJioSaavn = dataStore.get(JioSaavnSourceEnabledKey, false),
+                    )
                 } finally {
                   pendingAddonLookups.remove(mediaId)
                 }
@@ -5384,6 +5675,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             resolutionGeneration,
             "${mediaId}_${lockedQuality.name}",
             stream,
+            mediaId,
+            urlGeneration,
           )
         ) {
           throw PlaybackException(
@@ -5395,7 +5688,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         resolvedFromAddon[mediaId] = isAddonStream
         if (isAddonStream) addonStreamOpenedAt[mediaId] = System.currentTimeMillis()
         if (targetCacheKey == mediaId && !isFullyDownloaded) {
-          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs, stream.url)
+          claimPlayerCache(mediaId, isAddonStream, dbFormat?.codecs, stream.url, lockedQuality)
         }
         return@Factory stream.resolve(dataSpec.buildUpon().setKey(targetCacheKey).build())
       }
@@ -5413,6 +5706,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     silenceProcessor: SilenceDetectorAudioProcessor,
     duckProcessor: AutomixDuckAudioProcessor,
     stereoWidener: StereoWidenerAudioProcessor,
+    spatialReverb: SpatialReverbAudioProcessor,
   ) =
     object : DefaultRenderersFactory(this) {
         override fun buildAudioSink(
@@ -5431,6 +5725,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     duckProcessor,
                     silenceProcessor,
                     stereoWidener,
+                    spatialReverb,
                   ),
                   SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
                   SonicAudioProcessor(),
@@ -5510,10 +5805,45 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           listenedMs = playbackStats.totalPlayTimeMs,
           completed = completed,
         )
+        if (completed && dataStore.get(AutoDownloadOnListenKey, false)) {
+          // Only cache tracks with repeated completed listens and recent activity.
+          // Failed *automatic* downloads stay eligible so enqueueAutomaticDownload can retry them.
+          // Every other existing entry is excluded: queued, downloading, paused, completed and
+          // removing ones, and any manual download (failed or not), which stays the user's own.
+          // A removed song becomes eligible again on a later listen once the removal has completed.
+          val downloads = downloadUtil.downloads.value
+          val candidates =
+            songPlayStatsRepository.automaticDownloadCandidates(
+              sinceMillis = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L,
+              isExcluded = { songId ->
+                // Non-YouTube IDs (e.g. local tracks) can never be downloaded, so keep them from
+                // filling the candidate window; enqueueAutomaticDownload still checks as a guard.
+                val download = downloads[songId]
+                val retryableAutomatic =
+                  download != null &&
+                    download.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED &&
+                    DownloadUtil.isAutomaticDownload(download)
+                !YOUTUBE_VIDEO_ID.matches(songId) || (download != null && !retryableAutomatic)
+              },
+              // Unlimited cap (0): return every eligible candidate. A configured cap keeps the
+              // bounded window; enqueueAutomaticDownload enforces the cap itself.
+              limit =
+                if (dataStore.get(AutoDownloadLimitKey, 25) <= 0) Int.MAX_VALUE else 1000,
+            )
+          candidates.forEach { candidate ->
+            candidate.videoId?.takeIf { it.isNotBlank() }?.let { songId ->
+              enqueueAutomaticDownload(songId, candidate.title)
+            }
+          }
+        }
       }
     }
 
-    if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
+    if (
+      playbackStats.totalPlayTimeMs >= historyDurationMs &&
+        !dataStore.get(PauseListenHistoryKey, false) &&
+        !YouTube.cookie.isNullOrEmpty()
+    ) {
       scope.launch(Dispatchers.IO) {
         val playbackUrl =
           database.format(mediaItem.mediaId).first()?.playbackUrl
@@ -5523,7 +5853,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               ?.videostatsPlaybackUrl
               ?.baseUrl
         playbackUrl?.let {
-          YouTube.registerPlayback(null, playbackUrl).onFailure { reportException(it) }
+          YouTube.registerPlayback(null, it).onFailure { reportException(it) }
         }
       }
     }
@@ -5628,6 +5958,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onDestroy() {
     isRunning = false
+    instanceRef = null
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
     crossfadeJob?.cancel()
@@ -5658,6 +5989,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     } finally {
       fadingLoudnessEnhancer = null
     }
+    screenOffVolumeKeyController?.release()
+    screenOffVolumeKeyController = null
     releaseMediaSessionSafely()
     player.removeListener(this)
     player.removeListener(sleepTimer)
@@ -5682,7 +6015,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     if (
       !shouldStopPlaybackOnTaskRemoval(
-        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, false),
+        dataStore.get(echo.music.iad1tya.constants.StopMusicOnTaskClearKey, true),
         player.playWhenReady,
         player.playbackState,
       )
@@ -5897,15 +6230,25 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .getOrDefault(false)
         val canUseAddon = !isDataSaver && (preferExtensionAudio || audioQuality.permitsAddons())
 
-        if (canUseAddon && extensionManager.hasEnabledAddons()) {
+        val monoEnabled = dataStore.get(MonochromeSourceEnabledKey, false)
+        val saavnEnabled = dataStore.get(JioSaavnSourceEnabledKey, false)
+        if (canUseAddon && (extensionManager.hasEnabledAddons() || monoEnabled || saavnEnabled)) {
           val extensionStream =
-            extensionManager.resolveStream(
-              knownTitle,
-              knownArtist,
-              knownDuration,
-              mediaId,
-              dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
-            )
+            (if (extensionManager.hasEnabledAddons()) {
+              extensionManager.resolveStream(
+                knownTitle,
+                knownArtist,
+                knownDuration,
+                mediaId,
+                dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
+              )
+            } else null)
+              ?: ExtraAudioSources.resolveAsAddonStream(
+                title = knownTitle,
+                artist = knownArtist,
+                enableMonochrome = monoEnabled,
+                enableJioSaavn = saavnEnabled,
+              )
           if (!isPreferredAddonGenerationCurrent(resolutionGeneration)) return@withContext null
           if (extensionStream != null) return@withContext extensionStream.url
         }
@@ -6881,6 +7224,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val CACHE_SOURCE_KEY = "echo-source"
     private const val CACHE_SOURCE_ADDON = "addon"
     private const val CACHE_SOURCE_YOUTUBE = "youtube"
+    private const val CACHE_QUALITY_KEY = "echo-quality"
+
+    /**
+     * Cached YouTube bytes are stale when they were stored at another quality tier. Bytes cached
+     * before the tier was recorded (null) are kept, as their quality is unknown.
+     */
+    internal fun isYoutubeCacheStale(recordedTier: String?, wantedTier: String): Boolean =
+      recordedTier != null && recordedTier != wantedTier
     /** A saved episode position is applied only while the episode is still at its start. */
     private const val RESUME_START_WINDOW_MS = 5_000L
     private const val PODCAST_SAVE_INTERVAL_MS = 5_000L
@@ -6932,6 +7283,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     @Volatile
     var isRunning = false
       private set
+
+    /** The running service, held weakly so the companion can't leak it. */
+    @Volatile private var instanceRef: java.lang.ref.WeakReference<MusicService>? = null
+
+    /**
+     * True when a media button can actually start playback: the service is running and has a
+     * queue. Otherwise Media3 would start the service in the foreground and wait for playback
+     * resumption, which Echo deliberately never provides outside Android Auto, so no notification
+     * appears and Android raises an ANR ("did not then call Service.startForeground()").
+     * Must be called on the main thread (the player is main-looper bound).
+     */
+    fun canHandleMediaButton(): Boolean {
+      if (!isRunning) return false
+      val service = instanceRef?.get() ?: return false
+      return runCatching { service.player.mediaItemCount > 0 }.getOrDefault(false)
+    }
   }
 
   private var preloadJob: kotlinx.coroutines.Job? = null
@@ -6941,16 +7308,44 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun isPreferredAddonGenerationCurrent(generation: Long): Boolean =
     synchronized(preferredAddonCacheLock) { preferredAddonGeneration.get() == generation }
 
+  /**
+   * Per-song invalidation counter for [songUrlCache]. Clearing a song's URLs bumps it, so a
+   * resolution that started before the clear can't write its (possibly refused) URL back in.
+   */
+  private val songUrlGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+  // Read under the same lock as invalidateSongUrls so a read can't interleave with a clear.
+  // The lock is reentrant, so cacheStreamIfCurrentPreferredAddonGeneration can call this too.
+  private fun songUrlGeneration(mediaId: String): Long =
+    synchronized(preferredAddonCacheLock) { songUrlGenerations[mediaId] ?: 0L }
+
+  /** Drops every cached URL of [mediaId], whatever quality it was cached under. */
+  private fun invalidateSongUrls(mediaId: String) {
+    synchronized(preferredAddonCacheLock) {
+      songUrlGenerations.merge(mediaId, 1L, Long::plus)
+      songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
+    }
+  }
+
+  /**
+   * Caches [stream] unless the preferred addon changed during resolution (returns false). When
+   * [mediaId]'s URLs were invalidated after [mediaGeneration] was taken, the stale result is simply
+   * not cached; that is not an error, so it still returns true.
+   */
   private fun cacheStreamIfCurrentPreferredAddonGeneration(
     generation: Long,
     cacheKey: String,
     stream: ResolvedStream,
+    mediaId: String? = null,
+    mediaGeneration: Long = 0L,
   ): Boolean =
     synchronized(preferredAddonCacheLock) {
       if (preferredAddonGeneration.get() != generation) {
         false
       } else {
-        songUrlCache[cacheKey] = stream
+        if (mediaId == null || songUrlGeneration(mediaId) == mediaGeneration) {
+          songUrlCache[cacheKey] = stream
+        }
         true
       }
     }
@@ -7011,6 +7406,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     val currentIndex = player.currentMediaItemIndex
     if (currentIndex == androidx.media3.common.C.INDEX_UNSET) return
+    val playingMediaId = player.currentMediaItem?.mediaId
 
     // The songs that play next, in play order: with shuffle on they are not the ones after
     // the current song in the list, and preloading those fetched songs that never played.
@@ -7020,9 +7416,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     while (upcomingMediaIds.size < preloadLimit && !timeline.isEmpty) {
       index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, player.shuffleModeEnabled)
       if (index == C.INDEX_UNSET || index == currentIndex) break
-      upcomingMediaIds.add(player.getMediaItemAt(index).mediaId)
+      val upcomingId = player.getMediaItemAt(index).mediaId
+      // A repeat of the playing song shares its cache key, so it must not be preloaded.
+      if (upcomingId != playingMediaId) upcomingMediaIds.add(upcomingId)
     }
-    if (upcomingMediaIds.isEmpty()) return
+    if (upcomingMediaIds.isEmpty()) {
+      // A job still waiting for the old list must not run against a queue that has moved on.
+      preloadJob?.cancel()
+      return
+    }
 
     preloadJob?.cancel()
     preloadJob =
@@ -7036,6 +7438,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             continue
           }
           val resolutionGeneration = preferredAddonGeneration.get()
+          val urlGeneration = songUrlGeneration(mediaId)
           val isFullyDownloaded = downloadCache.getCachedSpans(mediaId).isNotEmpty()
           val effectivePreloadQuality = getEffectiveAudioQuality()
           val cachedPreload = songUrlCache["${mediaId}_${effectivePreloadQuality.name}"]
@@ -7072,7 +7475,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   (preferExtensionAudio || effectivePreloadQuality.permitsAddons()) &&
                   addonAllowedFor(mediaId) &&
                   losslessFitsNetwork(effectivePreloadQuality)
-              val hasEnabledAddons = extensionManager.hasEnabledAddons()
+              val monoPreload = dataStore.get(MonochromeSourceEnabledKey, false)
+              val saavnPreload = dataStore.get(JioSaavnSourceEnabledKey, false)
+              val hasEnabledAddons = extensionManager.hasEnabledAddons() || monoPreload || saavnPreload
 
               // Try extension first
               var extStream: com.music.echo.extensions.AddonStreamResponse? = null
@@ -7106,13 +7511,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     ?: queueMeta?.duration?.takeIf { it > 0 }?.times(1000L)
 
                 extStream =
-                  extensionManager.resolveStream(
-                    addonTitle,
-                    addonArtist,
-                    addonDuration,
-                    mediaId,
-                    dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
-                  )
+                  (if (extensionManager.hasEnabledAddons()) {
+                    extensionManager.resolveStream(
+                      addonTitle,
+                      addonArtist,
+                      addonDuration,
+                      mediaId,
+                      dataStore.get(PreferredAudioAddonIdKey, "").takeIf { it.isNotBlank() },
+                    )
+                  } else null)
+                    ?: ExtraAudioSources.resolveAsAddonStream(
+                      title = addonTitle,
+                      artist = addonArtist,
+                      enableMonochrome = monoPreload,
+                      enableJioSaavn = saavnPreload,
+                    )
               }
 
               if (extStream != null) {
@@ -7155,6 +7568,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 ) return@runCatching
                 claimPlayerCache(
@@ -7198,6 +7613,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     resolutionGeneration,
                     "${mediaId}_${effectivePreloadQuality.name}",
                     stream,
+                    mediaId,
+                    urlGeneration,
                   )
                 )
                   return@runCatching
@@ -7205,6 +7622,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   mediaId,
                   fromAddon = false,
                   database.format(mediaId).firstOrNull()?.codecs,
+                  quality = effectivePreloadQuality,
                 )
                 Timber.tag(TAG).d("Preloaded stream for $mediaId")
 

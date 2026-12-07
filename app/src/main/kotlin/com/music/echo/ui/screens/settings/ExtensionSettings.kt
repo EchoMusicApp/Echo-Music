@@ -21,8 +21,11 @@ import com.music.echo.extensions.AddonEndpoint
 import com.music.echo.extensions.ExtensionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import echo.music.iad1tya.R
+import echo.music.iad1tya.constants.JioSaavnSourceEnabledKey
+import echo.music.iad1tya.constants.MonochromeSourceEnabledKey
 import echo.music.iad1tya.constants.PreferExtensionAudioKey
 import echo.music.iad1tya.constants.PreferredAudioAddonIdKey
+import echo.music.iad1tya.data.sources.extra.ExtraAudioSources
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.ui.utils.backToMain
@@ -87,6 +90,12 @@ fun ExtensionSettingsScreen(
     rememberPreference(key = PreferExtensionAudioKey, defaultValue = true)
   val (preferredAddonId, onPreferredAddonIdChange) =
     rememberPreference(key = PreferredAudioAddonIdKey, defaultValue = "")
+  val (jioSaavnEnabled, onJioSaavnEnabledChange) =
+    rememberPreference(key = JioSaavnSourceEnabledKey, defaultValue = false)
+  val (monochromeEnabled, onMonochromeEnabledChange) =
+    rememberPreference(key = MonochromeSourceEnabledKey, defaultValue = false)
+  val extraScope = rememberCoroutineScope()
+  var extraSourceStatus by remember { mutableStateOf("Tap to test JioSaavn & Monochrome reachability") }
   var preferredAddonMenuExpanded by remember { mutableStateOf(false) }
   val selectedAddon = addons.firstOrNull { it.id == preferredAddonId && it.enabled }
   val scrollState = rememberScrollState()
@@ -140,6 +149,56 @@ fun ExtensionSettingsScreen(
               try {
                 uriHandler.openUri("https://320kbps.echomusic.fun/")
               } catch (_: Exception) {}
+            },
+          ),
+        ),
+    )
+
+    Spacer(Modifier.height(16.dp))
+
+    Material3SettingsGroup(
+      title = "Built-in Extra Audio Sources",
+      items =
+        listOf(
+          Material3SettingsItem(
+            title = { Text("JioSaavn (AAC 320 kbps)") },
+            description = { Text("Fallback stream source for Indian & international tracks, no account needed") },
+            icon = painterResource(R.drawable.music_note),
+            trailingContent = {
+              Switch(
+                checked = jioSaavnEnabled,
+                onCheckedChange = onJioSaavnEnabledChange,
+                modifier = Modifier.scale(0.8f),
+              )
+            },
+            onClick = { onJioSaavnEnabledChange(!jioSaavnEnabled) },
+          ),
+          Material3SettingsItem(
+            title = { Text("Monochrome (Lossless FLAC)") },
+            description = { Text("Lossless FLAC fallback via Monochrome track servers") },
+            icon = painterResource(R.drawable.graphic_eq),
+            trailingContent = {
+              Switch(
+                checked = monochromeEnabled,
+                onCheckedChange = onMonochromeEnabledChange,
+                modifier = Modifier.scale(0.8f),
+              )
+            },
+            onClick = { onMonochromeEnabledChange(!monochromeEnabled) },
+          ),
+          Material3SettingsItem(
+            title = { Text("Test Extra Sources") },
+            description = { Text(extraSourceStatus) },
+            icon = painterResource(R.drawable.sync),
+            onClick = {
+              extraSourceStatus = "Testing JioSaavn & Monochrome..."
+              extraScope.launch {
+                val saavn = ExtraAudioSources.testJioSaavn()
+                val mono = ExtraAudioSources.testMonochrome()
+                val saavnMsg = saavn.getOrElse { "JioSaavn: ${it.message ?: "offline"}" }
+                val monoMsg = mono.getOrElse { "Monochrome: ${it.message ?: "offline"}" }
+                extraSourceStatus = "$saavnMsg\n$monoMsg"
+              }
             },
           ),
         ),

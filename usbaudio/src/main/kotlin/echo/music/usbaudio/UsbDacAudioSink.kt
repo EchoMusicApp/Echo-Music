@@ -183,6 +183,8 @@ class UsbDacAudioSink(
       isStreaming = false
       activeConnection = null
       activeStreamFd = -1
+      framesWrittenJvm = 0L
+      startMediaTimeUs = AudioSink.CURRENT_POSITION_NOT_SET
     }
     if (connected != null) {
       capabilities = connected.capabilities

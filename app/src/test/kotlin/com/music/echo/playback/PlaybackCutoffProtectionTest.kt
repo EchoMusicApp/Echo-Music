@@ -68,5 +68,13 @@ class PlaybackCutoffProtectionTest {
       180000L,
       PlaybackCutoffGuard.computeEffectiveDuration(liveMetadata.duration, 180000L),
     )
+
+    // When the stream is genuinely longer than the catalog entry (metadata says 2:43, the audio is
+    // 3:27), the real stream length is shown instead of the shorter metadata value.
+    val shortMetadata = metadata.copy(duration = 163)
+    assertEquals(
+      207000L,
+      PlaybackCutoffGuard.computeEffectiveDuration(shortMetadata.duration, 207000L),
+    )
   }
 }

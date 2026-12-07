@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -176,6 +177,7 @@ import echo.music.iad1tya.constants.PureBlackKey
 import echo.music.iad1tya.constants.SYSTEM_DEFAULT
 import echo.music.iad1tya.constants.SelectedThemeColorKey
 import echo.music.iad1tya.constants.StopMusicOnTaskClearKey
+import echo.music.iad1tya.constants.CollapseNavBarOnScrollKey
 import echo.music.iad1tya.constants.UseFloatingNavBarKey
 import echo.music.iad1tya.constants.UseNewMiniPlayerDesignKey
 import echo.music.iad1tya.db.MusicDatabase
@@ -415,7 +417,7 @@ class MainActivity : ComponentActivity() {
     }
 
     if (java.io.File(filesDir, "clear_export_state").exists()) {
-      lifecycleScope.launch {
+      lifecycleScope.launch(Dispatchers.IO) {
         dataStore.edit { preferences ->
           preferences.remove(echo.music.iad1tya.constants.ExportingSongIdsKey)
           preferences.remove(echo.music.iad1tya.constants.ExportedSongIdsKey)
@@ -425,18 +427,7 @@ class MainActivity : ComponentActivity() {
       }
     }
 
-    lifecycleScope.launch {
-      val aiRecommendationsEnabled =
-        dataStore.data.map { it[AiRecommendationsKey] ?: false }.first()
-      if (aiRecommendationsEnabled) {
-        val lastUpdate = dataStore.data.map { it[LastAiRecommendationUpdateDayKey] ?: 0L }.first()
-        val currentDay = System.currentTimeMillis() / (1000 * 60 * 60 * 24)
-        if (lastUpdate != currentDay) {
-          dataStore.edit { it[LastAiRecommendationUpdateDayKey] = currentDay }
-          AiRecommendationHelper.generateRecommendations(this@MainActivity)
-        }
-      }
-
+    lifecycleScope.launch(Dispatchers.IO) {
       dataStore.data
         .map {
           (try {
@@ -446,19 +437,21 @@ class MainActivity : ComponentActivity() {
           }) ?: false
         }
         .distinctUntilChanged()
-        .collectLatest {
-          if (it) {
-            window.setFlags(
-              WindowManager.LayoutParams.FLAG_SECURE,
-              WindowManager.LayoutParams.FLAG_SECURE,
-            )
-          } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        .collectLatest { secure ->
+          withContext(Dispatchers.Main) {
+            if (secure) {
+              window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE,
+              )
+            } else {
+              window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
           }
         }
     }
 
-    lifecycleScope.launch {
+    lifecycleScope.launch(Dispatchers.IO) {
       val aiRecommendationsEnabled =
         dataStore.data.map { it[AiRecommendationsKey] ?: false }.first()
       if (aiRecommendationsEnabled) {
@@ -938,7 +931,16 @@ class MainActivity : ComponentActivity() {
           )
 
         val (useFloatingNavBar) = rememberPreference(UseFloatingNavBarKey, defaultValue = false)
-        val floatingNavBarScrollConnection = rememberFloatingTabBarScrollConnection()
+        val (collapseNavBarOnScroll) =
+          rememberPreference(CollapseNavBarOnScrollKey, defaultValue = true)
+        val floatingNavBarScrollConnection =
+          rememberFloatingTabBarScrollConnection(scrollThreshold = 40.dp)
+        val isDefaultNavCollapsed =
+          collapseNavBarOnScroll &&
+            !useFloatingNavBar &&
+            !showRail &&
+            shouldShowNavigationBar &&
+            floatingNavBarScrollConnection.isInline
 
         val playerBottomSheetState =
           rememberBottomSheetState(
@@ -946,6 +948,8 @@ class MainActivity : ComponentActivity() {
             collapsedBound =
               if (useFloatingNavBar && !showRail && shouldShowNavigationBar) {
                 0.dp
+              } else if (isDefaultNavCollapsed) {
+                bottomInset + FloatingToolbarBottomPadding + MiniPlayerHeight
               } else {
                 bottomInset +
                   (if (!showRail && shouldShowNavigationBar) navPadding else 0.dp) +
@@ -953,6 +957,15 @@ class MainActivity : ComponentActivity() {
                   MiniPlayerHeight
               },
             expandedBound = maxHeight,
+            collapsedBoundAnimationSpec =
+              if (!useFloatingNavBar && !showRail && shouldShowNavigationBar) {
+                androidx.compose.animation.core.spring(
+                  stiffness = 500f,
+                  dampingRatio = 0.9f,
+                )
+              } else {
+                NavigationBarAnimationSpec
+              },
           )
 
         var expandQueueRequested by remember { mutableStateOf(false) }
@@ -1288,6 +1301,17 @@ class MainActivity : ComponentActivity() {
 
         val expandPlayer =
           remember(playerBottomSheetState) { { playerBottomSheetState.expandSoft() } }
+        val (lanSyncEnabled) =
+          rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
+        val lanSyncManager =
+          remember(context) { echo.music.iad1tya.lansync.LanSyncManager.getInstance(context) }
+        LaunchedEffect(playerConnection) {
+          lanSyncManager.attachPlayerConnection(playerConnection)
+        }
+        LaunchedEffect(lanSyncEnabled) {
+          if (lanSyncEnabled) lanSyncManager.start() else lanSyncManager.stop()
+        }
+
         CompositionLocalProvider(
           LocalHapticFeedback provides customHapticFeedback,
           LocalGlassEffectConfig provides glassEffectConfig,
@@ -1491,6 +1515,7 @@ class MainActivity : ComponentActivity() {
                     onPlayerMenuShown = { showPlayerMenuRequested = false },
                     showLyricsRequested = showLyricsRequested,
                     onLyricsShown = { showLyricsRequested = false },
+                    isInlineWithNav = isDefaultNavCollapsed,
                   )
 
                   val navSlideDistance =
@@ -1545,8 +1570,32 @@ class MainActivity : ComponentActivity() {
                     Box(
                       modifier =
                         Modifier.align(Alignment.BottomCenter)
+                          .zIndex(
+                            if (
+                              isDefaultNavCollapsed &&
+                                !playerBottomSheetState.isExpanded &&
+                                playerBottomSheetState.progress < 0.05f
+                            ) {
+                              2f
+                            } else {
+                              0f
+                            },
+                          )
                           .height(navSlideDistance)
-                          .offset(y = navOffsetY),
+                          .graphicsLayer {
+                            val slidePx = navSlideDistance.toPx()
+                            val navBarHeightPx = navigationBarHeight.toPx()
+                            translationY =
+                              if (navBarHeightPx == 0f) {
+                                slidePx
+                              } else {
+                                val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
+                                val slideOffset = slidePx * progress
+                                val hideOffset =
+                                  slidePx * (1f - navBarHeightPx / NavigationBarHeight.toPx())
+                                slideOffset + hideOffset
+                              }
+                          },
                     ) {
                       FloatingNavigationToolbar(
                         items = navigationItems,
@@ -1572,6 +1621,11 @@ class MainActivity : ComponentActivity() {
                           navController.navigate("wrapped") { launchSingleTop = true }
                         },
                         onSearchLongClick = onRailSearchLongClick,
+                        isCollapsed =
+                          isDefaultNavCollapsed &&
+                            !playerBottomSheetState.isExpanded &&
+                            playerBottomSheetState.progress < 0.05f,
+                        onExpandClick = { floatingNavBarScrollConnection.expand() },
                         isSelected = { screen ->
                           currentRoute == screen.route ||
                             currentRoute?.startsWith("${screen.route}/") == true
@@ -1630,6 +1684,7 @@ class MainActivity : ComponentActivity() {
                     onPlayerMenuShown = { showPlayerMenuRequested = false },
                     showLyricsRequested = showLyricsRequested,
                     onLyricsShown = { showLyricsRequested = false },
+                    isInlineWithNav = isDefaultNavCollapsed,
                   )
                 }
 
@@ -1658,7 +1713,7 @@ class MainActivity : ComponentActivity() {
               Modifier.fillMaxSize()
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                 .then(
-                  if (useFloatingNavBar) {
+                  if (!showRail && shouldShowNavigationBar) {
                     Modifier.nestedScroll(floatingNavBarScrollConnection)
                   } else {
                     Modifier
@@ -1800,7 +1855,17 @@ class MainActivity : ComponentActivity() {
                       } + fadeOut(tween(400, easing = EmphasizedEasing))
                   },
                   modifier =
-                    Modifier.layerBackdrop(appBackdrop)
+                    Modifier.then(
+                        if (
+                          glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.NAV_BAR) ||
+                            glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.MINI_PLAYER) ||
+                            glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.PLAYER)
+                        ) {
+                          Modifier.layerBackdrop(appBackdrop)
+                        } else {
+                          Modifier
+                        },
+                      )
                       .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                 ) {
                   navigationBuilder(
@@ -1826,6 +1891,62 @@ class MainActivity : ComponentActivity() {
 
           if (showAudioDeviceBottomSheet) {
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+          }
+
+          val incomingPair by lanSyncManager.incomingPairRequest.collectAsState()
+          incomingPair?.let { pairReq ->
+            var codeInput by remember(pairReq.peer.id, pairReq.expiresAtMs) { mutableStateOf("") }
+            androidx.compose.material3.AlertDialog(
+              onDismissRequest = { lanSyncManager.dismissIncomingPairRequest() },
+              title = { Text("Pair with ${pairReq.peer.name}") },
+              text = {
+                Column(
+                  verticalArrangement =
+                    androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                  Text(
+                    "Enter the 6-digit Echo Connect code shown on ${pairReq.peer.name} to bind devices and sync.",
+                  )
+                  androidx.compose.material3.OutlinedTextField(
+                    value = codeInput,
+                    onValueChange = { next ->
+                      if (next.length <= 6 && next.all { it.isDigit() }) {
+                        codeInput = next
+                      }
+                    },
+                    label = { Text("6-digit code") },
+                    singleLine = true,
+                    keyboardOptions =
+                      androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                      ),
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                  if (!pairReq.error.isNullOrBlank()) {
+                    Text(
+                      text = pairReq.error!!,
+                      color = MaterialTheme.colorScheme.error,
+                      style = MaterialTheme.typography.bodySmall,
+                    )
+                  }
+                }
+              },
+              confirmButton = {
+                androidx.compose.material3.Button(
+                  onClick = { lanSyncManager.submitIncomingPairCode(codeInput) },
+                  enabled = !pairReq.busy && codeInput.length == 6,
+                ) {
+                  Text(if (pairReq.busy) "Pairing..." else "Pair")
+                }
+              },
+              dismissButton = {
+                androidx.compose.material3.TextButton(
+                  onClick = { lanSyncManager.dismissIncomingPairRequest() },
+                ) {
+                  Text("Cancel")
+                }
+              },
+            )
           }
 
           sharedSong?.let { song ->
