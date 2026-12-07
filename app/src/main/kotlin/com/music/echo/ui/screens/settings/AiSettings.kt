@@ -201,7 +201,6 @@ fun AiSettings(
       "WorldRouter" to
         listOf(
           "claude-sonnet-4-6:value-lite",
-          "deepseek-v4-flash",
           "gpt-6.1-sol:value-lite",
         ),
       "Puter" to
