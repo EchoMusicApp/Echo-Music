@@ -653,6 +653,7 @@
     <string name="ai_provider_openai_help_desc">Configure AI settings for Visit platform.openai.com/api-keys</string>
     <string name="ai_provider_openrouter_help_desc">Configure AI settings for Visit openrouter.ai for free and paid models</string>
     <string name="ai_provider_opper_help_desc">Configure AI settings for Visit platform.opper.ai</string>
+    <string name="ai_provider_worldrouter_help_desc">Configure AI settings for Visit router.worldclaw.ai</string>
     <string name="ai_provider_perplexity_help_desc">Configure AI settings for Visit perplexity.ai/settings/api</string>
     <string name="ai_provider_requesty_help_desc">Configure AI settings for Visit app.requesty.ai/api-keys</string>
     <string name="ai_provider_api_route_help_desc">Configure AI settings for API Route API key and model settings</string>
