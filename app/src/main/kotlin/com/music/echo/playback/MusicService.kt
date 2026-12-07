@@ -320,6 +320,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /** "Smooth transition on manual skip": only effective while crossfade itself is on. */
   private var crossfadeManualSkip = false
   private var skipFadeJob: Job? = null
+  /** True while a fade-out is running and its skip has not happened yet. */
+  private var skipFadePending = false
+  /** Extra skips made (Next pressed again) during a pending fade-out; their transitions are ours. */
+  private var ownSkipsInFlight = 0
   private var crossfadeDuration = 5000f
   private var crossfadeGapless = true
   private var crossfadeTriggerJob: Job? = null
@@ -3489,12 +3493,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   ) {
     // A manual jump to another song (e.g. tapping it in the queue) fades the new song in.
     // Skips made through runWithSkipFade already started their own fade.
-    if (
-      reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
-        isManualSkipFadeEnabled() &&
-        skipFadeJob?.isActive != true
-    ) {
-      fadeInAfterSkip()
+    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+      if (skipFadePending && skipFadeJob?.isActive == true) {
+        if (ownSkipsInFlight > 0) {
+          ownSkipsInFlight--
+        } else {
+          // The user picked another song while a skip was fading out: drop that pending skip so
+          // the chosen song plays instead of being skipped past.
+          skipFadePending = false
+          fadeInAfterSkip()
+        }
+      } else if (isManualSkipFadeEnabled() && skipFadeJob?.isActive != true) {
+        fadeInAfterSkip()
+      }
     }
     cutoffGuard.onTrackChanged(mediaItem?.mediaId)
     val prevItem = trackedMediaItem
@@ -5998,30 +6009,51 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * presses still skip every time).
    */
   fun runWithSkipFade(skip: () -> Unit) {
-    if (!isManualSkipFadeEnabled() || !player.isPlaying || skipFadeJob?.isActive == true) {
+    val fading = skipFadeJob?.isActive == true
+    if (!isManualSkipFadeEnabled() || !player.isPlaying || fading) {
+      // Next pressed again during a fade-out: that transition is ours, not a queue pick.
+      if (fading && skipFadePending) ownSkipsInFlight++
       skip()
       if (isManualSkipFadeEnabled() && skipFadeJob?.isActive != true) fadeInAfterSkip()
       return
     }
+    skipFadePending = true
+    ownSkipsInFlight = 0
     skipFadeJob = scope.launch {
       val start = player.volume
       try {
         for (step in 1..SKIP_FADE_STEPS) {
-          player.volume = start * (1f - step.toFloat() / SKIP_FADE_STEPS)
+          // `start` shapes the fade; the cap keeps a mute or focus duck effective mid-fade.
+          player.volume =
+            minOf(start * (1f - step.toFloat() / SKIP_FADE_STEPS), skipFadeTargetVolume())
           delay(SKIP_FADE_OUT_MS / SKIP_FADE_STEPS)
         }
       } finally {
         // Never leave the old song silent if this was cancelled before the skip.
-        if (!isActive) player.volume = skipFadeTargetVolume()
+        if (!isActive) {
+          skipFadePending = false
+          ownSkipsInFlight = 0
+          player.volume = skipFadeTargetVolume()
+        }
       }
+      skipFadePending = false
+      ownSkipsInFlight = 0
       skip()
+      // Crossfade was held off during the fade; re-arm it for whatever is playing now (track
+      // changes re-arm it too, this covers a skip that had nowhere to go).
+      scheduleCrossfade()
       awaitPlayingThenFadeIn()
     }
   }
 
   private fun fadeInAfterSkip() {
-    skipFadeJob?.cancel()
-    skipFadeJob = scope.launch { awaitPlayingThenFadeIn() }
+    // Cancel right away so a pending fade-out can't still run its skip before this starts.
+    val previous = skipFadeJob?.also { it.cancel() }
+    skipFadeJob = scope.launch {
+      // Let the cancelled job finish its cleanup before this fade-in takes over the volume.
+      previous?.join()
+      awaitPlayingThenFadeIn()
+    }
   }
 
   /** Holds the new song silent until it really plays, then ramps up; always restores volume. */
@@ -6521,6 +6553,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private fun startCrossfade(plan: AutomixPlan? = null) {
     if (isCrossfading.value) return
+    // A manual skip fade owns the volume and is about to change the track; it re-arms the
+    // crossfade for the new track when it is done.
+    if (skipFadeJob?.isActive == true) return
     if (
       isBitPerfectEnabled &&
         usbDacManager.activeDacFlow.value is echo.music.usbaudio.DacDeviceState.Connected

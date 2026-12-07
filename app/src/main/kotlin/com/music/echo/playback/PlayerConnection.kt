@@ -508,7 +508,7 @@ class PlayerConnection(
         return
       }
       if (!player.hasPreviousMediaItem()) return
-      player.seekToPreviousMediaItem()
+      service.runWithSkipFade { player.seekToPreviousMediaItem() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }

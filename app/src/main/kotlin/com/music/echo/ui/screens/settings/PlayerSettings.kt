@@ -730,32 +730,46 @@ fun PlayerSettings(
                 onClick = { onCrossfadeGaplessChange(!crossfadeGapless) },
               ),
             )
-            add(
-              Material3SettingsItem(
-                isHighlighted = (highlightKey == stringResource(R.string.crossfade_manual_skip)),
-                icon = painterResource(R.drawable.skip_next),
-                title = { Text(stringResource(R.string.crossfade_manual_skip)) },
-                description = { Text(stringResource(R.string.crossfade_manual_skip_desc)) },
-                trailingContent = {
-                  Switch(
-                    checked = crossfadeManualSkip,
-                    onCheckedChange = onCrossfadeManualSkipChange,
-                    thumbContent = {
-                      Icon(
-                        painter =
-                          painterResource(
-                            id = if (crossfadeManualSkip) R.drawable.check else R.drawable.close,
-                          ),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                      )
-                    },
-                  )
-                },
-                onClick = { onCrossfadeManualSkipChange(!crossfadeManualSkip) },
-              ),
-            )
           }
+          // Shown (disabled) even with crossfade off so its settings-search result has a row to
+          // land on.
+          add(
+            Material3SettingsItem(
+              isHighlighted = (highlightKey == stringResource(R.string.crossfade_manual_skip)),
+              icon = painterResource(R.drawable.skip_next),
+              title = { Text(stringResource(R.string.crossfade_manual_skip)) },
+              description = {
+                Text(
+                  stringResource(
+                    if (crossfadeEnabled) R.string.crossfade_manual_skip_desc
+                    else R.string.crossfade_manual_skip_requires_crossfade
+                  )
+                )
+              },
+              trailingContent = {
+                Switch(
+                  checked = crossfadeEnabled && crossfadeManualSkip,
+                  onCheckedChange = onCrossfadeManualSkipChange,
+                  enabled = crossfadeEnabled,
+                  thumbContent = {
+                    Icon(
+                      painter =
+                        painterResource(
+                          id =
+                            if (crossfadeEnabled && crossfadeManualSkip) R.drawable.check
+                            else R.drawable.close,
+                        ),
+                      contentDescription = null,
+                      modifier = Modifier.size(SwitchDefaults.IconSize),
+                    )
+                  },
+                )
+              },
+              onClick = {
+                if (crossfadeEnabled) onCrossfadeManualSkipChange(!crossfadeManualSkip)
+              },
+            ),
+          )
 
           add(
             Material3SettingsItem(
