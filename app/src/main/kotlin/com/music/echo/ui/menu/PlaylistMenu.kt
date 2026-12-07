@@ -399,6 +399,7 @@ fun PlaylistMenu(
                 )
               },
               text = stringResource(R.string.share),
+              enabled = dbPlaylist?.playlist?.browseId != null || songs.isNotEmpty(),
               onClick = {
                 onDismiss()
                 val intent =
