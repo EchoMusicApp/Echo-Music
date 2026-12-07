@@ -81,6 +81,7 @@ class EchoWrappedViewModelTest {
     Dispatchers.setMain(testDispatcher)
     val context = RuntimeEnvironment.getApplication()
     echo.music.iad1tya.utils.AppContextHolder.initialize(context)
+    WrappedHistoryStore.clearAll(context)
     internalDb =
       Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java)
         .allowMainThreadQueries()
@@ -115,17 +116,21 @@ class EchoWrappedViewModelTest {
 
   @After
   fun teardown() {
+    WrappedHistoryStore.clearAll(RuntimeEnvironment.getApplication())
     internalDb.close()
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel(): EchoWrappedViewModel =
+  private val fixedNow: LocalDateTime = LocalDateTime.of(2026, 6, 15, 18, 0)
+
+  private fun createViewModel(now: LocalDateTime = fixedNow): EchoWrappedViewModel =
     EchoWrappedViewModel(
       context = RuntimeEnvironment.getApplication(),
       database = database,
       genresRepository = genresRepository,
       tasteProfileProvider = tasteProfileProvider,
       podcastShowStore = podcastShowStore,
+      nowProvider = { now },
     )
 
   private fun awaitReadyOrInsufficient(
@@ -154,8 +159,7 @@ class EchoWrappedViewModelTest {
   @Test
   fun populatesAllSlidesDataForReturningMultiYearUserAndSavesTopSongsPlaylist() =
     runTest(testDispatcher) {
-      val now = LocalDateTime.now()
-      val thisYear = now.year
+      val thisYear = fixedNow.year
       val prevYear = thisYear - 1
 
       val dao = internalDb.dao
@@ -292,36 +296,68 @@ class EchoWrappedViewModelTest {
       assertTrue(data.monthlyReceipts.itemsFor(ReceiptCategory.PLAYLISTS).isNotEmpty())
 
       // Save Top Songs Playlist flow
-      var savedResult = false
+      var savedResult: Boolean? = null
       vm.createWrappedPlaylist(data) { ok -> savedResult = ok }
       var saveAttempts = 0
-      while (vm.savedPlaylistId.value == null && saveAttempts < 60) {
-        Thread.sleep(25)
+      while (savedResult == null && saveAttempts < 120) {
+        testDispatcher.scheduler.advanceUntilIdle()
+        if (savedResult == null) Thread.sleep(25)
         saveAttempts++
       }
-      advanceUntilIdle()
+      assertEquals(true, savedResult)
+      assertTrue(vm.playlistSaved.value)
       assertNotNull(vm.savedPlaylistId.value)
       val savedSongs = dao.playlistSongs(vm.savedPlaylistId.value!!).first()
       assertEquals(4, savedSongs.size)
-      assertTrue(savedResult || vm.playlistSaved.value)
 
-      // Verify WrappedHistoryStore persisted the current-year snapshot cleanly
+      // Verify EchoWrappedViewModel persisted the current-year snapshot itself
       val ctx = RuntimeEnvironment.getApplication()
-      WrappedHistoryStore.saveSnapshot(
-        ctx,
-        prevYear - 1,
-        SavedWrappedSnapshot(
-          year = prevYear - 1,
-          listeningAge = 29,
-          totalMinutes = 400L,
-          topArtistName = "FM-84",
-          topSongTitle = "Running in the Night",
-          soundStatusName = SoundStatusType.NIGHT_FREQUENCY.title,
-          savedAtMillis = 1_700_000_000_000L,
-        ),
-      )
-      val restored = WrappedHistoryStore.findPreviousSnapshot(ctx, prevYear)
-      assertNotNull(restored)
-      assertEquals(29, restored?.listeningAge)
+      val persisted = WrappedHistoryStore.findPreviousSnapshot(ctx, thisYear + 1)
+      assertNotNull(persisted)
+      assertEquals(thisYear, persisted?.year)
+      assertEquals(data.listeningAge.age, persisted?.listeningAge)
     }
+
+  @Test
+  fun historyStoreRoundTripsClearsAllAndBlocksStaleWrites() {
+    val ctx = RuntimeEnvironment.getApplication()
+    val epochBeforeClear = WrappedHistoryStore.currentClearEpoch()
+    WrappedHistoryStore.saveSnapshot(
+      ctx,
+      2024,
+      SavedWrappedSnapshot(
+        year = 2024,
+        listeningAge = 29,
+        totalMinutes = 400L,
+        topArtistName = "FM-84",
+        topSongTitle = "Running in the Night",
+        soundStatusName = SoundStatusType.NIGHT_FREQUENCY.title,
+        savedAtMillis = 1_700_000_000_000L,
+      ),
+      expectedClearEpoch = epochBeforeClear,
+    )
+    val restored = WrappedHistoryStore.findPreviousSnapshot(ctx, 2025)
+    assertNotNull(restored)
+    assertEquals(29, restored?.listeningAge)
+
+    WrappedHistoryStore.clearAll(ctx)
+    assertNull(WrappedHistoryStore.findPreviousSnapshot(ctx, 2025))
+
+    // Stale write carrying pre-clear epoch must be discarded
+    WrappedHistoryStore.saveSnapshot(
+      ctx,
+      2026,
+      SavedWrappedSnapshot(
+        year = 2026,
+        listeningAge = 31,
+        totalMinutes = 500L,
+        topArtistName = "The Midnight",
+        topSongTitle = "Sunset",
+        soundStatusName = SoundStatusType.NIGHT_FREQUENCY.title,
+        savedAtMillis = 1_750_000_000_000L,
+      ),
+      expectedClearEpoch = epochBeforeClear,
+    )
+    assertNull(WrappedHistoryStore.findPreviousSnapshot(ctx, 2027))
+  }
 }

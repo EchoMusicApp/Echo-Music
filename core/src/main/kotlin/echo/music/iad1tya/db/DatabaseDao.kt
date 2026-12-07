@@ -1924,6 +1924,20 @@ interface DatabaseDao {
 
   @Query(
     """
+        SELECT COUNT(1)
+        FROM (
+            SELECT sam.artistId, MIN(e.timestamp) AS firstPlayedAt
+            FROM song_artist_map sam
+            JOIN event e ON sam.songId = e.songId
+            GROUP BY sam.artistId
+            HAVING firstPlayedAt >= :fromTimeStamp AND firstPlayedAt <= :toTimeStamp
+        )
+    """,
+  )
+  fun countFirstPlayedArtistsInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
+
+  @Query(
+    """
         SELECT p.id AS playlistId,
                p.name AS name,
                p.browseId AS browseId,
@@ -1944,7 +1958,7 @@ interface DatabaseDao {
                COUNT(e.id) AS playCount,
                COALESCE(SUM(e.playTime), 0) AS totalPlayTimeMs
         FROM playlist p
-        JOIN playlist_song_map psm ON p.id = psm.playlistId
+        JOIN (SELECT DISTINCT playlistId, songId FROM playlist_song_map) psm ON p.id = psm.playlistId
         JOIN event e ON psm.songId = e.songId
         WHERE e.timestamp >= :fromTimeStamp
           AND e.timestamp <= :toTimeStamp

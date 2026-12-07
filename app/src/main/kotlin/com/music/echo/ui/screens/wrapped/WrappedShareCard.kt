@@ -144,6 +144,7 @@ internal fun WrappedShareCard(
   dims: CardDims,
   activeSlide: WrappedSlideKind? = null,
   selectedTradingCardIndex: Int = 0,
+  selectedReceiptCategory: ReceiptCategory = ReceiptCategory.SONGS,
 ) {
   Box(Modifier.fillMaxSize()) {
     CardBackground(theme, style, data.yearLabel, dims)
@@ -165,6 +166,7 @@ internal fun WrappedShareCard(
               theme = theme,
               dims = dims,
               selectedTradingCardIndex = selectedTradingCardIndex,
+              selectedReceiptCategory = selectedReceiptCategory,
             )
         }
       }
@@ -320,7 +322,12 @@ internal fun CardImage(
 @Composable
 private fun ListsLayout(data: WrappedData, theme: WrappedPosterTheme, dims: CardDims) {
   val surface = theme.composeHeadline.copy(alpha = 0.08f)
-  val topArtistEntry = data.top5ArtistEntries.firstOrNull()
+  val topArtistEntry =
+    if (data.topArtist != null) {
+      data.top5ArtistEntries.firstOrNull { it.artist.id == data.topArtist.id }
+    } else {
+      data.top5ArtistEntries.firstOrNull()
+    }
   val topArtistSub =
     if (topArtistEntry != null) {
       "${topArtistEntry.playCount} plays · ${topArtistEntry.minutesListened}m"
@@ -551,6 +558,7 @@ private fun SlideHighlightLayout(
   theme: WrappedPosterTheme,
   dims: CardDims,
   selectedTradingCardIndex: Int = 0,
+  selectedReceiptCategory: ReceiptCategory = ReceiptCategory.SONGS,
 ) {
   val surface = theme.composeHeadline.copy(alpha = 0.09f)
   val (kicker, bigTitle, subTitle, bullets) =
@@ -585,7 +593,9 @@ private fun SlideHighlightLayout(
           listOf(
             data.listeningAge.ageInsight,
             "Avg release year: ${data.listeningAge.weightedReleaseYear}",
-            data.listeningAge.previousAge?.let { "Last year: $it" } ?: "Sound across decades",
+            data.listeningAge.previousAge?.let {
+              "${data.listeningAge.previousYearLabel ?: "Prior"}: $it"
+            } ?: "Sound across decades",
           ),
         )
       WrappedSlideKind.SOUND_STATUS ->
@@ -602,6 +612,21 @@ private fun SlideHighlightLayout(
           data.top5Genres.firstOrNull()?.name ?: "Eclectic",
           "Top 5 genres in rotation",
           data.top5Genres.mapIndexed { i, g -> "#${i + 1} ${g.name} (${g.sharePercent}%)" },
+        )
+      WrappedSlideKind.SONG_STATS ->
+        QuadPoster(
+          "TOP SONGS · ${data.yearLabel}",
+          data.topSong?.title ?: "-",
+          "${data.uniqueSongsCount} songs in rotation",
+          data.top5Songs.take(5).mapIndexed { i, s ->
+            val stat = data.top5SongsStats.firstOrNull { it.id == s.id }
+            val plays = stat?.songCountListened
+            if (plays != null && plays > 0) {
+              "#${i + 1} ${s.title} · ${s.artistsText} (${plays}p)"
+            } else {
+              "#${i + 1} ${s.title} · ${s.artistsText}"
+            }
+          },
         )
       WrappedSlideKind.TOP_SONG_JOURNEY ->
         QuadPoster(
@@ -624,18 +649,33 @@ private fun SlideHighlightLayout(
         QuadPoster(
           "TOP PLAYLISTS ON REPEAT",
           data.top5Playlists.firstOrNull()?.name ?: "Custom Mixes",
-          "Curated & personal queues",
+          "Plays of tracks in these playlists",
           data.top5Playlists.take(4).mapIndexed { i, p ->
             "#${i + 1} ${p.name} (${p.minutesListened}m)"
           },
         )
       WrappedSlideKind.PODCAST_STATS ->
         QuadPoster(
-          "PODCASTS & EPISODES",
+          "PODCAST PROGRESS",
           "${data.totalPodcastMinutes} MIN",
-          "${data.totalPodcastEpisodes} episodes spun",
+          "${data.totalPodcastEpisodes} episodes · cumulative progress",
           data.topPodcasts.take(4).mapIndexed { i, p ->
-            "#${i + 1} ${p.showName} (${p.minutesListened}m)"
+            "#${i + 1} ${p.showName} (${p.minutesListened}m prog)"
+          },
+        )
+      WrappedSlideKind.ARTIST_STATS ->
+        QuadPoster(
+          "TOP ARTISTS · ${data.yearLabel}",
+          data.topArtist?.title ?: (data.top5ArtistEntries.firstOrNull()?.artist?.title ?: "-"),
+          "${data.uniqueArtistsCount} artists in rotation",
+          if (data.top5ArtistEntries.isNotEmpty()) {
+            data.top5ArtistEntries.take(5).mapIndexed { i, e ->
+              "#${i + 1} ${e.artist.title} (${e.minutesListened}m · ${e.playCount}p)"
+            }
+          } else {
+            data.top5Artists.take(5).mapIndexed { i, a ->
+              "#${i + 1} ${a.title} (${a.songCount}p)"
+            }
           },
         )
       WrappedSlideKind.LISTENING_PLACE ->
@@ -661,15 +701,35 @@ private fun SlideHighlightLayout(
             "${it.year}: ${it.totalMinutes}m · #1 ${it.topArtistName ?: it.uniqueArtists}"
           },
         )
-      WrappedSlideKind.LISTENING_RECEIPTS ->
+      WrappedSlideKind.LISTENING_RECEIPTS -> {
+        val catRows = data.monthlyReceipts.itemsFor(selectedReceiptCategory)
+        val catSubtitle =
+          when (selectedReceiptCategory) {
+            ReceiptCategory.SONGS -> "${data.uniqueSongsCount} songs across ${data.yearLabel}"
+            ReceiptCategory.ARTISTS -> "${data.uniqueArtistsCount} artists across ${data.yearLabel}"
+            ReceiptCategory.ALBUMS -> "${data.uniqueAlbumsCount} albums explored"
+            ReceiptCategory.PLAYLISTS -> "By tracks currently in your playlists"
+            ReceiptCategory.PODCASTS -> "Cumulative episode progress logged"
+          }
+        val headline =
+          if (selectedReceiptCategory == ReceiptCategory.PODCASTS) {
+            "${formatThousands(data.totalPodcastMinutes)} MIN PROG"
+          } else {
+            "${formatThousands(data.totalMinutes)} MIN"
+          }
         QuadPoster(
-          "MONTHLY RECEIPT · ${data.yearLabel}",
-          "${formatThousands(data.totalMinutes)} MIN",
-          "${data.uniqueSongsCount} songs across the year",
-          data.monthlyReceipts.itemsFor(ReceiptCategory.SONGS).take(5).map {
-            "${it.monthShort}: ${it.primaryLabel} (${it.minutesListened}m)"
+          "${selectedReceiptCategory.label.uppercase()} RECEIPT · ${data.yearLabel}",
+          headline,
+          catSubtitle,
+          catRows.take(5).map { row ->
+            val unit =
+              if (selectedReceiptCategory == ReceiptCategory.PODCASTS)
+                "${row.minutesListened}m prog"
+              else "${row.minutesListened}m"
+            "${row.monthShort}: ${row.primaryLabel} ($unit)"
           },
         )
+      }
       WrappedSlideKind.THANK_YOU ->
         QuadPoster(
           "THANK YOU",
@@ -692,7 +752,8 @@ private fun SlideHighlightLayout(
             listOf(
               "${formatThousands(card.minutesListened)} min · ${card.playCount} plays",
               "${card.uniqueSongsPlayed} tracks spun",
-              "Anthem: ${card.signatureTrackTitle}",
+              if (card.signatureTrackId != null) "Anthem: ${card.signatureTrackTitle}"
+              else card.signatureTrackTitle,
             ),
           )
         } else {
@@ -704,7 +765,7 @@ private fun SlideHighlightLayout(
           )
         }
       }
-      else ->
+      WrappedSlideKind.SUMMARY_POSTER ->
         QuadPoster(
           "ECHO WRAPPED ${data.yearLabel}",
           data.topSong?.title ?: "-",

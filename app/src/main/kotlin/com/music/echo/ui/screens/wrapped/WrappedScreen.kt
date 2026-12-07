@@ -59,18 +59,26 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -137,6 +145,9 @@ private fun WrappedStory(
   var editorOpen by remember { mutableStateOf(false) }
   var editorSlideKind by remember { mutableStateOf<WrappedSlideKind?>(null) }
   var editorTradingCardIndex by remember { mutableIntStateOf(0) }
+  var editorReceiptCategory by remember { mutableStateOf(ReceiptCategory.SONGS) }
+  var activeTradingCardIndex by remember { mutableIntStateOf(0) }
+  var activeReceiptSlideCategory by remember { mutableStateOf(ReceiptCategory.SONGS) }
   var activeReceiptCategory by remember { mutableStateOf<ReceiptCategory?>(null) }
   var listeningAgeRevealed by remember { mutableStateOf(false) }
   var isMuted by remember { mutableStateOf(false) }
@@ -144,6 +155,10 @@ private fun WrappedStory(
   var posterTheme by remember { mutableStateOf(WrappedPosterTheme.VIOLET_MINT) }
   val dragX = remember { Animatable(0f) }
   val dragDownY = remember { Animatable(0f) }
+  val pullRawY = remember { mutableFloatStateOf(0f) }
+  val density = LocalDensity.current
+  val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+  val dragSlopPx = remember(density) { with(density) { 24.dp.toPx() } }
   val extractedColors = remember { mutableStateMapOf<String, Color>() }
 
   val activeKind = SLIDES[currentSlide]
@@ -156,10 +171,37 @@ private fun WrappedStory(
     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
   }
 
-  fun openShareForSlide(kind: WrappedSlideKind? = activeKind, tradingCardIndex: Int = 0) {
+  fun openShareForSlide(
+    kind: WrappedSlideKind? = activeKind,
+    tradingCardIndex: Int = activeTradingCardIndex,
+    receiptCategory: ReceiptCategory = activeReceiptSlideCategory,
+  ) {
     editorSlideKind = kind
     editorTradingCardIndex = tradingCardIndex
+    editorReceiptCategory = receiptCategory
     editorOpen = true
+  }
+
+  fun applyVerticalDismissDelta(dragAmount: Float): Boolean {
+    if (dragAmount > 0f || pullRawY.floatValue > 0f) {
+      pullRawY.floatValue = (pullRawY.floatValue + dragAmount).coerceAtLeast(0f)
+      if (pullRawY.floatValue > dragSlopPx) {
+        scope.launch { dragDownY.snapTo((pullRawY.floatValue - dragSlopPx) * 0.45f) }
+        return true
+      }
+      scope.launch { dragDownY.snapTo(0f) }
+    }
+    return false
+  }
+
+  fun finishVerticalDismiss() {
+    val pulled = pullRawY.floatValue
+    pullRawY.floatValue = 0f
+    if (pulled > dismissThresholdPx) {
+      navController.navigateUp()
+    } else {
+      scope.launch { dragDownY.animateTo(0f, spring(dampingRatio = 0.75f)) }
+    }
   }
 
   fun handleSaveOrOpenPlaylist() {
@@ -291,6 +333,59 @@ private fun WrappedStory(
     }
   val palette = animatePalette(targetPalette)
 
+  val canNavigateStory = !editorOpen && activeReceiptCategory == null && !awaitingGuess
+
+  LaunchedEffect(editorOpen, activeReceiptCategory, currentSlide) {
+    pullRawY.floatValue = 0f
+    dragDownY.snapTo(0f)
+  }
+
+  val dismissNestedScroll =
+    remember(editorOpen, activeReceiptCategory, dismissThresholdPx, dragSlopPx) {
+      object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+          if (
+            editorOpen || activeReceiptCategory != null || source != NestedScrollSource.UserInput
+          ) {
+            return Offset.Zero
+          }
+          if (available.y < 0f && pullRawY.floatValue > 0f) {
+            val prev = pullRawY.floatValue
+            applyVerticalDismissDelta(available.y)
+            val delta = pullRawY.floatValue - prev
+            return Offset(0f, delta)
+          }
+          return Offset.Zero
+        }
+
+        override fun onPostScroll(
+          consumed: Offset,
+          available: Offset,
+          source: NestedScrollSource,
+        ): Offset {
+          if (
+            editorOpen || activeReceiptCategory != null || source != NestedScrollSource.UserInput
+          ) {
+            return Offset.Zero
+          }
+          if (available.y > 0f && consumed.y == 0f) {
+            applyVerticalDismissDelta(available.y)
+            return Offset(0f, available.y)
+          }
+          return Offset.Zero
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+          if (pullRawY.floatValue > 0f) {
+            val consumed = pullRawY.floatValue > dragSlopPx
+            finishVerticalDismiss()
+            return if (consumed) available else Velocity.Zero
+          }
+          return Velocity.Zero
+        }
+      }
+    }
+
   Box(
     Modifier.fillMaxSize().background(palette.base).graphicsLayer {
       translationY = dragDownY.value.coerceAtLeast(0f)
@@ -301,6 +396,29 @@ private fun WrappedStory(
     Column(
       Modifier.fillMaxSize()
         .systemBarsPadding()
+        .nestedScroll(dismissNestedScroll)
+        .semantics {
+          if (canNavigateStory) {
+            customActions = buildList {
+              if (currentSlide > 0) {
+                add(
+                  CustomAccessibilityAction("Previous story") {
+                    goTo(currentSlide - 1)
+                    true
+                  },
+                )
+              }
+              if (currentSlide < LAST_SLIDE) {
+                add(
+                  CustomAccessibilityAction("Next story") {
+                    goTo(currentSlide + 1)
+                    true
+                  },
+                )
+              }
+            }
+          }
+        }
         .pointerInput(editorOpen, activeReceiptCategory, awaitingGuess) {
           if (editorOpen || activeReceiptCategory != null || awaitingGuess) return@pointerInput
           detectTapGestures(
@@ -343,35 +461,35 @@ private fun WrappedStory(
         }
         .pointerInput(editorOpen, activeReceiptCategory) {
           if (editorOpen || activeReceiptCategory != null) return@pointerInput
-          var totalDown = 0f
           detectVerticalDragGestures(
-            onDragStart = { totalDown = 0f },
-            onDragEnd = {
-              if (totalDown > 120.dp.toPx()) {
-                navController.navigateUp()
-              } else {
-                scope.launch { dragDownY.animateTo(0f, spring(dampingRatio = 0.75f)) }
-              }
+            onDragStart = { pullRawY.floatValue = 0f },
+            onDragEnd = { finishVerticalDismiss() },
+            onDragCancel = {
+              pullRawY.floatValue = 0f
+              scope.launch { dragDownY.animateTo(0f, spring(dampingRatio = 0.75f)) }
             },
-            onDragCancel = { scope.launch { dragDownY.animateTo(0f, spring()) } },
             onVerticalDrag = { change, dragAmount ->
-              if (dragAmount > 0f || totalDown > 0f) {
-                totalDown = (totalDown + dragAmount).coerceAtLeast(0f)
-                if (totalDown > 24.dp.toPx()) {
-                  change.consume()
-                  scope.launch { dragDownY.snapTo(totalDown * 0.45f) }
-                }
+              if (applyVerticalDismissDelta(dragAmount)) {
+                change.consume()
               }
             },
           )
         },
     ) {
-      StoryProgress(currentSlide, slideProgress, palette.ink)
+      StoryProgress(
+        current = currentSlide,
+        progress = slideProgress,
+        tint = palette.ink,
+        canNavigate = canNavigateStory,
+        onPrevious = { goTo(currentSlide - 1) },
+        onNext = { goTo(currentSlide + 1) },
+      )
       StoryHeader(
         data = data,
         selectedRange = selectedRange,
         isMuted = isMuted,
         isPlaying = isPlaying,
+        showShareButton = !awaitingGuess,
         tint = palette.ink,
         onCycleRange = {
           val next =
@@ -384,12 +502,18 @@ private fun WrappedStory(
           currentSlide = 0
           slideProgress = 0f
           listeningAgeRevealed = false
+          activeTradingCardIndex = 0
         },
         onShareSlide = { openShareForSlide(activeKind) },
         onToggleSound = {
           val nextMute = !isMuted
           isMuted = nextMute
-          if (nextMute) playerConnection?.pause() else playerConnection?.play()
+          if (nextMute) {
+            viewModel.cancelPendingSamples()
+            playerConnection?.pause()
+          } else {
+            playerConnection?.play()
+          }
         },
         onClose = { navController.navigateUp() },
       )
@@ -559,8 +683,10 @@ private fun WrappedStory(
                 palette = palette,
                 reduceMotion = reduceMotion,
                 onShareTradingCard = { index ->
-                  openShareForSlide(WrappedSlideKind.ARTIST_TRADING_CARDS, index)
+                  activeTradingCardIndex = index
+                  openShareForSlide(WrappedSlideKind.ARTIST_TRADING_CARDS, tradingCardIndex = index)
                 },
+                onActiveCardChanged = { activeTradingCardIndex = it },
                 onSampleSignatureSong = { id, title ->
                   isMuted = false
                   viewModel.sampleSongById(id, title, playerConnection)
@@ -581,7 +707,15 @@ private fun WrappedStory(
                 data = data,
                 palette = palette,
                 reduceMotion = reduceMotion,
-                onShareReceiptSlide = { openShareForSlide(WrappedSlideKind.LISTENING_RECEIPTS) },
+                selectedCategory = activeReceiptSlideCategory,
+                onCategoryChange = { activeReceiptSlideCategory = it },
+                onShareReceiptSlide = { category ->
+                  activeReceiptSlideCategory = category
+                  openShareForSlide(
+                    WrappedSlideKind.LISTENING_RECEIPTS,
+                    receiptCategory = category,
+                  )
+                },
               )
 
             WrappedSlideKind.THANK_YOU ->
@@ -638,6 +772,7 @@ private fun WrappedStory(
         theme = posterTheme,
         initialSlideKind = editorSlideKind,
         initialTradingCardIndex = editorTradingCardIndex,
+        initialReceiptCategory = editorReceiptCategory,
         onThemeChange = { posterTheme = it },
         onClose = { editorOpen = false },
       )
@@ -646,9 +781,38 @@ private fun WrappedStory(
 }
 
 @Composable
-private fun StoryProgress(current: Int, progress: Float, tint: Color) {
+private fun StoryProgress(
+  current: Int,
+  progress: Float,
+  tint: Color,
+  canNavigate: Boolean,
+  onPrevious: () -> Unit,
+  onNext: () -> Unit,
+) {
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).semantics {
+      contentDescription = "Story progress, slide ${current + 1} of $SLIDE_COUNT"
+      if (canNavigate) {
+        customActions = buildList {
+          if (current > 0) {
+            add(
+              CustomAccessibilityAction("Previous story") {
+                onPrevious()
+                true
+              },
+            )
+          }
+          if (current < LAST_SLIDE) {
+            add(
+              CustomAccessibilityAction("Next story") {
+                onNext()
+                true
+              },
+            )
+          }
+        }
+      }
+    },
     horizontalArrangement = Arrangement.spacedBy(3.dp),
   ) {
     for (i in 0 until SLIDE_COUNT) {
@@ -671,6 +835,7 @@ private fun StoryHeader(
   selectedRange: WrappedTimeRange,
   isMuted: Boolean,
   isPlaying: Boolean,
+  showShareButton: Boolean,
   tint: Color,
   onCycleRange: () -> Unit,
   onShareSlide: () -> Unit,
@@ -710,13 +875,15 @@ private fun StoryHeader(
       }
     }
     Spacer(Modifier.weight(1f))
-    RoundIconButton(
-      R.drawable.share,
-      "Share this slide",
-      onShareSlide,
-      tint,
-    )
-    Spacer(Modifier.width(6.dp))
+    if (showShareButton) {
+      RoundIconButton(
+        R.drawable.share,
+        "Share this slide",
+        onShareSlide,
+        tint,
+      )
+      Spacer(Modifier.width(6.dp))
+    }
     RoundIconButton(
       if (!isMuted && isPlaying) R.drawable.volume_up else R.drawable.volume_off,
       if (!isMuted && isPlaying) "Mute preview audio" else "Unmute preview audio",

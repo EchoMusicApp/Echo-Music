@@ -2,6 +2,7 @@ package com.music.echo.ui.screens.wrapped
 
 import android.content.Context
 import androidx.core.content.edit
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
 data class SavedWrappedSnapshot(
@@ -21,21 +22,40 @@ data class SavedWrappedSnapshot(
 object WrappedHistoryStore {
   private const val PREFS_NAME = "echo_wrapped_history"
   private const val KEY_PREFIX = "year_"
+  private val clearEpoch = AtomicLong(0L)
 
-  fun saveSnapshot(context: Context, year: Int, snapshot: SavedWrappedSnapshot) {
+  fun currentClearEpoch(): Long = clearEpoch.get()
+
+  fun clearAll(context: Context) {
+    synchronized(this) {
+      clearEpoch.incrementAndGet()
+      val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      prefs.edit(commit = true) { clear() }
+    }
+  }
+
+  fun saveSnapshot(
+    context: Context,
+    year: Int,
+    snapshot: SavedWrappedSnapshot,
+    expectedClearEpoch: Long? = null,
+  ) {
     if (year <= 1970) return
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val payload =
-      JSONObject()
-        .put("year", snapshot.year)
-        .put("listeningAge", snapshot.listeningAge)
-        .put("totalMinutes", snapshot.totalMinutes)
-        .putOpt("topArtistName", snapshot.topArtistName)
-        .putOpt("topSongTitle", snapshot.topSongTitle)
-        .putOpt("soundStatusName", snapshot.soundStatusName)
-        .put("savedAtMillis", snapshot.savedAtMillis)
-        .toString()
-    prefs.edit { putString("$KEY_PREFIX$year", payload) }
+    synchronized(this) {
+      if (expectedClearEpoch != null && expectedClearEpoch != clearEpoch.get()) return
+      val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      val payload =
+        JSONObject()
+          .put("year", snapshot.year)
+          .put("listeningAge", snapshot.listeningAge)
+          .put("totalMinutes", snapshot.totalMinutes)
+          .putOpt("topArtistName", snapshot.topArtistName)
+          .putOpt("topSongTitle", snapshot.topSongTitle)
+          .putOpt("soundStatusName", snapshot.soundStatusName)
+          .put("savedAtMillis", snapshot.savedAtMillis)
+          .toString()
+      prefs.edit(commit = true) { putString("$KEY_PREFIX$year", payload) }
+    }
   }
 
   fun findPreviousSnapshot(context: Context, currentYear: Int): SavedWrappedSnapshot? {

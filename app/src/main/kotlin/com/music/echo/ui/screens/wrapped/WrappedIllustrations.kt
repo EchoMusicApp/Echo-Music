@@ -15,17 +15,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -561,7 +566,9 @@ internal fun BookCover3D(
   ) {
     if (rotation <= 90f) {
       Row(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxWidth()
+          .heightIn(min = 256.dp)
+          .height(IntrinsicSize.Min)
           .clip(
             RoundedCornerShape(
               topStart = 8.dp,
@@ -586,10 +593,10 @@ internal fun BookCover3D(
       ) {
         // Hardcover spine crease
         Box(
-          Modifier.width(18.dp).fillMaxSize().background(palette.accent.copy(alpha = 0.28f)),
+          Modifier.width(18.dp).fillMaxHeight().background(palette.accent.copy(alpha = 0.28f)),
         )
         Column(
-          Modifier.fillMaxSize().padding(18.dp),
+          Modifier.fillMaxWidth().fillMaxHeight().padding(18.dp),
           verticalArrangement = Arrangement.SpaceBetween,
         ) {
           Text(book.editionLabel, style = labelStyle(9.sp, 900), color = palette.accent)
@@ -598,14 +605,14 @@ internal fun BookCover3D(
               book.title,
               style = displayStyle(26.sp, 900, -0.03f),
               color = palette.ink,
-              maxLines = 3,
+              maxLines = 4,
               overflow = TextOverflow.Ellipsis,
             )
             Text(
               book.subtitle,
               style = bodyStyle(12.sp, 500),
               color = palette.muted,
-              maxLines = 3,
+              maxLines = 4,
               overflow = TextOverflow.Ellipsis,
             )
           }
@@ -616,7 +623,9 @@ internal fun BookCover3D(
               color = palette.ink,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
             Text(
               "${book.chapterCount} ch · ${book.pageCount} pgs",
               style = labelStyle(9.sp, 800),
@@ -627,13 +636,15 @@ internal fun BookCover3D(
       }
     } else {
       Column(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxWidth()
+          .heightIn(min = 256.dp, max = 380.dp)
           .graphicsLayer { rotationY = 180f }
           .clip(RoundedCornerShape(20.dp))
           .background(palette.base.copy(alpha = 0.95f))
           .border(1.5.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+          .verticalScroll(rememberScrollState())
           .padding(18.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Text("TABLE OF CONTENTS", style = labelStyle(10.sp, 900), color = palette.accent)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -650,8 +661,6 @@ internal fun BookCover3D(
                 chapter,
                 style = bodyStyle(13.sp, 600),
                 color = palette.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -660,8 +669,6 @@ internal fun BookCover3D(
           book.blurb,
           style = bodyStyle(11.sp, 500),
           color = palette.muted,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
         )
       }
     }

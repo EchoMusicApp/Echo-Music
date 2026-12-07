@@ -21,6 +21,7 @@ import androidx.core.graphics.createBitmap
 import echo.music.iad1tya.db.entities.Song
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -109,7 +110,7 @@ object WrappedShareHelper {
 
   private fun cacheUri(context: Context, bitmap: Bitmap, name: String): Uri {
     val dir = File(context.cacheDir, "images").apply { mkdirs() }
-    val file = File(dir, "$name.png")
+    val file = File(dir, "${name}_${UUID.randomUUID()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     return FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
   }

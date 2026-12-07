@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +82,7 @@ internal fun PodcastStatsSlide(
           )
           Spacer(Modifier.width(8.dp))
           Text(
-            "podcast min",
+            "min progress",
             style = accentStyle(22.sp),
             color = palette.accent,
             modifier = Modifier.padding(bottom = 8.dp),
@@ -120,7 +121,7 @@ internal fun PodcastStatsSlide(
       }
     } else {
       Body(
-        "Across ${data.totalPodcastEpisodes} ${if (data.totalPodcastEpisodes == 1) "episode" else "episodes"}, these shows had the mic.",
+        "Cumulative episode progress updated in ${data.yearLabel} across ${data.totalPodcastEpisodes} ${if (data.totalPodcastEpisodes == 1) "episode" else "episodes"}.",
         palette,
         clock,
         360,
@@ -129,7 +130,7 @@ internal fun PodcastStatsSlide(
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         data.topPodcasts.take(5).forEachIndexed { idx, pod ->
           val sub =
-            "${pod.minutesListened}m · ${pod.episodeCount} ${if (pod.episodeCount == 1) "episode" else "episodes"}" +
+            "${pod.minutesListened}m progress · ${pod.episodeCount} ${if (pod.episodeCount == 1) "episode" else "episodes"}" +
               if (pod.completedEpisodes > 0) " (${pod.completedEpisodes} finished)" else ""
           RankRow(
             rank = idx + 1,
@@ -252,11 +253,13 @@ internal fun ArtistTradingCardsSlide(
   palette: WrappedPalette,
   reduceMotion: Boolean,
   onShareTradingCard: (Int) -> Unit,
+  onActiveCardChanged: (Int) -> Unit = {},
   onSampleSignatureSong: (String, String) -> Unit,
 ) {
   val clock = rememberSlideClock(reduceMotion = reduceMotion)
   val cards = data.tradingCards
   val pagerState = rememberPagerState(pageCount = { max(cards.size, 1) })
+  LaunchedEffect(pagerState.currentPage) { onActiveCardChanged(pagerState.currentPage) }
 
   SlideColumn(scrollable = false) {
     Column {
@@ -463,14 +466,25 @@ private fun ArtistTradingCardView(
             style = bodyStyle(11.sp),
             color = palette.muted,
           )
-          Text(
-            "▶ ${card.signatureTrackTitle}",
-            style = bodyStyle(11.sp, 700),
-            color = palette.accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).clickable(onClick = onTapSample),
-          )
+          if (card.signatureTrackId != null) {
+            Text(
+              "▶ ${card.signatureTrackTitle}",
+              style = bodyStyle(11.sp, 700),
+              color = palette.accent,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f).clickable(onClick = onTapSample),
+            )
+          } else {
+            Text(
+              card.signatureTrackTitle,
+              style = bodyStyle(11.sp),
+              color = palette.muted,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+          }
         }
       }
     } else {
@@ -479,7 +493,11 @@ private fun ArtistTradingCardView(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(card.artistName, style = displayStyle(26.sp, 900), color = palette.ink)
           Text(
-            "Signature anthem: \"${card.signatureTrackTitle}\"",
+            if (card.signatureTrackId != null) {
+              "Signature track: \"${card.signatureTrackTitle}\""
+            } else {
+              card.signatureTrackTitle
+            },
             style = bodyStyle(14.sp, 700),
             color = palette.ink,
           )
@@ -733,10 +751,11 @@ internal fun ListeningReceiptsSlide(
   data: WrappedData,
   palette: WrappedPalette,
   reduceMotion: Boolean,
-  onShareReceiptSlide: () -> Unit,
+  selectedCategory: ReceiptCategory = ReceiptCategory.SONGS,
+  onCategoryChange: (ReceiptCategory) -> Unit = {},
+  onShareReceiptSlide: (ReceiptCategory) -> Unit,
 ) {
   val clock = rememberSlideClock(reduceMotion = reduceMotion)
-  var selectedCategory by remember { mutableStateOf(ReceiptCategory.SONGS) }
   val entries = data.monthlyReceipts.itemsFor(selectedCategory)
 
   SlideColumn(scrollable = false) {
@@ -760,7 +779,7 @@ internal fun ListeningReceiptsSlide(
         Box(
           Modifier.clip(CircleShape)
             .background(if (selected) palette.accent else palette.ink.copy(alpha = 0.12f))
-            .clickable(role = Role.Button) { selectedCategory = cat }
+            .clickable(role = Role.Button) { onCategoryChange(cat) }
             .padding(horizontal = 13.dp, vertical = 7.dp),
         ) {
           Text(
@@ -830,7 +849,8 @@ internal fun ListeningReceiptsSlide(
               }
               Spacer(Modifier.width(8.dp))
               Text(
-                "${row.minutesListened}m",
+                if (selectedCategory == ReceiptCategory.PODCASTS) "${row.minutesListened}m prog"
+                else "${row.minutesListened}m",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
@@ -855,7 +875,7 @@ internal fun ListeningReceiptsSlide(
         .clip(CircleShape)
         .background(palette.ink.copy(alpha = 0.14f))
         .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
-        .clickable(role = Role.Button, onClick = onShareReceiptSlide),
+        .clickable(role = Role.Button) { onShareReceiptSlide(selectedCategory) },
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1223,7 +1243,8 @@ internal fun ListeningReceiptSheet(
               }
               Spacer(Modifier.width(8.dp))
               Text(
-                "${row.minutesListened}m",
+                if (category == ReceiptCategory.PODCASTS) "${row.minutesListened}m prog"
+                else "${row.minutesListened}m",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,

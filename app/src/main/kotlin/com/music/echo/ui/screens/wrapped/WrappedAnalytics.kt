@@ -232,6 +232,8 @@ object WrappedAnalytics {
     guess: ListeningAgeGuess,
     actualAge: Int,
     previousAge: Int,
+    currentPeriodLabel: String = "Current",
+    previousPeriodLabel: String? = null,
   ): ListeningAgeGuessEvaluation {
     val diff = actualAge - previousAge
     val actualDirection =
@@ -247,8 +249,9 @@ object WrappedAnalytics {
         diff < 0 -> "${abs(diff)} years younger"
         else -> "unchanged at $actualAge"
       }
+    val prevLabel = previousPeriodLabel?.takeIf { it.isNotBlank() } ?: "Prior"
     val headline = if (correct) "You nailed it!" else "Plot twist in your crate!"
-    val detail = "Last year: $previousAge  ·  This year: $actualAge ($deltaText)."
+    val detail = "$prevLabel: $previousAge  ·  $currentPeriodLabel: $actualAge ($deltaText)."
     return ListeningAgeGuessEvaluation(
       guess = guess,
       actualDirection = actualDirection,
@@ -375,7 +378,7 @@ object WrappedAnalytics {
           "You built a ${max(habits.longestStreakDays, 1)}-day listening streak with strong morning energy."
         SoundStatusType.STORY_SEEKER ->
           if (habits.podcastMinutes > 0) {
-            "You paired ${habits.podcastMinutes} podcast min with ${habits.uniqueAlbumsCount} full album dives."
+            "You paired ${habits.podcastMinutes}m tracked episode progress with ${habits.uniqueAlbumsCount} full album dives."
           } else {
             "You gravitated toward ${habits.uniqueAlbumsCount} albums and immersive long sessions."
           }
@@ -410,8 +413,7 @@ object WrappedAnalytics {
     val genreSongCounts = mutableMapOf<String, MutableSet<String>>()
     val bestSongPerGenre = mutableMapOf<String, Pair<Song, Long>>()
 
-    fun addGenreHit(rawTag: String, weightMs: Long, song: Song?) {
-      val canonical = normalizeGenreTag(rawTag) ?: return
+    fun addCanonicalGenreHit(canonical: String, weightMs: Long, song: Song?) {
       genreWeights[canonical] = (genreWeights[canonical] ?: 0L) + weightMs.coerceAtLeast(60_000L)
       if (song != null) {
         genreSongCounts.getOrPut(canonical) { mutableSetOf() }.add(song.id)
@@ -423,13 +425,12 @@ object WrappedAnalytics {
     }
 
     for ((song, timeMs) in songsWithTime) {
-      var matchedAny = false
+      val canonicalGenresForSong = linkedSetOf<String>()
       // 1. Real Last.fm / Spotify artist tags fetched for this song's artists
       for (artist in song.artists) {
         val tags = fetchedTagsByArtist[artist.name.trim().lowercase()].orEmpty()
         for (tag in tags.take(3)) {
-          addGenreHit(tag, timeMs, song)
-          matchedAny = true
+          normalizeGenreTag(tag)?.let(canonicalGenresForSong::add)
         }
       }
 
@@ -443,27 +444,38 @@ object WrappedAnalytics {
 
       for ((genreName, keywords) in GENRE_KEYWORD_RULES) {
         if (keywords.any { kw -> containsWholeTerm(text, kw) }) {
-          addGenreHit(genreName, timeMs, song)
-          matchedAny = true
+          canonicalGenresForSong.add(genreName)
         }
       }
 
-      if (!matchedAny && songsWithTime.size <= 12) {
+      if (canonicalGenresForSong.isEmpty() && songsWithTime.size <= 12) {
         // Ensure small offline libraries still map tracks cleanly when zero keywords hit.
-        addGenreHit("Modern Mix", timeMs, song)
+        canonicalGenresForSong.add("Modern Mix")
+      }
+
+      for (canonical in canonicalGenresForSong) {
+        addCanonicalGenreHit(canonical, timeMs, song)
       }
     }
 
+    val seenProfileGenres = linkedSetOf<String>()
     profileGenres.forEachIndexed { index, raw ->
-      addGenreHit(
-        raw,
-        ((profileGenres.size - index).coerceAtLeast(1) * 180_000L),
-        songsWithTime.firstOrNull()?.first,
-      )
+      val canonical = normalizeGenreTag(raw) ?: return@forEachIndexed
+      if (seenProfileGenres.add(canonical)) {
+        addCanonicalGenreHit(
+          canonical,
+          ((profileGenres.size - index).coerceAtLeast(1) * 180_000L),
+          song = null,
+        )
+      }
     }
 
     if (genreWeights.isEmpty() && songsWithTime.isNotEmpty()) {
-      addGenreHit("Contemporary Pop", songsWithTime.first().second, songsWithTime.first().first)
+      addCanonicalGenreHit(
+        "Contemporary Pop",
+        songsWithTime.first().second,
+        songsWithTime.first().first,
+      )
     }
 
     val sorted = genreWeights.entries.sortedByDescending { it.value }
@@ -473,7 +485,7 @@ object WrappedAnalytics {
     val top5 =
       sorted.take(5).map { (genre, weight) ->
         val pct = ((weight.toDouble() / totalWeight) * 100.0).roundToInt().coerceIn(1, 100)
-        val sample = bestSongPerGenre[genre]?.first ?: songsWithTime.firstOrNull()?.first
+        val sample = bestSongPerGenre[genre]?.first
         WrappedGenreItem(
           name = genre,
           sharePercent = pct,
@@ -659,10 +671,10 @@ object WrappedAnalytics {
       if (targetYear != null) events.filter { it.event.timestamp.year == targetYear } else events
     val byMonth = filteredEvents.groupBy { it.event.timestamp.month }
 
-    val songToPlaylists = mutableMapOf<String, MutableList<String>>()
+    val songToPlaylists = mutableMapOf<String, LinkedHashSet<String>>()
     for (entry in playlistSongMaps) {
       if (entry.playlistId in playlistNamesById) {
-        songToPlaylists.getOrPut(entry.songId) { mutableListOf() }.add(entry.playlistId)
+        songToPlaylists.getOrPut(entry.songId) { linkedSetOf() }.add(entry.playlistId)
       }
     }
 
@@ -796,7 +808,7 @@ object WrappedAnalytics {
               monthShort = monthShort,
               monthFull = monthFull,
               primaryLabel = plName,
-              secondaryLabel = "${playlistPlays[topPl.key] ?: 1} playlist streams",
+              secondaryLabel = "${playlistPlays[topPl.key] ?: 1} playlist-track plays",
               quantityLabel = "${topPl.value / 60_000L}m",
               minutesListened = topPl.value / 60_000L,
               thumbnailUrl = plThumb,
@@ -824,8 +836,8 @@ object WrappedAnalytics {
             monthFull = monthFull,
             primaryLabel = topShowGroup?.key ?: "Podcast Show",
             secondaryLabel =
-              "${monthEps.size} ${if (monthEps.size == 1) "episode" else "episodes"} · ${topEp?.title.orEmpty()}",
-            quantityLabel = "${totalPodMs / 60_000L}m",
+              "${monthEps.size} ${if (monthEps.size == 1) "episode" else "episodes"} tracked · ${topEp?.title.orEmpty()}",
+            quantityLabel = "${totalPodMs / 60_000L}m progress",
             minutesListened = totalPodMs / 60_000L,
             thumbnailUrl = topEp?.thumbnailUrl,
           )

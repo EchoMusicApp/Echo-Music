@@ -88,6 +88,7 @@ internal fun WrappedShareEditor(
   theme: WrappedPosterTheme,
   initialSlideKind: WrappedSlideKind? = null,
   initialTradingCardIndex: Int = 0,
+  initialReceiptCategory: ReceiptCategory = ReceiptCategory.SONGS,
   onThemeChange: (WrappedPosterTheme) -> Unit,
   onClose: () -> Unit,
 ) {
@@ -255,6 +256,7 @@ internal fun WrappedShareEditor(
                 dims = dims,
                 activeSlide = initialSlideKind,
                 selectedTradingCardIndex = initialTradingCardIndex,
+                selectedReceiptCategory = initialReceiptCategory,
               )
             }
           }

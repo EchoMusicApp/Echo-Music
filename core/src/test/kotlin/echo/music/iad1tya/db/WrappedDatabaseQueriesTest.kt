@@ -59,6 +59,7 @@ class WrappedDatabaseQueriesTest {
     assertTrue(dao.eventsInRange(0L, Long.MAX_VALUE).first().isEmpty())
     assertTrue(dao.mostPlayedArtistStatsInRange(0L, Long.MAX_VALUE, 10).first().isEmpty())
     assertTrue(dao.mostPlayedPlaylistsInRange(0L, Long.MAX_VALUE, 10).first().isEmpty())
+    assertEquals(0, dao.countFirstPlayedArtistsInRange(0L, Long.MAX_VALUE).first())
     assertTrue(dao.allPlaylistsWithStats(10).first().isEmpty())
     assertTrue(dao.yearlyListeningEvolution().first().isEmpty())
   }
@@ -76,6 +77,9 @@ class WrappedDatabaseQueriesTest {
     dao.insert(PlaylistEntity(id = "LP1", name = "Late Drives", isLocal = true))
     dao.insert(PlaylistSongMap(playlistId = "LP1", songId = "s1", position = 0))
     dao.insert(PlaylistSongMap(playlistId = "LP1", songId = "s2", position = 1))
+    // Duplicate position for s1 in the same playlist must keep songCount=3 without double-counting
+    // plays
+    dao.insert(PlaylistSongMap(playlistId = "LP1", songId = "s1", position = 2))
 
     // 2025 event
     dao.insert(Event(songId = "s2", timestamp = dt(2025, 11, 20), playTime = 120_000L))
@@ -102,17 +106,27 @@ class WrappedDatabaseQueriesTest {
     assertEquals(420_000L, artistStats.first().totalPlayTimeMs)
     assertEquals(2, artistStats.first().uniqueSongsPlayed)
 
+    // Both artists were first played in 2025, so new-artist discovery count in 2026 is 0; add s3
+    // for UC3
+    dao.insert(SongEntity(id = "s3", title = "Fresh Discovery", year = 2026))
+    dao.insert(ArtistEntity(id = "UC3", name = "Newcomer"))
+    dao.insert(SongArtistMap(songId = "s3", artistId = "UC3", position = 0))
+    dao.insert(Event(songId = "s3", timestamp = dt(2026, 4, 1, 12), playTime = 90_000L))
+    assertEquals(1, dao.countFirstPlayedArtistsInRange(start2026, end2026).first())
+
     val playlistStats = dao.mostPlayedPlaylistsInRange(start2026, end2026, 10).first()
     assertEquals(1, playlistStats.size)
     assertEquals("LP1", playlistStats.first().playlistId)
+    assertEquals(3, playlistStats.first().songCount)
     assertEquals(2, playlistStats.first().songsPlayed)
+    assertEquals(2, playlistStats.first().playCount)
     assertEquals(420_000L, playlistStats.first().totalPlayTimeMs)
 
     val yearly = dao.yearlyListeningEvolution().first()
     assertEquals(listOf(2025, 2026), yearly.map { it.year })
     assertEquals(120_000L, yearly[0].totalPlayTimeMs)
-    assertEquals(420_000L, yearly[1].totalPlayTimeMs)
-    assertEquals(2, yearly[1].uniqueArtists)
+    assertEquals(510_000L, yearly[1].totalPlayTimeMs)
+    assertEquals(3, yearly[1].uniqueArtists)
   }
 
   @Test

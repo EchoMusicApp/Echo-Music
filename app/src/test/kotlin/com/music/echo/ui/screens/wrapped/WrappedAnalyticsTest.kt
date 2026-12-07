@@ -13,6 +13,7 @@ import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,9 +98,13 @@ class WrappedAnalyticsTest {
         guess = ListeningAgeGuess.OLDER,
         actualAge = 34,
         previousAge = 26,
+        currentPeriodLabel = "2026",
+        previousPeriodLabel = "2023",
       )
     assertTrue(olderEval.isCorrect)
     assertEquals(ListeningAgeGuess.OLDER, olderEval.actualDirection)
+    assertTrue(olderEval.detail.contains("2023: 26"))
+    assertTrue(olderEval.detail.contains("2026: 34"))
 
     val sameEval =
       WrappedAnalytics.evaluateListeningAgeGuess(
@@ -241,6 +246,54 @@ class WrappedAnalyticsTest {
   }
 
   @Test
+  fun resolveGenresWeightsSongOncePerCanonicalGenreAndLeavesUnmatchedProfileSampleNull() {
+    val rockSong = fakeSong("rock1", "Guitar Stadium Riff", "Rock Act")
+    val lofiSong = fakeSong("lofi1", "Late Night Lofi Beats", "Lo-Fi Maker")
+    val (_, top5) =
+      WrappedAnalytics.resolveGenres(
+        songsWithTime = listOf(rockSong to 600_000L, lofiSong to 600_000L),
+        fetchedTagsByArtist = mapOf("lo-fi maker" to listOf("lofi", "lo-fi", "chillhop")),
+        profileGenres = listOf("jazz"),
+      )
+    val lofi = top5.first { it.name == "Lo-Fi Chill" }
+    val rock = top5.first { it.name == "Rock" }
+    assertEquals("lofi1", lofi.sampleSong?.id)
+    assertEquals(lofi.sharePercent, rock.sharePercent)
+    val jazz = top5.firstOrNull { it.name == "Jazz" }
+    if (jazz != null) {
+      assertNull(
+        "Profile genre with no matching local song should trigger remote search",
+        jazz.sampleSong,
+      )
+    }
+  }
+
+  @Test
+  fun buildMonthlyReceiptsDeduplicatesRepeatedPlaylistPositions() {
+    val song = fakeSong("s1", "Anthem", "Art")
+    val event =
+      EventWithSong(
+        Event(songId = "s1", timestamp = LocalDateTime.of(2026, 5, 4, 21, 0), playTime = 180_000),
+        song,
+      )
+    val receipts =
+      WrappedAnalytics.buildMonthlyReceipts(
+        events = listOf(event),
+        playlistSongMaps =
+          listOf(
+            PlaylistSongMap(playlistId = "pl1", songId = "s1", position = 0),
+            PlaylistSongMap(playlistId = "pl1", songId = "s1", position = 1),
+          ),
+        playlistNamesById = mapOf("pl1" to ("Focus Mix" to null)),
+        podcastEpisodes = emptyList(),
+        targetYear = 2026,
+      )
+    val plRow = receipts.itemsFor(ReceiptCategory.PLAYLISTS).single()
+    assertEquals(3L, plRow.minutesListened)
+    assertTrue(plRow.secondaryLabel.startsWith("1 playlist-track"))
+  }
+
+  @Test
   fun circadianSummaryComputesLongestStreakPeakHourAndMonth() {
     val s1 = fakeSong("s1", "Song 1", "A")
     val events =
@@ -325,8 +378,18 @@ class WrappedAnalyticsTest {
     assertEquals("Art One", receipts.itemsFor(ReceiptCategory.ARTISTS).first().primaryLabel)
     assertEquals("Sun LP", receipts.itemsFor(ReceiptCategory.ALBUMS).first().primaryLabel)
     assertEquals("Roadtrip", receipts.itemsFor(ReceiptCategory.PLAYLISTS).first().primaryLabel)
+    assertTrue(
+      receipts
+        .itemsFor(ReceiptCategory.PLAYLISTS)
+        .first()
+        .secondaryLabel
+        .contains("playlist-track"),
+    )
     assertEquals("Tech Echo Show", receipts.itemsFor(ReceiptCategory.PODCASTS).first().primaryLabel)
     assertEquals(20L, receipts.itemsFor(ReceiptCategory.PODCASTS).first().minutesListened)
+    assertTrue(
+      receipts.itemsFor(ReceiptCategory.PODCASTS).first().quantityLabel.contains("progress"),
+    )
   }
 
   @Test

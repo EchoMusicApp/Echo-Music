@@ -1207,7 +1207,7 @@ internal fun TopPlaylistsSlide(
           val tag = if (pl.isUserMix) "Your Mix" else "Curated Playlist"
           val sub =
             if (pl.playCount > 0) {
-              "$tag · ${pl.playCount} streams · ${pl.minutesListened}m"
+              "$tag · ${pl.playCount} plays of tracks in mix · ${pl.minutesListened}m"
             } else {
               "$tag · ${pl.songCount} tracks"
             }
@@ -1228,7 +1228,7 @@ internal fun TopPlaylistsSlide(
 
     Body(
       if (playlists.isNotEmpty()) {
-        "Tap any playlist to jump right back in or sample its sound."
+        "Attributed from plays of tracks currently in these playlists · tap any to sample or open."
       } else {
         "You can save 'My Top Songs ${data.yearLabel}' directly from Song Stats or the final poster."
       },

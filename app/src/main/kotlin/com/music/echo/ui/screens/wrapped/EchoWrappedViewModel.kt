@@ -35,6 +35,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,14 +48,30 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 @HiltViewModel
 class EchoWrappedViewModel
-@Inject
-constructor(
+internal constructor(
   @ApplicationContext private val context: Context,
   val database: MusicDatabase,
   private val genresRepository: GenresRepository,
   private val tasteProfileProvider: TasteProfileProvider,
   private val podcastShowStore: PodcastShowStore,
+  private val nowProvider: () -> LocalDateTime,
 ) : ViewModel() {
+
+  @Inject
+  constructor(
+    @ApplicationContext context: Context,
+    database: MusicDatabase,
+    genresRepository: GenresRepository,
+    tasteProfileProvider: TasteProfileProvider,
+    podcastShowStore: PodcastShowStore,
+  ) : this(
+    context = context,
+    database = database,
+    genresRepository = genresRepository,
+    tasteProfileProvider = tasteProfileProvider,
+    podcastShowStore = podcastShowStore,
+    nowProvider = { LocalDateTime.now() },
+  )
 
   private val _selectedRange = MutableStateFlow(WrappedTimeRange.THIS_YEAR)
   val selectedRange: StateFlow<WrappedTimeRange> = _selectedRange.asStateFlow()
@@ -81,8 +98,18 @@ constructor(
   val listeningAgeGuessEvaluation: StateFlow<ListeningAgeGuessEvaluation?> =
     _listeningAgeGuessEvaluation.asStateFlow()
 
+  private var activeSampleToken: Long = 0L
+  private var activeSampleJob: Job? = null
+
   init {
     loadWrappedData(WrappedTimeRange.THIS_YEAR)
+  }
+
+  fun cancelPendingSamples() {
+    activeSampleToken++
+    activeSampleJob?.cancel()
+    activeSampleJob = null
+    _samplingGenre.value = null
   }
 
   fun setTimeRange(range: WrappedTimeRange) {
@@ -97,17 +124,23 @@ constructor(
   fun submitListeningAgeGuess(guess: ListeningAgeGuess) {
     val current = (_uiState.value as? WrappedUiState.Ready)?.data ?: return
     val prev = current.listeningAge.previousAge ?: return
+    val currentLabel =
+      if (current.timeRange == WrappedTimeRange.ALL_TIME) "All-Time" else current.yearLabel
     _listeningAgeGuessEvaluation.value =
       WrappedAnalytics.evaluateListeningAgeGuess(
         guess = guess,
         actualAge = current.listeningAge.age,
         previousAge = prev,
+        currentPeriodLabel = currentLabel,
+        previousPeriodLabel = current.listeningAge.previousYearLabel,
       )
   }
 
   fun sampleGenre(genre: WrappedGenreItem, playerConnection: PlayerConnection?) {
     if (playerConnection == null) return
-    viewModelScope.launch {
+    val token = ++activeSampleToken
+    activeSampleJob?.cancel()
+    activeSampleJob = viewModelScope.launch {
       if (_samplingGenre.value == genre.name && playerConnection.isPlaying.value) {
         playerConnection.pause()
         _samplingGenre.value = null
@@ -117,6 +150,7 @@ constructor(
       _samplingGenre.value = genre.name
       val localSong = genre.sampleSong
       if (localSong != null) {
+        if (token != activeSampleToken) return@launch
         _samplingTrackLabel.value = "${localSong.title} · ${localSong.artistsText}"
         playerConnection.playQueue(
           YouTubeQueue(
@@ -138,6 +172,7 @@ constructor(
               ?.firstOrNull()
           }
         }
+      if (token != activeSampleToken) return@launch
       if (searched != null) {
         _samplingTrackLabel.value =
           "${searched.title} · ${searched.artists.joinToString(", ") { it.name }}"
@@ -156,6 +191,9 @@ constructor(
 
   fun sampleSong(song: Song, playerConnection: PlayerConnection?) {
     if (playerConnection == null) return
+    activeSampleToken++
+    activeSampleJob?.cancel()
+    activeSampleJob = null
     _samplingGenre.value = null
     _samplingTrackLabel.value = "${song.title} · ${song.artistsText}"
     playerConnection.playQueue(
@@ -168,10 +206,20 @@ constructor(
 
   fun sampleSongById(songId: String, title: String, playerConnection: PlayerConnection?) {
     if (playerConnection == null || songId.isBlank()) return
-    viewModelScope.launch {
+    val token = ++activeSampleToken
+    activeSampleJob?.cancel()
+    activeSampleJob = viewModelScope.launch {
       val dbSong = withContext(Dispatchers.IO) { database.getSongById(songId) }
+      if (token != activeSampleToken) return@launch
       if (dbSong != null) {
-        sampleSong(dbSong, playerConnection)
+        _samplingGenre.value = null
+        _samplingTrackLabel.value = "${dbSong.title} · ${dbSong.artistsText}"
+        playerConnection.playQueue(
+          YouTubeQueue(
+            endpoint = WatchEndpoint(dbSong.id),
+            preloadItem = dbSong.toMediaMetadata(),
+          ),
+        )
       } else {
         _samplingGenre.value = null
         _samplingTrackLabel.value = title
@@ -182,9 +230,10 @@ constructor(
 
   fun loadWrappedData(range: WrappedTimeRange) {
     viewModelScope.launch(Dispatchers.IO) {
+      val loadClearEpoch = WrappedHistoryStore.currentClearEpoch()
       _uiState.value = WrappedUiState.Loading
 
-      val now = LocalDateTime.now()
+      val now = nowProvider()
       val (fromTimeStamp, toTimeStamp, yearLabel, referenceYear) = computeRangeBounds(range, now)
 
       val uniqueSongsCount = database.getUniqueSongCountInRange(fromTimeStamp, toTimeStamp).first()
@@ -346,21 +395,13 @@ constructor(
         )
       }
 
-      // Slide 9: Top Playlists
+      // Slide 9: Top Playlists (strictly within the active range; never substitute lifetime stats)
       val podcastIds = podcastShowStore.ids.value
-      val playedPlaylists =
+      val playlistRows =
         database
           .mostPlayedPlaylistsInRange(fromTimeStamp, toTimeStamp, limit = 15)
           .first()
           .filterNot { it.playlistId in podcastIds || it.browseId in podcastIds }
-      val playlistRows =
-        if (playedPlaylists.isNotEmpty()) {
-          playedPlaylists
-        } else {
-          database.allPlaylistsWithStats(limit = 15).first().filterNot {
-            it.playlistId in podcastIds || it.browseId in podcastIds
-          }
-        }
       val allPlaylistMaps = database.allPlaylistSongMaps().first()
       val sampleSongByPlaylist = allPlaylistMaps.groupBy { it.playlistId }
       val top5Playlists =
@@ -458,12 +499,15 @@ constructor(
               if (totalPlayTimeMs > 0L) row.totalPlayTimeMs.toFloat() / totalPlayTimeMs.toFloat()
               else 0f
             val mins = row.totalPlayTimeMs / 60_000L
-            val fanPercentileLabel =
+            val sharePct = (artistShare * 100f).roundToInt().coerceIn(0, 100)
+            val shareText =
+              if (sharePct > 0) "$sharePct% of your listening" else "<1% of your listening"
+            val fanTierLabel =
               when {
-                artistShare >= 0.30f || mins >= 600L -> "Top 0.5% Superfan"
-                artistShare >= 0.15f || mins >= 240L -> "Top 2% Fan"
-                artistShare >= 0.08f || mins >= 90L -> "Top 5% Listener"
-                else -> "Top 15% Fan"
+                artistShare >= 0.30f || mins >= 600L -> "Headliner · $shareText"
+                artistShare >= 0.15f || mins >= 240L -> "Heavy Rotation · $shareText"
+                artistShare >= 0.08f || mins >= 90L -> "Core Favorite · $shareText"
+                else -> "In Rotation · $shareText"
               }
             val artistTopSong = topSongs.firstOrNull { song ->
               song.artists.any { it.id == row.artistId }
@@ -482,7 +526,7 @@ constructor(
               minutesListened = mins,
               uniqueSongsPlayed = row.uniqueSongsPlayed,
               isNewlyDiscovered = isNew,
-              fanPercentileLabel = fanPercentileLabel,
+              fanPercentileLabel = fanTierLabel,
               discoveredDateLabel = discDate,
               topSongForArtist = artistTopSong,
             )
@@ -496,7 +540,7 @@ constructor(
               minutesListened = mins,
               uniqueSongsPlayed = artist.songCount.coerceAtLeast(1),
               isNewlyDiscovered = false,
-              fanPercentileLabel = "Top Listener",
+              fanPercentileLabel = "In Rotation",
               topSongForArtist =
                 topSongs.firstOrNull { song -> song.artists.any { it.id == artist.id } },
             )
@@ -504,9 +548,9 @@ constructor(
         }
       val newArtistsDiscoveredCount =
         if (range == WrappedTimeRange.ALL_TIME) {
-          artistStatsRows.size
+          uniqueArtistsCount
         } else {
-          artistStatsRows.count { it.firstPlayedAt in fromTimeStamp..toTimeStamp }
+          database.countFirstPlayedArtistsInRange(fromTimeStamp, toTimeStamp).first()
         }
 
       val tradingCards = richArtists.mapIndexed { index, entry ->
@@ -524,7 +568,8 @@ constructor(
           minutesListened = entry.minutesListened,
           playCount = entry.playCount,
           uniqueSongsPlayed = entry.uniqueSongsPlayed,
-          signatureTrackTitle = entry.topSongForArtist?.title ?: (topSong?.title ?: "-"),
+          signatureTrackTitle =
+            entry.topSongForArtist?.title ?: "${entry.uniqueSongsPlayed} tracks in rotation",
           signatureTrackId = entry.topSongForArtist?.id,
           fanTierLabel = entry.fanPercentileLabel,
           rarityLabel =
@@ -559,7 +604,7 @@ constructor(
         TrackReleaseSignal(
           title = song.title,
           artistName = song.artistsText,
-          releaseYear = song.song.year ?: song.album?.year ?: song.song.date?.year,
+          releaseYear = resolveUsableReleaseYear(song, referenceYear),
           playTimeMs = weightMs,
         )
       }
@@ -729,7 +774,7 @@ constructor(
           podcastMinutes = totalPodcastMinutes,
           podcastMessage =
             if (topPod != null) {
-              "\"Thanks for hanging out with ${topPod.showName} for ${totalPodcastMinutes} minutes — see you on the next episode.\""
+              "\"Thanks for tuning into ${topPod.showName} (${totalPodcastMinutes}m tracked episode progress) — see you on the next episode.\""
             } else {
               "Ready for deeper stories next year? Explore podcast shows inside Echo Music whenever you want a break between tracks."
             },
@@ -783,6 +828,11 @@ constructor(
           thankYouNote = thankYouNote,
         )
 
+      if (WrappedHistoryStore.currentClearEpoch() != loadClearEpoch) {
+        _uiState.value = WrappedUiState.InsufficientData(songsPlayed = 0, minSongsRequired = 3)
+        return@launch
+      }
+
       if (range == WrappedTimeRange.THIS_YEAR) {
         WrappedHistoryStore.saveSnapshot(
           context = context,
@@ -797,6 +847,7 @@ constructor(
               soundStatusName = soundStatus.headline,
               savedAtMillis = System.currentTimeMillis(),
             ),
+          expectedClearEpoch = loadClearEpoch,
         )
       }
 
@@ -809,9 +860,20 @@ constructor(
         songsWithTime = songsWithTime,
         referenceYear = referenceYear,
         range = range,
+        loadClearEpoch = loadClearEpoch,
       )
     }
   }
+
+  private fun resolveUsableReleaseYear(
+    song: Song,
+    referenceYear: Int,
+    fallbackYear: Int? = null,
+  ): Int? =
+    listOf(song.song.year, song.album?.year, song.song.date?.year, fallbackYear).firstOrNull {
+      candidate ->
+      candidate != null && candidate in 1945..referenceYear
+    }
 
   private suspend fun computePreviousYearDbAge(currentYear: Int): Pair<Int, String>? {
     val prevYear = currentYear - 1
@@ -826,7 +888,7 @@ constructor(
       TrackReleaseSignal(
         title = s.title,
         artistName = s.artistsText,
-        releaseYear = s.song.year ?: s.album?.year ?: s.song.date?.year,
+        releaseYear = resolveUsableReleaseYear(s, prevYear),
         playTimeMs = w.coerceAtLeast(30_000L),
       )
     }
@@ -860,13 +922,15 @@ constructor(
     songsWithTime: List<Pair<Song, Long>>,
     referenceYear: Int,
     range: WrappedTimeRange,
+    loadClearEpoch: Long,
   ) {
-    val missing = topSongs.filter { it.song.year == null && it.album?.year == null }.take(5)
+    val missing = topSongs.filter { resolveUsableReleaseYear(it, referenceYear) == null }.take(5)
     if (missing.isEmpty()) return
 
-    val discoveredYears = mutableMapOf<String, Int>()
+    val verifiedYears = mutableMapOf<String, Int>()
+    val estimatedUploadYears = mutableMapOf<String, Int>()
     for (song in missing) {
-      val resolvedYear =
+      val (verifiedYear, uploadYear) =
         withTimeoutOrNull(1800L) {
           val albumYear =
             song.song.albumId?.let { albumId ->
@@ -874,29 +938,41 @@ constructor(
             }
           if (albumYear != null && albumYear in 1945..referenceYear) {
             song.song.albumId?.let { database.updateAlbumYearIfMissing(it, albumYear) }
-            albumYear
+            albumYear to null
           } else {
             val mediaInfo = YouTube.getMediaInfo(song.id).getOrNull()
-            mediaInfo?.uploadDate?.let { raw ->
-              Regex("(19|20)\\d{2}").find(raw)?.value?.toIntOrNull()?.takeIf {
-                it in 1945..referenceYear
+            val parsedUpload =
+              mediaInfo?.uploadDate?.let { raw ->
+                Regex("(19|20)\\d{2}").find(raw)?.value?.toIntOrNull()?.takeIf {
+                  it in 1945..referenceYear
+                }
               }
-            }
+            null to parsedUpload
           }
-        }
-      if (resolvedYear != null) {
-        database.updateSongYearIfMissing(song.id, resolvedYear)
-        discoveredYears[song.id] = resolvedYear
+        } ?: (null to null)
+
+      if (verifiedYear != null) {
+        database.updateSongYearIfMissing(song.id, verifiedYear)
+        verifiedYears[song.id] = verifiedYear
+      } else if (uploadYear != null) {
+        // Keep upload-year heuristics in memory only; never persist uploadDate as release year.
+        estimatedUploadYears[song.id] = uploadYear
       }
     }
 
-    if (discoveredYears.isEmpty()) return
+    if (verifiedYears.isEmpty() && estimatedUploadYears.isEmpty()) return
+    if (WrappedHistoryStore.currentClearEpoch() != loadClearEpoch) return
+
     val refreshedSignals = songsWithTime.map { (song, weightMs) ->
       TrackReleaseSignal(
         title = song.title,
         artistName = song.artistsText,
         releaseYear =
-          song.song.year ?: song.album?.year ?: song.song.date?.year ?: discoveredYears[song.id],
+          resolveUsableReleaseYear(
+            song = song,
+            referenceYear = referenceYear,
+            fallbackYear = verifiedYears[song.id] ?: estimatedUploadYears[song.id],
+          ),
         playTimeMs = weightMs,
       )
     }
@@ -909,7 +985,11 @@ constructor(
         fallbackGenres = wrappedData.top5Genres.map { it.name },
       )
     val latest = (_uiState.value as? WrappedUiState.Ready)?.data ?: return
-    if (latest.timeRange == wrappedData.timeRange && _listeningAgeGuessEvaluation.value == null) {
+    if (
+      latest.timeRange == wrappedData.timeRange &&
+        _listeningAgeGuessEvaluation.value == null &&
+        WrappedHistoryStore.currentClearEpoch() == loadClearEpoch
+    ) {
       _uiState.value = WrappedUiState.Ready(latest.copy(listeningAge = updatedAge))
       if (range == WrappedTimeRange.THIS_YEAR) {
         WrappedHistoryStore.saveSnapshot(
@@ -925,6 +1005,7 @@ constructor(
               soundStatusName = latest.soundStatus.headline,
               savedAtMillis = System.currentTimeMillis(),
             ),
+          expectedClearEpoch = loadClearEpoch,
         )
       }
     }
@@ -936,26 +1017,31 @@ constructor(
 
     viewModelScope.launch(Dispatchers.IO) {
       try {
+        val now = nowProvider()
         val playlistName = "My Top Songs ${data.yearLabel}"
         val coverUrl = data.topSong?.thumbnailUrl ?: data.top5Songs.firstOrNull()?.thumbnailUrl
         val playlistEntity =
           PlaylistEntity(
             name = playlistName,
             thumbnailUrl = coverUrl,
-            bookmarkedAt = LocalDateTime.now(),
+            bookmarkedAt = now,
             isLocal = true,
             isEditable = true,
           )
         database.insert(playlistEntity)
         val playlistId = playlistEntity.id
 
-        val (fromMs, toMs, _, _) = computeRangeBounds(data.timeRange, LocalDateTime.now())
+        val (fromMs, toMs, _, _) = computeRangeBounds(data.timeRange, now)
+        val prefs: Preferences? =
+          withTimeoutOrNull(1000L) { runCatching { context.dataStore.data.first() }.getOrNull() }
+        val hideVideoSongs = runCatching { prefs?.get(HideVideoSongsKey) }.getOrNull() ?: false
         val songsToInsert =
           database
             .mostPlayedSongs(
               fromTimeStamp = fromMs,
               limit = 50,
               toTimeStamp = toMs,
+              hideVideoSongs = hideVideoSongs,
             )
             .first()
             .ifEmpty { data.top5Songs }
@@ -966,9 +1052,11 @@ constructor(
           )
         }
 
-        _savedPlaylistId.value = playlistId
-        _playlistSaved.value = true
         _isPlaylistSaving.value = false
+        if (_selectedRange.value == data.timeRange) {
+          _savedPlaylistId.value = playlistId
+          _playlistSaved.value = true
+        }
         withContext(Dispatchers.Main) {
           onComplete(true)
         }
