@@ -1,6 +1,7 @@
 package echo.music.iad1tya.playback
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -470,6 +471,8 @@ class PlayerConnection(
         lanSync.previousRemote()
         return
       }
+      // A Next still fading out happens first, so it can't run after this and undo it.
+      service.settlePendingSkip()
 
       if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
         player.seekTo(0)
@@ -481,8 +484,7 @@ class PlayerConnection(
         player.playWhenReady = true
         onRestartSong?.invoke()
       } else {
-
-        service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
+        fadeToPreviousItem()
         if (
           player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
         ) {
@@ -493,6 +495,18 @@ class PlayerConnection(
       }
     } catch (e: Exception) {
       Timber.tag(TAG).e(e, "Error in seekToPrevious")
+    }
+  }
+
+  /**
+   * Fades to the previous song, picked now: the song ending on its own during the short fade-out
+   * must not move the queue on and change where Previous lands.
+   */
+  private fun fadeToPreviousItem() {
+    val target = player.previousMediaItemIndex
+    val sameSong = target == C.INDEX_UNSET || target == player.currentMediaItemIndex
+    service.runWithSkipFade(towardNext = false) {
+      if (sameSong) player.seekToPreviousMediaItem() else player.seekToDefaultPosition(target)
     }
   }
 
@@ -507,8 +521,9 @@ class PlayerConnection(
         lanSync.previousRemote()
         return
       }
+      service.settlePendingSkip()
       if (!player.hasPreviousMediaItem()) return
-      service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
+      fadeToPreviousItem()
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }

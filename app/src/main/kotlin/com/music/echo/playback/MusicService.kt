@@ -320,8 +320,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /** "Smooth transition on manual skip": only effective while crossfade itself is on. */
   private var crossfadeManualSkip = false
   private var skipFadeJob: Job? = null
-  /** True while a fade-out is running and its skip has not happened yet. */
-  private var skipFadePending = false
+  /** The skip waiting on a running fade-out; null once it ran or was dropped. */
+  private var pendingSkip: (() -> Unit)? = null
   /** Whether the pending skip goes forward, and the song it is expected to land on. */
   private var skipFadePendingNext = false
   private var skipFadePendingTarget = C.INDEX_UNSET
@@ -970,7 +970,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaSession =
       MediaLibrarySession.Builder(
           this,
-          SessionArtworkPlayer(this, player, sessionLyricInfo, ::runWithSkipFade),
+          SessionArtworkPlayer(
+            this,
+            player,
+            sessionLyricInfo,
+            ::runWithSkipFade,
+            ::settlePendingSkip,
+          ),
           mediaLibrarySessionCallback,
         )
         .setSessionActivity(
@@ -3496,14 +3502,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   ) {
     // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
     if (!inOwnSkip) {
-      val skipPending = skipFadePending && skipFadeJob?.isActive == true
+      val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
       when (reason) {
         Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
         Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> {
           if (skipPending) {
             // The user picked another song while a skip was fading out: drop that pending skip
             // so the chosen song plays instead of being skipped past.
-            skipFadePending = false
+            pendingSkip = null
             fadeInAfterSkip()
           } else if (
             reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && isManualSkipFadeEnabled()
@@ -3521,7 +3527,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           ) {
             // The song ended on its own during the fade-out and already reached the song Next was
             // heading to: running the pending Next now would skip one more.
-            skipFadePending = false
+            pendingSkip = null
             fadeInAfterSkip()
           }
         }
@@ -6029,12 +6035,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * presses still skip every time).
    */
   fun runWithSkipFade(towardNext: Boolean, skip: () -> Unit) {
+    // A skip still waiting on its fade-out goes first, so this one starts from where it lands.
+    settlePendingSkip()
     if (!isManualSkipFadeEnabled() || !player.isPlaying || skipFadeJob?.isActive == true) {
       runOwnSkip(skip)
       if (isManualSkipFadeEnabled() && skipFadeJob?.isActive != true) fadeInAfterSkip()
       return
     }
-    skipFadePending = true
+    pendingSkip = skip
     skipFadePendingNext = towardNext
     skipFadePendingTarget = if (towardNext) player.nextMediaItemIndex else C.INDEX_UNSET
     skipFadeJob = scope.launch {
@@ -6049,17 +6057,31 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       } finally {
         // Never leave the old song silent if this was cancelled before the skip.
         if (!isActive) {
-          skipFadePending = false
+          if (pendingSkip === skip) pendingSkip = null
           player.volume = skipFadeTargetVolume()
         }
       }
-      skipFadePending = false
+      pendingSkip = null
       runOwnSkip(skip)
       // Crossfade was held off during the fade; re-arm it for whatever is playing now (track
       // changes re-arm it too, this covers a skip that had nowhere to go).
       scheduleCrossfade()
       awaitPlayingThenFadeIn()
     }
+  }
+
+  /**
+   * Runs a skip still waiting on its fade-out right now, so a command that follows (Previous
+   * deciding whether to restart, another skip) sees where it lands and isn't undone by it later.
+   */
+  fun settlePendingSkip() {
+    val skip = pendingSkip ?: return
+    pendingSkip = null
+    if (skipFadeJob?.isActive != true) return
+    skipFadeJob?.cancel()
+    runOwnSkip(skip)
+    scheduleCrossfade()
+    fadeInAfterSkip()
   }
 
   /** Runs [skip] marked as ours, so the transition it causes isn't taken for a queue pick. */
@@ -6729,7 +6751,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     sleepTimer.player = player
 
     try {
-      (mediaSession as MediaSession).player = SessionArtworkPlayer(this, player, sessionLyricInfo, ::runWithSkipFade)
+      (mediaSession as MediaSession).player =
+        SessionArtworkPlayer(
+          this,
+          player,
+          sessionLyricInfo,
+          ::runWithSkipFade,
+          ::settlePendingSkip,
+        )
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
