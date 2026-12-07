@@ -31,6 +31,7 @@
     "Spotify: resolve login failures and session expiration using Vivi Music's mobile user-agent WebView flow, resilient nuance caching with GitHub Gist API fallback, server-time offset fallback, and automatic anonymous token recovery (#854, #884)",
     "Playback: a failing lossless addon stream plays from YouTube without a player error or a closed Android Auto player; songs no longer drift to Opus after a 429 or on a slow measure, beat analysis no longer pulls FLACs from the addon host, and a song still loading after 8 s plays from YouTube",
     "Playback: addon lookups drop credits and video labels, try the title alone, and no longer serve live, acoustic or remixed takes for the studio song; the FLAC quality label always shows the sample rate",
+    "Playback: the built-in Monochrome and JioSaavn sources pick the right song among their search results, instead of the first result, which was often a live take, a remix or another artist's song",
     "Video mode: play only an official video of the song, never another song's video, a trailer or a fan upload",
     "Search: show podcasts, episodes, playlists and YouTube Music mixes among the suggestions, as YouTube Music does",
     "Artist page: the artist's video, or the Apple Music motion art of a top song, plays behind the photo instead of in a small square next to the name, with a chip naming the song; no more stretched YouTube clips, and a lighter fade over the header",

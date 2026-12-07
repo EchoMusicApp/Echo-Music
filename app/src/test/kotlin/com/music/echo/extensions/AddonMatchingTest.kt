@@ -171,4 +171,39 @@ class AddonMatchingTest {
       manager.selectBestMatch(tracks, "Immortale", "Sfera Ebbasta, Guè", durationMs = null)
     assertEquals("Immortale (feat. Sfera Ebbasta)", match?.title)
   }
+
+  @Test
+  fun builtInSource_namesakeByAnotherArtist_isNotServed() {
+    // JioSaavn's first answer to "Immortale Guè": another artist's song.
+    val match =
+      manager.pickTrack(
+        listOf(track("Altum", "Immørtale", 399)),
+        title = "Immortale",
+        artist = "Guè",
+        durationMs = 200_000L,
+      )
+    assertNull(match)
+  }
+
+  @Test
+  fun builtInSource_picksTheSongAmongItsResults() {
+    // Monochrome's answer: the song first, then namesakes.
+    val match =
+      manager.pickTrack(
+        listOf(
+          track("Immortal Rites", "Morbid Angel", 243),
+          track("Immortale", "Julia Wolf", 90),
+          track("Immortale (feat. Sfera Ebbasta)", "Guè, Sfera Ebbasta", 200),
+        ),
+        title = "Immortale",
+        artist = "Guè",
+        durationMs = 200_000L,
+      )
+    assertEquals("Immortale (feat. Sfera Ebbasta)", match?.title)
+  }
+
+  @Test
+  fun builtInSource_searchesTheTitleWithoutCredits() {
+    assertEquals("Immortale Guè", manager.searchQueryFor("Immortale (feat. Sfera Ebbasta)", "Guè"))
+  }
 }

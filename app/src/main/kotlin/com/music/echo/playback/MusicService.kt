@@ -5480,6 +5480,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                       artist = knownArtist,
                       enableMonochrome = dataStore.get(MonochromeSourceEnabledKey, false),
                       enableJioSaavn = dataStore.get(JioSaavnSourceEnabledKey, false),
+                      query = extensionManager.searchQueryFor(knownTitle, knownArtist),
+                      pick = { extensionManager.pickTrack(it, knownTitle.orEmpty(), knownArtist.orEmpty(), knownDuration) },
                     )
                 } finally {
                   pendingAddonLookups.remove(mediaId)
@@ -6248,6 +6250,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 artist = knownArtist,
                 enableMonochrome = monoEnabled,
                 enableJioSaavn = saavnEnabled,
+                query = extensionManager.searchQueryFor(knownTitle, knownArtist),
+                pick = { extensionManager.pickTrack(it, knownTitle.orEmpty(), knownArtist.orEmpty(), knownDuration) },
               )
           if (!isPreferredAddonGenerationCurrent(resolutionGeneration)) return@withContext null
           if (extensionStream != null) return@withContext extensionStream.url
@@ -7525,6 +7529,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                       artist = addonArtist,
                       enableMonochrome = monoPreload,
                       enableJioSaavn = saavnPreload,
+                      query = extensionManager.searchQueryFor(addonTitle, addonArtist),
+                      pick = { extensionManager.pickTrack(it, addonTitle.orEmpty(), addonArtist.orEmpty(), addonDuration) },
                     )
               }
 

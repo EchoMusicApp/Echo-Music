@@ -224,6 +224,19 @@ class ExtensionManager @Inject constructor(
      * and the shorter is at least [MIN_TOKEN_MATCH_LEN] characters. Duration only
      * breaks ties among otherwise equivalent candidates.
      */
+    /**
+     * The song among another source's search results, chosen as addon matches are: the built-in
+     * lossless sources took their first result, which was often another song.
+     */
+    fun pickTrack(tracks: List<AddonTrack>, title: String, artist: String, durationMs: Long?): AddonTrack? =
+        selectBestMatch(tracks, title, artist, durationMs)
+
+    /** What another source is searched for: the title without credits or video labels, then the artist. */
+    fun searchQueryFor(title: String?, artist: String?): String =
+        listOf(cleanTitleForSearch(title.orEmpty()).trim(), artist.orEmpty().trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+
     @androidx.annotation.VisibleForTesting
     internal fun selectBestMatch(
         tracks: List<AddonTrack>,
