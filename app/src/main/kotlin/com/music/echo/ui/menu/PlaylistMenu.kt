@@ -407,7 +407,9 @@ fun PlaylistMenu(
                     type = "text/plain"
                     putExtra(
                       Intent.EXTRA_TEXT,
-                      "https://share.echomusic.fun/playlist?list=${dbPlaylist?.playlist?.browseId}",
+                      dbPlaylist?.playlist?.browseId?.let {
+                        "https://share.echomusic.fun/playlist?list=$it"
+                      } ?: songs.joinToString("\n") { it.title },
                     )
                   }
                 context.startActivity(Intent.createChooser(intent, null))
