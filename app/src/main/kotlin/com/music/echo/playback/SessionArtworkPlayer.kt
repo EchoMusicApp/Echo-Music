@@ -146,9 +146,15 @@ class SessionArtworkPlayer(
         seekRecoveringFromError { super.seekToPrevious() }
       toPreviousItem -> fadeToPreviousItem()
       else -> {
+        // Restart this song, found again by its id after the wait in case the queue was reordered.
+        // If it was removed meanwhile, playback has already moved on to another song: leave that.
         val current = currentMediaItemIndex
+        val currentId = wrappedPlayer.getMediaItemAt(current).mediaId
         withSkipFade(towardNext = false) {
-          seekRecoveringFromError { super.seekTo(current, 0L) }
+          seekRecoveringFromError {
+            val index = wrappedPlayer.queueIndexOf(currentId, current)
+            if (index != C.INDEX_UNSET) super.seekTo(index, 0L)
+          }
         }
       }
     }
