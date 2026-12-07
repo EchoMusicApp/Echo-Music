@@ -445,7 +445,7 @@ class PlayerConnection(
         lanSync.nextRemote()
         return
       }
-      player.seekToNext()
+      service.runWithSkipFade { player.seekToNext() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
@@ -482,7 +482,7 @@ class PlayerConnection(
         onRestartSong?.invoke()
       } else {
 
-        player.seekToPreviousMediaItem()
+        service.runWithSkipFade { player.seekToPreviousMediaItem() }
         if (
           player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
         ) {

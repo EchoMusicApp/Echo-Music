@@ -93,6 +93,7 @@ import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
+import echo.music.iad1tya.constants.CrossfadeManualSkipKey
 import echo.music.iad1tya.constants.CrossfadeGaplessKey
 import echo.music.iad1tya.constants.CrossmixLengthKey
 import echo.music.iad1tya.playback.smart.CrossmixLength
@@ -316,6 +317,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   @Volatile private var isBitPerfectEnabled = false
 
   private var crossfadeEnabled = false
+  /** "Smooth transition on manual skip": only effective while crossfade itself is on. */
+  private var crossfadeManualSkip = false
+  private var skipFadeJob: Job? = null
   private var crossfadeDuration = 5000f
   private var crossfadeGapless = true
   private var crossfadeTriggerJob: Job? = null
@@ -959,7 +963,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaSession =
       MediaLibrarySession.Builder(
           this,
-          SessionArtworkPlayer(this, player, sessionLyricInfo),
+          SessionArtworkPlayer(this, player, sessionLyricInfo, ::runWithSkipFade),
           mediaLibrarySessionCallback,
         )
         .setSessionActivity(
@@ -1235,6 +1239,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     combine(playerVolume, isMuted) { volume, muted -> if (muted) 0f else volume }
       .collectLatest(scope) { player.volume = it }
+
+    dataStore.data
+      .map { it[CrossfadeManualSkipKey] ?: false }
+      .distinctUntilChanged()
+      .collect(scope) { crossfadeManualSkip = it }
 
     currentSong.debounce(1000).collect(scope) { song ->
       updateNotification()
@@ -3478,6 +3487,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    // A manual jump to another song (e.g. tapping it in the queue) fades the new song in.
+    // Skips made through runWithSkipFade already started their own fade.
+    if (
+      reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+        isManualSkipFadeEnabled() &&
+        skipFadeJob?.isActive != true
+    ) {
+      fadeInAfterSkip()
+    }
     cutoffGuard.onTrackChanged(mediaItem?.mediaId)
     val prevItem = trackedMediaItem
     resumePodcastPosition(mediaItem, prevItem, reason)
@@ -5957,6 +5975,76 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return pair.currentId == plan.currentId && pair.nextId == plan.nextId
   }
 
+  private fun isManualSkipFadeEnabled(): Boolean =
+    crossfadeEnabled &&
+      crossfadeManualSkip &&
+      !isCrossfading.value &&
+      castConnectionHandler?.isCasting?.value != true
+
+  /** The volume the player should be at right now (mute and focus ducking included). */
+  private fun skipFadeTargetVolume(): Float =
+    when {
+      isMuted.value -> 0f
+      lastAudioFocusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+        playerVolume.value * 0.2f
+      else -> playerVolume.value
+    }
+
+  /**
+   * Runs a manual skip (Next/Previous) with a short fade: the current song fades out quickly,
+   * then [skip] runs and the next song fades in once it is actually playing. Unlike the end-of-song
+   * crossfade there is no overlap, so the skip still responds immediately. Falls back to a plain
+   * skip when the option is off, nothing is playing, or a fade is already in progress (so repeated
+   * presses still skip every time).
+   */
+  fun runWithSkipFade(skip: () -> Unit) {
+    if (!isManualSkipFadeEnabled() || !player.isPlaying || skipFadeJob?.isActive == true) {
+      skip()
+      if (isManualSkipFadeEnabled() && skipFadeJob?.isActive != true) fadeInAfterSkip()
+      return
+    }
+    skipFadeJob = scope.launch {
+      val start = player.volume
+      try {
+        for (step in 1..SKIP_FADE_STEPS) {
+          player.volume = start * (1f - step.toFloat() / SKIP_FADE_STEPS)
+          delay(SKIP_FADE_OUT_MS / SKIP_FADE_STEPS)
+        }
+      } finally {
+        // Never leave the old song silent if this was cancelled before the skip.
+        if (!isActive) player.volume = skipFadeTargetVolume()
+      }
+      skip()
+      awaitPlayingThenFadeIn()
+    }
+  }
+
+  private fun fadeInAfterSkip() {
+    skipFadeJob?.cancel()
+    skipFadeJob = scope.launch { awaitPlayingThenFadeIn() }
+  }
+
+  /** Holds the new song silent until it really plays, then ramps up; always restores volume. */
+  private suspend fun awaitPlayingThenFadeIn() {
+    try {
+      player.volume = 0f
+      var waited = 0L
+      while (
+        !(player.isPlaying && player.playbackState == Player.STATE_READY) &&
+          waited < SKIP_FADE_MAX_WAIT_MS
+      ) {
+        delay(50L)
+        waited += 50L
+      }
+      for (step in 1..SKIP_FADE_STEPS) {
+        player.volume = skipFadeTargetVolume() * step / SKIP_FADE_STEPS
+        delay(SKIP_FADE_IN_MS / SKIP_FADE_STEPS)
+      }
+    } finally {
+      player.volume = skipFadeTargetVolume()
+    }
+  }
+
   private fun scheduleCrossfade() {
     crossfadeTriggerJob?.cancel()
     crossfadeTriggerJob = null
@@ -6574,7 +6662,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     sleepTimer.player = player
 
     try {
-      (mediaSession as MediaSession).player = SessionArtworkPlayer(this, player, sessionLyricInfo)
+      (mediaSession as MediaSession).player = SessionArtworkPlayer(this, player, sessionLyricInfo, ::runWithSkipFade)
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
@@ -6740,6 +6828,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     /** Songs left in a page-less queue at which related songs are appended. */
     private const val QUEUE_EXTEND_THRESHOLD = 3
+    private const val SKIP_FADE_OUT_MS = 250L
+    private const val SKIP_FADE_IN_MS = 500L
+    private const val SKIP_FADE_STEPS = 10
+    private const val SKIP_FADE_MAX_WAIT_MS = 5_000L
     /** Throughput from which an addon's lossless stream is used (FLAC averages ~1 Mbit/s). */
     private const val LOSSLESS_MIN_BITRATE = 3_000_000L
     /** Below this, "Auto" takes YouTube's low quality. */

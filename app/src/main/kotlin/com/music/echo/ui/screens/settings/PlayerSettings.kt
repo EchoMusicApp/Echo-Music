@@ -48,6 +48,7 @@ import echo.music.iad1tya.constants.AutoplayOnAutomotiveConnectKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
 import echo.music.iad1tya.constants.CrossfadeGaplessKey
+import echo.music.iad1tya.constants.CrossfadeManualSkipKey
 import echo.music.iad1tya.constants.CrossmixLengthKey
 import echo.music.iad1tya.constants.CrossmixStuntsKey
 import echo.music.iad1tya.constants.CrossmixStyleKey
@@ -121,6 +122,8 @@ fun PlayerSettings(
     rememberPreference(AutomixDebugOverlayKey, defaultValue = false)
   val (crossfadeGapless, onCrossfadeGaplessChange) =
     rememberPreference(CrossfadeGaplessKey, defaultValue = true)
+  val (crossfadeManualSkip, onCrossfadeManualSkipChange) =
+    rememberPreference(CrossfadeManualSkipKey, defaultValue = false)
   val (crossmixStyleName, onCrossmixStyleChange) =
     rememberPreference(CrossmixStyleKey, defaultValue = CrossmixStyle.AUTO.name)
   val (crossmixLengthName, onCrossmixLengthChange) =
@@ -725,6 +728,31 @@ fun PlayerSettings(
                   )
                 },
                 onClick = { onCrossfadeGaplessChange(!crossfadeGapless) },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                isHighlighted = (highlightKey == stringResource(R.string.crossfade_manual_skip)),
+                icon = painterResource(R.drawable.skip_next),
+                title = { Text(stringResource(R.string.crossfade_manual_skip)) },
+                description = { Text(stringResource(R.string.crossfade_manual_skip_desc)) },
+                trailingContent = {
+                  Switch(
+                    checked = crossfadeManualSkip,
+                    onCheckedChange = onCrossfadeManualSkipChange,
+                    thumbContent = {
+                      Icon(
+                        painter =
+                          painterResource(
+                            id = if (crossfadeManualSkip) R.drawable.check else R.drawable.close,
+                          ),
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                      )
+                    },
+                  )
+                },
+                onClick = { onCrossfadeManualSkipChange(!crossfadeManualSkip) },
               ),
             )
           }
