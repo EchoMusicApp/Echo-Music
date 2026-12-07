@@ -6030,16 +6030,17 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /**
    * Runs a manual skip (Next/Previous) with a short fade: the current song fades out quickly,
    * then [skip] runs and the next song fades in once it is actually playing. Unlike the end-of-song
-   * crossfade there is no overlap, so the skip still responds immediately. Falls back to a plain
-   * skip when the option is off, nothing is playing, or a fade is already in progress (so repeated
-   * presses still skip every time).
+   * crossfade there is no overlap, so the skip still responds immediately. Skips right away (no
+   * fade-out) when the option is off, nothing is playing, or a fade is already in progress, so
+   * repeated presses still skip every time; with the option on, the new song still fades in.
    */
   fun runWithSkipFade(towardNext: Boolean, skip: () -> Unit) {
     // A skip still waiting on its fade-out goes first, so this one starts from where it lands.
     settlePendingSkip()
     if (!isManualSkipFadeEnabled() || !player.isPlaying || skipFadeJob?.isActive == true) {
       runOwnSkip(skip)
-      if (isManualSkipFadeEnabled() && skipFadeJob?.isActive != true) fadeInAfterSkip()
+      // Restarts a running fade-in too, so this song gets its own wait and full ramp.
+      if (isManualSkipFadeEnabled()) fadeInAfterSkip()
       return
     }
     pendingSkip = skip

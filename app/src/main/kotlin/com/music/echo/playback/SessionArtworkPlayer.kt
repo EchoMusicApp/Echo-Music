@@ -23,6 +23,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import echo.music.iad1tya.R
 import echo.music.iad1tya.utils.AutomotiveArtwork.withAutomotiveArtworkUri
+import kotlin.math.abs
 
 /**
  * The player exposed through the [androidx.media3.session.MediaSession].
@@ -158,7 +159,10 @@ class SessionArtworkPlayer(
     fadeToPreviousItem()
   }
 
-  /** Fades to the previous song, picked now so the wait can't change where it lands. */
+  /**
+   * Fades to the previous song, picked now so the wait (the song ending on its own, the queue
+   * being edited) can't change where it lands.
+   */
   private fun fadeToPreviousItem() {
     val target = previousMediaItemIndex
     // No previous song, or it is this one again (repeat): keep the player's own handling.
@@ -166,9 +170,17 @@ class SessionArtworkPlayer(
       withSkipFade(towardNext = false) {
         seekRecoveringFromError { super.seekToPreviousMediaItem() }
       }
-    } else {
-      withSkipFade(towardNext = false) {
-        seekRecoveringFromError { super.seekToDefaultPosition(target) }
+      return
+    }
+    val targetId = wrappedPlayer.getMediaItemAt(target).mediaId
+    withSkipFade(towardNext = false) {
+      seekRecoveringFromError {
+        val index = wrappedPlayer.queueIndexOf(targetId, target)
+        when {
+          index != C.INDEX_UNSET -> super.seekToDefaultPosition(index)
+          // That song was removed meanwhile: go to whatever is before the current song now.
+          hasPreviousMediaItem() -> super.seekToPreviousMediaItem()
+        }
       }
     }
   }
@@ -373,4 +385,25 @@ class SessionArtworkPlayer(
   private companion object {
     const val SPOTIFY_ART_HTTPS_URI = "com.spotify.music.extra.ART_HTTPS_URI"
   }
+}
+
+/**
+ * Where the song [mediaId] is in the queue now: [expectedIndex] if it is still there, else the copy
+ * of it nearest to that spot (the queue was reordered), or [C.INDEX_UNSET] if it was removed.
+ */
+internal fun Player.queueIndexOf(mediaId: String, expectedIndex: Int): Int {
+  val count = mediaItemCount
+  if (expectedIndex in 0 until count && getMediaItemAt(expectedIndex).mediaId == mediaId) {
+    return expectedIndex
+  }
+  var best = C.INDEX_UNSET
+  for (i in 0 until count) {
+    if (
+      getMediaItemAt(i).mediaId == mediaId &&
+        (best == C.INDEX_UNSET || abs(i - expectedIndex) < abs(best - expectedIndex))
+    ) {
+      best = i
+    }
+  }
+  return best
 }

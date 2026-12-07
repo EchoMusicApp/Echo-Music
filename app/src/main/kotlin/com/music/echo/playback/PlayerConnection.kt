@@ -499,14 +499,23 @@ class PlayerConnection(
   }
 
   /**
-   * Fades to the previous song, picked now: the song ending on its own during the short fade-out
-   * must not move the queue on and change where Previous lands.
+   * Fades to the previous song, picked now: the song ending on its own or the queue being edited
+   * during the short fade-out must not change where Previous lands.
    */
   private fun fadeToPreviousItem() {
     val target = player.previousMediaItemIndex
-    val sameSong = target == C.INDEX_UNSET || target == player.currentMediaItemIndex
+    if (target == C.INDEX_UNSET || target == player.currentMediaItemIndex) {
+      service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
+      return
+    }
+    val targetId = player.getMediaItemAt(target).mediaId
     service.runWithSkipFade(towardNext = false) {
-      if (sameSong) player.seekToPreviousMediaItem() else player.seekToDefaultPosition(target)
+      val index = player.queueIndexOf(targetId, target)
+      when {
+        index != C.INDEX_UNSET -> player.seekToDefaultPosition(index)
+        // That song was removed meanwhile: go to whatever is before the current song now.
+        player.hasPreviousMediaItem() -> player.seekToPreviousMediaItem()
+      }
     }
   }
 
