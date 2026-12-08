@@ -654,6 +654,7 @@
     <string name="ai_provider_perplexity_help_desc">Configurer les paramètres IA pour visiter perplexity.ai/settings/api</string>
     <string name="ai_provider_requesty_help_desc">Configurer les paramètres IA pour visiter app.requesty.ai/api-keys</string>
     <string name="ai_provider_api_route_help_desc">Configurer les paramètres IA pour la clé API et le modèle API Route</string>
+    <string name="ai_provider_aimlapi_help_desc">Configurez les paramètres IA pour la clé AI/ML API et les réglages du modèle</string>
     <string name="ai_provider_xai_help_desc">Configurer les paramètres IA pour visiter console.x.ai</string>
     <string name="ai_setup_guide_desc">Configurer les paramètres IA pour les identifiants API</string>
     <string name="ai_target_language_desc">Configurer les paramètres IA pour la langue cible</string>

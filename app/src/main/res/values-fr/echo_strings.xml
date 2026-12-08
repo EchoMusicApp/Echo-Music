@@ -143,7 +143,7 @@
     <string name="login_settings">Paramètres de connexion</string>
     <string name="general_settings">Paramètres généraux</string>
 
-	    <string name="player_background_style">Style d\'arrière-plan du lecteur</string>
+	<string name="player_background_style">Style d\'arrière-plan du lecteur</string>
     <string name="player_background_solid">Uni</string>
     <string name="follow_theme">Suivre le thème</string>
     <string name="gradient">Dégradé</string>
@@ -250,7 +250,8 @@
     <string name="import_csv">Importer des playlists « csv »</string>
     <string name="playlist_add_local_to_synced_note">Remarque : l\'ajout de titres locaux à des playlists synchronisées ou distantes n\'est pas pris en charge. Toute autre combinaison est valide</string>
 
-    <string name="auto_download_on_like">Téléchargement automatique lors d\'un j\'aime</string>
+    <string name="auto_download_on_like">Télécharger automatiquement les titres aimés</string>
+	<string name="auto_download_on_listen">Télécharger automatiquement les titres fréquemment écoutés</string>
     <string name="spatial_audio">Audio spatial</string>
     <string name="spatial_audio_desc">Élargit les pistes stéréo pour une sensation plus immersive</string>
     <string name="audio_loudness_preset">Préréglage de volume</string>
@@ -261,13 +262,24 @@
     <string name="hide_from_home">Masquer de l\'accueil</string>
     <string name="unhide_from_home">Réafficher sur l\'accueil</string>
     <string name="hide_from_home_desc">Exclure ce titre des sélections rapides et de la reprise de lecture</string>
-    <string name="auto_download_on_like_desc">Télécharger automatiquement les titres lorsque vous les aimez</string>
+    <string name="auto_download_on_like_desc">Télécharger automatiquement un titre lorsque vous l\'aimez</string>
+	<string name="auto_download_on_listen_desc">Télécharger automatiquement les titres écoutés en entier au moins deux fois, lus au cours des 7 derniers jours et passés moins souvent qu\'écoutés en entier</string>
+	<string name="auto_download_limit">Limite de téléchargement automatique</string>
+	<string name="auto_download_limit_unlimited">Illimitée</string>
+	<string name="screen_off_volume_key_controls">Contrôle des pistes par touches de volume écran éteint</string>
+	<string name="screen_off_volume_key_controls_desc">Écran éteint, maintenez volume + pour le titre suivant ou volume - pour le titre précédent. Désactivez cette option pour conserver le fonctionnement de la touche muet ; elle est également ignorée automatiquement lorsqu\'un appareil externe doté d\'une touche muet est connecté</string>
+	<string name="auto_download_limit_unlimited_desc">Aucune limite pour les nouveaux téléchargements automatiques</string>
+	<string name="auto_download_limit_finite_desc">Limiter les nouveaux téléchargements automatiques à %d titres. Les téléchargements existants ne sont pas supprimés</string>
+	<plurals name="auto_download_limit_songs">
+		<item quantity="one">%d titre</item>
+		<item quantity="other">%d titres</item>
+	</plurals>
 
     <string name="swipe_sensitivity">Sensibilité du balayage du mini-lecteur</string>
     <string name="swipe_sensitivity_desc">Ajuster la sensibilité des gestes de balayage pour changer de titre</string>
     <string name="sensitivity_percentage">%1$d%%</string>
 
-	    <string name="clear_song_cache_dialog">  Voulez-vous vraiment vider tout le cache des titres ?</string>
+	<string name="clear_song_cache_dialog">  Voulez-vous vraiment vider tout le cache des titres ?</string>
     <string name="clear_image_cache_dialog">  Voulez-vous vraiment vider tout le cache des images ?</string>
     <string name="clear_downloads_dialog">  Voulez-vous vraiment supprimer tous les téléchargements ?</string>
     <string name="logout_dialog_title">Déconnexion</string>
