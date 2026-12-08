@@ -9,11 +9,8 @@
     "Player: automatically cache frequently played songs from listening history (2+ completed plays and activity in the last 7 days), with a configurable cap; manual downloads are excluded from the cap",
     "Home: simpler layout ordered like YouTube Music: filters first with Surprise me, shortcuts, YouTube Music's top sections, then personal ones; lighter section titles and song rows; community playlists off by default and the featured carousel switchable in Content settings",
     "Settings: new \"Collapse navigation bar while scrolling\" option under Liquid Glass settings (on by default) for the default bottom navigation bar; turn it off to keep that bar expanded while scrolling. The Apple style floating bar keeps its own shrink behavior",
-<<<<<<< HEAD
-    "Crossfade: new \"Smooth transition on manual skip\" option (off by default) that quickly fades out and in when you press Next/Previous or pick another song"
-=======
+    "Crossfade: new \"Smooth transition on manual skip\" option (off by default) that quickly fades out and in when you press Next/Previous or pick another song",
     "Echo Wrapped Redesign & Listening Age: 18-slide vertical story experience covering Intro Track, Total Minutes & habits, Listening Age (#1006) with returning-user guess-before-reveal, 6 Sound Statuses with custom Canvas art, interactive tap-to-sample Top 5 Genres, Top Songs & Top 3 Song Journeys with discovery dates, flippable Top Album Crate, Top Playlists, Podcast Stats, rich Artist Stats & shareable Top Artist Trading Cards, Listening Place, Year as a Book, multi-year Time Machine, month-by-month Listening Receipts across all categories, Artist/Podcast Thank You cards, and per-slide + summary poster sharing (#1010, #1006)"
->>>>>>> 7eca615b629892cdacb0281374b3b4b6a0d28ffd
   ],
   "bug_fixes": [
     "Queue: fix snackbar saying a song was removed from the playlist when swiping it out of the playback queue (#866)",
