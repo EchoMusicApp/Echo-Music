@@ -33,7 +33,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -204,7 +206,8 @@ class PlayerConnection(
 
   private val sponsorBlockRepository = SponsorBlockRepository()
   private var sponsorBlockJob: Job? = null
-  private val sponsorBlockSegments = MutableStateFlow<List<SponsorBlockSegment>>(emptyList())
+  private val sponsorBlockSegments =
+    MutableStateFlow(TrackSponsorBlockSegments(videoId = null, segments = emptyList()))
 
   init {
     try {
@@ -584,6 +587,7 @@ class PlayerConnection(
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId = null, segments = emptyList())
     mediaMetadata.value = mediaItem?.metadata ?: player.currentMetadata
     currentMediaItemIndex.value = player.currentMediaItemIndex
     currentWindowIndex.value = player.getCurrentQueueIndex()
@@ -659,12 +663,15 @@ class PlayerConnection(
         combine(mediaMetadata, sponsorBlockEnabledFlow) { metadata, enabled ->
             Pair(metadata, enabled)
           }
-          .collect { (metadata, enabled) ->
+          .distinctUntilChanged { old, new ->
+            old.first?.id == new.first?.id && old.second == new.second
+          }
+          .collectLatest { (metadata, enabled) ->
+            sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId = null, segments = emptyList())
             if (enabled && metadata != null) {
               val videoId = metadata.id
-              sponsorBlockSegments.value = sponsorBlockRepository.getSkipSegments(videoId)
-            } else {
-              sponsorBlockSegments.value = emptyList()
+              val fetched = sponsorBlockRepository.getSkipSegments(videoId)
+              sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId, fetched)
             }
           }
       }
@@ -673,17 +680,16 @@ class PlayerConnection(
         while (true) {
           if (player.isPlaying) {
             val currentSegments = sponsorBlockSegments.value
-            if (currentSegments.isNotEmpty()) {
-              val currentPosSec = player.currentPosition / 1000f
-              for (segment in currentSegments) {
-                if (currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
-                  Timber.d(
-                    "SponsorBlock: skipping segment ${segment.category} from ${segment.segment[0]} to ${segment.segment[1]}",
-                  )
-                  player.seekTo((segment.segment[1] * 1000).toLong())
-                  break
-                }
-              }
+            val currentMediaId = player.currentMediaItem?.mediaId
+            val targetMs =
+              findSponsorBlockSkipTargetMs(
+                trackSegments = currentSegments,
+                currentMediaId = currentMediaId,
+                currentPositionMs = player.currentPosition,
+              )
+            if (targetMs != null) {
+              Timber.d("SponsorBlock: seeking to ${targetMs}ms for $currentMediaId")
+              player.seekTo(targetMs)
             }
           }
           delay(500)
@@ -702,4 +708,25 @@ class PlayerConnection(
       Timber.tag(TAG).e(e, "Error during PlayerConnection disposal")
     }
   }
+}
+
+internal data class TrackSponsorBlockSegments(
+  val videoId: String?,
+  val segments: List<SponsorBlockSegment>,
+)
+
+internal fun findSponsorBlockSkipTargetMs(
+  trackSegments: TrackSponsorBlockSegments,
+  currentMediaId: String?,
+  currentPositionMs: Long,
+): Long? {
+  val segmentVideoId = trackSegments.videoId ?: return null
+  if (segmentVideoId != currentMediaId || trackSegments.segments.isEmpty()) return null
+  val currentPosSec = currentPositionMs / 1000f
+  for (segment in trackSegments.segments) {
+    if (segment.segment.size >= 2 && currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
+      return (segment.segment[1] * 1000).toLong()
+    }
+  }
+  return null
 }
