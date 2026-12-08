@@ -337,6 +337,9 @@
     <string name="crossfade_duration">Durée du fondu enchaîné</string>
     <string name="crossfade_gapless">Désactiver pour les albums sans blanc</string>
     <string name="crossfade_gapless_desc">Ne pas appliquer de fondu enchaîné si l\'album est sans blanc</string>
+	<string name="crossfade_manual_skip">Transition fluide lors du passage manuel</string>
+	<string name="crossfade_manual_skip_desc">Applique un fondu rapide en sortie et en entrée lorsque vous appuyez sur Suivant ou Précédent ou que vous choisissez un autre titre, au lieu de couper brusquement</string>
+	<string name="crossfade_manual_skip_requires_crossfade">Activez le fondu enchaîné ci-dessus pour utiliser cette option</string>
     <string name="automix">Automix (Bêta)</string>
     <string name="automixing">Automix en cours</string>
     <string name="automix_debug">Superposition de débogage Automix</string>
