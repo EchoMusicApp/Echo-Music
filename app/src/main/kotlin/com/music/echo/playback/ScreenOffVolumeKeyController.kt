@@ -1,8 +1,12 @@
 package echo.music.iad1tya.playback
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -30,9 +34,11 @@ import timber.log.Timber
  *
  * Taking over volume routing has a cost: Android drops the mute key
  * (ADJUST_TOGGLE_MUTE) for remote-playback sessions before it reaches the
- * VolumeProvider, so it can't be handled here. Interception is therefore
- * skipped while an external device with a mute key is connected, and users
- * can turn the feature off entirely with [setUserEnabled].
+ * VolumeProvider, so it can't be handled here, and activating a remote-playback
+ * session without metadata takes over Bluetooth AVRCP / car head-unit routing.
+ * Interception is therefore skipped while an external device with a mute key or
+ * a Bluetooth/car audio output is connected, and users can turn the feature off
+ * entirely with [setUserEnabled].
  */
 internal class ScreenOffVolumeKeyController(
   context: Context,
@@ -65,6 +71,7 @@ internal class ScreenOffVolumeKeyController(
   private val powerManager = requireNotNull(appContext.getSystemService(PowerManager::class.java))
   private val handler = Handler(Looper.getMainLooper())
   private val inputManager = appContext.getSystemService(InputManager::class.java)
+  private val uiModeManager = appContext.getSystemService(UiModeManager::class.java)
 
   private var enabled = false
   private var pressedDirection = 0
@@ -88,8 +95,17 @@ internal class ScreenOffVolumeKeyController(
       override fun onInputDeviceChanged(deviceId: Int) = reevaluate()
     }
 
+  /** Re-evaluates interception when a Bluetooth or car audio route connects or disconnects. */
+  private val audioDeviceCallback =
+    object : AudioDeviceCallback() {
+      override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = reevaluate()
+
+      override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = reevaluate()
+    }
+
   init {
     inputManager?.registerInputDeviceListener(inputDeviceListener, handler)
+    audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
   }
 
   private val volumeProvider =
@@ -206,6 +222,15 @@ internal class ScreenOffVolumeKeyController(
     }.getOrDefault(false)
   }
 
+  private fun hasBluetoothOrCarAudioRoute(): Boolean {
+    if (uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_CAR) return true
+    return runCatching {
+      audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
+        device.isSink && isBluetoothAudioDeviceType(device.type)
+      }
+    }.getOrDefault(false)
+  }
+
   fun update(
     playWhenReady: Boolean,
     playbackState: Int,
@@ -221,10 +246,16 @@ internal class ScreenOffVolumeKeyController(
     // dropped if playback then pauses, ends or goes idle; READY/BUFFERING updates keep it.
     if (!playbackActive) cancelPendingPlayPauseToggle()
 
-    // Remote playback would drop the mute key, so don't take over volume routing when the user
-    // turned the feature off or a connected device has a mute key.
+    // Remote playback drops the mute key and hijacks Bluetooth AVRCP / car head-unit displays,
+    // so keep the main MediaLibrarySession in charge when those routes or settings apply.
     val shouldIntercept =
-      playbackActive && !powerManager.isInteractive && userEnabled && !hasExternalMuteKey()
+      shouldInterceptScreenOffVolumeKeys(
+        playbackActive = playbackActive,
+        isInteractive = powerManager.isInteractive,
+        userEnabled = userEnabled,
+        hasExternalMuteKey = hasExternalMuteKey(),
+        hasBluetoothOrCarAudio = hasBluetoothOrCarAudioRoute(),
+      )
     if (shouldIntercept) {
       currentPlaybackState =
         if (playbackState == Player.STATE_BUFFERING) {
@@ -420,6 +451,7 @@ internal class ScreenOffVolumeKeyController(
 
   fun release() {
     runCatching { inputManager?.unregisterInputDeviceListener(inputDeviceListener) }
+    runCatching { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback) }
     enabled = false
     cancelPendingPress()
     cancelPendingPlayPauseToggle()
@@ -433,3 +465,38 @@ internal class ScreenOffVolumeKeyController(
     }
   }
 }
+
+internal fun isBluetoothAudioDeviceType(
+  type: Int,
+  sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean {
+  if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+    return true
+  }
+  if (sdkInt >= Build.VERSION_CODES.P && type == AudioDeviceInfo.TYPE_HEARING_AID) {
+    return true
+  }
+  if (
+    sdkInt >= Build.VERSION_CODES.S &&
+      (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+  ) {
+    return true
+  }
+  if (sdkInt >= Build.VERSION_CODES.TIRAMISU && type == AudioDeviceInfo.TYPE_BLE_BROADCAST) {
+    return true
+  }
+  return false
+}
+
+internal fun shouldInterceptScreenOffVolumeKeys(
+  playbackActive: Boolean,
+  isInteractive: Boolean,
+  userEnabled: Boolean,
+  hasExternalMuteKey: Boolean,
+  hasBluetoothOrCarAudio: Boolean,
+): Boolean =
+  playbackActive &&
+    !isInteractive &&
+    userEnabled &&
+    !hasExternalMuteKey &&
+    !hasBluetoothOrCarAudio
