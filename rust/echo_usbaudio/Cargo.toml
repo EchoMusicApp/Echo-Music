@@ -1,0 +1,12 @@
+[package]
+name = "echo_usbaudio"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "usbaudio_driver"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+libc = "0.2"

@@ -3,6 +3,7 @@ package echo.music.dsp.audio
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import echo.music.dsp.core.NativeDspBridge
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -66,6 +67,25 @@ class StereoWidenerAudioProcessor : AudioProcessor {
     }
 
     val widthNow = width
+    if (
+      NativeDspBridge.nativeLoaded &&
+        inputBuffer.isDirect &&
+        outputBuffer.isDirect &&
+        NativeDspBridge.nativeStereoWidenerProcessPcm16(
+          widthNow,
+          channelCount,
+          inputBuffer,
+          inputBuffer.position(),
+          inputSize,
+          outputBuffer,
+        )
+    ) {
+      inputBuffer.position(inputBuffer.limit())
+      outputBuffer.position(0)
+      outputBuffer.limit(inputSize)
+      return
+    }
+
     val sampleCount = inputSize / 2
     when (channelCount) {
       2 ->

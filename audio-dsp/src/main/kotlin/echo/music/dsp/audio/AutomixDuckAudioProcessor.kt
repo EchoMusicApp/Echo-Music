@@ -3,6 +3,7 @@ package echo.music.dsp.audio
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import echo.music.dsp.core.NativeDspBridge
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -57,6 +58,7 @@ class AutomixDuckAudioProcessor(
   private var x2R = 0.0
   private var y1R = 0.0
   private var y2R = 0.0
+  private var nativeHandle: Long = 0L
 
   companion object {
     private val EMPTY_BUFFER: ByteBuffer =
@@ -114,6 +116,14 @@ class AutomixDuckAudioProcessor(
     }
 
     computeShelfCoefficients()
+    if (NativeDspBridge.nativeLoaded) {
+      if (nativeHandle == 0L) {
+        nativeHandle = NativeDspBridge.nativeDuckCreate()
+      }
+      if (nativeHandle != 0L) {
+        NativeDspBridge.nativeDuckConfigure(nativeHandle, sampleRate, shelfFrequencyHz, maxDuckDb)
+      }
+    }
     isActive = true
     return inputAudioFormat
   }
@@ -128,6 +138,27 @@ class AutomixDuckAudioProcessor(
       outputBuffer = ByteBuffer.allocateDirect(inputSize).order(ByteOrder.nativeOrder())
     } else {
       outputBuffer.clear()
+    }
+
+    if (
+      NativeDspBridge.nativeLoaded &&
+        nativeHandle != 0L &&
+        inputBuffer.isDirect &&
+        outputBuffer.isDirect &&
+        NativeDspBridge.nativeDuckProcessPcm16(
+          nativeHandle,
+          targetMix,
+          channelCount,
+          inputBuffer,
+          inputBuffer.position(),
+          inputSize,
+          outputBuffer,
+        )
+    ) {
+      inputBuffer.position(inputBuffer.limit())
+      outputBuffer.position(0)
+      outputBuffer.limit(inputSize)
+      return
     }
 
     // Per-sample ease toward targetMix: at 44.1-48kHz this settles in a few ms, fast
@@ -198,6 +229,9 @@ class AutomixDuckAudioProcessor(
     x2R = 0.0
     y1R = 0.0
     y2R = 0.0
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeDuckFlush(nativeHandle)
+    }
   }
 
   override fun reset() {
@@ -209,6 +243,10 @@ class AutomixDuckAudioProcessor(
     isActive = false
     currentMix = 0f
     targetMix = 0f
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeDuckDestroy(nativeHandle)
+      nativeHandle = 0L
+    }
   }
 
   override fun queueEndOfStream() {

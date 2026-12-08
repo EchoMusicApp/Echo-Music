@@ -4,6 +4,8 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import echo.music.dsp.core.BiquadFilter
+import echo.music.dsp.core.NativeDspBridge
+import echo.music.dsp.core.models.FilterType
 import echo.music.dsp.core.models.ParametricEQ
 import echo.music.dsp.core.models.ParametricEQBand
 import java.nio.ByteBuffer
@@ -28,6 +30,7 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
   private var filters: List<BiquadFilter> = emptyList()
   private var preampGain: Double = 1.0
   private var pendingProfile: ParametricEQ? = null
+  private var nativeHandle: Long = 0L
 
   companion object {
     private const val TAG = "CustomEqualizerAudioProcessor"
@@ -47,7 +50,7 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     }
 
     preampGain = 10.0.pow(parametricEQ.preamp / 20.0)
-    createFilters(parametricEQ.bands)
+    createFilters(parametricEQ.bands, parametricEQ.preamp)
     equalizerEnabled = true
     filters.forEach { it.reset() }
 
@@ -61,29 +64,59 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     filters = emptyList()
     preampGain = 1.0
     pendingProfile = null
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeEqReset(nativeHandle)
+    }
     Timber.tag(TAG).d("Equalizer disabled")
   }
 
   fun isEnabled(): Boolean = equalizerEnabled
 
-  private fun createFilters(bands: List<ParametricEQBand>) {
+  private fun createFilters(bands: List<ParametricEQBand>, preampDb: Double = 0.0) {
     if (sampleRate == 0) {
       Timber.tag(TAG).w("Cannot create filters: sample rate not set")
       return
     }
 
+    val activeBands = bands.filter { it.enabled && it.frequency < sampleRate / 2.0 }
     filters =
-      bands
-        .filter { it.enabled && it.frequency < sampleRate / 2.0 }
-        .map { band ->
-          BiquadFilter(
-            sampleRate = sampleRate,
-            frequency = band.frequency,
-            gain = band.gain,
-            q = band.q,
-            filterType = band.filterType,
-          )
-        }
+      activeBands.map { band ->
+        BiquadFilter(
+          sampleRate = sampleRate,
+          frequency = band.frequency,
+          gain = band.gain,
+          q = band.q,
+          filterType = band.filterType,
+        )
+      }
+
+    if (NativeDspBridge.nativeLoaded) {
+      if (nativeHandle == 0L) {
+        nativeHandle = NativeDspBridge.nativeEqCreate()
+      }
+      if (nativeHandle != 0L) {
+        val freqs = DoubleArray(activeBands.size) { activeBands[it].frequency }
+        val gains = DoubleArray(activeBands.size) { activeBands[it].gain }
+        val qs = DoubleArray(activeBands.size) { activeBands[it].q }
+        val types =
+          IntArray(activeBands.size) {
+            when (activeBands[it].filterType) {
+              FilterType.LSC -> 1
+              FilterType.HSC -> 2
+              else -> 0
+            }
+          }
+        NativeDspBridge.nativeEqConfigure(
+          nativeHandle,
+          sampleRate,
+          preampDb,
+          freqs,
+          gains,
+          qs,
+          types,
+        )
+      }
+    }
 
     Timber.tag(TAG)
       .d("Created ${filters.size} biquad filters from ${bands.size} bands (PK/LSC/HSC)")
@@ -99,7 +132,7 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
 
     pendingProfile?.let { profile ->
       preampGain = 10.0.pow(profile.preamp / 20.0)
-      createFilters(profile.bands)
+      createFilters(profile.bands, profile.preamp)
       equalizerEnabled = true
       pendingProfile = null
       Timber.tag(TAG)
@@ -147,6 +180,25 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
 
     when (encoding) {
       C.ENCODING_PCM_16BIT -> {
+        if (
+          NativeDspBridge.nativeLoaded &&
+            nativeHandle != 0L &&
+            inputBuffer.isDirect &&
+            outputBuffer.isDirect &&
+            NativeDspBridge.nativeEqProcessPcm16(
+              nativeHandle,
+              channelCount,
+              inputBuffer,
+              inputBuffer.position(),
+              inputSize,
+              outputBuffer,
+            )
+        ) {
+          inputBuffer.position(inputBuffer.limit())
+          outputBuffer.position(0)
+          outputBuffer.limit(inputSize)
+          return
+        }
         processAudioBuffer16Bit(inputBuffer, outputBuffer)
       }
       else -> {
@@ -219,6 +271,9 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     outputBuffer = EMPTY_BUFFER
     inputEnded = false
     filters.forEach { it.reset() }
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeEqReset(nativeHandle)
+    }
   }
 
   override fun reset() {
@@ -229,6 +284,10 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     encoding = C.ENCODING_INVALID
     isActive = false
     filters.forEach { it.reset() }
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeEqDestroy(nativeHandle)
+      nativeHandle = 0L
+    }
   }
 
   override fun queueEndOfStream() {
