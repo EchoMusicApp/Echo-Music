@@ -708,13 +708,19 @@
             android:label="@string/widget_adaptive_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.music.echo.widget.PLAY_PAUSE" />
+                <action android:name="com.music.echo.widget.NEXT" />
+                <action android:name="com.music.echo.widget.PREVIOUS" />
+                <action android:name="com.music.echo.widget.SHUFFLE" />
+                <action android:name="com.music.echo.widget.REPEAT" />
+                <action android:name="com.music.echo.widget.SKIP_TO_QUEUE_ITEM" />
+                <action android:name="com.music.echo.widget.UPDATE_WIDGET" />
                 <action android:name="echo.music.iad1tya.widget.PLAY_PAUSE" />
                 <action android:name="echo.music.iad1tya.widget.NEXT" />
                 <action android:name="echo.music.iad1tya.widget.PREVIOUS" />
                 <action android:name="echo.music.iad1tya.widget.SHUFFLE" />
                 <action android:name="echo.music.iad1tya.widget.REPEAT" />
                 <action android:name="echo.music.iad1tya.widget.SKIP_TO_QUEUE_ITEM" />
-                <action android:name="com.music.echo.widget.SKIP_TO_QUEUE_ITEM" />
                 <action android:name="echo.music.iad1tya.widget.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
