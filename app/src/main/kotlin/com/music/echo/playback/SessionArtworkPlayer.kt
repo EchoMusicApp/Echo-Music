@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
@@ -40,6 +41,10 @@ class SessionArtworkPlayer(
   private val context: Context,
   player: Player,
   private val lyricInfo: SessionLyricInfo? = null,
+  /** Wraps notification/lock-screen/headset skips so they can fade (see MusicService). */
+  private val skipWithFade: ((Boolean, () -> Unit) -> Unit)? = null,
+  /** Runs a skip still waiting on its fade-out right away (see MusicService.settlePendingSkip). */
+  private val settlePendingSkip: (() -> Unit)? = null,
 ) : ForwardingPlayer(player) {
 
   private val listeners = HashMap<Player.Listener, Player.Listener>()
@@ -118,14 +123,76 @@ class SessionArtworkPlayer(
   // After a playback error the player is idle, and a skip from Android Auto only
   // moved the position: the next track never started and Auto kept showing the
   // error. Skips from the session restart playback in that case.
-  override fun seekToNext() = seekRecoveringFromError { super.seekToNext() }
+  override fun seekToNext() = withSkipFade(towardNext = true) {
+    seekRecoveringFromError { super.seekToNext() }
+  }
 
-  override fun seekToNextMediaItem() = seekRecoveringFromError { super.seekToNextMediaItem() }
+  override fun seekToNextMediaItem() = withSkipFade(towardNext = true) {
+    seekRecoveringFromError { super.seekToNextMediaItem() }
+  }
 
-  override fun seekToPrevious() = seekRecoveringFromError { super.seekToPrevious() }
+  override fun seekToPrevious() {
+    settlePendingSkip?.invoke()
+    // Decide now, as the player would, between the previous song and restarting this one: the
+    // fade-out's short wait must not change the answer (the position passing the restart point,
+    // or the song ending on its own and moving the queue on).
+    val unseekableLive = isCurrentMediaItemLive && !isCurrentMediaItemSeekable
+    val toPreviousItem =
+      hasPreviousMediaItem() && (unseekableLive || currentPosition <= maxSeekToPreviousPosition)
+    when {
+      // The player ignores these; nothing to fade.
+      currentTimeline.isEmpty || isPlayingAd || (unseekableLive && !toPreviousItem) ->
+        seekRecoveringFromError { super.seekToPrevious() }
+      toPreviousItem -> fadeToPreviousItem()
+      else -> {
+        // Restart this queue entry, found again after the wait in case the queue was reordered.
+        // If it was removed meanwhile, playback has already moved on to another song: leave that.
+        val current = currentMediaItemIndex
+        val currentUid = wrappedPlayer.windowUidAt(current)
+        withSkipFade(towardNext = false) {
+          seekRecoveringFromError {
+            val index = wrappedPlayer.queueIndexOf(currentUid, current)
+            if (index != C.INDEX_UNSET) super.seekTo(index, 0L)
+          }
+        }
+      }
+    }
+  }
 
-  override fun seekToPreviousMediaItem() = seekRecoveringFromError {
-    super.seekToPreviousMediaItem()
+  override fun seekToPreviousMediaItem() {
+    settlePendingSkip?.invoke()
+    fadeToPreviousItem()
+  }
+
+  /**
+   * Fades to the previous song, picked now so the wait (the song ending on its own, the queue
+   * being edited) can't change where it lands.
+   */
+  private fun fadeToPreviousItem() {
+    val target = previousMediaItemIndex
+    // No previous song, or it is this one again (repeat): keep the player's own handling.
+    if (target == C.INDEX_UNSET || target == currentMediaItemIndex) {
+      withSkipFade(towardNext = false) {
+        seekRecoveringFromError { super.seekToPreviousMediaItem() }
+      }
+      return
+    }
+    val targetUid = wrappedPlayer.windowUidAt(target)
+    withSkipFade(towardNext = false) {
+      seekRecoveringFromError {
+        val index = wrappedPlayer.queueIndexOf(targetUid, target)
+        when {
+          index != C.INDEX_UNSET -> super.seekToDefaultPosition(index)
+          // That song was removed meanwhile: go to whatever is before the current song now.
+          hasPreviousMediaItem() -> super.seekToPreviousMediaItem()
+        }
+      }
+    }
+  }
+
+  private fun withSkipFade(towardNext: Boolean, skip: () -> Unit) {
+    val wrapper = skipWithFade
+    if (wrapper != null) wrapper(towardNext, skip) else skip()
   }
 
   override fun seekTo(mediaItemIndex: Int, positionMs: Long) = seekRecoveringFromError {
@@ -324,3 +391,27 @@ class SessionArtworkPlayer(
     const val SPOTIFY_ART_HTTPS_URI = "com.spotify.music.extra.ART_HTTPS_URI"
   }
 }
+
+/**
+ * Where the queue entry [windowUid] is now: [expectedIndex] if it is still there, else wherever it
+ * was moved, or [C.INDEX_UNSET] if it was removed. Matching the entry rather than the song keeps
+ * the right copy when the same song is in the queue more than once.
+ */
+internal fun Player.queueIndexOf(windowUid: Any, expectedIndex: Int): Int {
+  val timeline = currentTimeline
+  val window = Timeline.Window()
+  if (
+    expectedIndex in 0 until timeline.windowCount &&
+      timeline.getWindow(expectedIndex, window).uid == windowUid
+  ) {
+    return expectedIndex
+  }
+  for (i in 0 until timeline.windowCount) {
+    if (timeline.getWindow(i, window).uid == windowUid) return i
+  }
+  return C.INDEX_UNSET
+}
+
+/** The identity of the queue entry at [index], stable while the queue is reordered. */
+internal fun Player.windowUidAt(index: Int): Any =
+  currentTimeline.getWindow(index, Timeline.Window()).uid

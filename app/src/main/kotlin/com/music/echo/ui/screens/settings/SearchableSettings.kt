@@ -526,6 +526,12 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/player",
     ),
     SearchableSetting(
+      stringResource(R.string.crossfade_manual_skip),
+      stringResource(R.string.crossfade_manual_skip_desc),
+      "Player and audio",
+      "settings/player",
+    ),
+    SearchableSetting(
       stringResource(R.string.dark_theme_follow_system),
       stringResource(R.string.dark_theme_follow_system_desc),
       "Appearance",

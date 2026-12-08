@@ -93,6 +93,7 @@ import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
+import echo.music.iad1tya.constants.CrossfadeManualSkipKey
 import echo.music.iad1tya.constants.CrossfadeGaplessKey
 import echo.music.iad1tya.constants.CrossmixLengthKey
 import echo.music.iad1tya.playback.smart.CrossmixLength
@@ -316,6 +317,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   @Volatile private var isBitPerfectEnabled = false
 
   private var crossfadeEnabled = false
+  /** "Smooth transition on manual skip": only effective while crossfade itself is on. */
+  private var crossfadeManualSkip = false
+  private var skipFadeJob: Job? = null
+  /** The skip waiting on a running fade-out; null once it ran or was dropped. */
+  private var pendingSkip: (() -> Unit)? = null
+  /** Whether the pending skip goes forward, and the song it is expected to land on. */
+  private var skipFadePendingNext = false
+  private var skipFadePendingTarget = C.INDEX_UNSET
+  /** True while one of our own Next/Previous skips runs, so its transition isn't a queue pick. */
+  private var inOwnSkip = false
   private var crossfadeDuration = 5000f
   private var crossfadeGapless = true
   private var crossfadeTriggerJob: Job? = null
@@ -959,7 +970,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaSession =
       MediaLibrarySession.Builder(
           this,
-          SessionArtworkPlayer(this, player, sessionLyricInfo),
+          SessionArtworkPlayer(
+            this,
+            player,
+            sessionLyricInfo,
+            ::runWithSkipFade,
+            ::settlePendingSkip,
+          ),
           mediaLibrarySessionCallback,
         )
         .setSessionActivity(
@@ -1235,6 +1252,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     combine(playerVolume, isMuted) { volume, muted -> if (muted) 0f else volume }
       .collectLatest(scope) { player.volume = it }
+
+    dataStore.data
+      .map { it[CrossfadeManualSkipKey] ?: false }
+      .distinctUntilChanged()
+      .collect(scope) { crossfadeManualSkip = it }
 
     currentSong.debounce(1000).collect(scope) { song ->
       updateNotification()
@@ -3478,6 +3500,39 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
+    if (!inOwnSkip) {
+      val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
+      when (reason) {
+        Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
+        Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> {
+          if (skipPending) {
+            // The user picked another song while a skip was fading out: drop that pending skip
+            // so the chosen song plays instead of being skipped past.
+            pendingSkip = null
+            fadeInAfterSkip()
+          } else if (
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && isManualSkipFadeEnabled()
+          ) {
+            // A manual jump (e.g. tapping a song in the queue) gets its own wait and full fade-in,
+            // even if an earlier fade-in is still running.
+            fadeInAfterSkip()
+          }
+        }
+        else -> {
+          if (
+            skipPending &&
+              skipFadePendingNext &&
+              player.currentMediaItemIndex == skipFadePendingTarget
+          ) {
+            // The song ended on its own during the fade-out and already reached the song Next was
+            // heading to: running the pending Next now would skip one more.
+            pendingSkip = null
+            fadeInAfterSkip()
+          }
+        }
+      }
+    }
     cutoffGuard.onTrackChanged(mediaItem?.mediaId)
     val prevItem = trackedMediaItem
     resumePodcastPosition(mediaItem, prevItem, reason)
@@ -5957,6 +6012,120 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return pair.currentId == plan.currentId && pair.nextId == plan.nextId
   }
 
+  private fun isManualSkipFadeEnabled(): Boolean =
+    crossfadeEnabled &&
+      crossfadeManualSkip &&
+      !isCrossfading.value &&
+      castConnectionHandler?.isCasting?.value != true
+
+  /** The volume the player should be at right now (mute and focus ducking included). */
+  private fun skipFadeTargetVolume(): Float =
+    when {
+      isMuted.value -> 0f
+      lastAudioFocusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+        playerVolume.value * 0.2f
+      else -> playerVolume.value
+    }
+
+  /**
+   * Runs a manual skip (Next/Previous) with a short fade: the current song fades out quickly,
+   * then [skip] runs and the next song fades in once it is actually playing. Unlike the end-of-song
+   * crossfade there is no overlap, so the skip still responds immediately. Skips right away (no
+   * fade-out) when the option is off, nothing is playing, or a fade is already in progress, so
+   * repeated presses still skip every time; with the option on, the new song still fades in.
+   */
+  fun runWithSkipFade(towardNext: Boolean, skip: () -> Unit) {
+    // A skip still waiting on its fade-out goes first, so this one starts from where it lands.
+    settlePendingSkip()
+    if (!isManualSkipFadeEnabled() || !player.isPlaying || skipFadeJob?.isActive == true) {
+      runOwnSkip(skip)
+      // Restarts a running fade-in too, so this song gets its own wait and full ramp.
+      if (isManualSkipFadeEnabled()) fadeInAfterSkip()
+      return
+    }
+    pendingSkip = skip
+    skipFadePendingNext = towardNext
+    skipFadePendingTarget = if (towardNext) player.nextMediaItemIndex else C.INDEX_UNSET
+    skipFadeJob = scope.launch {
+      val start = player.volume
+      try {
+        for (step in 1..SKIP_FADE_STEPS) {
+          // `start` shapes the fade; the cap keeps a mute or focus duck effective mid-fade.
+          player.volume =
+            minOf(start * (1f - step.toFloat() / SKIP_FADE_STEPS), skipFadeTargetVolume())
+          delay(SKIP_FADE_OUT_MS / SKIP_FADE_STEPS)
+        }
+      } finally {
+        // Never leave the old song silent if this was cancelled before the skip.
+        if (!isActive) {
+          if (pendingSkip === skip) pendingSkip = null
+          player.volume = skipFadeTargetVolume()
+        }
+      }
+      pendingSkip = null
+      runOwnSkip(skip)
+      // Crossfade was held off during the fade; re-arm it for whatever is playing now (track
+      // changes re-arm it too, this covers a skip that had nowhere to go).
+      scheduleCrossfade()
+      awaitPlayingThenFadeIn()
+    }
+  }
+
+  /**
+   * Runs a skip still waiting on its fade-out right now, so a command that follows (Previous
+   * deciding whether to restart, another skip) sees where it lands and isn't undone by it later.
+   */
+  fun settlePendingSkip() {
+    val skip = pendingSkip ?: return
+    pendingSkip = null
+    if (skipFadeJob?.isActive != true) return
+    skipFadeJob?.cancel()
+    runOwnSkip(skip)
+    scheduleCrossfade()
+    fadeInAfterSkip()
+  }
+
+  /** Runs [skip] marked as ours, so the transition it causes isn't taken for a queue pick. */
+  private fun runOwnSkip(skip: () -> Unit) {
+    inOwnSkip = true
+    try {
+      skip()
+    } finally {
+      inOwnSkip = false
+    }
+  }
+
+  private fun fadeInAfterSkip() {
+    // Cancel right away so a pending fade-out can't still run its skip before this starts.
+    val previous = skipFadeJob?.also { it.cancel() }
+    skipFadeJob = scope.launch {
+      // Let the cancelled job finish its cleanup before this fade-in takes over the volume.
+      previous?.join()
+      awaitPlayingThenFadeIn()
+    }
+  }
+
+  /** Holds the new song silent until it really plays, then ramps up; always restores volume. */
+  private suspend fun awaitPlayingThenFadeIn() {
+    try {
+      player.volume = 0f
+      var waited = 0L
+      while (
+        !(player.isPlaying && player.playbackState == Player.STATE_READY) &&
+          waited < SKIP_FADE_MAX_WAIT_MS
+      ) {
+        delay(50L)
+        waited += 50L
+      }
+      for (step in 1..SKIP_FADE_STEPS) {
+        player.volume = skipFadeTargetVolume() * step / SKIP_FADE_STEPS
+        delay(SKIP_FADE_IN_MS / SKIP_FADE_STEPS)
+      }
+    } finally {
+      player.volume = skipFadeTargetVolume()
+    }
+  }
+
   private fun scheduleCrossfade() {
     crossfadeTriggerJob?.cancel()
     crossfadeTriggerJob = null
@@ -6006,8 +6175,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         delay(minOf(remaining, 100L))
       }
+      // A manual skip fade owns the volume right now: wait for it to finish instead of dropping
+      // the trigger, then recheck below that the same song is still playing.
+      while (isActive) {
+        val fade = skipFadeJob?.takeIf { it.isActive } ?: break
+        fade.join()
+      }
       if (
         isActive &&
+          crossfadeEnabled &&
           player.isPlaying &&
           player.currentMediaItem?.mediaId == targetMediaId &&
           !sleepTimer.pauseWhenSongEnd
@@ -6433,6 +6609,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private fun startCrossfade(plan: AutomixPlan? = null) {
     if (isCrossfading.value) return
+    // Safety net only: the trigger above already waits for a manual skip fade to finish.
+    if (skipFadeJob?.isActive == true) return
     if (
       isBitPerfectEnabled &&
         usbDacManager.activeDacFlow.value is echo.music.usbaudio.DacDeviceState.Connected
@@ -6574,7 +6752,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     sleepTimer.player = player
 
     try {
-      (mediaSession as MediaSession).player = SessionArtworkPlayer(this, player, sessionLyricInfo)
+      (mediaSession as MediaSession).player =
+        SessionArtworkPlayer(
+          this,
+          player,
+          sessionLyricInfo,
+          ::runWithSkipFade,
+          ::settlePendingSkip,
+        )
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
@@ -6740,6 +6925,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     /** Songs left in a page-less queue at which related songs are appended. */
     private const val QUEUE_EXTEND_THRESHOLD = 3
+    private const val SKIP_FADE_OUT_MS = 250L
+    private const val SKIP_FADE_IN_MS = 500L
+    private const val SKIP_FADE_STEPS = 10
+    private const val SKIP_FADE_MAX_WAIT_MS = 5_000L
     /** Throughput from which an addon's lossless stream is used (FLAC averages ~1 Mbit/s). */
     private const val LOSSLESS_MIN_BITRATE = 3_000_000L
     /** Below this, "Auto" takes YouTube's low quality. */

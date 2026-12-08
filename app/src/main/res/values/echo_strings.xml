@@ -337,6 +337,9 @@
     <string name="crossfade_duration">Crossfade duration</string>
     <string name="crossfade_gapless">Disable for gapless albums</string>
     <string name="crossfade_gapless_desc">Don\'t crossfade if the album is gapless</string>
+    <string name="crossfade_manual_skip">Smooth transition on manual skip</string>
+    <string name="crossfade_manual_skip_desc">Quickly fade out and in when you press Next or Previous or pick another song, instead of cutting off abruptly</string>
+    <string name="crossfade_manual_skip_requires_crossfade">Turn on Crossfade above to use this</string>
     <string name="automix">Automix (Beta)</string>
     <string name="automixing">Automixing</string>
     <string name="automix_debug">Automix debug overlay</string>
