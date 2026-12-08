@@ -23,7 +23,6 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import echo.music.iad1tya.R
 import echo.music.iad1tya.utils.AutomotiveArtwork.withAutomotiveArtworkUri
-import kotlin.math.abs
 
 /**
  * The player exposed through the [androidx.media3.session.MediaSession].
@@ -146,13 +145,13 @@ class SessionArtworkPlayer(
         seekRecoveringFromError { super.seekToPrevious() }
       toPreviousItem -> fadeToPreviousItem()
       else -> {
-        // Restart this song, found again by its id after the wait in case the queue was reordered.
+        // Restart this queue entry, found again after the wait in case the queue was reordered.
         // If it was removed meanwhile, playback has already moved on to another song: leave that.
         val current = currentMediaItemIndex
-        val currentId = wrappedPlayer.getMediaItemAt(current).mediaId
+        val currentUid = wrappedPlayer.windowUidAt(current)
         withSkipFade(towardNext = false) {
           seekRecoveringFromError {
-            val index = wrappedPlayer.queueIndexOf(currentId, current)
+            val index = wrappedPlayer.queueIndexOf(currentUid, current)
             if (index != C.INDEX_UNSET) super.seekTo(index, 0L)
           }
         }
@@ -178,10 +177,10 @@ class SessionArtworkPlayer(
       }
       return
     }
-    val targetId = wrappedPlayer.getMediaItemAt(target).mediaId
+    val targetUid = wrappedPlayer.windowUidAt(target)
     withSkipFade(towardNext = false) {
       seekRecoveringFromError {
-        val index = wrappedPlayer.queueIndexOf(targetId, target)
+        val index = wrappedPlayer.queueIndexOf(targetUid, target)
         when {
           index != C.INDEX_UNSET -> super.seekToDefaultPosition(index)
           // That song was removed meanwhile: go to whatever is before the current song now.
@@ -394,22 +393,25 @@ class SessionArtworkPlayer(
 }
 
 /**
- * Where the song [mediaId] is in the queue now: [expectedIndex] if it is still there, else the copy
- * of it nearest to that spot (the queue was reordered), or [C.INDEX_UNSET] if it was removed.
+ * Where the queue entry [windowUid] is now: [expectedIndex] if it is still there, else wherever it
+ * was moved, or [C.INDEX_UNSET] if it was removed. Matching the entry rather than the song keeps
+ * the right copy when the same song is in the queue more than once.
  */
-internal fun Player.queueIndexOf(mediaId: String, expectedIndex: Int): Int {
-  val count = mediaItemCount
-  if (expectedIndex in 0 until count && getMediaItemAt(expectedIndex).mediaId == mediaId) {
+internal fun Player.queueIndexOf(windowUid: Any, expectedIndex: Int): Int {
+  val timeline = currentTimeline
+  val window = Timeline.Window()
+  if (
+    expectedIndex in 0 until timeline.windowCount &&
+      timeline.getWindow(expectedIndex, window).uid == windowUid
+  ) {
     return expectedIndex
   }
-  var best = C.INDEX_UNSET
-  for (i in 0 until count) {
-    if (
-      getMediaItemAt(i).mediaId == mediaId &&
-        (best == C.INDEX_UNSET || abs(i - expectedIndex) < abs(best - expectedIndex))
-    ) {
-      best = i
-    }
+  for (i in 0 until timeline.windowCount) {
+    if (timeline.getWindow(i, window).uid == windowUid) return i
   }
-  return best
+  return C.INDEX_UNSET
 }
+
+/** The identity of the queue entry at [index], stable while the queue is reordered. */
+internal fun Player.windowUidAt(index: Int): Any =
+  currentTimeline.getWindow(index, Timeline.Window()).uid

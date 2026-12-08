@@ -508,9 +508,9 @@ class PlayerConnection(
       service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
       return
     }
-    val targetId = player.getMediaItemAt(target).mediaId
+    val targetUid = player.windowUidAt(target)
     service.runWithSkipFade(towardNext = false) {
-      val index = player.queueIndexOf(targetId, target)
+      val index = player.queueIndexOf(targetUid, target)
       when {
         index != C.INDEX_UNSET -> player.seekToDefaultPosition(index)
         // That song was removed meanwhile: go to whatever is before the current song now.
