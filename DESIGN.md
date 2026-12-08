@@ -78,6 +78,7 @@ Do NOT strictly force Material 3 components if they break the app's custom aesth
 
 *   **Typography:** Always use `MaterialTheme.typography` but respect the app's established font weights and sizes. Echo Music leans towards bold, expressive headers and softer, highly legible body text.
 *   **Iconography:** We use a mix of Material Symbols/Icons Extended (`androidx.compose.material.material-icons-extended`) and custom SVG drawables. Check `scripts/compose_svg_drawable.py` and existing drawables before importing new vector assets to avoid duplication.
+*   **Action icons:** Song action icons in the bottom-sheet action grids use 28dp (`Modifier.size(28.dp)`) so Share, Start radio and Add line up.
 
 ---
 
