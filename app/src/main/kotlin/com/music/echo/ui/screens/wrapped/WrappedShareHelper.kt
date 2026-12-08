@@ -21,6 +21,7 @@ import androidx.core.graphics.createBitmap
 import echo.music.iad1tya.db.entities.Song
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -109,7 +110,7 @@ object WrappedShareHelper {
 
   private fun cacheUri(context: Context, bitmap: Bitmap, name: String): Uri {
     val dir = File(context.cacheDir, "images").apply { mkdirs() }
-    val file = File(dir, "$name.png")
+    val file = File(dir, "${name}_${UUID.randomUUID()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     return FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
   }
@@ -175,18 +176,29 @@ object WrappedShareHelper {
   }
 
   suspend fun shareImage(context: Context, bitmap: Bitmap, data: WrappedData) {
-    val uri =
-      withContext(Dispatchers.IO) { cacheUri(context, bitmap, "echo_wrapped_${data.yearLabel}") }
+    shareImage(
+      context = context,
+      bitmap = bitmap,
+      fileName = "echo_wrapped_${data.yearLabel}",
+      caption =
+        "My ${data.yearLabel} Wrapped on Echo Music\n" +
+          "Top song: ${data.topSong?.title ?: "-"}\n" +
+          "Top artist: ${data.topArtist?.title ?: "-"}",
+    )
+  }
+
+  suspend fun shareImage(
+    context: Context,
+    bitmap: Bitmap,
+    fileName: String,
+    caption: String,
+  ) {
+    val uri = withContext(Dispatchers.IO) { cacheUri(context, bitmap, fileName) }
     val intent =
       Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(
-          Intent.EXTRA_TEXT,
-          "My ${data.yearLabel} Wrapped on Echo Music\n" +
-            "Top song: ${data.topSong?.title ?: "-"}\n" +
-            "Top artist: ${data.topArtist?.title ?: "-"}",
-        )
+        putExtra(Intent.EXTRA_TEXT, caption)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
     context.startActivity(

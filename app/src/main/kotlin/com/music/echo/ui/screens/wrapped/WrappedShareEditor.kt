@@ -86,13 +86,33 @@ private val EditorBase = Color(0xFF09090C)
 internal fun WrappedShareEditor(
   data: WrappedData,
   theme: WrappedPosterTheme,
+  initialSlideKind: WrappedSlideKind? = null,
+  initialTradingCardIndex: Int = 0,
+  initialReceiptCategory: ReceiptCategory = ReceiptCategory.SONGS,
   onThemeChange: (WrappedPosterTheme) -> Unit,
   onClose: () -> Unit,
 ) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
-  val layouts = WrappedCardLayout.entries
+  val layouts =
+    remember(initialSlideKind) {
+      if (initialSlideKind != null && initialSlideKind != WrappedSlideKind.SUMMARY_POSTER) {
+        listOf(
+          WrappedCardLayout.SLIDE_HIGHLIGHT,
+          WrappedCardLayout.LISTS,
+          WrappedCardLayout.SPOTLIGHT,
+          WrappedCardLayout.NUMBERS,
+        )
+      } else {
+        listOf(
+          WrappedCardLayout.LISTS,
+          WrappedCardLayout.SPOTLIGHT,
+          WrappedCardLayout.NUMBERS,
+          WrappedCardLayout.SLIDE_HIGHLIGHT,
+        )
+      }
+    }
   val pagerState = rememberPagerState(pageCount = { layouts.size })
   var style by remember { mutableStateOf(WrappedCardStyle.GLOW) }
   var busy by remember { mutableStateOf<ShareAction?>(null) }
@@ -228,7 +248,16 @@ internal fun WrappedShareEditor(
               corner = 18.dp,
               layer = layer,
             ) { dims ->
-              WrappedShareCard(data, layouts[page], theme, style, dims)
+              WrappedShareCard(
+                data = data,
+                layout = layouts[page],
+                theme = theme,
+                style = style,
+                dims = dims,
+                activeSlide = initialSlideKind,
+                selectedTradingCardIndex = initialTradingCardIndex,
+                selectedReceiptCategory = initialReceiptCategory,
+              )
             }
           }
         }

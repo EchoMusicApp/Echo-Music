@@ -46,6 +46,10 @@ import echo.music.iad1tya.db.entities.SongAlbumMap
 import echo.music.iad1tya.db.entities.SongArtistMap
 import echo.music.iad1tya.db.entities.SongEntity
 import echo.music.iad1tya.db.entities.SongWithStats
+import echo.music.iad1tya.db.entities.WrappedArtistStatsRow
+import echo.music.iad1tya.db.entities.WrappedPlaylistStatsRow
+import echo.music.iad1tya.db.entities.WrappedSongPlaySpan
+import echo.music.iad1tya.db.entities.WrappedYearSummaryRow
 import echo.music.iad1tya.extensions.reversed
 import echo.music.iad1tya.extensions.toSQLiteQuery
 import echo.music.iad1tya.models.MediaMetadata
@@ -1831,4 +1835,211 @@ interface DatabaseDao {
     fromTimeStamp: Long,
     toTimeStamp: Long,
   ): kotlinx.coroutines.flow.Flow<Long>
+
+  @Transaction
+  @Query(
+    """
+        SELECT * FROM event
+        WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
+        ORDER BY timestamp ASC, id ASC
+        LIMIT 1
+    """,
+  )
+  fun firstSongEventInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<EventWithSong?>
+
+  @Transaction
+  @Query(
+    """
+        SELECT * FROM event
+        WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
+        ORDER BY timestamp ASC, id ASC
+    """,
+  )
+  fun eventsInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<List<EventWithSong>>
+
+  @Query(
+    """
+        SELECT songId,
+               MIN(timestamp) AS firstPlayedAt,
+               MAX(timestamp) AS lastPlayedAt,
+               COUNT(1) AS playCount,
+               COALESCE(SUM(playTime), 0) AS totalPlayTimeMs
+        FROM event
+        WHERE songId IN (:songIds)
+          AND timestamp >= :fromTimeStamp
+          AND timestamp <= :toTimeStamp
+        GROUP BY songId
+    """,
+  )
+  suspend fun songPlaySpansInRange(
+    songIds: List<String>,
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+  ): List<WrappedSongPlaySpan>
+
+  @Query(
+    """
+        SELECT songId,
+               MIN(timestamp) AS firstPlayedAt,
+               MAX(timestamp) AS lastPlayedAt,
+               COUNT(1) AS playCount,
+               COALESCE(SUM(playTime), 0) AS totalPlayTimeMs
+        FROM event
+        WHERE songId IN (:songIds)
+        GROUP BY songId
+    """,
+  )
+  suspend fun lifetimeSongPlaySpans(songIds: List<String>): List<WrappedSongPlaySpan>
+
+  @Query(
+    """
+        SELECT a.id AS artistId,
+               a.name AS name,
+               a.thumbnailUrl AS thumbnailUrl,
+               COUNT(DISTINCT e.songId) AS uniqueSongsPlayed,
+               COUNT(e.id) AS playCount,
+               COALESCE(SUM(e.playTime), 0) AS totalPlayTimeMs,
+               COALESCE(
+                   (SELECT MIN(e_all.timestamp)
+                    FROM song_artist_map sam_all
+                    JOIN event e_all ON sam_all.songId = e_all.songId
+                    WHERE sam_all.artistId = a.id),
+                   MIN(e.timestamp)
+               ) AS firstPlayedAt
+        FROM artist a
+        JOIN song_artist_map sam ON a.id = sam.artistId
+        JOIN event e ON sam.songId = e.songId
+        WHERE e.timestamp >= :fromTimeStamp
+          AND e.timestamp <= :toTimeStamp
+        GROUP BY a.id
+        ORDER BY totalPlayTimeMs DESC
+        LIMIT :limit
+    """,
+  )
+  fun mostPlayedArtistStatsInRange(
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+    limit: Int = 20,
+  ): Flow<List<WrappedArtistStatsRow>>
+
+  @Query(
+    """
+        SELECT COUNT(1)
+        FROM (
+            SELECT sam.artistId, MIN(e.timestamp) AS firstPlayedAt
+            FROM song_artist_map sam
+            JOIN event e ON sam.songId = e.songId
+            GROUP BY sam.artistId
+            HAVING firstPlayedAt >= :fromTimeStamp AND firstPlayedAt <= :toTimeStamp
+        )
+    """,
+  )
+  fun countFirstPlayedArtistsInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
+
+  @Query(
+    """
+        SELECT p.id AS playlistId,
+               p.name AS name,
+               p.browseId AS browseId,
+               COALESCE(
+                   p.thumbnailUrl,
+                   (SELECT s.thumbnailUrl
+                    FROM playlist_song_map psm_t
+                    JOIN song s ON psm_t.songId = s.id
+                    WHERE psm_t.playlistId = p.id
+                      AND s.thumbnailUrl IS NOT NULL
+                    ORDER BY psm_t.position ASC
+                    LIMIT 1)
+               ) AS thumbnailUrl,
+               p.isLocal AS isLocal,
+               p.isEditable AS isEditable,
+               (SELECT COUNT(1) FROM playlist_song_map psm_c WHERE psm_c.playlistId = p.id) AS songCount,
+               COUNT(DISTINCT e.songId) AS songsPlayed,
+               COUNT(e.id) AS playCount,
+               COALESCE(SUM(e.playTime), 0) AS totalPlayTimeMs
+        FROM playlist p
+        JOIN (SELECT DISTINCT playlistId, songId FROM playlist_song_map) psm ON p.id = psm.playlistId
+        JOIN event e ON psm.songId = e.songId
+        WHERE e.timestamp >= :fromTimeStamp
+          AND e.timestamp <= :toTimeStamp
+        GROUP BY p.id
+        ORDER BY totalPlayTimeMs DESC, playCount DESC
+        LIMIT :limit
+    """,
+  )
+  fun mostPlayedPlaylistsInRange(
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+    limit: Int = 20,
+  ): Flow<List<WrappedPlaylistStatsRow>>
+
+  @Query(
+    """
+        SELECT p.id AS playlistId,
+               p.name AS name,
+               p.browseId AS browseId,
+               COALESCE(
+                   p.thumbnailUrl,
+                   (SELECT s.thumbnailUrl
+                    FROM playlist_song_map psm_t
+                    JOIN song s ON psm_t.songId = s.id
+                    WHERE psm_t.playlistId = p.id
+                      AND s.thumbnailUrl IS NOT NULL
+                    ORDER BY psm_t.position ASC
+                    LIMIT 1)
+               ) AS thumbnailUrl,
+               p.isLocal AS isLocal,
+               p.isEditable AS isEditable,
+               COUNT(DISTINCT psm.songId) AS songCount,
+               0 AS songsPlayed,
+               0 AS playCount,
+               COALESCE(SUM(s.totalPlayTime), 0) AS totalPlayTimeMs
+        FROM playlist p
+        LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
+        LEFT JOIN song s ON psm.songId = s.id
+        GROUP BY p.id
+        ORDER BY totalPlayTimeMs DESC, songCount DESC
+        LIMIT :limit
+    """,
+  )
+  fun allPlaylistsWithStats(limit: Int = 20): Flow<List<WrappedPlaylistStatsRow>>
+
+  @Query("SELECT * FROM playlist_song_map") fun allPlaylistSongMaps(): Flow<List<PlaylistSongMap>>
+
+  @Transaction
+  @Query(
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist ORDER BY lastUpdateTime DESC",
+  )
+  fun allPlaylistsWithThumbnails(): Flow<List<Playlist>>
+
+  @Query(
+    """
+        SELECT year_stats.year AS year,
+               year_stats.totalPlayTimeMs AS totalPlayTimeMs,
+               year_stats.uniqueSongs AS uniqueSongs,
+               (SELECT COUNT(DISTINCT sam.artistId)
+                FROM event e2
+                JOIN song_artist_map sam ON e2.songId = sam.songId
+                WHERE CAST(strftime('%Y', e2.timestamp / 1000, 'unixepoch') AS INTEGER) = year_stats.year
+               ) AS uniqueArtists,
+               year_stats.totalEvents AS totalEvents
+        FROM (
+            SELECT CAST(strftime('%Y', timestamp / 1000, 'unixepoch') AS INTEGER) AS year,
+                   COALESCE(SUM(playTime), 0) AS totalPlayTimeMs,
+                   COUNT(DISTINCT songId) AS uniqueSongs,
+                   COUNT(1) AS totalEvents
+            FROM event
+            GROUP BY year
+            HAVING year > 1970
+        ) AS year_stats
+        ORDER BY year_stats.year ASC
+    """,
+  )
+  fun yearlyListeningEvolution(): Flow<List<WrappedYearSummaryRow>>
+
+  @Query("UPDATE song SET year = :year WHERE id = :songId AND (year IS NULL OR year <= 0)")
+  suspend fun updateSongYearIfMissing(songId: String, year: Int)
+
+  @Query("UPDATE album SET year = :year WHERE id = :albumId AND (year IS NULL OR year <= 0)")
+  suspend fun updateAlbumYearIfMissing(albumId: String, year: Int)
 }
