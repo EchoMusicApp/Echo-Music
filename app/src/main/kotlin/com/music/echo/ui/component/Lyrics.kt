@@ -219,8 +219,8 @@ fun Lyrics(
   val lyricsGlowEffect by rememberPreference(LyricsGlowEffectKey, false)
   val lyricsAnimationStyle by
     rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.echomusic_1)
-  val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 24f)
-  val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
+  val lyricsTextSize = 34f
+  val lyricsLineSpacing = 1.21f
   val lyricsStandardBlur by rememberPreference(LyricsStandardBlurKey, false)
 
   val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
@@ -927,8 +927,13 @@ fun Lyrics(
             val isActiveByTime = isLineAtSameTime && displayedCurrentLineIndex >= 0
             val isActiveLine = isActiveByIndex || isActiveByTime
             val linePosition =
-              if (isActiveLine) 0L
-              else if (index < displayedCurrentLineIndex) Long.MAX_VALUE else 0L
+              if (isActiveLine) {
+                sliderPositionProvider() ?: playerConnection.player.currentPosition
+              } else if (index < displayedCurrentLineIndex) {
+                Long.MAX_VALUE
+              } else {
+                0L
+              }
             val isSelected = selectedIndices.contains(index)
 
             MetroLyricsLine(

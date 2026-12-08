@@ -892,12 +892,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/appearance",
     ),
     SearchableSetting(
-      stringResource(R.string.lyrics_line_spacing),
-      stringResource(R.string.lyrics_line_spacing_desc),
-      "Appearance",
-      "settings/appearance",
-    ),
-    SearchableSetting(
       stringResource(R.string.lyrics_provider_priority),
       stringResource(R.string.lyrics_provider_priority_desc),
       "Content",
@@ -924,12 +918,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.lyrics_text_position),
       stringResource(R.string.lyrics_text_position_desc),
-      "Appearance",
-      "settings/appearance",
-    ),
-    SearchableSetting(
-      stringResource(R.string.lyrics_text_size),
-      stringResource(R.string.lyrics_text_size_desc),
       "Appearance",
       "settings/appearance",
     ),

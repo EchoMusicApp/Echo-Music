@@ -28,8 +28,6 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
   var showLyrics by rememberPreference(AmbientShowLyricsKey, true)
   var spacing by rememberPreference(AmbientSpacingKey, 32f)
 
-  var lyricsTextSize by rememberPreference(LyricsTextSizeKey, 24f)
-  var lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
   var lyricsAnimationStyle by
     rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.echomusic_1)
 
@@ -119,34 +117,6 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
         title = "Lyrics Customization",
         items =
           listOf(
-            Material3SettingsItem(
-              title = { Text("Lyrics Font Size") },
-              description = { Text("${lyricsTextSize.toInt()} sp") },
-              icon = painterResource(R.drawable.lyrics),
-              trailingContent = {
-                Slider(
-                  value = lyricsTextSize,
-                  onValueChange = { lyricsTextSize = it },
-                  valueRange = 12f..48f,
-                  modifier = Modifier.width(120.dp),
-                )
-              },
-              onClick = {},
-            ),
-            Material3SettingsItem(
-              title = { Text("Lyrics Line Spacing") },
-              description = { Text(String.format("%.1f", lyricsLineSpacing)) },
-              icon = painterResource(R.drawable.lyrics),
-              trailingContent = {
-                Slider(
-                  value = lyricsLineSpacing,
-                  onValueChange = { lyricsLineSpacing = it },
-                  valueRange = 0.5f..2.5f,
-                  modifier = Modifier.width(120.dp),
-                )
-              },
-              onClick = {},
-            ),
             Material3SettingsItem(
               title = { Text("Lyrics Animation Style") },
               description = { Text(lyricsAnimationStyle.name) },
