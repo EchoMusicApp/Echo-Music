@@ -60,6 +60,7 @@ constructor(
   private var cachedAlbumArt: Bitmap? = null
   private var cachedCircularAlbumArt: Bitmap? = null
   private var cachedRoundedAlbumArt: Bitmap? = null
+  private var cachedAdaptiveAlbumArt: Bitmap? = null
   private var cachedBannerAlbumArt: Bitmap? = null
   private var cachedAccentColor: Int = 0xFFA855F7.toInt()
 
@@ -82,6 +83,7 @@ constructor(
     val albumArt: Bitmap?
     val circularAlbumArt: Bitmap?
     val roundedAlbumArt: Bitmap?
+    val adaptiveAlbumArt: Bitmap?
     val bannerAlbumArt: Bitmap?
     val accentColor: Int
 
@@ -89,12 +91,23 @@ constructor(
       albumArt = cachedAlbumArt
       circularAlbumArt = cachedCircularAlbumArt
       roundedAlbumArt = cachedRoundedAlbumArt
+      adaptiveAlbumArt = cachedAdaptiveAlbumArt
       bannerAlbumArt = cachedBannerAlbumArt
       accentColor = cachedAccentColor
     } else {
       albumArt = artworkUri?.let { loadAlbumArt(it, 400) }
       circularAlbumArt = albumArt?.let { getCircularBitmap(it) }
       roundedAlbumArt = albumArt?.let { getRoundedCornerBitmap(it, 36f) }
+      adaptiveAlbumArt =
+        albumArt?.let {
+          val scaled =
+            if (it.width > ADAPTIVE_ARTWORK_MAX_PX || it.height > ADAPTIVE_ARTWORK_MAX_PX) {
+              Bitmap.createScaledBitmap(it, ADAPTIVE_ARTWORK_MAX_PX, ADAPTIVE_ARTWORK_MAX_PX, true)
+            } else {
+              it
+            }
+          getRoundedCornerBitmap(scaled, 14f)
+        }
       bannerAlbumArt = albumArt?.let { getRoundedCornerBitmap(it, 44f) }
       accentColor = extractAccentColor(albumArt)
       // Update cache
@@ -102,6 +115,7 @@ constructor(
       cachedAlbumArt = albumArt
       cachedCircularAlbumArt = circularAlbumArt
       cachedRoundedAlbumArt = roundedAlbumArt
+      cachedAdaptiveAlbumArt = adaptiveAlbumArt
       cachedBannerAlbumArt = bannerAlbumArt
       cachedAccentColor = accentColor
     }
@@ -266,7 +280,6 @@ constructor(
     val adaptiveWidgetIds = appWidgetManager.getAppWidgetIds(adaptiveComponent)
     if (adaptiveWidgetIds.isNotEmpty()) {
       AdaptiveQueueWidgetService.queueData = queueItems
-      val adaptiveAlbumArt = albumArt?.let { getRoundedCornerBitmap(it, 28f) }
       adaptiveWidgetIds.forEach { widgetId ->
         val options = appWidgetManager.getAppWidgetOptions(widgetId)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
@@ -293,19 +306,21 @@ constructor(
             queueItems,
           )
 
-        val finalViews =
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val singleLayoutViews = if (minHeight >= 130) expandedViews else compactViews
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          val sizedViews =
             RemoteViews(
               mapOf(
                 SizeF(200f, 80f) to compactViews,
                 SizeF(200f, 150f) to expandedViews,
               ),
             )
-          } else {
-            if (minHeight >= 130) expandedViews else compactViews
+          if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
+            appWidgetManager.updateAppWidget(widgetId, singleLayoutViews)
           }
-
-        appWidgetManager.updateAppWidget(widgetId, finalViews)
+        } else {
+          appWidgetManager.updateAppWidget(widgetId, singleLayoutViews)
+        }
         appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_queue_list)
       }
     }
@@ -1478,4 +1493,34 @@ constructor(
 
     return views
   }
+
+  private companion object {
+    // Widget artwork box is 56dp; 168px (~3x density) keeps RemoteViews well under Binder IPC caps.
+    const val ADAPTIVE_ARTWORK_MAX_PX = 168
+  }
+}
+
+internal data class WidgetTrackDisplay(
+  val title: String,
+  val artist: String,
+  val artworkUri: String?,
+)
+
+internal fun resolveWidgetTrackDisplay(
+  songTitle: String?,
+  songArtist: String?,
+  songThumbnailUrl: String?,
+  metadataTitle: String?,
+  metadataArtist: String?,
+  metadataThumbnailUrl: String?,
+  fallbackTitle: String,
+  fallbackArtist: String,
+): WidgetTrackDisplay {
+  val title =
+    songTitle?.takeIf { it.isNotBlank() } ?: metadataTitle?.takeIf { it.isNotBlank() } ?: fallbackTitle
+  val artist =
+    songArtist?.takeIf { it.isNotBlank() } ?: metadataArtist?.takeIf { it.isNotBlank() } ?: fallbackArtist
+  val artworkUri =
+    songThumbnailUrl?.takeIf { it.isNotBlank() } ?: metadataThumbnailUrl?.takeIf { it.isNotBlank() }
+  return WidgetTrackDisplay(title = title, artist = artist, artworkUri = artworkUri)
 }

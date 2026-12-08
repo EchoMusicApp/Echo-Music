@@ -197,6 +197,7 @@ import echo.music.iad1tya.utils.reportException
 import echo.music.iad1tya.widget.EchoMusicWidgetManager
 import echo.music.iad1tya.widget.MusicWidgetReceiver
 import echo.music.iad1tya.widget.WidgetQueueItem
+import echo.music.iad1tya.widget.resolveWidgetTrackDisplay
 import echo.music.usbaudio.UsbAudioDriver
 import echo.music.usbaudio.UsbDacAudioSink
 import echo.music.usbaudio.UsbDacManager
@@ -3987,6 +3988,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       currentMediaMetadata.value = player.currentMetadata
     }
 
+    if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+      updateWidgetUI(player.isPlaying)
+    }
+
     if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
       updateWidgetUI(player.isPlaying)
       if (player.isPlaying) {
@@ -5756,10 +5761,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     scope.launch {
       try {
         val songData = currentSong.value
-        val song = songData?.song
-        val songTitle = song?.title ?: getString(R.string.no_song_playing)
-        val artistName =
-          songData?.artists?.joinToString(", ") { it.name } ?: getString(R.string.tap_to_open)
+        val activeMeta = currentMediaMetadata.value ?: if (::player.isInitialized) player.currentMetadata else null
+        val display =
+          resolveWidgetTrackDisplay(
+            songTitle = songData?.song?.title,
+            songArtist = songData?.artists?.joinToString(", ") { it.name },
+            songThumbnailUrl = songData?.song?.thumbnailUrl,
+            metadataTitle = activeMeta?.title,
+            metadataArtist = activeMeta?.artists?.joinToString(", ") { it.name },
+            metadataThumbnailUrl = activeMeta?.thumbnailUrl,
+            fallbackTitle = getString(R.string.no_song_playing),
+            fallbackArtist = getString(R.string.tap_to_open),
+          )
+        val songTitle = display.title
+        val artistName = display.artist
+        val artworkUri = display.artworkUri
         val isLiked = songData?.song?.liked == true
 
         val queueItems = mutableListOf<WidgetQueueItem>()
@@ -5804,7 +5820,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         widgetManager.updateWidgets(
           title = songTitle,
           artist = artistName,
-          artworkUri = song?.thumbnailUrl,
+          artworkUri = artworkUri,
           isPlaying = isPlaying,
           isLiked = isLiked,
           duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
@@ -5814,7 +5830,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           isMuted = isMuted.value,
           queueItems = queueItems,
         )
-      } catch (e: Exception) {}
+      } catch (e: Exception) {
+        Timber.tag(TAG).w(e, "Failed to update home screen widgets")
+      }
     }
   }
 
