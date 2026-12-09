@@ -101,6 +101,7 @@ fun AiSettings(
       "OrcaRouter" to "https://api.orcarouter.ai/v1/chat/completions",
       "Groq" to "https://api.groq.com/openai/v1/chat/completions",
       "Opper" to "https://api.opper.ai/v3/compat/chat/completions",
+      "WorldRouter" to "https://inference-api.worldrouter.ai/v1/chat/completions",
       "Puter" to "https://api.puter.com/puterai/openai/v1/chat/completions",
       "DeepL" to "https://api.deepl.com/v2/translate",
       "Custom" to "",
@@ -121,6 +122,7 @@ fun AiSettings(
       "OrcaRouter" to stringResource(R.string.ai_provider_orcarouter_help),
       "Groq" to stringResource(R.string.ai_provider_groq_help),
       "Opper" to stringResource(R.string.ai_provider_opper_help),
+      "WorldRouter" to stringResource(R.string.ai_provider_worldrouter_help),
       "Puter" to stringResource(R.string.ai_provider_puter_help),
       "DeepL" to stringResource(R.string.ai_provider_deepl_help),
       "Custom" to "",
@@ -195,6 +197,11 @@ fun AiSettings(
           "gemini-3.8-flash",
           "deepseek-v4-pro",
           "mistral-large-2512",
+        ),
+      "WorldRouter" to
+        listOf(
+          "claude-sonnet-4-6:value-lite",
+          "gpt-6.1-sol:value-lite",
         ),
       "Puter" to
         listOf(

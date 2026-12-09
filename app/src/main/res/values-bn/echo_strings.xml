@@ -712,6 +712,7 @@
     <string name="ai_provider_openrouter_help">ফ্রি এবং পেইড মডেলের জন্য openrouter.ai ভিজিট করুন</string>
     <string name="ai_provider_requesty_help">app.requesty.ai/api-keys ভিজিট করুন</string>
     <string name="ai_provider_opper_help">platform.opper.ai ভিজিট করুন</string>
+    <string name="ai_provider_worldrouter_help">router.worldclaw.ai ভিজিট করুন</string>
     <string name="ai_provider_api_route_help">www.api-route.com/api-keys ভিজিট করুন</string>
     <string name="ai_provider_aimlapi_help">aimlapi.com/app/keys ভিজিট করুন</string>
     <string name="ai_provider_mistral_help">console.mistral.ai/api-keys ভিজিট করুন</string>

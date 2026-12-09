@@ -798,6 +798,7 @@
     <string name="ai_provider_openrouter_help">Visitez openrouter.ai pour des modèles gratuits et payants</string>
     <string name="ai_provider_requesty_help">Visitez app.requesty.ai/api-keys</string>
     <string name="ai_provider_opper_help">Visitez platform.opper.ai</string>
+    <string name="ai_provider_worldrouter_help">Visitez router.worldclaw.ai</string>
     <string name="ai_provider_api_route_help">Visitez www.api-route.com/api-keys</string>
     <string name="ai_provider_aimlapi_help">Visitez aimlapi.com/app/keys</string>
     <string name="ai_provider_mistral_help">Visitez console.mistral.ai/api-keys</string>
