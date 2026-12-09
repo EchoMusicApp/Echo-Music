@@ -191,6 +191,12 @@ fun AppIconSettingsScreen(
             "Millie Bobby Brown on community demand",
             R.mipmap.ic_launcher_millie,
           ),
+          AppIconOption(
+            AppIconType.GTA_6,
+            "GTA 6",
+            "Vice City sunset gradient with palm silhouettes",
+            R.mipmap.ic_launcher_gta6,
+          ),
         )
         .sortedBy { it.title.lowercase() }
 
