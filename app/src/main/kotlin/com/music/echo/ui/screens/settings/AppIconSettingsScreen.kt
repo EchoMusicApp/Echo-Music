@@ -3,6 +3,10 @@
 package echo.music.iad1tya.ui.screens.settings
 
 import android.app.Activity
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,14 +40,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -53,9 +61,12 @@ import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AppIconTypeKey
 import echo.music.iad1tya.utils.AppIconType
+import echo.music.iad1tya.utils.CustomIconShortcut
 import echo.music.iad1tya.utils.IconUtils
 import echo.music.iad1tya.utils.rememberEnumPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppIconSettingsScreen(
@@ -66,6 +77,62 @@ fun AppIconSettingsScreen(
   val (appIconType, onAppIconTypeChange) =
     rememberEnumPreference(AppIconTypeKey, defaultValue = AppIconType.DEFAULT)
   val coroutineScope = rememberCoroutineScope()
+
+  // The picture the user picked for a custom home-screen icon, while they are framing it.
+  var customIconSource by remember { mutableStateOf<Bitmap?>(null) }
+  val pickCustomIcon =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      coroutineScope.launch {
+        val bitmap = withContext(Dispatchers.IO) { CustomIconShortcut.decode(activity, uri) }
+        if (bitmap != null) {
+          customIconSource = bitmap
+        } else {
+          snackbarHostState.showSnackbar(activity.getString(R.string.custom_icon_failed))
+        }
+      }
+    }
+
+  fun startCustomIcon() {
+    if (!CustomIconShortcut.isSupported(activity)) {
+      coroutineScope.launch {
+        snackbarHostState.showSnackbar(activity.getString(R.string.custom_icon_unsupported))
+      }
+      return
+    }
+    pickCustomIcon.launch(
+      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+    )
+  }
+
+  fun addCustomIcon(source: Bitmap, zoom: Float, panX: Float, panY: Float, label: String) {
+    coroutineScope.launch {
+      val result =
+        withContext(Dispatchers.IO) {
+          val icon = CustomIconShortcut.render(source, zoom, panX, panY)
+          CustomIconShortcut.pin(activity, icon, label)
+        }
+      val message =
+        when (result) {
+          CustomIconShortcut.PinResult.REQUESTED -> R.string.custom_icon_confirm
+          CustomIconShortcut.PinResult.UPDATED -> R.string.custom_icon_updated
+          CustomIconShortcut.PinResult.FAILED -> R.string.custom_icon_failed
+        }
+      snackbarHostState.showSnackbar(activity.getString(message))
+    }
+  }
+
+  customIconSource?.let { source ->
+    CustomIconEditorDialog(
+      source = source,
+      defaultLabel = activity.getString(R.string.app_name),
+      onDismiss = { customIconSource = null },
+      onConfirm = { zoom, panX, panY, label ->
+        customIconSource = null
+        addCustomIcon(source, zoom, panX, panY, label)
+      },
+    )
+  }
 
   fun handleIconChange(iconType: AppIconType) {
     if (appIconType == iconType) return
@@ -206,6 +273,45 @@ fun AppIconSettingsScreen(
           .padding(horizontal = 16.dp),
     ) {
       Spacer(modifier = Modifier.height(8.dp))
+
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors =
+          CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+      ) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable(onClick = ::startCustomIcon)
+              .padding(horizontal = 20.dp, vertical = 16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            painter = painterResource(R.drawable.insert_photo),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+          )
+          Spacer(modifier = Modifier.width(20.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.custom_icon_title),
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = stringResource(R.string.custom_icon_desc),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(20.dp))
 
       Text(
         text = "Choose your launcher icon",
