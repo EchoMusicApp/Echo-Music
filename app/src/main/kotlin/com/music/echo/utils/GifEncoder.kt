@@ -9,18 +9,29 @@ import kotlin.math.sqrt
 /**
  * A small animated-GIF writer with no Android dependencies, so it can be unit-tested on the JVM.
  *
- * - One shared 255-colour palette (median cut) built from a handful of sampled frames; the 256th
- *   slot is kept as the transparent index.
- * - Ordered (Bayer) dithering, which gives the same output for the same input, so parts of the
- *   picture that do not move stay byte-identical between frames.
+ * - One shared 255-colour palette (median cut, then a few k-means steps) built from a handful of
+ *   sampled frames; the 256th slot is kept as the transparent index.
+ * - A light ordered (Bayer) dither, which gives the same output for the same input, so parts of
+ *   the picture that do not move stay identical between frames.
  * - Every frame after the first only stores the box around the pixels that changed, the rest is
  *   transparent, which keeps cards with a mostly still layout small.
  */
 object GifEncoder {
   private const val TRANSPARENT_INDEX = 255
   private const val PALETTE_SAMPLES = 8
-  private const val BINS = 32768 // 5 bits per channel
-  private const val DITHER_STRENGTH = 10f
+  private const val BITS = 6 // bits per channel in the colour histogram and lookup
+  private const val SHIFT = 8 - BITS
+  private const val BINS = 1 shl (3 * BITS)
+  private const val MAX_BIN_VALUE = (1 shl BITS) - 1
+  private const val DITHER_STRENGTH = 5f
+  private const val REFINE_STEPS = 4
+
+  /**
+   * A pixel keeps the colour it had in the previous frame unless the new colour is closer by more
+   * than this (squared, weighted distance). It stops slow gradients from flickering between two
+   * neighbouring palette entries and keeps the frames small.
+   */
+  private const val STICKY_TOLERANCE = 60
 
   /**
    * Writes [frameCount] frames of [width] x [height] pixels to [out] as a GIF that loops forever.
@@ -53,7 +64,7 @@ object GifEncoder {
         val r = p shr 16 and 0xFF
         val g = p shr 8 and 0xFF
         val b = p and 0xFF
-        val bin = (r shr 3 shl 10) or (g shr 3 shl 5) or (b shr 3)
+        val bin = (r shr SHIFT shl (2 * BITS)) or (g shr SHIFT shl BITS) or (b shr SHIFT)
         sums[bin * 4] += r.toLong()
         sums[bin * 4 + 1] += g.toLong()
         sums[bin * 4 + 2] += b.toLong()
@@ -74,7 +85,7 @@ object GifEncoder {
 
     for (frame in 0 until frameCount) {
       renderFrame(frame, pixels)
-      quantize(pixels, width, height, palette, nearest, current)
+      quantize(pixels, width, height, palette, nearest, current, if (frame > 0) previous else null)
 
       var left = 0
       var top = 0
@@ -242,14 +253,55 @@ object GifEncoder {
         palette[i] = ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
       }
     }
+    if (REFINE_STEPS > 0) refine(palette, boxes.size, used, sums)
     return palette
+  }
+
+  /** A few k-means steps over the colour histogram: entries move to the middle of their pixels. */
+  private fun refine(palette: IntArray, size: Int, used: List<Int>, sums: LongArray) {
+    val acc = LongArray(size * 4)
+    repeat(REFINE_STEPS) {
+      acc.fill(0)
+      for (bin in used) {
+        val n = sums[bin * 4 + 3]
+        val r = (sums[bin * 4] / n).toInt()
+        val g = (sums[bin * 4 + 1] / n).toInt()
+        val b = (sums[bin * 4 + 2] / n).toInt()
+        var best = 0
+        var bestDistance = Long.MAX_VALUE
+        for (i in 0 until size) {
+          val c = palette[i]
+          val dr = (c shr 16 and 0xFF) - r
+          val dg = (c shr 8 and 0xFF) - g
+          val db = (c and 0xFF) - b
+          val d = (dr * dr * 2 + dg * dg * 4 + db * db * 3).toLong()
+          if (d < bestDistance) {
+            bestDistance = d
+            best = i
+          }
+        }
+        acc[best * 4] += sums[bin * 4]
+        acc[best * 4 + 1] += sums[bin * 4 + 1]
+        acc[best * 4 + 2] += sums[bin * 4 + 2]
+        acc[best * 4 + 3] += n
+      }
+      for (i in 0 until size) {
+        val n = acc[i * 4 + 3]
+        if (n > 0) {
+          palette[i] =
+            ((acc[i * 4] / n).toInt() shl 16) or
+              ((acc[i * 4 + 1] / n).toInt() shl 8) or
+              (acc[i * 4 + 2] / n).toInt()
+        }
+      }
+    }
   }
 
   private fun channelValue(bin: Int, channel: Int): Int =
     when (channel) {
-      0 -> bin shr 10 and 31
-      1 -> bin shr 5 and 31
-      else -> bin and 31
+      0 -> bin shr (2 * BITS) and MAX_BIN_VALUE
+      1 -> bin shr BITS and MAX_BIN_VALUE
+      else -> bin and MAX_BIN_VALUE
     }
 
   /** (channel, range) of the colour axis along which the box is widest. */
@@ -257,7 +309,7 @@ object GifEncoder {
     var best = 0
     var bestRange = -1
     for (channel in 0..2) {
-      var lo = 31
+      var lo = MAX_BIN_VALUE
       var hi = 0
       for (bin in box) {
         val v = channelValue(bin, channel)
@@ -301,6 +353,7 @@ object GifEncoder {
     palette: IntArray,
     nearest: IntArray,
     out: ByteArray,
+    previous: ByteArray?,
   ) {
     for (y in 0 until height) {
       val row = y * width
@@ -310,16 +363,37 @@ object GifEncoder {
         val r = ((p shr 16 and 0xFF) + bias).coerceIn(0, 255)
         val g = ((p shr 8 and 0xFF) + bias).coerceIn(0, 255)
         val b = ((p and 0xFF) + bias).coerceIn(0, 255)
-        val bin = (r shr 3 shl 10) or (g shr 3 shl 5) or (b shr 3)
+        val bin = (r shr SHIFT shl (2 * BITS)) or (g shr SHIFT shl BITS) or (b shr SHIFT)
         var index = nearest[bin]
         if (index < 0) {
+          val half = (1 shl SHIFT) / 2
           index =
-            nearestColor(palette, (r shr 3 shl 3) + 4, (g shr 3 shl 3) + 4, (b shr 3 shl 3) + 4)
+            nearestColor(
+              palette,
+              (r shr SHIFT shl SHIFT) + half,
+              (g shr SHIFT shl SHIFT) + half,
+              (b shr SHIFT shl SHIFT) + half,
+            )
           nearest[bin] = index
+        }
+        if (previous != null && STICKY_TOLERANCE > 0) {
+          val old = previous[row + x].toInt() and 0xFF
+          if (old != index && old < TRANSPARENT_INDEX) {
+            val keep = distance(palette[old], r, g, b)
+            val change = distance(palette[index], r, g, b)
+            if (keep <= change + STICKY_TOLERANCE) index = old
+          }
         }
         out[row + x] = index.toByte()
       }
     }
+  }
+
+  private fun distance(c: Int, r: Int, g: Int, b: Int): Int {
+    val dr = (c shr 16 and 0xFF) - r
+    val dg = (c shr 8 and 0xFF) - g
+    val db = (c and 0xFF) - b
+    return dr * dr * 2 + dg * dg * 4 + db * db * 3
   }
 
   private fun nearestColor(palette: IntArray, r: Int, g: Int, b: Int): Int {

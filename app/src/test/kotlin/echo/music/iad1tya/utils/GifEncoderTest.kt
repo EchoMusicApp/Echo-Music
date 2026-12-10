@@ -137,6 +137,24 @@ class GifEncoderTest {
   }
 
   @Test
+  fun aTinyColourDriftKeepsThePreviousPixelsButABigOneDoesNot() {
+    val w = 48
+    val h = 32
+    val patch = rgb(230, 30, 30)
+    val first = solid(w, h, rgb(103, 100, 100)).also { it.fillRect(w, 4, 4, 8, 8, patch) }
+    val drift = solid(w, h, rgb(104, 100, 100)).also { it.fillRect(w, 4, 4, 8, 8, patch) }
+    val jump = solid(w, h, rgb(150, 100, 100)).also { it.fillRect(w, 4, 4, 8, 8, patch) }
+
+    val small = decode(encode(w, h, listOf(first, drift)), w, h)
+    val big = decode(encode(w, h, listOf(first, jump)), w, h)
+
+    assertEquals(1, small.boxes[1][2] * small.boxes[1][3])
+    assertSamePixels(small.frames[0], small.frames[1])
+    assertTrue(big.boxes[1][2] * big.boxes[1][3] > 1)
+    assertSamePixels(jump, big.frames[1])
+  }
+
+  @Test
   fun longRandomRunsRoundTripAcrossDictionaryResets() {
     val w = 128
     val h = 128

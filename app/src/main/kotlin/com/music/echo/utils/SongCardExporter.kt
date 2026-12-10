@@ -29,10 +29,10 @@ object SongCardExporter {
   /** Width of the still image; the height follows from the 9:16 shape. */
   const val IMAGE_WIDTH = 1080
 
-  /** GIFs are limited to 256 colours, so they stay small: 360 x 640, 10 fps, a 6 second loop. */
-  const val GIF_WIDTH = 360
-  const val GIF_FRAMES = 60
-  const val GIF_FRAME_DELAY_MS = 100
+  /** 540 x 960 at 12.5 fps (a GIF's delay is in hundredths of a second), looping every 5.76 s. */
+  const val GIF_WIDTH = 540
+  const val GIF_FRAMES = 72
+  const val GIF_FRAME_DELAY_MS = 80
   const val GIF_LOOP_MS = GIF_FRAMES * GIF_FRAME_DELAY_MS
 
   const val MIME_PNG = "image/png"

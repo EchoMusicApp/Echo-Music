@@ -171,27 +171,27 @@ class SongCardRenderer(
     canvas.scale(scale, scale)
 
     canvas.drawRect(0f, 0f, DESIGN_WIDTH, DESIGN_HEIGHT, backgroundPaint)
-    drawGlow(canvas, colors.glowA, 0x99, 270f + 170f * cos(angle), 420f + 130f * sin(angle), 780f)
+    drawGlow(canvas, colors.glowA, 0x99, 270f + 230f * cos(angle), 420f + 170f * sin(angle), 780f)
     drawGlow(
       canvas,
       colors.glowB,
       0x80,
-      830f - 190f * cos(angle),
-      1320f + 150f * sin(angle * 2f),
+      830f - 250f * cos(angle),
+      1320f + 200f * sin(angle * 2f),
       860f,
     )
     drawGlow(
       canvas,
       colors.glowC,
       0x66,
-      540f + 260f * sin(angle),
-      1000f - 220f * cos(angle),
+      540f + 340f * sin(angle),
+      1000f - 290f * cos(angle),
       560f,
     )
 
     canvas.drawText(brand.uppercase(), COVER_X, 150f, brandPaint)
 
-    drawCover(canvas, angle)
+    drawCover(canvas)
 
     canvas.save()
     canvas.translate(COVER_X, blockTop)
@@ -229,14 +229,11 @@ class SongCardRenderer(
     canvas.drawCircle(cx, cy, radius, glowPaint)
   }
 
-  private fun drawCover(canvas: Canvas, angle: Float) {
-    val floatY = 16f * sin(angle)
-    val pulse = 1f + 0.012f * sin(angle * 2f)
-
+  // The cover stays put: a moving photo shimmers in a 256-colour GIF and makes the file much
+  // bigger, so only the glow and the bars move.
+  private fun drawCover(canvas: Canvas) {
     canvas.save()
-    canvas.translate(COVER_X + COVER_SIZE / 2f, COVER_Y + COVER_SIZE / 2f + floatY)
-    canvas.scale(pulse, pulse)
-    canvas.translate(-COVER_SIZE / 2f, -COVER_SIZE / 2f)
+    canvas.translate(COVER_X, COVER_Y)
 
     rect.set(0f, 0f, COVER_SIZE, COVER_SIZE)
     canvas.drawRoundRect(rect, COVER_RADIUS, COVER_RADIUS, shadowPaint)
