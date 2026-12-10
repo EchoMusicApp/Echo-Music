@@ -6590,15 +6590,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     secPlayer.setMediaItems(items)
 
     secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-    if (plan != null) {
-      val base =
-        try {
-          player.playbackParameters
-        } catch (e: Exception) {
-          PlaybackParameters.DEFAULT
-        }
-      if (base != PlaybackParameters.DEFAULT) secPlayer.playbackParameters = base
-    }
+    // Keep the user's custom speed/pitch on the incoming player, with or without an automix plan.
+    secPlayer.playbackParameters = incomingCrossfadePlaybackParameters { player.playbackParameters }
     secPlayer.volume = 0f
     secPlayer.repeatMode = savedRepeatMode
     secPlayer.shuffleModeEnabled = savedShuffleEnabled
@@ -6652,20 +6645,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
       // Beat-aligned: start the incoming track on its first downbeat.
       secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-      if (plan != null) {
-        val base =
-          try {
-            player.playbackParameters
-          } catch (e: Exception) {
-            PlaybackParameters.DEFAULT
-          }
-        if (base != PlaybackParameters.DEFAULT) secPlayer.playbackParameters = base
-      }
       secPlayer.volume = 0f
       secPlayer.repeatMode = savedRepeatMode
       secPlayer.shuffleModeEnabled = savedShuffleEnabled
       secPlayer.prepare()
     }
+
+    // Keep the user's custom speed/pitch on the incoming player, with or without an automix plan.
+    // Re-read at swap time so a change made after prebuffering is not lost.
+    secPlayer.playbackParameters = incomingCrossfadePlaybackParameters { player.playbackParameters }
 
     secondaryPlayer = secPlayer
     secPlayer.playWhenReady = true
