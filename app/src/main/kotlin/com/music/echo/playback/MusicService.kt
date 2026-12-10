@@ -6584,18 +6584,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       },
     )
 
-    val itemCount = player.mediaItemCount
-    val items = mutableListOf<MediaItem>()
-    for (i in 0 until itemCount) items.add(player.getMediaItemAt(i))
-    secPlayer.setMediaItems(items)
-
-    secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-    // Keep the user's custom speed/pitch on the incoming player, with or without an automix plan.
-    secPlayer.playbackParameters = incomingCrossfadePlaybackParameters { player.playbackParameters }
-    secPlayer.volume = 0f
-    secPlayer.repeatMode = savedRepeatMode
-    secPlayer.shuffleModeEnabled = savedShuffleEnabled
-    secPlayer.prepare() // playWhenReady left false: buffers ahead without playing.
+    // playWhenReady left false: buffers ahead without playing.
+    prepareIncomingCrossfadePlayer(
+      outgoing = player,
+      incoming = secPlayer,
+      targetIndex = targetIndex,
+      automixStartMs = plan?.incomingStartMs,
+      repeatMode = savedRepeatMode,
+      shuffleModeEnabled = savedShuffleEnabled,
+    )
 
     prebuffered = PrebufferedTransition(secPlayer, plan, targetMediaId, startTime)
   }
@@ -6638,22 +6635,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       secPlayer = createExoPlayer()
       secPlayer.addListener(secondaryPlayerListener)
 
-      val itemCount = player.mediaItemCount
-      val items = mutableListOf<MediaItem>()
-      for (i in 0 until itemCount) items.add(player.getMediaItemAt(i))
-      secPlayer.setMediaItems(items)
-
       // Beat-aligned: start the incoming track on its first downbeat.
-      secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-      secPlayer.volume = 0f
-      secPlayer.repeatMode = savedRepeatMode
-      secPlayer.shuffleModeEnabled = savedShuffleEnabled
-      secPlayer.prepare()
+      prepareIncomingCrossfadePlayer(
+        outgoing = player,
+        incoming = secPlayer,
+        targetIndex = targetIndex,
+        automixStartMs = plan?.incomingStartMs,
+        repeatMode = savedRepeatMode,
+        shuffleModeEnabled = savedShuffleEnabled,
+      )
     }
 
-    // Keep the user's custom speed/pitch on the incoming player, with or without an automix plan.
-    // Re-read at swap time so a change made after prebuffering is not lost.
-    secPlayer.playbackParameters = incomingCrossfadePlaybackParameters { player.playbackParameters }
+    // Re-read at swap time so a speed/pitch change made after prebuffering is not lost.
+    syncCrossfadePlaybackParameters(outgoing = player, incoming = secPlayer)
 
     secondaryPlayer = secPlayer
     secPlayer.playWhenReady = true
