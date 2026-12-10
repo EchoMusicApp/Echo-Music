@@ -134,6 +134,15 @@ object CustomIconShortcut {
       ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
       ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
       ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+      // Transpose and transverse are a horizontal flip followed by a clockwise quarter turn.
+      ExifInterface.ORIENTATION_TRANSPOSE -> {
+        matrix.postScale(-1f, 1f)
+        matrix.postRotate(270f)
+      }
+      ExifInterface.ORIENTATION_TRANSVERSE -> {
+        matrix.postScale(-1f, 1f)
+        matrix.postRotate(90f)
+      }
       else -> return bitmap
     }
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)

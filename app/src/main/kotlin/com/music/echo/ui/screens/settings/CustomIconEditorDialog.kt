@@ -1,7 +1,7 @@
 package echo.music.iad1tya.ui.screens.settings
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -27,10 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -96,18 +97,26 @@ fun CustomIconEditorDialog(
               }
             },
       ) {
-        Image(
-          bitmap = preview,
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier =
-            Modifier.fillMaxSize().graphicsLayer {
-              scaleX = zoom
-              scaleY = zoom
-              translationX = panX * size.width
-              translationY = panY * size.height
-            },
-        )
+        // The whole picture is placed with the same maths the saved icon uses and only then
+        // clipped to the frame, so panning can reveal parts the plain centre crop would hide.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val placement =
+            computeIconTransform(
+              srcWidth = source.width,
+              srcHeight = source.height,
+              frameSize = size.width,
+              zoom = zoom,
+              panX = panX,
+              panY = panY,
+            )
+          withTransform({
+            translate(left = placement.centerX, top = placement.centerY)
+            scale(scaleX = placement.scale, scaleY = placement.scale, pivot = Offset.Zero)
+            translate(left = -source.width / 2f, top = -source.height / 2f)
+          }) {
+            drawImage(image = preview, filterQuality = FilterQuality.Medium)
+          }
+        }
       }
 
       Spacer(Modifier.height(12.dp))
