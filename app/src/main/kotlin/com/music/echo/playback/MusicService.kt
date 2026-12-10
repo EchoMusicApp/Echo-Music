@@ -6584,25 +6584,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       },
     )
 
-    val itemCount = player.mediaItemCount
-    val items = mutableListOf<MediaItem>()
-    for (i in 0 until itemCount) items.add(player.getMediaItemAt(i))
-    secPlayer.setMediaItems(items)
-
-    secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-    if (plan != null) {
-      val base =
-        try {
-          player.playbackParameters
-        } catch (e: Exception) {
-          PlaybackParameters.DEFAULT
-        }
-      if (base != PlaybackParameters.DEFAULT) secPlayer.playbackParameters = base
-    }
-    secPlayer.volume = 0f
-    secPlayer.repeatMode = savedRepeatMode
-    secPlayer.shuffleModeEnabled = savedShuffleEnabled
-    secPlayer.prepare() // playWhenReady left false: buffers ahead without playing.
+    // playWhenReady left false: buffers ahead without playing.
+    prepareIncomingCrossfadePlayer(
+      outgoing = player,
+      incoming = secPlayer,
+      targetIndex = targetIndex,
+      automixStartMs = plan?.incomingStartMs,
+      repeatMode = savedRepeatMode,
+      shuffleModeEnabled = savedShuffleEnabled,
+    )
 
     prebuffered = PrebufferedTransition(secPlayer, plan, targetMediaId, startTime)
   }
@@ -6645,27 +6635,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       secPlayer = createExoPlayer()
       secPlayer.addListener(secondaryPlayerListener)
 
-      val itemCount = player.mediaItemCount
-      val items = mutableListOf<MediaItem>()
-      for (i in 0 until itemCount) items.add(player.getMediaItemAt(i))
-      secPlayer.setMediaItems(items)
-
       // Beat-aligned: start the incoming track on its first downbeat.
-      secPlayer.seekTo(targetIndex, plan?.incomingStartMs ?: 0)
-      if (plan != null) {
-        val base =
-          try {
-            player.playbackParameters
-          } catch (e: Exception) {
-            PlaybackParameters.DEFAULT
-          }
-        if (base != PlaybackParameters.DEFAULT) secPlayer.playbackParameters = base
-      }
-      secPlayer.volume = 0f
-      secPlayer.repeatMode = savedRepeatMode
-      secPlayer.shuffleModeEnabled = savedShuffleEnabled
-      secPlayer.prepare()
+      prepareIncomingCrossfadePlayer(
+        outgoing = player,
+        incoming = secPlayer,
+        targetIndex = targetIndex,
+        automixStartMs = plan?.incomingStartMs,
+        repeatMode = savedRepeatMode,
+        shuffleModeEnabled = savedShuffleEnabled,
+      )
     }
+
+    // Re-read at swap time so a speed/pitch change made after prebuffering is not lost.
+    syncCrossfadePlaybackParameters(outgoing = player, incoming = secPlayer)
 
     secondaryPlayer = secPlayer
     secPlayer.playWhenReady = true
