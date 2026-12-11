@@ -8,13 +8,16 @@ package echo.music.iad1tya.data.sources.extra
  * or cover above the original. Playing the first hit therefore plays the wrong track, so only a
  * candidate whose title and artist match is accepted. Covers/remixes/instrumentals are ignored
  * unless the requested title explicitly asks for one.
+ *
+ * Version qualifiers are only read from the bracketed or dash-suffixed part of a title. A word that
+ * is part of the song name, such as "Live" in "Live Your Life", is not treated as a live version.
  */
 internal object ExtraSourceMatcher {
 
   data class Candidate<T>(
     val title: String,
     val artists: List<String> = emptyList(),
-    val variant: Boolean = false,
+    val variantWords: Set<String> = emptySet(),
     val value: T,
   )
 
@@ -42,8 +45,11 @@ internal object ExtraSourceMatcher {
       "tribute",
     )
 
-  private val BRACKET = Regex("""[(\[【「].*?[)\]】」]""")
-  private val DASH_SUFFIX = Regex("""\s+-\s+.*$""")
+  private val STOP_WORDS =
+    setOf("the", "a", "an", "and", "feat", "ft", "featuring", "with", "from", "version", "of")
+
+  private val BRACKET = Regex("""[(\[【「](.*?)[)\]】」]""")
+  private val DASH_SUFFIX = Regex("""\s+-\s+(.+)$""")
   private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
   private val WHITESPACE = Regex("""\s+""")
 
@@ -55,42 +61,72 @@ internal object ExtraSourceMatcher {
     val wantedTitle = baseTitle(requestedTitle)
     if (wantedTitle.isBlank()) return null
     val wantedArtists = splitArtists(requestedArtist).map(::normalize).filter { it.isNotBlank() }
-    val wantsVariant = containsVariantWord(requestedTitle)
+    val requestedFullArtist = normalize(requestedArtist)
+    val requestedQualifiers = qualifierText(requestedTitle)
+    val requestedVariantWords = variantWordsIn(requestedQualifiers)
+    val requestedDistinctive =
+      distinctiveQualifierTokens(requestedQualifiers, requestedVariantWords)
 
-    val titleMatches =
-      candidates.filter { candidate ->
-        baseTitle(candidate.title) == wantedTitle &&
-          (wantsVariant || (!candidate.variant && !containsVariantWord(candidate.title)))
-      }
-    if (titleMatches.isEmpty()) return null
-
-    // When the request itself names a variant (e.g. a remix), prefer that variant over the
-    // plain original instead of the other way around.
     val preferred =
-      if (wantsVariant) {
-        titleMatches.filter { containsVariantWord(it.title) }.ifEmpty { titleMatches }
-      } else {
-        titleMatches
+      candidates.filter { candidate ->
+        if (baseTitle(candidate.title) != wantedTitle) return@filter false
+        val candidateQualifiers = qualifierText(candidate.title)
+        val candidateVariantWords =
+          variantWordsIn(candidateQualifiers) + candidate.variantWords
+        if (requestedVariantWords.isEmpty()) {
+          candidateVariantWords.isEmpty()
+        } else {
+          candidateVariantWords.containsAll(requestedVariantWords) &&
+            requestedDistinctive.all { token ->
+              containsToken(
+                "$candidateQualifiers ${candidateVariantWords.joinToString(" ")}",
+                token,
+              )
+            }
+        }
       }
-
+    if (preferred.isEmpty()) return null
     if (wantedArtists.isEmpty()) return preferred.first().value
 
-    fun artistOverlaps(candidate: Candidate<T>): Boolean =
-      candidate.artists.any { candidateArtist ->
-        val normalized = normalize(candidateArtist)
-        normalized.isNotBlank() &&
-          wantedArtists.any { wanted ->
-            normalized == wanted || normalized.contains(wanted) || wanted.contains(normalized)
-          }
-      }
+    fun artistMatches(candidate: Candidate<T>): Boolean {
+      val candidateArtists = candidate.artists.map(::normalize).filter { it.isNotBlank() }
+      if (candidateArtists.isEmpty()) return false
+      return candidateArtists.any { it in wantedArtists || it == requestedFullArtist } ||
+        candidateArtists.joinToString(" ") == requestedFullArtist
+    }
 
-    return (preferred.firstOrNull(::artistOverlaps)
+    return (preferred.firstOrNull(::artistMatches)
         ?: preferred.firstOrNull { it.artists.isEmpty() })
       ?.value
   }
 
   private fun baseTitle(raw: String): String =
     normalize(raw.replace(BRACKET, " ").replace(DASH_SUFFIX, " "))
+
+  private fun qualifierText(raw: String): String {
+    val bracketed = BRACKET.findAll(raw).map { it.groupValues[1] }.joinToString(" ")
+    val dashed = DASH_SUFFIX.find(raw)?.groupValues?.get(1).orEmpty()
+    return normalize("$bracketed $dashed")
+  }
+
+  private fun variantWordsIn(qualifier: String): Set<String> {
+    if (qualifier.isBlank()) return emptySet()
+    val padded = " $qualifier "
+    return VARIANT_WORDS.filter { padded.contains(" $it ") }.toSet()
+  }
+
+  private fun distinctiveQualifierTokens(
+    qualifier: String,
+    variantWords: Set<String>,
+  ): Set<String> {
+    val variantTokens = variantWords.flatMap { it.split(" ") }.toSet()
+    return qualifier.split(" ").filter {
+      it.isNotBlank() && it !in variantTokens && it !in STOP_WORDS
+    }.toSet()
+  }
+
+  private fun containsToken(text: String, token: String): Boolean =
+    text.split(" ").contains(token)
 
   private fun normalize(raw: String): String =
     raw.lowercase().replace(NON_WORD, " ").replace(WHITESPACE, " ").trim()
@@ -100,9 +136,4 @@ internal object ExtraSourceMatcher {
       .split(",", ";", "/", "&", " feat. ", " feat ", " ft. ", " ft ", " featuring ")
       .map { it.trim() }
       .filter { it.isNotEmpty() }
-
-  private fun containsVariantWord(raw: String): Boolean {
-    val padded = " ${normalize(raw)} "
-    return VARIANT_WORDS.any { padded.contains(" $it ") }
-  }
 }

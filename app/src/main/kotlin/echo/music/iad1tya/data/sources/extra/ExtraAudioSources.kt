@@ -215,15 +215,17 @@ object ExtraAudioSources {
 
           val language = (song["language"] as? JsonPrimitive)?.contentOrNull.orEmpty()
           val album = (more["album"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-          val variant =
-            language.equals("instrumental", ignoreCase = true) ||
-              album.contains("karaoke", ignoreCase = true) ||
-              album.contains("instrumental", ignoreCase = true)
+          val variantWords =
+            buildSet {
+              if (language.equals("instrumental", ignoreCase = true)) add("instrumental")
+              if (album.contains("karaoke", ignoreCase = true)) add("karaoke")
+              if (album.contains("instrumental", ignoreCase = true)) add("instrumental")
+            }
           val has320 = (more["320kbps"] as? JsonPrimitive)?.contentOrNull.equals("true", true)
           ExtraSourceMatcher.Candidate(
             title = name,
             artists = artists,
-            variant = variant,
+            variantWords = variantWords,
             value = SaavnCandidate(decrypted, has320),
           )
         }
