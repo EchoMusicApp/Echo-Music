@@ -1202,7 +1202,7 @@ fun AppearanceSettings(
                     Material3SettingsItem(
                       icon = painterResource(R.drawable.water_drop),
                       title = { Text(stringResource(R.string.liquid_glass)) },
-                      description = { Text(stringResource(R.string.liquid_glass_settings)) },
+                      description = { Text(stringResource(R.string.liquid_glass_hub_desc)) },
                       onClick = { navController.navigate("settings/appearance/liquidglass") },
                     ),
                   )
