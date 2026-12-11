@@ -21,4 +21,9 @@
     <string name="appearance_group_layout">Layout</string>
     <string name="appearance_group_swipes">Swipes</string>
     <string name="appearance_group_feedback">Feedback</string>
+
+    <!-- Live player preview on the Player style page -->
+    <string name="appearance_preview_title">Live preview</string>
+    <string name="appearance_preview_hint">Tap a part of the player to jump to its setting.</string>
+    <string name="appearance_preview_enlarge">Enlarge</string>
 </resources>
