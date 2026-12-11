@@ -103,10 +103,27 @@ class ExtraSourceMatcherTest {
   @Test
   fun `rejects a remix by a different remixer`() {
     val candidates =
-      listOf(candidate("Kesariya - Dance Mix", listOf("Arijit Singh"), id = "dance"))
+      listOf(
+        candidate("Kesariya - Another Artist Remix", listOf("Arijit Singh"), id = "other-remix")
+      )
 
     assertNull(
       ExtraSourceMatcher.pick("Kesariya - Lost Frequencies Remix", "Arijit Singh", candidates),
+    )
+  }
+
+  @Test
+  fun `ignores film credit when matching a remix`() {
+    val candidates =
+      listOf(candidate("Kesariya - Lost Frequencies Remix", listOf("Arijit Singh"), id = "remix"))
+
+    assertEquals(
+      "remix",
+      ExtraSourceMatcher.pick(
+        "Kesariya (From \"Brahmastra\") - Lost Frequencies Remix",
+        "Arijit Singh",
+        candidates,
+      ),
     )
   }
 

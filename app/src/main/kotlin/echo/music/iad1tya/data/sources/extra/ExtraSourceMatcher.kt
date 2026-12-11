@@ -62,10 +62,11 @@ internal object ExtraSourceMatcher {
     if (wantedTitle.isBlank()) return null
     val wantedArtists = splitArtists(requestedArtist).map(::normalize).filter { it.isNotBlank() }
     val requestedFullArtist = normalize(requestedArtist)
-    val requestedQualifiers = qualifierText(requestedTitle)
+    val requestedSegments = qualifierSegments(requestedTitle)
+    val requestedQualifiers = requestedSegments.joinToString(" ")
     val requestedVariantWords = variantWordsIn(requestedQualifiers)
     val requestedDistinctive =
-      distinctiveQualifierTokens(requestedQualifiers, requestedVariantWords)
+      distinctiveQualifierTokens(requestedSegments, requestedVariantWords)
 
     val preferred =
       candidates.filter { candidate ->
@@ -103,11 +104,13 @@ internal object ExtraSourceMatcher {
   private fun baseTitle(raw: String): String =
     normalize(raw.replace(BRACKET, " ").replace(DASH_SUFFIX, " "))
 
-  private fun qualifierText(raw: String): String {
-    val bracketed = BRACKET.findAll(raw).map { it.groupValues[1] }.joinToString(" ")
-    val dashed = DASH_SUFFIX.find(raw)?.groupValues?.get(1).orEmpty()
-    return normalize("$bracketed $dashed")
+  private fun qualifierSegments(raw: String): List<String> {
+    val bracketed = BRACKET.findAll(raw).map { it.groupValues[1] }
+    val dashed = listOfNotNull(DASH_SUFFIX.find(raw)?.groupValues?.get(1)).asSequence()
+    return (bracketed + dashed).map(::normalize).filter { it.isNotBlank() }.toList()
   }
+
+  private fun qualifierText(raw: String): String = qualifierSegments(raw).joinToString(" ")
 
   private fun variantWordsIn(qualifier: String): Set<String> {
     if (qualifier.isBlank()) return emptySet()
@@ -116,10 +119,12 @@ internal object ExtraSourceMatcher {
   }
 
   private fun distinctiveQualifierTokens(
-    qualifier: String,
+    segments: List<String>,
     variantWords: Set<String>,
   ): Set<String> {
     val variantTokens = variantWords.flatMap { it.split(" ") }.toSet()
+    // Credit-only segments such as "From <film>" describe the release, not the version.
+    val qualifier = segments.filterNot { it.startsWith("from ") }.joinToString(" ")
     return qualifier.split(" ").filter {
       it.isNotBlank() && it !in variantTokens && it !in STOP_WORDS
     }.toSet()
