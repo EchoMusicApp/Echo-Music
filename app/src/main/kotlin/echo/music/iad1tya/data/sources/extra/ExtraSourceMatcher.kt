@@ -62,7 +62,7 @@ internal object ExtraSourceMatcher {
     if (wantedTitle.isBlank()) return null
     val wantedArtists = splitArtists(requestedArtist).map(::normalize).filter { it.isNotBlank() }
     val requestedFullArtist = normalize(requestedArtist)
-    val requestedSegments = qualifierSegments(requestedTitle)
+    val requestedSegments = versionSegments(requestedTitle)
     val requestedQualifiers = requestedSegments.joinToString(" ")
     val requestedVariantWords = variantWordsIn(requestedQualifiers)
     val requestedDistinctive =
@@ -71,7 +71,7 @@ internal object ExtraSourceMatcher {
     val preferred =
       candidates.filter { candidate ->
         if (baseTitle(candidate.title) != wantedTitle) return@filter false
-        val candidateQualifiers = qualifierText(candidate.title)
+        val candidateQualifiers = versionSegments(candidate.title).joinToString(" ")
         val candidateVariantWords =
           variantWordsIn(candidateQualifiers) + candidate.variantWords
         if (requestedVariantWords.isEmpty()) {
@@ -110,7 +110,9 @@ internal object ExtraSourceMatcher {
     return (bracketed + dashed).map(::normalize).filter { it.isNotBlank() }.toList()
   }
 
-  private fun qualifierText(raw: String): String = qualifierSegments(raw).joinToString(" ")
+  private fun versionSegments(raw: String): List<String> =
+    // Credit-only segments such as "From <film>" describe the release, not the version.
+    qualifierSegments(raw).filterNot { it.startsWith("from ") }
 
   private fun variantWordsIn(qualifier: String): Set<String> {
     if (qualifier.isBlank()) return emptySet()
@@ -123,9 +125,7 @@ internal object ExtraSourceMatcher {
     variantWords: Set<String>,
   ): Set<String> {
     val variantTokens = variantWords.flatMap { it.split(" ") }.toSet()
-    // Credit-only segments such as "From <film>" describe the release, not the version.
-    val qualifier = segments.filterNot { it.startsWith("from ") }.joinToString(" ")
-    return qualifier.split(" ").filter {
+    return segments.joinToString(" ").split(" ").filter {
       it.isNotBlank() && it !in variantTokens && it !in STOP_WORDS
     }.toSet()
   }

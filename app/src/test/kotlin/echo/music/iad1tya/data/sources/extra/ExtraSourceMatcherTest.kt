@@ -113,6 +113,20 @@ class ExtraSourceMatcherTest {
   }
 
   @Test
+  fun `does not read variant words from a film credit`() {
+    val candidates =
+      listOf(
+        candidate("Song (Live)", listOf("Artist"), id = "live"),
+        candidate("Song", listOf("Artist"), id = "studio"),
+      )
+
+    assertEquals(
+      "studio",
+      ExtraSourceMatcher.pick("Song (From \"Live Forever\")", "Artist", candidates),
+    )
+  }
+
+  @Test
   fun `ignores film credit when matching a remix`() {
     val candidates =
       listOf(candidate("Kesariya - Lost Frequencies Remix", listOf("Arijit Singh"), id = "remix"))
