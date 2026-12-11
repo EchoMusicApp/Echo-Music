@@ -30,8 +30,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.action_exported),
       stringResource(R.string.action_exported_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.action_logout),
@@ -252,8 +252,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.apple_music_lyrics_blur),
       stringResource(R.string.apple_music_lyrics_blur_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.apple_music_style),
@@ -336,8 +336,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.auto_playlists),
       stringResource(R.string.auto_playlists_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.auto_skip_next_on_error),
@@ -492,8 +492,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.crop_album_art),
       stringResource(R.string.crop_album_art_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.crossfade),
@@ -546,14 +546,14 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.default_lib_chips),
       stringResource(R.string.default_lib_chips_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.default_open_tab),
       stringResource(R.string.default_open_tab_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.default_style),
@@ -564,8 +564,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.density_restart_message),
       stringResource(R.string.density_restart_message_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.disable_screenshot),
@@ -576,8 +576,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.display_density),
       stringResource(R.string.display_density_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.download_quality_title),
@@ -600,14 +600,14 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.echomusic_1),
       stringResource(R.string.echomusic_1_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.echomusic_canvas),
       stringResource(R.string.echomusic_canvas_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.enable),
@@ -648,8 +648,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.enable_swipe_thumbnail),
       stringResource(R.string.enable_swipe_thumbnail_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Gestures & haptics",
+      "settings/appearance/section/gestures",
     ),
     SearchableSetting(
       stringResource(R.string.export_directory),
@@ -696,8 +696,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.glow_animated),
       stringResource(R.string.glow_animated_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.google_cast),
@@ -708,14 +708,14 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.gradient),
       stringResource(R.string.gradient_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.grid_cell_size),
       stringResource(R.string.grid_cell_size_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.hide_explicit),
@@ -726,14 +726,14 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.hide_player_thumbnail),
       stringResource(R.string.hide_player_thumbnail_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.hide_status_bar_on_fullscreen),
       stringResource(R.string.hide_status_bar_on_fullscreen_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.hide_video_songs),
@@ -786,8 +786,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.karaoke),
       stringResource(R.string.karaoke_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.keep_screen_on_when_player_is_expanded),
@@ -822,14 +822,14 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.listen_together_in_top_bar),
       stringResource(R.string.listen_together_in_top_bar_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.live_mesh),
       stringResource(R.string.live_mesh_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.login),
@@ -870,26 +870,26 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.lyrics_animation_metro),
       stringResource(R.string.lyrics_animation_metro_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_animation_style),
       stringResource(R.string.lyrics_animation_style_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_auto_scroll),
       stringResource(R.string.lyrics_auto_scroll_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_click_change),
       stringResource(R.string.lyrics_click_change_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_provider_priority),
@@ -912,38 +912,38 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.lyrics_swipe_to_change_song),
       stringResource(R.string.lyrics_swipe_to_change_song_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_text_position),
       stringResource(R.string.lyrics_text_position_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_thumbnail_play_pause),
       stringResource(R.string.lyrics_thumbnail_play_pause_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.lyrics_v2_fluid),
       stringResource(R.string.lyrics_v2_fluid_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.mini_player),
       stringResource(R.string.mini_player_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.miniplayer_background_style),
       stringResource(R.string.miniplayer_background_style_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.misc),
@@ -1027,26 +1027,26 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.player_background_blur),
       stringResource(R.string.player_background_blur_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.player_background_style),
       stringResource(R.string.player_background_style_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.player_buttons_style),
       stringResource(R.string.player_buttons_style_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.player_slider_style),
       stringResource(R.string.player_slider_style_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.playlists),
@@ -1159,8 +1159,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.rotating_thumbnail),
       stringResource(R.string.rotating_thumbnail_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.save),
@@ -1183,8 +1183,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.sensitivity_percentage),
       stringResource(R.string.sensitivity_percentage_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Gestures & haptics",
+      "settings/appearance/section/gestures",
     ),
     SearchableSetting(
       stringResource(R.string.set_quick_picks),
@@ -1207,44 +1207,44 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.show_bottom_playlist),
       stringResource(R.string.show_bottom_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.show_cached_playlist),
       stringResource(R.string.show_cached_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.show_comment_button),
       stringResource(R.string.show_comment_button_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.show_downloaded_playlist),
       stringResource(R.string.show_downloaded_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.show_liked_playlist),
       stringResource(R.string.show_liked_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.show_top_playlist),
       stringResource(R.string.show_top_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.show_uploaded_playlist),
       stringResource(R.string.show_uploaded_playlist_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Home & library",
+      "settings/appearance/section/library",
     ),
     SearchableSetting(
       stringResource(R.string.shuffle_playlist_first),
@@ -1303,8 +1303,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.standard_lyrics_blur),
       stringResource(R.string.standard_lyrics_blur_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Lyrics style",
+      "settings/appearance/section/lyrics",
     ),
     SearchableSetting(
       stringResource(R.string.stop_music_on_task_clear),
@@ -1321,20 +1321,20 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.swipe_sensitivity),
       stringResource(R.string.swipe_sensitivity_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Gestures & haptics",
+      "settings/appearance/section/gestures",
     ),
     SearchableSetting(
       stringResource(R.string.swipe_song_to_add),
       stringResource(R.string.swipe_song_to_add_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Gestures & haptics",
+      "settings/appearance/section/gestures",
     ),
     SearchableSetting(
       stringResource(R.string.swipe_song_to_remove),
       stringResource(R.string.swipe_song_to_remove_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Gestures & haptics",
+      "settings/appearance/section/gestures",
     ),
     SearchableSetting(
       stringResource(R.string.system_default),
@@ -1375,8 +1375,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.thumbnail_corner_radius),
       stringResource(R.string.thumbnail_corner_radius_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.token_hidden),
@@ -1423,8 +1423,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.wavy_play_pause),
       stringResource(R.string.wavy_play_pause_desc),
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.yt_sync),
@@ -1779,8 +1779,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.show_comment_button_description),
       null,
-      "Appearance",
-      "settings/appearance",
+      "Appearance › Player style",
+      "settings/appearance/section/player",
     ),
     SearchableSetting(
       stringResource(R.string.similar_content_desc),
