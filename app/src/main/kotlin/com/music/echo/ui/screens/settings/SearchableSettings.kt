@@ -1450,7 +1450,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "Integrations",
       "settings/integrations/listen_together",
     ),
-    SearchableSetting("Apple Music Inspired", null, "Appearance", "settings/appearance"),
+    SearchableSetting("Apple Music Inspired", null, "Appearance › Player style", "settings/appearance/section/player"),
     SearchableSetting(
       stringResource(R.string.version, BuildConfig.VERSION_NAME),
       stringResource(R.string.version_desc),
@@ -1498,8 +1498,8 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "Content",
       "settings/content",
     ),
-    SearchableSetting("Hide volume slider", null, "Appearance", "settings/appearance"),
-    SearchableSetting("Show codec on player", null, "Appearance", "settings/appearance"),
+    SearchableSetting("Hide volume slider", null, "Appearance › Player style", "settings/appearance/section/player"),
+    SearchableSetting("Show codec on player", null, "Appearance › Player style", "settings/appearance/section/player"),
     SearchableSetting(
       stringResource(R.string.experiment_settings),
       stringResource(R.string.experiment_settings_desc),
@@ -2272,20 +2272,20 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
         SearchableSetting(
           "Apple Music Inspired",
           "Apple Music inspired UI",
-          "Appearance",
-          "settings/appearance",
+          "Appearance › Player style",
+          "settings/appearance/section/player",
         ),
         SearchableSetting(
           "Hide volume slider",
           "Hide volume slider in player",
-          "Appearance",
-          "settings/appearance",
+          "Appearance › Player style",
+          "settings/appearance/section/player",
         ),
         SearchableSetting(
           "Show codec on player",
           "Show audio codec information",
-          "Appearance",
-          "settings/appearance",
+          "Appearance › Player style",
+          "settings/appearance/section/player",
         ),
         // Music Flow
         SearchableSetting(

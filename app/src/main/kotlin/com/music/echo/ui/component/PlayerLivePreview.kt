@@ -42,6 +42,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +83,35 @@ data class PlayerPreviewState(
   val hideThumbnail: Boolean,
   val showSeekButtons: Boolean,
   val fontFamily: FontFamily,
+  /** The Apple Music inspired (legacy) player design, which draws plain transport icons. */
+  val appleMusicInspired: Boolean = false,
 )
+
+/** Title of the Appearance switch that turns on the legacy player design. */
+internal const val AppleMusicInspiredTitle = "Apple Music Inspired"
+
+/**
+ * Name of the setting that tapping [part] leads to, given the current [state]. Matches the titles
+ * the Player style page uses to highlight its rows.
+ */
+@Composable
+fun previewPartTargetName(part: PlayerPreviewPart, state: PlayerPreviewState): String =
+  when (part) {
+    PlayerPreviewPart.BACKGROUND -> stringResource(R.string.player_background_style)
+    PlayerPreviewPart.COVER ->
+      when {
+        state.backgroundStyle == PlayerBackgroundStyle.APPLE_MUSIC ->
+          stringResource(R.string.player_background_style)
+        state.hideThumbnail -> stringResource(R.string.hide_player_thumbnail)
+        else -> stringResource(R.string.thumbnail_corner_radius)
+      }
+    PlayerPreviewPart.SLIDER -> stringResource(R.string.player_slider_style)
+    PlayerPreviewPart.PLAY_BUTTON ->
+      if (state.appleMusicInspired) AppleMusicInspiredTitle
+      else stringResource(R.string.wavy_play_pause)
+    PlayerPreviewPart.SIDE_BUTTONS -> stringResource(R.string.player_buttons_style)
+    PlayerPreviewPart.LYRICS_BUTTON -> stringResource(R.string.appearance_section_lyrics)
+  }
 
 // The preview is laid out like a 360 x 780 dp phone screen and then scaled down, so spacing and
 // sizes below can be written the way they are in the real player.
@@ -182,17 +213,30 @@ fun PlayerLivePreviewCard(
   }
 }
 
-/** Makes a region of the preview tappable and rings it while it is [highlighted]. */
+/**
+ * Makes a region of the preview tappable and rings it while it is [highlighted]. [name] is what a
+ * screen reader calls the region and [target] the setting a tap jumps to.
+ */
 @Composable
 private fun Modifier.previewPart(
   part: PlayerPreviewPart,
   highlighted: PlayerPreviewPart?,
   shape: Shape,
   onClick: (PlayerPreviewPart) -> Unit,
+  name: String,
+  target: String,
 ): Modifier {
   val interactionSource = remember { MutableInteractionSource() }
   val ring = MaterialTheme.colorScheme.primary
-  return this.clickable(interactionSource = interactionSource, indication = null) { onClick(part) }
+  val actionLabel = stringResource(R.string.preview_jump_to_setting, target)
+  return this.semantics { contentDescription = name }
+    .clickable(
+      interactionSource = interactionSource,
+      indication = null,
+      onClickLabel = actionLabel,
+      role = Role.Button,
+      onClick = { onClick(part) },
+    )
     .then(if (highlighted == part) Modifier.border(5.dp, ring, shape) else Modifier)
 }
 
@@ -205,6 +249,8 @@ private fun PlayerPreviewContent(
 ) {
   val colorScheme = MaterialTheme.colorScheme
   val isDark = colorScheme.surface.luminance() < 0.5f
+  val targets = PlayerPreviewPart.entries.associateWith { previewPartTargetName(it, state) }
+  val albumArtName = stringResource(R.string.appearance_group_album_art)
   // In the Apple Music style the artwork bleeds to the edges under a dark fade, so text is white.
   val bleed = state.backgroundStyle == PlayerBackgroundStyle.APPLE_MUSIC
   val onBackground = if (bleed) Color.White else colorScheme.onSurface
@@ -267,6 +313,8 @@ private fun PlayerPreviewContent(
           highlightedPart,
           RoundedCornerShape(0.dp),
           onPartClick,
+          name = targets.getValue(PlayerPreviewPart.BACKGROUND),
+          target = targets.getValue(PlayerPreviewPart.BACKGROUND),
         )
   ) {
     if (bleed) {
@@ -279,6 +327,8 @@ private fun PlayerPreviewContent(
               highlightedPart,
               RoundedCornerShape(0.dp),
               onPartClick,
+              name = albumArtName,
+              target = targets.getValue(PlayerPreviewPart.COVER),
             )
       ) {
         Image(
@@ -331,14 +381,30 @@ private fun PlayerPreviewContent(
       if (!bleed) {
         Spacer(modifier = Modifier.height(24.dp))
         val coverShape = RoundedCornerShape(state.thumbnailCornerRadius)
-        if (!state.hideThumbnail) {
-          Box(
-            modifier =
-              Modifier.size(312.dp)
-                .clip(coverShape)
-                .background(colorScheme.surfaceVariant)
-                .previewPart(PlayerPreviewPart.COVER, highlightedPart, coverShape, onPartClick)
-          ) {
+        Box(
+          modifier =
+            Modifier.size(312.dp)
+              .clip(coverShape)
+              .background(colorScheme.surfaceVariant)
+              .previewPart(
+                PlayerPreviewPart.COVER,
+                highlightedPart,
+                coverShape,
+                onPartClick,
+                name = albumArtName,
+                target = targets.getValue(PlayerPreviewPart.COVER),
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (state.hideThumbnail) {
+            // The same placeholder the player shows in place of a hidden thumbnail.
+            Icon(
+              painter = painterResource(R.drawable.ic_launcher_nobg),
+              contentDescription = null,
+              tint = onBackground.copy(alpha = 0.7f),
+              modifier = Modifier.size(120.dp),
+            )
+          } else {
             Image(
               painter = painterResource(R.drawable.preview_artwork),
               contentDescription = null,
@@ -469,6 +535,8 @@ private fun PlayerPreviewContent(
                 highlightedPart,
                 RoundedCornerShape(10.dp),
                 onPartClick,
+                name = targets.getValue(PlayerPreviewPart.SLIDER),
+                target = targets.getValue(PlayerPreviewPart.SLIDER),
               )
         )
       }
@@ -496,75 +564,130 @@ private fun PlayerPreviewContent(
       Spacer(modifier = Modifier.height(22.dp))
 
       // Transport controls
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement =
-          if (state.showSeekButtons) Arrangement.SpaceEvenly else Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        PreviewControlButton(
-          icon = R.drawable.skip_previous,
-          size = mainButtonSize,
-          iconSize = if (state.showSeekButtons) 28.dp else 36.dp,
-          shape = mainButtonShape,
-          container = sideContainer,
-          content = sideContent,
-          part = PlayerPreviewPart.SIDE_BUTTONS,
-          highlightedPart = highlightedPart,
-          onPartClick = onPartClick,
-        )
-        if (state.showSeekButtons) {
+      if (state.appleMusicInspired) {
+        // The Apple Music inspired (legacy) player draws plain icons without button containers.
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            PreviewPlainControl(
+              icon = R.drawable.apple_skip_previous,
+              size = 48.dp,
+              iconSize = 48.dp,
+              tint = onBackground,
+              part = PlayerPreviewPart.SIDE_BUTTONS,
+              highlightedPart = highlightedPart,
+              onPartClick = onPartClick,
+              name = stringResource(R.string.previous),
+              target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
+            )
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          PreviewPlainControl(
+            icon = R.drawable.play_applemusic,
+            size = 100.dp,
+            iconSize = 72.dp,
+            tint = onBackground,
+            part = PlayerPreviewPart.PLAY_BUTTON,
+            highlightedPart = highlightedPart,
+            onPartClick = onPartClick,
+            name = stringResource(R.string.play),
+            target = targets.getValue(PlayerPreviewPart.PLAY_BUTTON),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            PreviewPlainControl(
+              icon = R.drawable.apple_skip_next,
+              size = 48.dp,
+              iconSize = 48.dp,
+              tint = onBackground,
+              part = PlayerPreviewPart.SIDE_BUTTONS,
+              highlightedPart = highlightedPart,
+              onPartClick = onPartClick,
+              name = stringResource(R.string.next),
+              target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
+            )
+          }
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement =
+            if (state.showSeekButtons) Arrangement.SpaceEvenly else Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           PreviewControlButton(
-            icon = R.drawable.ic_replay_10,
-            size = 48.dp,
-            iconSize = 24.dp,
-            shape = seekButtonShape,
+            icon = R.drawable.skip_previous,
+            size = mainButtonSize,
+            iconSize = if (state.showSeekButtons) 28.dp else 36.dp,
+            shape = mainButtonShape,
             container = sideContainer,
             content = sideContent,
             part = PlayerPreviewPart.SIDE_BUTTONS,
+            name = stringResource(R.string.previous),
+            target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
             highlightedPart = highlightedPart,
             onPartClick = onPartClick,
           )
-        } else {
-          Spacer(modifier = Modifier.width(16.dp))
-        }
-        PreviewControlButton(
-          icon = R.drawable.play,
-          size = mainButtonSize,
-          iconSize = if (state.showSeekButtons) 30.dp else 38.dp,
-          shape = playShape,
-          container = playContainer,
-          content = playContent,
-          part = PlayerPreviewPart.PLAY_BUTTON,
-          highlightedPart = highlightedPart,
-          onPartClick = onPartClick,
-        )
-        if (state.showSeekButtons) {
+          if (state.showSeekButtons) {
+            PreviewControlButton(
+              icon = R.drawable.ic_replay_10,
+              size = 48.dp,
+              iconSize = 24.dp,
+              shape = seekButtonShape,
+              container = sideContainer,
+              content = sideContent,
+              part = PlayerPreviewPart.SIDE_BUTTONS,
+              name = stringResource(R.string.seek_back_ten_seconds),
+              target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
+              highlightedPart = highlightedPart,
+              onPartClick = onPartClick,
+            )
+          } else {
+            Spacer(modifier = Modifier.width(16.dp))
+          }
           PreviewControlButton(
-            icon = R.drawable.ic_forward_10,
-            size = 48.dp,
-            iconSize = 24.dp,
-            shape = seekButtonShape,
+            icon = R.drawable.play,
+            size = mainButtonSize,
+            iconSize = if (state.showSeekButtons) 30.dp else 38.dp,
+            shape = playShape,
+            container = playContainer,
+            content = playContent,
+            part = PlayerPreviewPart.PLAY_BUTTON,
+            name = stringResource(R.string.play),
+            target = targets.getValue(PlayerPreviewPart.PLAY_BUTTON),
+            highlightedPart = highlightedPart,
+            onPartClick = onPartClick,
+          )
+          if (state.showSeekButtons) {
+            PreviewControlButton(
+              icon = R.drawable.ic_forward_10,
+              size = 48.dp,
+              iconSize = 24.dp,
+              shape = seekButtonShape,
+              container = sideContainer,
+              content = sideContent,
+              part = PlayerPreviewPart.SIDE_BUTTONS,
+              name = stringResource(R.string.seek_forward_ten_seconds),
+              target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
+              highlightedPart = highlightedPart,
+              onPartClick = onPartClick,
+            )
+          } else {
+            Spacer(modifier = Modifier.width(16.dp))
+          }
+          PreviewControlButton(
+            icon = R.drawable.skip_next,
+            size = mainButtonSize,
+            iconSize = if (state.showSeekButtons) 28.dp else 36.dp,
+            shape = mainButtonShape,
             container = sideContainer,
             content = sideContent,
             part = PlayerPreviewPart.SIDE_BUTTONS,
+            name = stringResource(R.string.next),
+            target = targets.getValue(PlayerPreviewPart.SIDE_BUTTONS),
             highlightedPart = highlightedPart,
             onPartClick = onPartClick,
           )
-        } else {
-          Spacer(modifier = Modifier.width(16.dp))
         }
-        PreviewControlButton(
-          icon = R.drawable.skip_next,
-          size = mainButtonSize,
-          iconSize = if (state.showSeekButtons) 28.dp else 36.dp,
-          shape = mainButtonShape,
-          container = sideContainer,
-          content = sideContent,
-          part = PlayerPreviewPart.SIDE_BUTTONS,
-          highlightedPart = highlightedPart,
-          onPartClick = onPartClick,
-        )
       }
 
       Spacer(modifier = Modifier.height(30.dp))
@@ -600,6 +723,8 @@ private fun PlayerPreviewContent(
                 highlightedPart,
                 RoundedCornerShape(5.dp),
                 onPartClick,
+                name = stringResource(R.string.lyrics),
+                target = targets.getValue(PlayerPreviewPart.LYRICS_BUTTON),
               ),
           )
           PreviewOutlinedButton(R.drawable.shuffle, outline, onBackground, RoundedCornerShape(5.dp))
@@ -716,19 +841,51 @@ private fun PreviewControlButton(
   part: PlayerPreviewPart,
   highlightedPart: PlayerPreviewPart?,
   onPartClick: (PlayerPreviewPart) -> Unit,
+  name: String,
+  target: String,
 ) {
   Box(
     modifier =
       Modifier.size(size)
         .clip(shape)
         .background(container)
-        .previewPart(part, highlightedPart, shape, onPartClick),
+        .previewPart(part, highlightedPart, shape, onPartClick, name = name, target = target),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       painter = painterResource(icon),
       contentDescription = null,
       tint = content,
+      modifier = Modifier.size(iconSize),
+    )
+  }
+}
+
+/** A transport icon without a container, as drawn by the legacy player design. */
+@Composable
+private fun PreviewPlainControl(
+  icon: Int,
+  size: Dp,
+  iconSize: Dp,
+  tint: Color,
+  part: PlayerPreviewPart,
+  highlightedPart: PlayerPreviewPart?,
+  onPartClick: (PlayerPreviewPart) -> Unit,
+  name: String,
+  target: String,
+) {
+  val shape = RoundedCornerShape(percent = 50)
+  Box(
+    modifier =
+      Modifier.size(size)
+        .clip(shape)
+        .previewPart(part, highlightedPart, shape, onPartClick, name = name, target = target),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painter = painterResource(icon),
+      contentDescription = null,
+      tint = tint,
       modifier = Modifier.size(iconSize),
     )
   }

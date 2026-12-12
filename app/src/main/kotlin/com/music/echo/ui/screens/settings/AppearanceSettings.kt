@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,7 +24,9 @@ import echo.music.iad1tya.ui.component.PlayerLivePreviewCard
 import echo.music.iad1tya.ui.component.PlayerPreviewPart
 import echo.music.iad1tya.ui.component.PlayerPreviewState
 import echo.music.iad1tya.ui.component.playerLivePreviewHeight
-import echo.music.iad1tya.ui.utils.LocalHighlightScrollFraction
+import echo.music.iad1tya.ui.component.previewPartTargetName
+import echo.music.iad1tya.ui.utils.LocalHighlightRequest
+import echo.music.iad1tya.ui.utils.LocalHighlightVisibleTop
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +60,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -990,30 +997,18 @@ fun AppearanceSettings(
   val (showSeekButtons) =
     rememberPreference(echo.music.iad1tya.constants.ShowSeekButtonsKey, defaultValue = false)
   var tappedPart by remember { mutableStateOf<PlayerPreviewPart?>(null) }
+  // Every tap is a new request, so tapping the same part again scrolls back to its row and
+  // restarts the highlight timer.
+  var previewTapRequest by remember { mutableIntStateOf(0) }
+  // A key from search is a one-time jump: once the preview is used it is not brought back.
+  var searchHighlightConsumed by rememberSaveable { mutableStateOf(false) }
   var showEnlargedPreview by remember { mutableStateOf(false) }
-  LaunchedEffect(tappedPart) {
+  LaunchedEffect(previewTapRequest) {
     if (tappedPart != null) {
       delay(3500)
       tappedPart = null
     }
   }
-  val keySlider = stringResource(R.string.player_slider_style)
-  val keyButtons = stringResource(R.string.player_buttons_style)
-  val keyWavy = stringResource(R.string.wavy_play_pause)
-  val keyBackground = stringResource(R.string.player_background_style)
-  val keyCornerRadius = stringResource(R.string.thumbnail_corner_radius)
-  val activeHighlightKey =
-    when (tappedPart) {
-      PlayerPreviewPart.SLIDER -> keySlider
-      PlayerPreviewPart.SIDE_BUTTONS -> keyButtons
-      PlayerPreviewPart.PLAY_BUTTON -> keyWavy
-      PlayerPreviewPart.BACKGROUND -> keyBackground
-      PlayerPreviewPart.COVER ->
-        if (playerBackground == PlayerBackgroundStyle.APPLE_MUSIC) keyBackground
-        else keyCornerRadius
-      PlayerPreviewPart.LYRICS_BUTTON,
-      null -> highlightKey
-    }
   val previewState =
     PlayerPreviewState(
       backgroundStyle = playerBackground,
@@ -1025,11 +1020,43 @@ fun AppearanceSettings(
       cropAlbumArt = cropAlbumArt,
       hideThumbnail = hidePlayerThumbnail,
       showSeekButtons = showSeekButtons,
+      appleMusicInspired = !useNewPlayerDesign,
       fontFamily = activeFontFamily,
     )
+  val tappedSettingName = tappedPart?.let { previewPartTargetName(it, previewState) }
+  val activeHighlightKey = tappedSettingName ?: highlightKey.takeUnless { searchHighlightConsumed }
   val previewScale = 0.34f
 
-  Box(modifier = Modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val density = LocalDensity.current
+    val topInset =
+      with(density) { LocalPlayerAwareWindowInsets.current.getTop(density).toDp() }
+    val previewBlockHeight = playerLivePreviewHeight(previewScale) + 40.dp
+    // The preview stays pinned only while the list below it keeps a usable amount of room; in
+    // short windows (landscape, split screen) it scrolls away with the list instead.
+    val pinPreview =
+      section == AppearanceSettingsSection.PLAYER &&
+        maxHeight - topInset - previewBlockHeight >= 240.dp
+    var previewBottomPx by remember { mutableFloatStateOf(0f) }
+    val previewCard: @Composable () -> Unit = {
+      PlayerLivePreviewCard(
+        state = previewState,
+        highlightedPart = tappedPart,
+        onPartClick = { part ->
+          searchHighlightConsumed = true
+          if (part == PlayerPreviewPart.LYRICS_BUTTON) {
+            navController.navigate(AppearanceSettingsSection.LYRICS.route)
+          } else {
+            tappedPart = part
+            previewTapRequest++
+          }
+        },
+        scale = previewScale,
+        activeSettingName = tappedSettingName,
+        onEnlarge = { showEnlargedPreview = true },
+      )
+    }
+
     Column(
       Modifier.windowInsetsPadding(
           LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
@@ -1115,12 +1142,17 @@ fun AppearanceSettings(
       }
 
       if (section == AppearanceSettingsSection.PLAYER) {
-        Spacer(modifier = Modifier.height(playerLivePreviewHeight(previewScale) + 40.dp))
+        if (pinPreview) {
+          Spacer(modifier = Modifier.height(previewBlockHeight))
+        } else {
+          Box(modifier = Modifier.padding(vertical = 8.dp)) { previewCard() }
+          Spacer(modifier = Modifier.height(8.dp))
+        }
       }
 
       CompositionLocalProvider(
-        LocalHighlightScrollFraction provides
-          (if (section == AppearanceSettingsSection.PLAYER) 0.62f else 0.5f),
+        LocalHighlightVisibleTop provides previewBottomPx.takeIf { pinPreview && it > 0f },
+        LocalHighlightRequest provides previewTapRequest,
       ) {
         when (section) {
           AppearanceSettingsSection.HUB -> {
@@ -2186,29 +2218,19 @@ fun AppearanceSettings(
       )
     }
 
-    if (section == AppearanceSettingsSection.PLAYER) {
+    if (pinPreview) {
       Column(
         modifier =
           Modifier.align(Alignment.TopCenter)
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
+            .onGloballyPositioned {
+              previewBottomPx = it.positionInWindow().y + it.size.height
+            }
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
             .padding(horizontal = 16.dp, vertical = 8.dp),
       ) {
-        PlayerLivePreviewCard(
-          state = previewState,
-          highlightedPart = tappedPart,
-          onPartClick = { part ->
-            if (part == PlayerPreviewPart.LYRICS_BUTTON) {
-              navController.navigate(AppearanceSettingsSection.LYRICS.route)
-            } else {
-              tappedPart = part
-            }
-          },
-          scale = previewScale,
-          activeSettingName = if (tappedPart != null) activeHighlightKey else null,
-          onEnlarge = { showEnlargedPreview = true },
-        )
+        previewCard()
       }
     }
   }

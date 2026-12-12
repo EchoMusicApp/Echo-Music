@@ -26,4 +26,6 @@
     <string name="appearance_preview_title">Live preview</string>
     <string name="appearance_preview_hint">Tap a part of the player to jump to its setting.</string>
     <string name="appearance_preview_enlarge">Enlarge</string>
+    <!-- Screen reader action for a tappable part of a live preview, e.g. "Go to Player slider style" -->
+    <string name="preview_jump_to_setting">Go to %1$s</string>
 </resources>

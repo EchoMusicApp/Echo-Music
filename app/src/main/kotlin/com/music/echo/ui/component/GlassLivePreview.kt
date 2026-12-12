@@ -158,6 +158,9 @@ fun GlassLivePreview(
     if (config.textColor.isSpecified) config.textColor else adaptiveContentColor
   val flatContentColor = colorScheme.onSurface
 
+  val navBarJumpLabel =
+    stringResource(R.string.preview_jump_to_setting, stringResource(R.string.liquid_glass_nav_bar))
+
   val canCollapse = collapseNavBar && !floatingNavBar
   var scrolled by remember { mutableStateOf(false) }
   LaunchedEffect(canCollapse) {
@@ -203,6 +206,7 @@ fun GlassLivePreview(
                 contentColor = if (navBarGlass) glassContentColor else flatContentColor,
                 highlighted = highlightedPart == GlassPreviewPart.NAV_BAR,
                 onClick = { onPartClick(GlassPreviewPart.NAV_BAR) },
+                contentDescription = navBarJumpLabel,
               )
               GlassPreviewMiniPlayer(
                 glass = miniPlayerGlass,
@@ -384,6 +388,11 @@ private fun GlassPreviewNavBar(
         contentColor = contentColor,
         highlighted = highlighted,
         onClick = onClick,
+        contentDescription =
+          stringResource(
+            R.string.preview_jump_to_setting,
+            stringResource(R.string.liquid_glass_nav_bar),
+          ),
         size = 56.dp,
       )
     }
@@ -458,6 +467,7 @@ private fun GlassPreviewRoundButton(
   contentColor: Color,
   highlighted: Boolean,
   onClick: () -> Unit,
+  contentDescription: String,
   size: Dp = 52.dp,
 ) {
   Box(
@@ -470,7 +480,7 @@ private fun GlassPreviewRoundButton(
   ) {
     Icon(
       painter = painterResource(iconRes),
-      contentDescription = null,
+      contentDescription = contentDescription,
       tint = contentColor,
       modifier = Modifier.size(24.dp),
     )

@@ -3,6 +3,7 @@ package echo.music.iad1tya.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,6 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -75,7 +80,8 @@ import echo.music.iad1tya.ui.component.GlassPreviewStageHeight
 import echo.music.iad1tya.ui.component.IconButton as AppIconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
-import echo.music.iad1tya.ui.utils.LocalHighlightScrollFraction
+import echo.music.iad1tya.ui.utils.LocalHighlightRequest
+import echo.music.iad1tya.ui.utils.LocalHighlightVisibleTop
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.rememberPreference
 import kotlinx.coroutines.delay
@@ -167,7 +173,9 @@ fun GlassEffectSettings(
 
   val scrollState = rememberScrollState()
   var tappedPart by remember { mutableStateOf<GlassPreviewPart?>(null) }
-  LaunchedEffect(tappedPart) {
+  // Bumped on every tap so tapping the same part again restarts the timer and re-scrolls.
+  var previewTapRequest by remember { mutableIntStateOf(0) }
+  LaunchedEffect(previewTapRequest) {
     if (tappedPart != null) {
       delay(3500)
       tappedPart = null
@@ -182,7 +190,30 @@ fun GlassEffectSettings(
       null -> null
     }
 
-  Box(modifier = Modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val density = LocalDensity.current
+    val topInset =
+      with(density) { LocalPlayerAwareWindowInsets.current.getTop(density).toDp() }
+    val previewBlockHeight =
+      GlassPreviewStageHeight + GlassPreviewCaptionHeight + 6.dp + 16.dp + 8.dp
+    // Pinned only while the list below keeps a usable amount of room; in short windows
+    // (landscape, split screen) the preview scrolls away with the list instead.
+    val pinPreview = maxHeight - topInset - previewBlockHeight >= 240.dp
+    var previewBottomPx by remember { mutableFloatStateOf(0f) }
+    val previewCard: @Composable () -> Unit = {
+      GlassLivePreviewCard(
+        config = previewConfig,
+        floatingNavBar = useFloatingNavBar,
+        collapseNavBar = collapseNavBarOnScroll,
+        highlightedPart = tappedPart,
+        onPartClick = { part ->
+          tappedPart = part
+          previewTapRequest++
+        },
+        activeSettingName = activeSettingName,
+      )
+    }
+
     Column(
       Modifier.windowInsetsPadding(
           LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
@@ -196,13 +227,18 @@ fun GlassEffectSettings(
         ),
       )
 
-      // Room for the preview that is pinned on top of the list.
-      Spacer(
-        modifier =
-          Modifier.height(GlassPreviewStageHeight + GlassPreviewCaptionHeight + 6.dp + 16.dp + 8.dp),
-      )
+      if (pinPreview) {
+        // Room for the preview that is pinned on top of the list.
+        Spacer(modifier = Modifier.height(previewBlockHeight))
+      } else {
+        Box(modifier = Modifier.padding(vertical = 8.dp)) { previewCard() }
+        Spacer(modifier = Modifier.height(8.dp))
+      }
 
-      CompositionLocalProvider(LocalHighlightScrollFraction provides 0.62f) {
+      CompositionLocalProvider(
+        LocalHighlightVisibleTop provides previewBottomPx.takeIf { pinPreview && it > 0f },
+        LocalHighlightRequest provides previewTapRequest,
+      ) {
         Material3SettingsGroup(
           scrollState = scrollState,
           title = stringResource(R.string.liquid_glass),
@@ -477,22 +513,20 @@ fun GlassEffectSettings(
       )
     }
 
-    Column(
-      modifier =
-        Modifier.align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .background(MaterialTheme.colorScheme.surface)
-          .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
-          .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-      GlassLivePreviewCard(
-        config = previewConfig,
-        floatingNavBar = useFloatingNavBar,
-        collapseNavBar = collapseNavBarOnScroll,
-        highlightedPart = tappedPart,
-        onPartClick = { part -> tappedPart = part },
-        activeSettingName = activeSettingName,
-      )
+    if (pinPreview) {
+      Column(
+        modifier =
+          Modifier.align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .onGloballyPositioned {
+              previewBottomPx = it.positionInWindow().y + it.size.height
+            }
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+      ) {
+        previewCard()
+      }
     }
   }
 
