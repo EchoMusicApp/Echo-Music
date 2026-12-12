@@ -450,7 +450,7 @@ fun GlassEffectSettings(
           items =
             listOf(
               Material3SettingsItem(
-                icon = painterResource(R.drawable.restore),
+                icon = painterResource(R.drawable.refresh),
                 title = { Text(stringResource(R.string.liquid_glass_reset)) },
                 description = { Text(stringResource(R.string.liquid_glass_reset_desc)) },
                 onClick = {

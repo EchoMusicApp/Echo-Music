@@ -129,7 +129,8 @@ fun GlassLivePreviewCard(
 /**
  * A miniature of the app's bottom area (mini player and navigation bar) drawn with the real
  * [liquidGlass] modifier over colourful content, so every Liquid Glass setting is visible as it is
- * changed. With the navigation bar set to collapse on scroll the preview plays the scroll by itself.
+ * changed. With the navigation bar set to collapse on scroll the preview plays the scroll by
+ * itself.
  */
 @Composable
 fun GlassLivePreview(
@@ -151,8 +152,10 @@ fun GlassLivePreview(
   val miniPlayerGlass = glassSupported && config.isEnabledFor(GlassComponent.MINI_PLAYER)
   val navBarGlass = glassSupported && config.isEnabledFor(GlassComponent.NAV_BAR)
 
-  val adaptiveContentColor = if (colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
-  val glassContentColor = if (config.textColor.isSpecified) config.textColor else adaptiveContentColor
+  val adaptiveContentColor =
+    if (colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
+  val glassContentColor =
+    if (config.textColor.isSpecified) config.textColor else adaptiveContentColor
   val flatContentColor = colorScheme.onSurface
 
   val canCollapse = collapseNavBar && !floatingNavBar
@@ -173,9 +176,11 @@ fun GlassLivePreview(
           .fillMaxWidth()
           .height(GlassPreviewStageHeight)
           .clip(stageShape)
-          .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), stageShape),
+          .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), stageShape)
     ) {
-      Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) { GlassPreviewBackdropContent() }
+      Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        GlassPreviewBackdropContent()
+      }
 
       Crossfade(
         targetState = scrolled && canCollapse,
@@ -262,9 +267,9 @@ private fun GlassPreviewBackdropContent() {
                   .clip(tileShape)
                   .background(
                     Brush.linearGradient(
-                      GlassPreviewTileGradients[index % GlassPreviewTileGradients.size],
-                    ),
-                  ),
+                      GlassPreviewTileGradients[index % GlassPreviewTileGradients.size]
+                    )
+                  )
             )
           }
         }
@@ -360,7 +365,7 @@ private fun GlassPreviewNavBar(
             .glassSurface(glass, config, GlassPreviewShape)
             .previewPartRing(highlighted, GlassPreviewShape)
             .previewPartClick(GlassPreviewShape, onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp)
       ) {
         GlassPreviewNavItem(R.drawable.home_filled, home, true, contentColor, Modifier.weight(1f))
         GlassPreviewNavItem(R.drawable.radio, podcast, false, contentColor, Modifier.weight(1f))
@@ -390,7 +395,7 @@ private fun GlassPreviewNavBar(
           .glassSurface(glass, config, GlassPreviewShape)
           .previewPartRing(highlighted, GlassPreviewShape)
           .previewPartClick(GlassPreviewShape, onClick)
-          .padding(horizontal = 6.dp, vertical = 5.dp),
+          .padding(horizontal = 6.dp, vertical = 5.dp)
     ) {
       GlassPreviewNavItem(R.drawable.home_filled, home, true, contentColor, Modifier.weight(1f))
       GlassPreviewNavItem(R.drawable.radio, podcast, false, contentColor, Modifier.weight(1f))
@@ -424,7 +429,7 @@ private fun GlassPreviewNavItem(
             Modifier.clip(GlassPreviewShape).background(contentColor.copy(alpha = 0.14f))
           } else {
             Modifier
-          },
+          }
         ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
@@ -496,9 +501,6 @@ private fun Modifier.previewPartRing(highlighted: Boolean, shape: Shape): Modifi
 @Composable
 private fun Modifier.previewPartClick(shape: Shape, onClick: () -> Unit): Modifier {
   val interactionSource = remember { MutableInteractionSource() }
-  return this.clip(shape).clickable(
-    interactionSource = interactionSource,
-    indication = null,
-    onClick = onClick,
-  )
+  return this.clip(shape)
+    .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
 }

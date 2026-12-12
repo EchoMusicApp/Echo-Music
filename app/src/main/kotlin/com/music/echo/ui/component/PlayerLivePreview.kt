@@ -66,7 +66,9 @@ enum class PlayerPreviewPart {
   LYRICS_BUTTON,
 }
 
-/** Everything [PlayerLivePreview] needs to draw the player the way the current settings describe. */
+/**
+ * Everything [PlayerLivePreview] needs to draw the player the way the current settings describe.
+ */
 data class PlayerPreviewState(
   val backgroundStyle: PlayerBackgroundStyle,
   val buttonStyle: PlayerButtonsStyle,
@@ -206,7 +208,8 @@ private fun PlayerPreviewContent(
   // In the Apple Music style the artwork bleeds to the edges under a dark fade, so text is white.
   val bleed = state.backgroundStyle == PlayerBackgroundStyle.APPLE_MUSIC
   val onBackground = if (bleed) Color.White else colorScheme.onSurface
-  val onBackgroundVariant = if (bleed) Color.White.copy(alpha = 0.85f) else colorScheme.onSurfaceVariant
+  val onBackgroundVariant =
+    if (bleed) Color.White.copy(alpha = 0.85f) else colorScheme.onSurfaceVariant
 
   val sliderColors =
     PlayerSliderColors.getSliderColors(
@@ -218,15 +221,20 @@ private fun PlayerPreviewContent(
   val (playContainer, playContent) =
     when (state.buttonStyle) {
       PlayerButtonsStyle.DEFAULT ->
-        if (isDark) Pair(Color.White, Color.Black) else Pair(colorScheme.primary, colorScheme.onPrimary)
+        if (isDark) Pair(Color.White, Color.Black)
+        else Pair(colorScheme.primary, colorScheme.onPrimary)
       PlayerButtonsStyle.PRIMARY -> Pair(colorScheme.primary, colorScheme.onPrimary)
       PlayerButtonsStyle.TERTIARY -> Pair(colorScheme.tertiary, colorScheme.onTertiary)
     }
   val (sideContainer, sideContent) =
     when (state.buttonStyle) {
       PlayerButtonsStyle.DEFAULT ->
-        Pair(Color.White.copy(alpha = 0.15f), if (isDark || bleed) Color.White else colorScheme.onSurface)
-      PlayerButtonsStyle.PRIMARY -> Pair(colorScheme.primaryContainer, colorScheme.onPrimaryContainer)
+        Pair(
+          Color.White.copy(alpha = 0.15f),
+          if (isDark || bleed) Color.White else colorScheme.onSurface,
+        )
+      PlayerButtonsStyle.PRIMARY ->
+        Pair(colorScheme.primaryContainer, colorScheme.onPrimaryContainer)
       PlayerButtonsStyle.TERTIARY ->
         Pair(colorScheme.tertiaryContainer, colorScheme.onTertiaryContainer)
     }
@@ -254,14 +262,24 @@ private fun PlayerPreviewContent(
     modifier =
       Modifier.fillMaxSize()
         .then(backgroundModifier)
-        .previewPart(PlayerPreviewPart.BACKGROUND, highlightedPart, RoundedCornerShape(0.dp), onPartClick),
+        .previewPart(
+          PlayerPreviewPart.BACKGROUND,
+          highlightedPart,
+          RoundedCornerShape(0.dp),
+          onPartClick,
+        )
   ) {
     if (bleed) {
       Box(
         modifier =
           Modifier.fillMaxWidth()
             .height(540.dp)
-            .previewPart(PlayerPreviewPart.COVER, highlightedPart, RoundedCornerShape(0.dp), onPartClick),
+            .previewPart(
+              PlayerPreviewPart.COVER,
+              highlightedPart,
+              RoundedCornerShape(0.dp),
+              onPartClick,
+            )
       ) {
         Image(
           painter = painterResource(R.drawable.preview_artwork),
@@ -274,9 +292,9 @@ private fun PlayerPreviewContent(
             Modifier.fillMaxSize()
               .background(
                 Brush.verticalGradient(
-                  colors = listOf(Color.Transparent, Color.Transparent, Color(0xFF16110F)),
-                ),
-              ),
+                  colors = listOf(Color.Transparent, Color.Transparent, Color(0xFF16110F))
+                )
+              )
         )
       }
     }
@@ -292,7 +310,7 @@ private fun PlayerPreviewContent(
         modifier =
           Modifier.clip(CircleShape)
             .border(1.dp, onBackground.copy(alpha = 0.25f), CircleShape)
-            .padding(4.dp),
+            .padding(4.dp)
       ) {
         PreviewModeSegment(
           selected = true,
@@ -319,7 +337,7 @@ private fun PlayerPreviewContent(
               Modifier.size(312.dp)
                 .clip(coverShape)
                 .background(colorScheme.surfaceVariant)
-                .previewPart(PlayerPreviewPart.COVER, highlightedPart, coverShape, onPartClick),
+                .previewPart(PlayerPreviewPart.COVER, highlightedPart, coverShape, onPartClick)
           ) {
             Image(
               painter = painterResource(R.drawable.preview_artwork),
@@ -334,10 +352,7 @@ private fun PlayerPreviewContent(
       Spacer(modifier = Modifier.weight(1f))
 
       // Title, artist and quick actions
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
+      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = stringResource(R.string.preview_song_title),
@@ -366,14 +381,29 @@ private fun PlayerPreviewContent(
             R.drawable.download,
             actionContainer,
             actionContent,
-            RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 5.dp, bottomEnd = 5.dp),
+            RoundedCornerShape(
+              topStart = 20.dp,
+              bottomStart = 20.dp,
+              topEnd = 5.dp,
+              bottomEnd = 5.dp,
+            ),
           )
-          PreviewActionButton(R.drawable.thumb_down, actionContainer, actionContent, RoundedCornerShape(5.dp))
+          PreviewActionButton(
+            R.drawable.thumb_down,
+            actionContainer,
+            actionContent,
+            RoundedCornerShape(5.dp),
+          )
           PreviewActionButton(
             R.drawable.favorite_border,
             actionContainer,
             actionContent,
-            RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp),
+            RoundedCornerShape(
+              topStart = 5.dp,
+              bottomStart = 5.dp,
+              topEnd = 20.dp,
+              bottomEnd = 20.dp,
+            ),
           )
         }
       }
@@ -434,7 +464,12 @@ private fun PlayerPreviewContent(
         Box(
           modifier =
             Modifier.matchParentSize()
-              .previewPart(PlayerPreviewPart.SLIDER, highlightedPart, RoundedCornerShape(10.dp), onPartClick),
+              .previewPart(
+                PlayerPreviewPart.SLIDER,
+                highlightedPart,
+                RoundedCornerShape(10.dp),
+                onPartClick,
+              )
         )
       }
 
@@ -546,7 +581,12 @@ private fun PlayerPreviewContent(
             R.drawable.queue_music,
             outline,
             onBackground,
-            RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 5.dp, bottomEnd = 5.dp),
+            RoundedCornerShape(
+              topStart = 20.dp,
+              bottomStart = 20.dp,
+              topEnd = 5.dp,
+              bottomEnd = 5.dp,
+            ),
           )
           PreviewOutlinedButton(R.drawable.bedtime, outline, onBackground, RoundedCornerShape(5.dp))
           PreviewOutlinedButton(
@@ -567,7 +607,12 @@ private fun PlayerPreviewContent(
             R.drawable.repeat,
             outline,
             onBackground,
-            RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp),
+            RoundedCornerShape(
+              topStart = 5.dp,
+              bottomStart = 5.dp,
+              topEnd = 20.dp,
+              bottomEnd = 20.dp,
+            ),
           )
         }
         Box(
@@ -647,7 +692,8 @@ private fun PreviewOutlinedButton(
   modifier: Modifier = Modifier,
 ) {
   Box(
-    modifier = modifier.size(width = 40.dp, height = 40.dp).clip(shape).border(1.dp, outline, shape),
+    modifier =
+      modifier.size(width = 40.dp, height = 40.dp).clip(shape).border(1.dp, outline, shape),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
