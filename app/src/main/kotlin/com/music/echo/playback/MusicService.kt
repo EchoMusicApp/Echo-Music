@@ -5136,6 +5136,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   ?: ExtraAudioSources.resolveAsAddonStream(
                     title = knownTitle,
                     artist = knownArtist,
+                    durationMs = knownDuration,
                     enableMonochrome = dataStore.get(MonochromeSourceEnabledKey, false),
                     enableJioSaavn = dataStore.get(JioSaavnSourceEnabledKey, false),
                   )
@@ -5897,6 +5898,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               ?: ExtraAudioSources.resolveAsAddonStream(
                 title = knownTitle,
                 artist = knownArtist,
+                durationMs = knownDuration,
                 enableMonochrome = monoEnabled,
                 enableJioSaavn = saavnEnabled,
               )
@@ -7240,6 +7242,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     ?: ExtraAudioSources.resolveAsAddonStream(
                       title = addonTitle,
                       artist = addonArtist,
+                      durationMs = addonDuration,
                       enableMonochrome = monoPreload,
                       enableJioSaavn = saavnPreload,
                     )
