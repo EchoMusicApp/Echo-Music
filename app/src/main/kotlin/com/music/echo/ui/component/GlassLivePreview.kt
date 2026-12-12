@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -158,8 +161,7 @@ fun GlassLivePreview(
     if (config.textColor.isSpecified) config.textColor else adaptiveContentColor
   val flatContentColor = colorScheme.onSurface
 
-  val navBarJumpLabel =
-    stringResource(R.string.preview_jump_to_setting, stringResource(R.string.liquid_glass_nav_bar))
+  val navBarName = stringResource(R.string.liquid_glass_nav_bar)
 
   val canCollapse = collapseNavBar && !floatingNavBar
   var scrolled by remember { mutableStateOf(false) }
@@ -206,7 +208,7 @@ fun GlassLivePreview(
                 contentColor = if (navBarGlass) glassContentColor else flatContentColor,
                 highlighted = highlightedPart == GlassPreviewPart.NAV_BAR,
                 onClick = { onPartClick(GlassPreviewPart.NAV_BAR) },
-                contentDescription = navBarJumpLabel,
+                name = navBarName,
               )
               GlassPreviewMiniPlayer(
                 glass = miniPlayerGlass,
@@ -297,7 +299,11 @@ private fun GlassPreviewMiniPlayer(
         .height(52.dp)
         .glassSurface(glass, config, GlassPreviewShape)
         .previewPartRing(highlighted, GlassPreviewShape)
-        .previewPartClick(GlassPreviewShape, onClick)
+        .previewPartClick(
+          GlassPreviewShape,
+          stringResource(R.string.liquid_glass_mini_player),
+          onClick,
+        )
         .padding(start = 8.dp, end = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -354,6 +360,7 @@ private fun GlassPreviewNavBar(
   val podcast = stringResource(R.string.podcast)
   val library = stringResource(R.string.filter_library)
   val search = stringResource(R.string.search)
+  val navBarName = stringResource(R.string.liquid_glass_nav_bar)
 
   if (floating) {
     // The floating bar is a tab pill with the search button split off beside it.
@@ -368,7 +375,7 @@ private fun GlassPreviewNavBar(
             .height(56.dp)
             .glassSurface(glass, config, GlassPreviewShape)
             .previewPartRing(highlighted, GlassPreviewShape)
-            .previewPartClick(GlassPreviewShape, onClick)
+            .previewPartClick(GlassPreviewShape, navBarName, onClick)
             .padding(horizontal = 6.dp, vertical = 5.dp)
       ) {
         GlassPreviewNavItem(R.drawable.home_filled, home, true, contentColor, Modifier.weight(1f))
@@ -388,11 +395,7 @@ private fun GlassPreviewNavBar(
         contentColor = contentColor,
         highlighted = highlighted,
         onClick = onClick,
-        contentDescription =
-          stringResource(
-            R.string.preview_jump_to_setting,
-            stringResource(R.string.liquid_glass_nav_bar),
-          ),
+        name = navBarName,
         size = 56.dp,
       )
     }
@@ -403,7 +406,7 @@ private fun GlassPreviewNavBar(
           .height(56.dp)
           .glassSurface(glass, config, GlassPreviewShape)
           .previewPartRing(highlighted, GlassPreviewShape)
-          .previewPartClick(GlassPreviewShape, onClick)
+          .previewPartClick(GlassPreviewShape, navBarName, onClick)
           .padding(horizontal = 6.dp, vertical = 5.dp)
     ) {
       GlassPreviewNavItem(R.drawable.home_filled, home, true, contentColor, Modifier.weight(1f))
@@ -467,7 +470,7 @@ private fun GlassPreviewRoundButton(
   contentColor: Color,
   highlighted: Boolean,
   onClick: () -> Unit,
-  contentDescription: String,
+  name: String,
   size: Dp = 52.dp,
 ) {
   Box(
@@ -475,12 +478,12 @@ private fun GlassPreviewRoundButton(
       Modifier.size(size)
         .glassSurface(glass, config, GlassPreviewShape)
         .previewPartRing(highlighted, GlassPreviewShape)
-        .previewPartClick(GlassPreviewShape, onClick),
+        .previewPartClick(GlassPreviewShape, name, onClick),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       painter = painterResource(iconRes),
-      contentDescription = contentDescription,
+      contentDescription = null,
       tint = contentColor,
       modifier = Modifier.size(24.dp),
     )
@@ -509,8 +512,16 @@ private fun Modifier.previewPartRing(highlighted: Boolean, shape: Shape): Modifi
   }
 
 @Composable
-private fun Modifier.previewPartClick(shape: Shape, onClick: () -> Unit): Modifier {
+private fun Modifier.previewPartClick(shape: Shape, name: String, onClick: () -> Unit): Modifier {
   val interactionSource = remember { MutableInteractionSource() }
+  val actionLabel = stringResource(R.string.preview_jump_to_setting, name)
   return this.clip(shape)
-    .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    .semantics { contentDescription = name }
+    .clickable(
+      interactionSource = interactionSource,
+      indication = null,
+      onClickLabel = actionLabel,
+      role = Role.Button,
+      onClick = onClick,
+    )
 }

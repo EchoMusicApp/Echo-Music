@@ -463,7 +463,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.color_palette),
       stringResource(R.string.color_palette_desc),
       "Appearance",
-      "settings/appearance",
+      "settings/appearance/theme",
     ),
     SearchableSetting(
       stringResource(R.string.config_proxy),
@@ -535,7 +535,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.dark_theme_follow_system),
       stringResource(R.string.dark_theme_follow_system_desc),
       "Appearance",
-      "settings/appearance",
+      "settings/appearance/theme",
     ),
     SearchableSetting(
       stringResource(R.string.default_),
@@ -979,7 +979,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.palette_dynamic),
       stringResource(R.string.palette_dynamic_desc),
       "Appearance",
-      "settings/appearance",
+      "settings/appearance/theme",
     ),
     SearchableSetting(
       stringResource(R.string.pause_listen_history),
@@ -1364,13 +1364,13 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       stringResource(R.string.theme_colors),
       stringResource(R.string.theme_colors_desc),
       "Appearance",
-      "settings/appearance",
+      "settings/appearance/theme",
     ),
     SearchableSetting(
       stringResource(R.string.theme_mode),
       stringResource(R.string.theme_mode_desc),
       "Appearance",
-      "settings/appearance",
+      "settings/appearance/theme",
     ),
     SearchableSetting(
       stringResource(R.string.thumbnail_corner_radius),
