@@ -52,6 +52,7 @@ import echo.music.iad1tya.ui.screens.settings.AccountSettingsScreen
 import echo.music.iad1tya.ui.screens.settings.AiSettings
 import echo.music.iad1tya.ui.screens.settings.AppIconSettingsScreen
 import echo.music.iad1tya.ui.screens.settings.AppearanceSettings
+import echo.music.iad1tya.ui.screens.settings.AppearanceSettingsSection
 import echo.music.iad1tya.ui.screens.settings.BackupAndRestore
 import echo.music.iad1tya.ui.screens.settings.BlockedArtistsScreen
 import echo.music.iad1tya.ui.screens.settings.ContentSettings
@@ -402,6 +403,27 @@ fun NavGraphBuilder.navigationBuilder(
       activity,
       snackbarHostState,
       highlightKey = backStackEntry.arguments?.getString("highlightKey"),
+    )
+  }
+
+  composable(
+    route = "settings/appearance/section/{section}?highlightKey={highlightKey}",
+    arguments =
+      listOf(
+        navArgument("section") { type = NavType.StringType },
+        navArgument("highlightKey") {
+          type = NavType.StringType
+          nullable = true
+        },
+      ),
+  ) { backStackEntry ->
+    AppearanceSettings(
+      navController,
+      scrollBehavior,
+      activity,
+      snackbarHostState,
+      highlightKey = backStackEntry.arguments?.getString("highlightKey"),
+      section = AppearanceSettingsSection.fromId(backStackEntry.arguments?.getString("section")),
     )
   }
 

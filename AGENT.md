@@ -245,6 +245,16 @@ widget/         Home-screen widget
 - Shimmer loading placeholders (`ui/component/shimmer/`, `libs.shimmer`) are
   the standard loading-state pattern — use them for new async-loading UI
   instead of spinners.
+- Settings sub-pages with a live preview (Appearance › Player style uses
+  `PlayerLivePreviewCard`, Liquid Glass uses `GlassLivePreviewCard`): the
+  preview is pinned above the list only while the list keeps at least 240dp
+  below it, otherwise it scrolls inline. Tapping a preview part highlights and
+  scrolls to its setting; bump a counter and provide it through
+  `LocalHighlightRequest` so repeat taps re-scroll, and provide the pinned
+  preview's bottom edge through `LocalHighlightVisibleTop` so
+  `scrollToOnHighlight` centres the row in the visible area. Name the target row
+  with `previewPartTargetName` and keep the preview in sync with the real
+  player/glass behaviour when a setting changes how it looks.
 
 ## Commit message format (required)
 

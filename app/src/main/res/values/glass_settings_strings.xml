@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance page row -->
+    <string name="liquid_glass_hub_desc">Frosted glass look for the mini player and navigation bar</string>
+
+    <!-- Live preview -->
+    <string name="glass_preview_hint">Tap the mini player or navigation bar to jump to its setting.</string>
+    <string name="glass_preview_off">Liquid Glass is off. Turn it on to see the effect.</string>
+    <string name="glass_preview_unsupported">Liquid Glass needs Android 12 or newer.</string>
+
+    <!-- Clearer descriptions -->
+    <string name="liquid_glass_mini_player_hint">Use glass on the mini player</string>
+    <string name="liquid_glass_nav_bar_hint">Use glass on the navigation bar</string>
+    <string name="liquid_glass_lens_height_hint">How far the glass bends the picture in from its edges</string>
+    <string name="liquid_glass_lens_amount_hint">How strongly the edges refract what is behind them</string>
+
+    <!-- Reset -->
+    <string name="liquid_glass_reset">Reset glass look</string>
+    <string name="liquid_glass_reset_desc">Restore blur, lens, vibrancy, tint and text color to their defaults</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance settings: sub-pages -->
+    <string name="appearance_section_player">Player style</string>
+    <string name="appearance_section_player_desc">Mini player, full player, album art</string>
+    <string name="appearance_section_lyrics">Lyrics style</string>
+    <string name="appearance_section_lyrics_desc">Text, animation, blur and lyrics gestures</string>
+    <string name="appearance_section_library">Home &amp; library</string>
+    <string name="appearance_section_library_desc">Start tab, library chips, grid size, auto playlists</string>
+    <string name="appearance_section_gestures">Gestures &amp; haptics</string>
+    <string name="appearance_section_gestures_desc">Swipe actions and vibration feedback</string>
+
+    <!-- Group titles -->
+    <string name="appearance_group_customize">Customize</string>
+    <string name="appearance_group_full_player">Full player</string>
+    <string name="appearance_group_album_art">Album art</string>
+    <string name="appearance_group_player_extras">Extras</string>
+    <string name="appearance_group_lyrics_display">Display</string>
+    <string name="appearance_group_lyrics_behavior">Behavior</string>
+    <string name="appearance_group_navigation">Navigation</string>
+    <string name="appearance_group_layout">Layout</string>
+    <string name="appearance_group_swipes">Swipes</string>
+    <string name="appearance_group_feedback">Feedback</string>
+
+    <!-- Live player preview on the Player style page -->
+    <string name="appearance_preview_title">Live preview</string>
+    <string name="appearance_preview_hint">Tap a part of the player to jump to its setting.</string>
+    <string name="appearance_preview_enlarge">Enlarge</string>
+    <!-- Screen reader action for a tappable part of a live preview, e.g. "Go to Player slider style" -->
+    <string name="preview_jump_to_setting">Go to %1$s</string>
+</resources>
