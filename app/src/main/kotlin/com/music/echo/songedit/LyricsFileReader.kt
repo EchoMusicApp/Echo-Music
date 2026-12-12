@@ -26,6 +26,8 @@ object LyricsFileReader {
       setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
     )
   private val TAG = Regex("<[^>]+>")
+  private val LINE_BREAK_TAG = Regex("<br\\b[^>]*>", RegexOption.IGNORE_CASE)
+  private val WHITESPACE = Regex("\\s+")
   private val SUBTITLE_TIME =
     Regex("(?:(\\d+):)?(\\d{1,2}):(\\d{2})[,.](\\d{1,3})\\s*-->")
 
@@ -96,7 +98,14 @@ object LyricsFileReader {
     TTML_LINE.findAll(raw)
       .mapNotNull { match ->
         val ms = parseTimestampMs(match.groupValues[2]) ?: return@mapNotNull null
-        val text = match.groupValues[4].replace(TAG, "").trim()
+        // A pretty-printed <p> spans several source lines, and <br/> breaks a line visually; keep
+        // the cue on one LRC line so the words after a line break are not lost.
+        val text =
+          match.groupValues[4]
+            .replace(LINE_BREAK_TAG, " ")
+            .replace(TAG, "")
+            .replace(WHITESPACE, " ")
+            .trim()
         if (text.isEmpty()) null else "${formatLrcTimestamp(ms)}$text"
       }
       .joinToString("\n")
