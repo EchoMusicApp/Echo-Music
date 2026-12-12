@@ -1,6 +1,7 @@
 package echo.music.iad1tya.data.sources.extra
 
 import android.util.Base64
+import android.util.Log
 import com.music.echo.extensions.AddonStreamResponse
 import com.music.echo.extensions.AddonTrack
 import java.net.URLEncoder
@@ -43,6 +44,18 @@ object ExtraAudioSources {
   private const val SAAVN_API = "https://www.jiosaavn.com/api.php"
   private const val SAAVN_MEDIA_KEY = "38346591"
   private const val MONOCHROME_SERVER = "https://tracks.monochrome.st"
+  private const val TAG = "ExtraAudioSources"
+
+  /** How long Monochrome is left alone after its server refused to serve a song. */
+  private const val MONOCHROME_REFUSED_PAUSE_MS = 30 * 60_000L
+
+  /**
+   * Until when Monochrome is skipped. Its search can answer while its song files are refused (they
+   * now ask for a session, HTTP 401): every song then waited for two requests that could not work
+   * before it played from another source.
+   */
+  @Volatile private var monochromeRefusedUntilMs = 0L
+
   private const val USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
 
@@ -68,17 +81,24 @@ object ExtraAudioSources {
   suspend fun testMonochrome(): Result<String> =
     withContext(Dispatchers.IO) {
       runCatching {
-        val url = "$MONOCHROME_SERVER/search/tracks?q=test&limit=1"
+        val url = "$MONOCHROME_SERVER/search/tracks?q=test&limit=5"
         val req =
           Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("User-Agent", USER_AGENT)
             .build()
-        httpClient.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) error("HTTP ${resp.code}")
-          "Monochrome reachable (Lossless FLAC)"
-        }
+        val body =
+          httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("HTTP ${resp.code}")
+            resp.body?.string().orEmpty()
+          }
+        // The search alone says nothing about playback: ask for a song too.
+        val trackId =
+          monochromeTracks(body).firstOrNull()?.id ?: error("the search returned no songs")
+        val code = probeMonochromeTrack(trackId)
+        if (code !in 200..299) error(monochromeProblem(code))
+        "Monochrome reachable (Lossless FLAC)"
       }
     }
 
@@ -139,11 +159,62 @@ object ExtraAudioSources {
       null
     }
 
+  /** The playable songs in a Monochrome search answer. */
+  internal fun monochromeTracks(body: String): List<AddonTrack> {
+    val root = json.parseToJsonElement(body) as? JsonObject
+    return (root?.get("tracks") as? JsonArray).orEmpty().mapNotNull { element ->
+      val obj = element as? JsonObject ?: return@mapNotNull null
+      if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) return@mapNotNull null
+      val id =
+        (obj["trackId"] as? JsonPrimitive)?.contentOrNull
+          ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
+          ?: return@mapNotNull null
+      AddonTrack(
+        id = id,
+        title = (obj["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        artist =
+          (obj["artistNames"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?.joinToString(", ")
+            .orEmpty(),
+        // Milliseconds here, seconds in a track.
+        duration = (obj["duration"] as? JsonPrimitive)?.longOrNull?.let { (it / 1000L).toInt() },
+      )
+    }
+  }
+
+  /**
+   * Asks for the first bytes of a song and returns the HTTP status. A refusal (401) is about
+   * the server, not the song, so Monochrome is paused; a song it serves ends the pause.
+   */
+  private fun probeMonochromeTrack(trackId: String): Int {
+    val req =
+      Request.Builder()
+        .url("$MONOCHROME_SERVER/track/$trackId")
+        .header("User-Agent", USER_AGENT)
+        .header("Range", "bytes=0-41")
+        .build()
+    val code = httpClient.newCall(req).execute().use { it.code }
+    if (isRefusal(code)) {
+      monochromeRefusedUntilMs = System.currentTimeMillis() + MONOCHROME_REFUSED_PAUSE_MS
+    } else if (code in 200..299) {
+      monochromeRefusedUntilMs = 0L
+    }
+    return code
+  }
+
+  internal fun isRefusal(code: Int): Boolean = code == 401
+
+  internal fun monochromeProblem(code: Int): String =
+    if (isRefusal(code)) "search works, but the server refuses to play songs (HTTP $code)"
+    else "songs unavailable (HTTP $code)"
+
   private fun resolveMonochrome(
     query: String,
     choose: (List<AddonTrack>) -> AddonTrack?,
   ): ExtraStreamResult? =
     runCatching {
+      if (System.currentTimeMillis() < monochromeRefusedUntilMs) return@runCatching null
       val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
       val req =
         Request.Builder()
@@ -157,39 +228,15 @@ object ExtraAudioSources {
           resp.body?.string()
         } ?: return@runCatching null
 
-      val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
-      val tracks = root["tracks"] as? JsonArray ?: return@runCatching null
-      val candidates =
-        tracks.mapNotNull { element ->
-          val obj = element as? JsonObject ?: return@mapNotNull null
-          if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) return@mapNotNull null
-          val id =
-            (obj["trackId"] as? JsonPrimitive)?.contentOrNull
-              ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
-              ?: return@mapNotNull null
-          AddonTrack(
-            id = id,
-            title = (obj["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-            artist =
-              (obj["artistNames"] as? JsonArray)
-                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                ?.joinToString(", ")
-                .orEmpty(),
-            // Milliseconds here, seconds in a track.
-            duration = (obj["duration"] as? JsonPrimitive)?.longOrNull?.let { (it / 1000L).toInt() },
-          )
-        }
+      val candidates = monochromeTracks(body)
       val first = choose(candidates)?.id ?: return@runCatching null
 
       val streamUrl = "$MONOCHROME_SERVER/track/$first"
-      val headReq =
-        Request.Builder()
-          .url(streamUrl)
-          .header("User-Agent", USER_AGENT)
-          .header("Range", "bytes=0-41")
-          .build()
-      val ok = httpClient.newCall(headReq).execute().use { it.isSuccessful }
-      if (!ok) return@runCatching null
+      val code = probeMonochromeTrack(first)
+      if (code !in 200..299) {
+        Log.w(TAG, "Monochrome did not serve track $first: ${monochromeProblem(code)}")
+        return@runCatching null
+      }
 
       ExtraStreamResult(
         url = streamUrl,
