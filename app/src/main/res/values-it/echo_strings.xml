@@ -662,7 +662,7 @@
     <string name="mix_analysis_done">Tutti i %1$d brani analizzati</string>
     <string name="mix_source_desc">Mixa come un DJ i brani in riproduzione, a tempo quando i BPM sono vicini (solo per questo ascolto)</string>
     <string name="automix_pick_best_next">Scegli il brano successivo migliore</string>
-    <string name="automix_pick_best_next_desc">Con lo shuffle spento, fa suonare prima quello tra i prossimi 4 brani con tempo e tonalità più adatti al mix</string>
+    <string name="automix_pick_best_next_desc">Porta avanti la canzone della coda che si mixa meglio con quella in riproduzione (tempo, tonalità, energia)</string>
     <string name="transitions">Transizioni</string>
     <string name="transitions_summary_crossfade_on">Crossfade attivo · Mix: %1$s</string>
     <string name="transitions_summary_crossfade_off">Crossfade disattivato · Mix: %1$s</string>

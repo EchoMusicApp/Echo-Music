@@ -356,7 +356,7 @@
     <string name="mix_analysis_done">All %1$d songs analyzed</string>
     <string name="mix_source_desc">DJ-mix the songs playing now, on the beat when their tempos are close (this listening only)</string>
     <string name="automix_pick_best_next">Pick the best next song</string>
-    <string name="automix_pick_best_next_desc">With shuffle off, play next the one of the next 4 songs whose tempo and key mix best</string>
+    <string name="automix_pick_best_next_desc">Move up the song of the queue that mixes best with the one playing (tempo, key, energy)</string>
     <string name="automix_desc">DJ-style transitions: mix on the beat at musical points, matching tempos when they are close</string>
     <string name="automix_mix_in">MIX IN %1$d</string>
     <string name="crossfade_beta_title">Beta Feature</string>
