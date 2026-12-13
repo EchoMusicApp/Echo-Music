@@ -1069,8 +1069,7 @@ fun LocalPlaylistHeader(
             )
             .clip(coverShape)
             .then(
-              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
-              else Modifier,
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape) else Modifier,
             ),
       ) {
         when (playlist.thumbnails.size) {
@@ -1078,8 +1077,7 @@ fun LocalPlaylistHeader(
             Surface(
               modifier = Modifier.fillMaxSize(),
               color =
-                if (isNothing) nothingTokens.surface1
-                else MaterialTheme.colorScheme.surfaceVariant,
+                if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
             ) {
               Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -1237,15 +1235,11 @@ fun LocalPlaylistHeader(
     }
 
     Text(
-      text =
-        if (isNothing) playlist.playlist.name.uppercase()
-        else playlist.playlist.name,
+      text = if (isNothing) playlist.playlist.name.uppercase() else playlist.playlist.name,
       style =
         if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
         else MaterialTheme.typography.headlineSmall,
-      color =
-        if (isNothing) nothingTokens.textPrimary
-        else MaterialTheme.colorScheme.onSurface,
+      color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
       fontWeight = FontWeight.Bold,
       textAlign = TextAlign.Center,
       maxLines = 2,
@@ -1261,19 +1255,16 @@ fun LocalPlaylistHeader(
       } else {
         playlist.songCount
       }
-    val statsText =
-      buildString {
-        append(pluralStringResource(R.plurals.n_song, songCount, songCount))
-        if (playlistLength > 0) {
-          append(" • ")
-          append(makeTimeString(playlistLength * 1000L))
-        }
+    val statsText = buildString {
+      append(pluralStringResource(R.plurals.n_song, songCount, songCount))
+      if (playlistLength > 0) {
+        append(" • ")
+        append(makeTimeString(playlistLength * 1000L))
       }
+    }
     Text(
       text = if (isNothing) statsText.uppercase() else statsText,
-      style =
-        if (isNothing) NothingTextStyles.monoIndex
-        else MaterialTheme.typography.bodyMedium,
+      style = if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
       color =
         if (isNothing) nothingTokens.textSecondary
         else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
@@ -1316,8 +1307,7 @@ fun LocalPlaylistHeader(
             if (isNothing) stringResource(R.string.play).uppercase()
             else stringResource(R.string.play),
           style =
-            if (isNothing) NothingTextStyles.monoBadge
-            else MaterialTheme.typography.labelLarge,
+            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
         )
       }
@@ -1337,8 +1327,7 @@ fun LocalPlaylistHeader(
         colors =
           androidx.compose.material3.ButtonDefaults.textButtonColors(
             containerColor =
-              if (isNothing) nothingTokens.surface2
-              else MaterialTheme.colorScheme.surfaceVariant,
+              if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
             contentColor =
               if (isNothing) nothingTokens.textPrimary
               else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1355,8 +1344,7 @@ fun LocalPlaylistHeader(
             if (isNothing) stringResource(R.string.shuffle).uppercase()
             else stringResource(R.string.shuffle),
           style =
-            if (isNothing) NothingTextStyles.monoBadge
-            else MaterialTheme.typography.labelLarge,
+            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -1438,9 +1426,7 @@ fun LocalPlaylistHeader(
           }
         },
         shape = CircleShape,
-        color =
-          if (isNothing) nothingTokens.surface1
-          else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
         border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.size(48.dp),
       ) {
@@ -1475,12 +1461,9 @@ fun LocalPlaylistHeader(
           if (isNothing) stringResource(R.string.about_playlist).uppercase()
           else stringResource(R.string.about_playlist),
         style =
-          if (isNothing) NothingTextStyles.sectionHeader
-          else MaterialTheme.typography.titleMedium,
+          if (isNothing) NothingTextStyles.sectionHeader else MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
-        color =
-          if (isNothing) nothingTokens.textPrimary
-          else MaterialTheme.colorScheme.onSurface,
+        color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(bottom = 8.dp),
       )
 

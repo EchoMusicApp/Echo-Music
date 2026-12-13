@@ -105,9 +105,6 @@ import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.DraggableScrollbar
 import echo.music.iad1tya.ui.component.EmptyPlaceholder
-import echo.music.iad1tya.ui.theme.NothingTextStyles
-import echo.music.iad1tya.ui.theme.isNothingTheme
-import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.component.ExpandableText
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.LocalMenuState
@@ -116,6 +113,9 @@ import echo.music.iad1tya.ui.component.SortHeader
 import echo.music.iad1tya.ui.menu.AutoPlaylistMenu
 import echo.music.iad1tya.ui.menu.SelectionSongMenu
 import echo.music.iad1tya.ui.menu.SongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.makeTimeString
@@ -653,11 +653,14 @@ private fun AutoPlaylistHeader(
         Text(
           text = if (isNothing) name.uppercase() else name,
           style =
-            if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp))
+            if (isNothing)
+              NothingTextStyles.screenTitle.copy(
+                fontSize =
+                  androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp),
+              )
             else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -686,8 +689,7 @@ private fun AutoPlaylistHeader(
           colors =
             androidx.compose.material3.ButtonDefaults.buttonColors(
               containerColor =
-                if (isNothing) nothingTokens.surface2
-                else MaterialTheme.colorScheme.surfaceVariant,
+                if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
               contentColor =
                 if (isNothing) nothingTokens.textPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -713,8 +715,7 @@ private fun AutoPlaylistHeader(
                 if (isNothing) stringResource(R.string.shuffle).uppercase()
                 else stringResource(R.string.shuffle),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
               maxLines = 1,
               overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -751,8 +752,7 @@ private fun AutoPlaylistHeader(
               painter = painterResource(R.drawable.play),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint =
-                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
+              tint = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -760,8 +760,7 @@ private fun AutoPlaylistHeader(
                 if (isNothing) stringResource(R.string.play).uppercase()
                 else stringResource(R.string.play),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }

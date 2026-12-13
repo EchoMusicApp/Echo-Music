@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Tune
@@ -217,7 +217,8 @@ fun <Int> ChoiceChipsRow(
               }
             Text(
               text = if (isNothing) selectedLabel.uppercase() else selectedLabel,
-              style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           },
           leadingIcon = {
@@ -296,7 +297,8 @@ fun <Int> ChoiceChipsRow(
           label = {
             Text(
               text = if (isNothing) label.uppercase() else label,
-              style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           },
           selected = isSelected,
@@ -318,8 +320,7 @@ fun <Int> ChoiceChipsRow(
               {
                 if (isNothing) {
                   Box(
-                    modifier =
-                      Modifier.size(6.dp).clip(CircleShape).background(NothingRed),
+                    modifier = Modifier.size(6.dp).clip(CircleShape).background(NothingRed),
                   )
                 } else {
                   Icon(

@@ -87,8 +87,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Animated Nothing-style dot-matrix equalizer indicator.
- * Renders a 4-column x 4-row grid of monochrome dots with a Nothing Red active peak dot.
+ * Animated Nothing-style dot-matrix equalizer indicator. Renders a 4-column x 4-row grid of
+ * monochrome dots with a Nothing Red active peak dot.
  */
 @Composable
 fun NothingDotEqualizer(
@@ -139,7 +139,8 @@ fun NothingDotEqualizer(
     val radius = dPx / 2f
 
     for (col in 0 until columns) {
-      val activeRows = (levels[col].value * rows).roundToInt().coerceIn(if (isPlaying) 1 else 0, rows)
+      val activeRows =
+        (levels[col].value * rows).roundToInt().coerceIn(if (isPlaying) 1 else 0, rows)
       for (rowFromBottom in 0 until rows) {
         val rowFromTop = rows - 1 - rowFromBottom
         val cx = col * (dPx + sPx) + radius
@@ -224,7 +225,9 @@ fun NothingDottedSeekbar(
           detectTapGestures(
             onPress = { offset ->
               val press = PressInteraction.Press(offset)
-              latestInteractionSource?.let { source -> coroutineScope.launch { source.emit(press) } }
+              latestInteractionSource?.let { source ->
+                coroutineScope.launch { source.emit(press) }
+              }
               val released = tryAwaitRelease()
               latestInteractionSource?.let { source ->
                 coroutineScope.launch {
@@ -252,7 +255,9 @@ fun NothingDottedSeekbar(
               isDragging = true
               activeDrag =
                 DragInteraction.Start().also { drag ->
-                  latestInteractionSource?.let { source -> coroutineScope.launch { source.emit(drag) } }
+                  latestInteractionSource?.let { source ->
+                    coroutineScope.launch { source.emit(drag) }
+                  }
                 }
               val f = offsetToFraction(offset.x, size.width.toFloat(), padPx)
               localFraction = f
@@ -331,9 +336,7 @@ fun NothingDottedSeekbar(
   }
 }
 
-/**
- * Circular album artwork surrounded by a high-contrast progress ring and a Nothing Red tip dot.
- */
+/** Circular album artwork surrounded by a high-contrast progress ring and a Nothing Red tip dot. */
 @Composable
 fun NothingCircularProgressArtwork(
   progress: Float,
@@ -422,9 +425,7 @@ fun NothingCircularProgressArtwork(
   }
 }
 
-/**
- * Compact dotted micro-progress bar placed cleanly along the bottom edge of the Mini-Player.
- */
+/** Compact dotted micro-progress bar placed cleanly along the bottom edge of the Mini-Player. */
 @Composable
 fun NothingMiniProgressLine(
   progress: Float,
@@ -461,9 +462,7 @@ fun NothingMiniProgressLine(
   }
 }
 
-/**
- * Hardware-inspired Nothing OS pill switch with a circular knob and Nothing Red active state.
- */
+/** Hardware-inspired Nothing OS pill switch with a circular knob and Nothing Red active state. */
 @Composable
 fun NothingSwitch(
   checked: Boolean,
@@ -541,8 +540,8 @@ fun NothingSwitch(
 }
 
 /**
- * Theme-aware switch that renders [NothingSwitch] when Nothing OS theme is active and
- * falls back to standard Material 3 [Switch] otherwise.
+ * Theme-aware switch that renders [NothingSwitch] when Nothing OS theme is active and falls back to
+ * standard Material 3 [Switch] otherwise.
  */
 @Composable
 fun EchoSwitch(
@@ -572,9 +571,7 @@ fun EchoSwitch(
   }
 }
 
-/**
- * Crisp horizontal dotted rule (`· · · · ·`) used for section breaks and structural separators.
- */
+/** Crisp horizontal dotted rule (`· · · · ·`) used for section breaks and structural separators. */
 @Composable
 fun NothingDottedDivider(
   modifier: Modifier = Modifier,
@@ -596,9 +593,7 @@ fun NothingDottedDivider(
   }
 }
 
-/**
- * Uppercase dot-matrix section header paired with a subtle dotted horizontal rule.
- */
+/** Uppercase dot-matrix section header paired with a subtle dotted horizontal rule. */
 @Composable
 fun NothingSectionHeader(
   title: String,
@@ -641,9 +636,7 @@ fun NothingSectionHeader(
   }
 }
 
-/**
- * Flat matte Nothing OS surface container with a crisp 1dp border and zero drop shadows.
- */
+/** Flat matte Nothing OS surface container with a crisp 1dp border and zero drop shadows. */
 @Composable
 fun NothingCard(
   modifier: Modifier = Modifier,
@@ -713,9 +706,7 @@ fun NothingStatusPill(
   }
 }
 
-/**
- * Full-pill CTA button following Nothing OS geometry (999dp pill, high-contrast or hairline).
- */
+/** Full-pill CTA button following Nothing OS geometry (999dp pill, high-contrast or hairline). */
 @Composable
 fun NothingPillButton(
   text: String,
@@ -728,7 +719,8 @@ fun NothingPillButton(
   val tokens = MaterialTheme.nothing
   val bgColor = if (primary) tokens.textPrimary else tokens.surface2
   val fgColor = if (primary) tokens.canvas else tokens.textPrimary
-  val border = if (primary) BorderStroke(1.dp, tokens.textPrimary) else BorderStroke(1.dp, tokens.border)
+  val border =
+    if (primary) BorderStroke(1.dp, tokens.textPrimary) else BorderStroke(1.dp, tokens.border)
 
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
@@ -781,7 +773,8 @@ fun NothingPillButton(
 }
 
 /**
- * Hardware-inspired circular transport button (`CircleShape`) with optional Nothing Red active ring.
+ * Hardware-inspired circular transport button (`CircleShape`) with optional Nothing Red active
+ * ring.
  */
 @Composable
 fun NothingCircleTransportButton(

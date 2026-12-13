@@ -155,8 +155,8 @@ fun AmbientModeScreen(navController: NavController) {
       },
   ) {
     val isNothing = MaterialTheme.isNothingTheme
-  val nothingTokens = MaterialTheme.nothing
-  AmbientGlowBackground(mediaMetadata = mediaMetadata, modifier = Modifier.fillMaxSize())
+    val nothingTokens = MaterialTheme.nothing
+    AmbientGlowBackground(mediaMetadata = mediaMetadata, modifier = Modifier.fillMaxSize())
     Row(
       modifier = Modifier.fillMaxSize().safeDrawingPadding(),
       verticalAlignment = Alignment.CenterVertically,
@@ -217,11 +217,9 @@ fun AmbientModeScreen(navController: NavController) {
                 Text(
                   text = mediaMetadata?.artists?.joinToString { it.name } ?: "",
                   style =
-                    if (isNothing) NothingTextStyles.meta
-                    else MaterialTheme.typography.bodyLarge,
+                    if (isNothing) NothingTextStyles.meta else MaterialTheme.typography.bodyLarge,
                   color =
-                    if (isNothing) nothingTokens.textSecondary
-                    else Color.White.copy(alpha = 0.7f),
+                    if (isNothing) nothingTokens.textSecondary else Color.White.copy(alpha = 0.7f),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )

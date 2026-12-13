@@ -326,8 +326,7 @@ fun FloatingMiniPlayer(
                 if (isNothing) NothingTextStyles.meta.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
                 else MaterialTheme.typography.bodySmall,
               color =
-                if (isNothing) tokens.textSecondary
-                else effectiveContentColor.copy(alpha = 0.7f),
+                if (isNothing) tokens.textSecondary else effectiveContentColor.copy(alpha = 0.7f),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )

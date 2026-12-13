@@ -334,7 +334,9 @@ fun SettingsScreen(
         ),
       )
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && matches("supported links", "app linking")) {
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && matches("supported links", "app linking")
+    ) {
       add(
         Material3SettingsItem(
           isHighlighted = (highlightKey == "supported links"),
@@ -426,9 +428,9 @@ fun SettingsScreen(
             if (isNothing) stringResource(R.string.search).uppercase()
             else stringResource(R.string.search),
           style =
-            if (isNothing) NothingTextStyles.monoTimer
-            else MaterialTheme.typography.bodyLarge,
-          color = if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.bodyLarge,
+          color =
+            if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       leadingIcon = {
@@ -447,8 +449,10 @@ fun SettingsScreen(
       shape = if (isNothing) CircleShape else RoundedCornerShape(28.dp),
       colors =
         TextFieldDefaults.colors(
-          focusedContainerColor = if (isNothing) tokens.surface2 else TextFieldDefaults.colors().focusedContainerColor,
-          unfocusedContainerColor = if (isNothing) tokens.surface1 else TextFieldDefaults.colors().unfocusedContainerColor,
+          focusedContainerColor =
+            if (isNothing) tokens.surface2 else TextFieldDefaults.colors().focusedContainerColor,
+          unfocusedContainerColor =
+            if (isNothing) tokens.surface1 else TextFieldDefaults.colors().unfocusedContainerColor,
           focusedIndicatorColor = Color.Transparent,
           unfocusedIndicatorColor = Color.Transparent,
           disabledIndicatorColor = Color.Transparent,
@@ -559,8 +563,8 @@ fun SettingsScreen(
       }
 
       if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.ACCOUNT) &&
-          accountItems.isNotEmpty()
+        (selectedCategory == SettingsCategory.ALL ||
+          selectedCategory == SettingsCategory.ACCOUNT) && accountItems.isNotEmpty()
       ) {
         Material3SettingsGroup(
           title = "Account & Sync",
@@ -583,8 +587,8 @@ fun SettingsScreen(
       }
 
       if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.LIBRARY) &&
-          libraryItems.isNotEmpty()
+        (selectedCategory == SettingsCategory.ALL ||
+          selectedCategory == SettingsCategory.LIBRARY) && libraryItems.isNotEmpty()
       ) {
         Material3SettingsGroup(
           title = "Library & Data",
@@ -626,13 +630,15 @@ fun SettingsScreen(
             if (isNothing) stringResource(R.string.settings).uppercase()
             else stringResource(R.string.settings),
           style =
-            if (isNothing) NothingTextStyles.screenTitle
-            else MaterialTheme.typography.titleLarge,
+            if (isNothing) NothingTextStyles.screenTitle else MaterialTheme.typography.titleLarge,
         )
       }
     },
     navigationIcon = {
-      IconButton(onClick = { navController.navigateUp() }, onLongClick = navController::backToMain) {
+      IconButton(
+        onClick = { navController.navigateUp() },
+        onLongClick = navController::backToMain,
+      ) {
         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
       }
     },

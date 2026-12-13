@@ -6,7 +6,6 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -521,8 +520,7 @@ fun SearchScreen(
                   ),
                 contentDescription = null,
                 tint =
-                  if (isNothing) tokens.textPrimary
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                  if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
               )
             }
@@ -571,7 +569,8 @@ fun SearchScreen(
                   ),
                 textStyle =
                   TextStyle(
-                    color = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+                    color =
+                      if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
                     fontFamily =
                       if (isNothing) echo.music.iad1tya.ui.theme.NothingFonts.Sans
                       else androidx.compose.ui.text.font.FontFamily.Default,

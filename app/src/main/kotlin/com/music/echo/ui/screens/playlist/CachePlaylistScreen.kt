@@ -479,8 +479,7 @@ private fun CachePlaylistHeader(
             )
             .clip(coverShape)
             .then(
-              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
-              else Modifier,
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape) else Modifier,
             ),
       ) {
         AsyncImage(
@@ -501,8 +500,7 @@ private fun CachePlaylistHeader(
         painter = painterResource(R.drawable.cached),
         contentDescription = null,
         modifier = Modifier.size(if (isNothing) 24.dp else 28.dp),
-        tint =
-          if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+        tint = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
       )
       Spacer(Modifier.width(8.dp))
       Text(
@@ -514,27 +512,24 @@ private fun CachePlaylistHeader(
           else MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        color =
-          if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+        color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
       )
     }
 
     Spacer(Modifier.height(8.dp))
 
-    val cacheStats =
-      buildString {
-        append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
-        if (cacheLength > 0) {
-          append(" • ")
-          append(makeTimeString(cacheLength * 1000L))
-        }
+    val cacheStats = buildString {
+      append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
+      if (cacheLength > 0) {
+        append(" • ")
+        append(makeTimeString(cacheLength * 1000L))
       }
+    }
     Text(
       text = if (isNothing) cacheStats.uppercase() else cacheStats,
       style = if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
       color =
-        if (isNothing) nothingTokens.textSecondary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     Spacer(Modifier.height(24.dp))
@@ -644,8 +639,7 @@ private fun CachePlaylistHeader(
           }
         },
         shape = androidx.compose.foundation.shape.CircleShape,
-        color =
-          if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
         border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.size(48.dp),
       ) {

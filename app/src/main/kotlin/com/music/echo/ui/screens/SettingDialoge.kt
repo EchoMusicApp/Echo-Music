@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -364,7 +363,8 @@ private fun DesktopReleaseBannerCard(
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
   val primary = MaterialTheme.colorScheme.primary
-  val containerBg = if (isNothing) tokens.surface2 else MaterialTheme.colorScheme.surfaceContainerHigh
+  val containerBg =
+    if (isNothing) tokens.surface2 else MaterialTheme.colorScheme.surfaceContainerHigh
 
   Surface(
     shape = RoundedCornerShape(20.dp),
@@ -378,33 +378,34 @@ private fun DesktopReleaseBannerCard(
   ) {
     Box(
       modifier =
-        Modifier.fillMaxWidth().then(
-          if (isNothing) {
-            Modifier
-          } else {
-            Modifier.drawWithContent {
-              drawContent()
-              val w = size.width
-              val h = size.height
-              val startX = w * shineProgress
-              drawRect(
-                brush =
-                  Brush.linearGradient(
-                    colors =
-                      listOf(
-                        Color.Transparent,
-                        primary.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.14f),
-                        primary.copy(alpha = 0.14f),
-                        Color.Transparent,
-                      ),
-                    start = Offset(startX - w * 0.35f, 0f),
-                    end = Offset(startX + w * 0.35f, h),
-                  ),
-              )
-            }
-          },
-        ),
+        Modifier.fillMaxWidth()
+          .then(
+            if (isNothing) {
+              Modifier
+            } else {
+              Modifier.drawWithContent {
+                drawContent()
+                val w = size.width
+                val h = size.height
+                val startX = w * shineProgress
+                drawRect(
+                  brush =
+                    Brush.linearGradient(
+                      colors =
+                        listOf(
+                          Color.Transparent,
+                          primary.copy(alpha = 0.14f),
+                          Color.White.copy(alpha = 0.14f),
+                          primary.copy(alpha = 0.14f),
+                          Color.Transparent,
+                        ),
+                      start = Offset(startX - w * 0.35f, 0f),
+                      end = Offset(startX + w * 0.35f, h),
+                    ),
+                )
+              }
+            },
+          ),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),

@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -33,13 +32,13 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
-import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.EnableClickHapticsKey
 import echo.music.iad1tya.constants.EnableLongPressHapticsKey
 import echo.music.iad1tya.constants.EnableScrollEdgeHapticsKey
 import echo.music.iad1tya.constants.EnableSliderHapticsKey
 import echo.music.iad1tya.constants.HapticIntensity
 import echo.music.iad1tya.constants.HapticIntensityKey
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup

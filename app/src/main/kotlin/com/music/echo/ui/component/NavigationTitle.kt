@@ -59,8 +59,10 @@ fun NavigationTitle(
       label?.let { label ->
         Text(
           text = if (isNothing) label.uppercase() else label,
-          style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelMedium,
-          color = if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+          style =
+            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelMedium,
+          color =
+            if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
           overflow = TextOverflow.Ellipsis,
           maxLines = 1,
         )

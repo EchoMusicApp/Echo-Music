@@ -149,8 +149,7 @@ fun OnlineSearchScreen(
             if (isNothing) NothingTextStyles.sectionHeader
             else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
           modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).animateItem(),
         )
       }
@@ -190,8 +189,7 @@ fun OnlineSearchScreen(
             if (isNothing) NothingTextStyles.sectionHeader
             else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
           modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).animateItem(),
         )
       }

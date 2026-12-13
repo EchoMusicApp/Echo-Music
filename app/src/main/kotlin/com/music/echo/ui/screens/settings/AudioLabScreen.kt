@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +56,6 @@ import echo.music.dsp.audio.ReverbPreset
 import echo.music.dsp.controller.DspController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
-import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.DspReverbPresetKey
 import echo.music.iad1tya.constants.DspReverbRoomSizeKey
 import echo.music.iad1tya.constants.DspReverbWetKey
@@ -66,6 +64,7 @@ import echo.music.iad1tya.constants.DspSpatial8dEnabledKey
 import echo.music.iad1tya.constants.DspSpatial8dSpeedKey
 import echo.music.iad1tya.constants.EnableBitPerfectUsbDacKey
 import echo.music.iad1tya.constants.SpatialAudioKey
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.utils.rememberPreference
@@ -76,8 +75,9 @@ import kotlin.math.roundToInt
 class AudioLabViewModel @Inject constructor(val dspController: DspController) : ViewModel()
 
 /**
- * Redesigned Audio Lab & Signal Path screen matching Echo Music's Material 3 aesthetics:
- * connected vertical DSP signal chain, Progenitor studio reverb, Spatial 8D orbit, and quick EQ/widener controls.
+ * Redesigned Audio Lab & Signal Path screen matching Echo Music's Material 3 aesthetics: connected
+ * vertical DSP signal chain, Progenitor studio reverb, Spatial 8D orbit, and quick EQ/widener
+ * controls.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -226,7 +226,8 @@ fun AudioLabScreen(
                   text = reverbPreset.title,
                   style = MaterialTheme.typography.labelMedium,
                   color =
-                    if (reverbPreset != ReverbPreset.OFF) MaterialTheme.colorScheme.onPrimaryContainer
+                    if (reverbPreset != ReverbPreset.OFF)
+                      MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
@@ -354,7 +355,8 @@ fun AudioLabScreen(
                 },
                 thumbContent = {
                   Icon(
-                    painter = painterResource(if (spatial8d) R.drawable.check else R.drawable.close),
+                    painter =
+                      painterResource(if (spatial8d) R.drawable.check else R.drawable.close),
                     contentDescription = null,
                     modifier = Modifier.size(SwitchDefaults.IconSize),
                   )
@@ -400,7 +402,10 @@ fun AudioLabScreen(
                 icon = painterResource(R.drawable.echoequlizer),
                 title = { Text("Parametric Equalizer") },
                 description = {
-                  Text(if (eqEnabled) "Active: ${eqProfile?.name ?: "Custom"}" else "Open EQ & AutoEQ presets")
+                  Text(
+                    if (eqEnabled) "Active: ${eqProfile?.name ?: "Custom"}"
+                    else "Open EQ & AutoEQ presets",
+                  )
                 },
                 onClick = { navController.navigate("settings/equalizer") },
               ),
@@ -508,7 +513,11 @@ private fun SignalPathCard(
     listOf(
       SignalStage("Source Decoder", "Media3 / ExoPlayer PCM", active = true),
       SignalStage("Parametric EQ", eqLabel, active = eqActive, onClick = onOpenEq),
-      SignalStage("Stereo Widener", if (widenerActive) "1.35× Wide" else "Bypassed", active = widenerActive),
+      SignalStage(
+        "Stereo Widener",
+        if (widenerActive) "1.35× Wide" else "Bypassed",
+        active = widenerActive,
+      ),
       SignalStage(
         "Progenitor Reverb",
         if (reverbPreset == ReverbPreset.OFF) "Bypassed"
@@ -579,7 +588,10 @@ private fun SignalPathCard(
           modifier =
             Modifier.fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
-              .then(if (stage.onClick != null) Modifier.clickable(onClick = stage.onClick) else Modifier)
+              .then(
+                if (stage.onClick != null) Modifier.clickable(onClick = stage.onClick)
+                else Modifier,
+              )
               .padding(horizontal = 4.dp),
           verticalAlignment = Alignment.Top,
         ) {

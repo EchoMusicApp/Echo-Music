@@ -50,8 +50,7 @@ fun AxionEqScreen(onBackClick: () -> Unit, viewModel: AxionEqViewModel = hiltVie
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
   Scaffold(
-    containerColor =
-      if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.background,
+    containerColor = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.background,
     topBar = {
       TopAppBar(
         colors =

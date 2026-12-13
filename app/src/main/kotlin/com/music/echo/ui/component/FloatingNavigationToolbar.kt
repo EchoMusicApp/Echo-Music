@@ -5,14 +5,12 @@ package echo.music.iad1tya.ui.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -53,7 +51,6 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -208,8 +205,7 @@ fun FloatingNavigationToolbar(
                 .width(currentWidth)
                 .height(currentHeight)
             } else {
-              Modifier.graphicsLayer { translationX = expandedXOffset.toPx() }
-                .widthIn(max = 480.dp)
+              Modifier.graphicsLayer { translationX = expandedXOffset.toPx() }.widthIn(max = 480.dp)
             })
             .then(toolbarModifier),
         contentAlignment = Alignment.CenterStart,
@@ -619,100 +615,100 @@ private fun FloatingNavigationToolbarItem(
       label = "pressScale",
     )
 
-    Row(
-      modifier =
-        modifier
-          .scale(pressScale)
-          .clip(shape)
-          .combinedClickable(
-            interactionSource = interactionSource,
-            indication = LocalIndication.current,
-            role = Role.Tab,
-            onClick = onClick,
-            onLongClick = onLongClick,
-          )
-          .widthIn(min = 48.dp)
-          .padding(horizontal = horizontalPadding, vertical = if (MaterialTheme.isNothingTheme) 8.dp else 12.dp),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Crossfade(
-          targetState = selected,
-          animationSpec =
-            spring(
-              dampingRatio = Spring.DampingRatioNoBouncy,
-              stiffness = Spring.StiffnessMediumLow,
-            ),
-          label = "iconCrossfade",
-          modifier = Modifier.scale(iconScale),
-        ) { isSelected ->
-          Icon(
-            painter = painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
-            contentDescription = stringResource(screen.titleId),
-            tint = contentColor,
-          )
-        }
-        if (MaterialTheme.isNothingTheme && selected) {
-          Spacer(modifier = Modifier.size(2.dp))
-          Box(
-            modifier =
-              Modifier.size(4.dp)
-                .clip(CircleShape)
-                .background(NothingRed),
-          )
-        }
+  Row(
+    modifier =
+      modifier
+        .scale(pressScale)
+        .clip(shape)
+        .combinedClickable(
+          interactionSource = interactionSource,
+          indication = LocalIndication.current,
+          role = Role.Tab,
+          onClick = onClick,
+          onLongClick = onLongClick,
+        )
+        .widthIn(min = 48.dp)
+        .padding(
+          horizontal = horizontalPadding,
+          vertical = if (MaterialTheme.isNothingTheme) 8.dp else 12.dp,
+        ),
+    horizontalArrangement = Arrangement.Center,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Crossfade(
+        targetState = selected,
+        animationSpec =
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          ),
+        label = "iconCrossfade",
+        modifier = Modifier.scale(iconScale),
+      ) { isSelected ->
+        Icon(
+          painter = painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
+          contentDescription = stringResource(screen.titleId),
+          tint = contentColor,
+        )
       }
-
-      AnimatedVisibility(
-        visible = showLabel,
-        enter =
-          fadeIn(
-            spring(
-              dampingRatio = Spring.DampingRatioNoBouncy,
-              stiffness = Spring.StiffnessMediumLow,
-            ),
-          ) +
-            expandHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = Spring.DampingRatioNoBouncy,
-                  stiffness = Spring.StiffnessMediumLow,
-                ),
-              expandFrom = Alignment.Start,
-            ),
-        exit =
-          fadeOut(
-            spring(
-              dampingRatio = Spring.DampingRatioNoBouncy,
-              stiffness = Spring.StiffnessMediumLow,
-            ),
-          ) +
-            shrinkHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = Spring.DampingRatioNoBouncy,
-                  stiffness = Spring.StiffnessMediumLow,
-                ),
-              shrinkTowards = Alignment.Start,
-            ),
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Spacer(modifier = Modifier.size(8.dp))
-          Text(
-            text =
-              if (MaterialTheme.isNothingTheme) stringResource(screen.titleId).uppercase()
-              else stringResource(screen.titleId),
-            color = contentColor,
-            style =
-              if (MaterialTheme.isNothingTheme) NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
-              else MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+      if (MaterialTheme.isNothingTheme && selected) {
+        Spacer(modifier = Modifier.size(2.dp))
+        Box(
+          modifier = Modifier.size(4.dp).clip(CircleShape).background(NothingRed),
+        )
       }
     }
+
+    AnimatedVisibility(
+      visible = showLabel,
+      enter =
+        fadeIn(
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          ),
+        ) +
+          expandHorizontally(
+            animationSpec =
+              spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+              ),
+            expandFrom = Alignment.Start,
+          ),
+      exit =
+        fadeOut(
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          ),
+        ) +
+          shrinkHorizontally(
+            animationSpec =
+              spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+              ),
+            shrinkTowards = Alignment.Start,
+          ),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+          text =
+            if (MaterialTheme.isNothingTheme) stringResource(screen.titleId).uppercase()
+            else stringResource(screen.titleId),
+          color = contentColor,
+          style =
+            if (MaterialTheme.isNothingTheme) NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
+            else MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
 }
 
 @Composable

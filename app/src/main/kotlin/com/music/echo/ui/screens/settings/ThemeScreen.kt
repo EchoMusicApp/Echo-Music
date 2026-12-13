@@ -598,7 +598,11 @@ fun ThemeModeCard(
         }
         .clip(RoundedCornerShape(if (isNothing) tokens.cardRadius else 24.dp))
         .background(backgroundBrush)
-        .border(borderWidth, borderColor, RoundedCornerShape(if (isNothing) tokens.cardRadius else 24.dp))
+        .border(
+          borderWidth,
+          borderColor,
+          RoundedCornerShape(if (isNothing) tokens.cardRadius else 24.dp),
+        )
         .clickable(onClick = onClick)
         .padding(vertical = 24.dp, horizontal = 12.dp),
     contentAlignment = Alignment.Center,

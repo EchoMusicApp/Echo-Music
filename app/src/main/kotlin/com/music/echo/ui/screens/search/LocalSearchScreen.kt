@@ -115,13 +115,11 @@ fun LocalSearchScreen(
     contentPadding =
       LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
     modifier =
-      Modifier.fillMaxSize()
-        .background(searchCanvasBg)
-        .let { base ->
-          if (isLandscape) {
-            base.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-          } else base
-        },
+      Modifier.fillMaxSize().background(searchCanvasBg).let { base ->
+        if (isLandscape) {
+          base.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+        } else base
+      },
   ) {
     stickyHeader {
       Box(

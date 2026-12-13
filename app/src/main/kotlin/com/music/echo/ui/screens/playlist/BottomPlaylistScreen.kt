@@ -533,8 +533,7 @@ private fun BottomPlaylistHeader(
             )
             .clip(coverShape)
             .then(
-              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
-              else Modifier,
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape) else Modifier,
             ),
         contentScale = ContentScale.Crop,
       )
@@ -551,8 +550,7 @@ private fun BottomPlaylistHeader(
           painter = painterResource(R.drawable.queue_music),
           contentDescription = null,
           modifier = Modifier.size(if (isNothing) 24.dp else 30.dp),
-          tint =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+          tint = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -561,8 +559,7 @@ private fun BottomPlaylistHeader(
             if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
             else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -589,8 +586,7 @@ private fun BottomPlaylistHeader(
           colors =
             ButtonDefaults.buttonColors(
               containerColor =
-                if (isNothing) nothingTokens.surface2
-                else MaterialTheme.colorScheme.surfaceVariant,
+                if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
               contentColor =
                 if (isNothing) nothingTokens.textPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -613,8 +609,7 @@ private fun BottomPlaylistHeader(
                 if (isNothing) stringResource(R.string.shuffle).uppercase()
                 else stringResource(R.string.shuffle),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
               maxLines = 1,
               overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -649,8 +644,7 @@ private fun BottomPlaylistHeader(
               painter = painterResource(R.drawable.play),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint =
-                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
+              tint = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -658,8 +652,7 @@ private fun BottomPlaylistHeader(
                 if (isNothing) stringResource(R.string.play).uppercase()
                 else stringResource(R.string.play),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }
@@ -727,18 +720,16 @@ private fun BottomPlaylistHeader(
 
       Spacer(Modifier.height(16.dp))
 
-      val bottomStats =
-        buildString {
-          append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
-          if (likeLength > 0) {
-            append(" • ")
-            append(makeTimeString(likeLength * 1000L))
-          }
+      val bottomStats = buildString {
+        append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
+        if (likeLength > 0) {
+          append(" • ")
+          append(makeTimeString(likeLength * 1000L))
         }
+      }
       Text(
         text = if (isNothing) bottomStats.uppercase() else bottomStats,
-        style =
-          if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
+        style = if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
         color =
           if (isNothing) nothingTokens.textSecondary
           else MaterialTheme.colorScheme.onSurfaceVariant,

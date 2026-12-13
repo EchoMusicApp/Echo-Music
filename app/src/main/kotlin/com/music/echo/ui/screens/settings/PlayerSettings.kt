@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,14 +32,13 @@ import androidx.navigation.NavController
 import echo.music.iad1tya.BuildConfig
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
-import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.AudioNormalizationKey
 import echo.music.iad1tya.constants.AudioOffload
 import echo.music.iad1tya.constants.AudioQuality
 import echo.music.iad1tya.constants.AudioQualityKey
-import echo.music.iad1tya.constants.AutoDownloadOnListenKey
-import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
 import echo.music.iad1tya.constants.AutoDownloadLimitKey
+import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
+import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
@@ -53,8 +51,6 @@ import echo.music.iad1tya.constants.CrossfadeManualSkipKey
 import echo.music.iad1tya.constants.CrossmixLengthKey
 import echo.music.iad1tya.constants.CrossmixStuntsKey
 import echo.music.iad1tya.constants.CrossmixStyleKey
-import echo.music.iad1tya.playback.smart.CrossmixLength
-import echo.music.iad1tya.playback.smart.CrossmixStyle
 import echo.music.iad1tya.constants.DisableLoadMoreWhenRepeatAllKey
 import echo.music.iad1tya.constants.DownloadOnWifiOnlyKey
 import echo.music.iad1tya.constants.DownloadWithMetadataKey
@@ -71,8 +67,8 @@ import echo.music.iad1tya.constants.PreloadNextSongEnabledKey
 import echo.music.iad1tya.constants.PreloadNextSongLimitKey
 import echo.music.iad1tya.constants.PreventDuplicateTracksInQueueKey
 import echo.music.iad1tya.constants.RememberShuffleAndRepeatKey
-import echo.music.iad1tya.constants.ScreenOffVolumeKeyControlsKey
 import echo.music.iad1tya.constants.ResumeOnBluetoothConnectKey
+import echo.music.iad1tya.constants.ScreenOffVolumeKeyControlsKey
 import echo.music.iad1tya.constants.SeekExtraSeconds
 import echo.music.iad1tya.constants.ShufflePlaylistFirstKey
 import echo.music.iad1tya.constants.SimilarContent
@@ -81,7 +77,10 @@ import echo.music.iad1tya.constants.SkipSilenceKey
 import echo.music.iad1tya.constants.StopMusicOnTaskClearKey
 import echo.music.iad1tya.constants.UsbDacVolumeModeKey
 import echo.music.iad1tya.constants.VarispeedKey
+import echo.music.iad1tya.playback.smart.CrossmixLength
+import echo.music.iad1tya.playback.smart.CrossmixStyle
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
@@ -131,10 +130,14 @@ fun PlayerSettings(
     rememberPreference(CrossmixLengthKey, defaultValue = CrossmixLength.MEDIUM.name)
   val (crossmixStunts, onCrossmixStuntsChange) =
     rememberPreference(CrossmixStuntsKey, defaultValue = true)
-  val crossmixStyle =
-    runCatching { CrossmixStyle.valueOf(crossmixStyleName) }.getOrDefault(CrossmixStyle.AUTO)
-  val crossmixLength =
-    runCatching { CrossmixLength.valueOf(crossmixLengthName) }.getOrDefault(CrossmixLength.MEDIUM)
+  val crossmixStyle = runCatching {
+    CrossmixStyle.valueOf(crossmixStyleName)
+  }
+    .getOrDefault(CrossmixStyle.AUTO)
+  val crossmixLength = runCatching {
+    CrossmixLength.valueOf(crossmixLengthName)
+  }
+    .getOrDefault(CrossmixLength.MEDIUM)
   val (persistentQueue, onPersistentQueueChange) =
     rememberPreference(PersistentQueueKey, defaultValue = true)
   val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
@@ -264,7 +267,7 @@ fun PlayerSettings(
       valueDescription = {
         if (it == 0) stringResource(R.string.auto_download_limit_unlimited_desc)
         else stringResource(R.string.auto_download_limit_finite_desc, it)
-      }
+      },
     )
   }
 
@@ -743,8 +746,8 @@ fun PlayerSettings(
                 Text(
                   stringResource(
                     if (crossfadeEnabled) R.string.crossfade_manual_skip_desc
-                    else R.string.crossfade_manual_skip_requires_crossfade
-                  )
+                    else R.string.crossfade_manual_skip_requires_crossfade,
+                  ),
                 )
               },
               trailingContent = {
@@ -860,7 +863,9 @@ fun PlayerSettings(
               Material3SettingsItem(
                 icon = painterResource(R.drawable.graphic_eq),
                 title = { Text("Crossmix DJ stunts") },
-                description = { Text("Allow energy lifts, filter sweeps, and tape-stop transitions") },
+                description = {
+                  Text("Allow energy lifts, filter sweeps, and tape-stop transitions")
+                },
                 trailingContent = {
                   EchoSwitch(
                     checked = crossmixStunts,
@@ -1240,7 +1245,9 @@ fun PlayerSettings(
             Material3SettingsItem(
               icon = painterResource(R.drawable.graphic_eq),
               title = { Text("Audio Lab & Signal Path") },
-              description = { Text("Progenitor studio reverb, Spatial 8D orbit, and live DSP signal path") },
+              description = {
+                Text("Progenitor studio reverb, Spatial 8D orbit, and live DSP signal path")
+              },
               onClick = { navController.navigate("settings/audio_lab") },
             ),
           )
@@ -1336,15 +1343,15 @@ fun PlayerSettings(
                   Icon(
                     painter =
                       painterResource(
-                        id = if (autoDownloadOnListen) R.drawable.check else R.drawable.close
+                        id = if (autoDownloadOnListen) R.drawable.check else R.drawable.close,
                       ),
                     contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
                   )
-                }
+                },
               )
             },
-            onClick = { onAutoDownloadOnListenChange(!autoDownloadOnListen) }
+            onClick = { onAutoDownloadOnListenChange(!autoDownloadOnListen) },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.auto_download_limit)),
@@ -1353,10 +1360,15 @@ fun PlayerSettings(
             description = {
               Text(
                 if (autoDownloadLimit == 0) stringResource(R.string.auto_download_limit_unlimited)
-                else pluralStringResource(R.plurals.auto_download_limit_songs, autoDownloadLimit, autoDownloadLimit)
+                else
+                  pluralStringResource(
+                    R.plurals.auto_download_limit_songs,
+                    autoDownloadLimit,
+                    autoDownloadLimit,
+                  ),
               )
             },
-            onClick = { showAutoDownloadLimitDialog = true }
+            onClick = { showAutoDownloadLimitDialog = true },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.enable_similar_content)),
@@ -1594,15 +1606,15 @@ fun PlayerSettings(
                   Icon(
                     painter =
                       painterResource(
-                        id = if (screenOffVolumeKeyControls) R.drawable.check else R.drawable.close
+                        id = if (screenOffVolumeKeyControls) R.drawable.check else R.drawable.close,
                       ),
                     contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
                   )
-                }
+                },
               )
             },
-            onClick = { onScreenOffVolumeKeyControlsChange(!screenOffVolumeKeyControls) }
+            onClick = { onScreenOffVolumeKeyControlsChange(!screenOffVolumeKeyControls) },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.resume_on_bluetooth_connect)),

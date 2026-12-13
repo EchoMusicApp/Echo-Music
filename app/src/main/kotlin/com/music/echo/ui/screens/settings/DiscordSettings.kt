@@ -37,10 +37,10 @@ import coil3.toBitmap
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
-import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.discord.DiscordOAuthRepository
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EditTextPreference
 import echo.music.iad1tya.ui.component.EnumListPreference
 import echo.music.iad1tya.ui.component.IconButton

@@ -119,7 +119,6 @@ import echo.music.iad1tya.constants.LyricsAnimationStyle
 import echo.music.iad1tya.constants.LyricsAnimationStyleKey
 import echo.music.iad1tya.constants.LyricsClickKey
 import echo.music.iad1tya.constants.LyricsGlowEffectKey
-import echo.music.iad1tya.constants.LyricsLineSpacingKey
 import echo.music.iad1tya.constants.LyricsRomanizeAsMainKey
 import echo.music.iad1tya.constants.LyricsRomanizeBelarusianKey
 import echo.music.iad1tya.constants.LyricsRomanizeBulgarianKey
@@ -137,7 +136,6 @@ import echo.music.iad1tya.constants.LyricsRomanizeUkrainianKey
 import echo.music.iad1tya.constants.LyricsScrollKey
 import echo.music.iad1tya.constants.LyricsStandardBlurKey
 import echo.music.iad1tya.constants.LyricsTextPositionKey
-import echo.music.iad1tya.constants.LyricsTextSizeKey
 import echo.music.iad1tya.constants.OpenRouterApiKey
 import echo.music.iad1tya.constants.OpenRouterBaseUrlKey
 import echo.music.iad1tya.constants.OpenRouterModelKey
@@ -172,7 +170,6 @@ import echo.music.iad1tya.ui.component.shimmer.ShimmerHost
 import echo.music.iad1tya.ui.component.shimmer.TextPlaceholder
 import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.screens.settings.LyricsPosition
-import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -831,10 +828,10 @@ fun Lyrics(
             if (isNothing) stringResource(R.string.lyrics_not_found).uppercase()
             else stringResource(R.string.lyrics_not_found),
           style =
-            if (isNothing) NothingTextStyles.sectionHeader else MaterialTheme.typography.titleMedium,
+            if (isNothing) NothingTextStyles.sectionHeader
+            else MaterialTheme.typography.titleMedium,
           fontSize = if (isNothing) 16.sp else 20.sp,
-          color =
-            if (isNothing) nothingTokens.textMuted else MaterialTheme.colorScheme.secondary,
+          color = if (isNothing) nothingTokens.textMuted else MaterialTheme.colorScheme.secondary,
           textAlign = TextAlign.Center,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.alpha(if (isNothing) 1f else 0.5f),
@@ -1409,10 +1406,7 @@ fun Lyrics(
 
               Box(
                 contentAlignment = Alignment.Center,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .heightIn(max = 310.dp)
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 310.dp).padding(vertical = 8.dp),
               ) {
                 Box(
                   modifier =
@@ -1473,27 +1467,29 @@ fun Lyrics(
                     .padding(bottom = 12.dp),
               ) {
                 listOf(
-                  LyricsPosition.LEFT to "Left",
-                  LyricsPosition.CENTER to "Center",
-                  LyricsPosition.RIGHT to "Right",
-                ).forEach { (pos, label) ->
-                  androidx.compose.material3.FilterChip(
-                    selected = previewAlignment == pos,
-                    onClick = { previewAlignment = pos },
-                    label = { Text(label) },
+                    LyricsPosition.LEFT to "Left",
+                    LyricsPosition.CENTER to "Center",
+                    LyricsPosition.RIGHT to "Right",
                   )
-                }
+                  .forEach { (pos, label) ->
+                    androidx.compose.material3.FilterChip(
+                      selected = previewAlignment == pos,
+                      onClick = { previewAlignment = pos },
+                      label = { Text(label) },
+                    )
+                  }
                 listOf(
-                  0.82f to "Small",
-                  1.0f to "Medium",
-                  1.22f to "Large",
-                ).forEach { (scale, label) ->
-                  androidx.compose.material3.FilterChip(
-                    selected = previewFontScale == scale,
-                    onClick = { previewFontScale = scale },
-                    label = { Text(label) },
+                    0.82f to "Small",
+                    1.0f to "Medium",
+                    1.22f to "Large",
                   )
-                }
+                  .forEach { (scale, label) ->
+                    androidx.compose.material3.FilterChip(
+                      selected = previewFontScale == scale,
+                      onClick = { previewFontScale = scale },
+                      label = { Text(label) },
+                    )
+                  }
                 androidx.compose.material3.FilterChip(
                   selected = previewExtraBold,
                   onClick = { previewExtraBold = !previewExtraBold },
@@ -1773,7 +1769,10 @@ fun Lyrics(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                           }
                         context.startActivity(
-                          Intent.createChooser(shareIntent, context.getString(R.string.share_lyrics)),
+                          Intent.createChooser(
+                            shareIntent,
+                            context.getString(R.string.share_lyrics),
+                          ),
                         )
                       } catch (e: Exception) {
                         Toast.makeText(

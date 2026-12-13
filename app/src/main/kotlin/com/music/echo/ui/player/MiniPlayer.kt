@@ -440,7 +440,8 @@ private fun NewMiniPlayer(
       isNothing -> tokens.border
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor.copy(alpha = 0.5f)
-      isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
+      isDynamicBackground && !useGlass ->
+        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
       else -> androidx.compose.material3.MaterialTheme.colorScheme.outline
     }
   val onSurfaceColor =
@@ -750,7 +751,9 @@ private fun NewMiniPlayerSongInfo(
         if (metadata.artists.any { it.name.isNotBlank() }) {
           Text(
             text = metadata.artists.joinToString { it.name },
-            color = if (isNothing) MaterialTheme.nothing.textSecondary else onSurfaceColor.copy(alpha = 0.7f),
+            color =
+              if (isNothing) MaterialTheme.nothing.textSecondary
+              else onSurfaceColor.copy(alpha = 0.7f),
             style =
               if (isNothing) NothingTextStyles.meta.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
               else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
@@ -1267,10 +1270,7 @@ private fun MiniPlayerBackgroundLayer(
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         AsyncImage(
           model =
-            ImageRequest.Builder(context)
-              .data(mediaMetadata?.thumbnailUrl)
-              .size(64, 64)
-              .build(),
+            ImageRequest.Builder(context).data(mediaMetadata?.thumbnailUrl).size(64, 64).build(),
           contentDescription = null,
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize().blur(20.dp),
@@ -1487,22 +1487,20 @@ private fun MiniPlayerControls(
     Box(
       contentAlignment = Alignment.Center,
       modifier =
-        Modifier.size(48.dp)
-          .clip(CircleShape)
-          .clickable {
-            if (isListenTogetherGuest) {
-              playerConnection.toggleMute()
-              return@clickable
-            }
-            if (isCasting) {
-              if (castIsPlaying) castHandler?.pause() else castHandler?.play()
-            } else if (playbackState == Player.STATE_ENDED) {
-              playerConnection.player.seekTo(0, 0)
-              playerConnection.player.playWhenReady = true
-            } else {
-              playerConnection.togglePlayPause()
-            }
-          },
+        Modifier.size(48.dp).clip(CircleShape).clickable {
+          if (isListenTogetherGuest) {
+            playerConnection.toggleMute()
+            return@clickable
+          }
+          if (isCasting) {
+            if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+          } else if (playbackState == Player.STATE_ENDED) {
+            playerConnection.player.seekTo(0, 0)
+            playerConnection.player.playWhenReady = true
+          } else {
+            playerConnection.togglePlayPause()
+          }
+        },
     ) {
       Box(
         modifier =
@@ -1511,7 +1509,8 @@ private fun MiniPlayerControls(
               rotationZ = if (isNothing) 0f else rotation
               clip = true
               shape =
-                if (!isNothing && wavyPlayPause) PolygonCookieShape(sides = 9, indent = cookieIndent)
+                if (!isNothing && wavyPlayPause)
+                  PolygonCookieShape(sides = 9, indent = cookieIndent)
                 else androidx.compose.foundation.shape.CircleShape
             }
             .background(primaryColor),

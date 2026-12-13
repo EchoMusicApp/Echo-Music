@@ -143,7 +143,6 @@ import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSelectionSongMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
-import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
@@ -723,12 +722,15 @@ private fun OnlinePlaylistHeader(
         Text(
           text = if (isNothing) playlist.title.uppercase() else playlist.title,
           style =
-            if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp))
+            if (isNothing)
+              NothingTextStyles.screenTitle.copy(
+                fontSize =
+                  androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp),
+              )
             else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         )
       }
 
@@ -737,11 +739,9 @@ private fun OnlinePlaylistHeader(
       playlist.author?.name?.let { authorName ->
         Text(
           text = authorName,
-          style =
-            if (isNothing) NothingTextStyles.body else MaterialTheme.typography.bodyMedium,
+          style = if (isNothing) NothingTextStyles.body else MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.Bold,
-          color =
-            if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
+          color = if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
           textAlign = TextAlign.Center,
           modifier = Modifier.padding(horizontal = 32.dp),
         )
@@ -776,8 +776,7 @@ private fun OnlinePlaylistHeader(
                 if (isNothing) stringResource(R.string.explicit).uppercase()
                 else stringResource(R.string.explicit),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelSmall,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
               color =
                 if (isNothing) nothingTokens.textPrimary
@@ -810,8 +809,7 @@ private fun OnlinePlaylistHeader(
       }
       Surface(
         shape = if (isNothing) CircleShape else RoundedCornerShape(6.dp),
-        color =
-          if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
         border =
           if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, nothingTokens.border)
           else null,
@@ -900,8 +898,7 @@ private fun OnlinePlaylistHeader(
           colors =
             ButtonDefaults.buttonColors(
               containerColor =
-                if (isNothing) nothingTokens.surface2
-                else MaterialTheme.colorScheme.surfaceVariant,
+                if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
               contentColor =
                 if (isNothing) nothingTokens.textPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -924,8 +921,7 @@ private fun OnlinePlaylistHeader(
                   else -> stringResource(R.string.save)
                 }.let { if (isNothing) it.uppercase() else it },
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }
@@ -978,8 +974,7 @@ private fun OnlinePlaylistHeader(
                 ),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint =
-                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
+              tint = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -989,8 +984,7 @@ private fun OnlinePlaylistHeader(
                   else stringResource(R.string.play))
                   .let { if (isNothing) it.uppercase() else it },
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }

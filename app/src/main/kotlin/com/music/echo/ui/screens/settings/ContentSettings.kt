@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,7 +61,6 @@ import androidx.navigation.NavController
 import com.music.innertube.models.IpVersion
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
-import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.AlbumCanvasEnabledKey
 import echo.music.iad1tya.constants.AppLanguageKey
 import echo.music.iad1tya.constants.ContentCountryKey
@@ -123,6 +121,7 @@ import echo.music.iad1tya.constants.TopSize
 import echo.music.iad1tya.lyrics.LyricsProviderRegistry
 import echo.music.iad1tya.ui.component.DraggableLyricsProviderItem
 import echo.music.iad1tya.ui.component.DraggableLyricsProviderList
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup

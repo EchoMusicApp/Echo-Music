@@ -222,7 +222,8 @@ fun MetroLyricsLine(
           isActive || !isSynced -> 1f
           else -> 0.98f
         },
-      animationSpec = tween(durationMillis = if (isNothing) 220 else 400, easing = FastOutSlowInEasing),
+      animationSpec =
+        tween(durationMillis = if (isNothing) 220 else 400, easing = FastOutSlowInEasing),
       label = "lineScale",
     )
 

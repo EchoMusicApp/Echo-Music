@@ -298,8 +298,7 @@ fun OnlineSearchResult(
             if (isNothing) stringResource(R.string.search_yt_music).uppercase()
             else stringResource(R.string.search_yt_music),
           style =
-            if (isNothing) NothingTextStyles.monoTimer
-            else MaterialTheme.typography.bodyLarge,
+            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.bodyLarge,
           color =
             if (isNothing) nothingTokens.textSecondary
             else MaterialTheme.colorScheme.onSurfaceVariant,

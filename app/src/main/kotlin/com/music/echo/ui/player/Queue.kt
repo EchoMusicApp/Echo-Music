@@ -143,7 +143,6 @@ import echo.music.iad1tya.ui.menu.PlayerMenu
 import echo.music.iad1tya.ui.menu.QueueMenu
 import echo.music.iad1tya.ui.menu.SelectionMediaMetadataMenu
 import echo.music.iad1tya.ui.screens.CommentSheet
-import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -765,7 +764,8 @@ fun Queue(
     val isNothing = MaterialTheme.isNothingTheme
     val nothingTokens = MaterialTheme.nothing
     Column(
-      modifier = Modifier.fillMaxSize().background(if (isNothing) nothingTokens.canvas else background),
+      modifier =
+        Modifier.fillMaxSize().background(if (isNothing) nothingTokens.canvas else background),
     ) {
       Column(
         modifier =
@@ -812,7 +812,8 @@ fun Queue(
             Text(
               text = mediaMetadata?.title.orEmpty(),
               style =
-                if (isNothing) NothingTextStyles.trackTitle else MaterialTheme.typography.titleMedium,
+                if (isNothing) NothingTextStyles.trackTitle
+                else MaterialTheme.typography.titleMedium,
               fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
               color = if (isNothing) nothingTokens.textPrimary else LocalContentColor.current,
               maxLines = 1,
@@ -820,7 +821,8 @@ fun Queue(
             )
             Text(
               text = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
-              style = if (isNothing) NothingTextStyles.meta else MaterialTheme.typography.bodyMedium,
+              style =
+                if (isNothing) NothingTextStyles.meta else MaterialTheme.typography.bodyMedium,
               color =
                 if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.secondary,
               maxLines = 1,
@@ -870,17 +872,18 @@ fun Queue(
               onClick = { locked = !locked },
               colors = queueActionColors,
               modifier =
-                Modifier.padding(end = 8.dp).then(
-                  if (isNothing) {
-                    Modifier.border(
-                      1.dp,
-                      if (locked) NothingRed else nothingTokens.border,
-                      CircleShape,
-                    )
-                  } else {
-                    Modifier
-                  },
-                ),
+                Modifier.padding(end = 8.dp)
+                  .then(
+                    if (isNothing) {
+                      Modifier.border(
+                        1.dp,
+                        if (locked) NothingRed else nothingTokens.border,
+                        CircleShape,
+                      )
+                    } else {
+                      Modifier
+                    },
+                  ),
             ) {
               Icon(
                 painter = painterResource(if (locked) R.drawable.lock else R.drawable.lock_open),
@@ -972,112 +975,112 @@ fun Queue(
 
           NothingDottedDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
         } else {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          ToggleButton(
-            checked = shuffleModeEnabled,
-            onCheckedChange = { playerConnection.player.shuffleModeEnabled = it },
-            enabled = !isListenTogetherGuest,
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors =
-              ToggleButtonDefaults.toggleButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              ),
-            modifier = Modifier.weight(1f).height(56.dp),
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Icon(
-              painter = painterResource(R.drawable.shuffle),
-              contentDescription = null,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-            Text(
-              text = stringResource(R.string.shuffle),
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-
-          ToggleButton(
-            checked = repeatMode != Player.REPEAT_MODE_OFF,
-            onCheckedChange = { playerConnection.player.toggleRepeatMode() },
-            enabled = !isListenTogetherGuest,
-            shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-            colors =
-              ToggleButtonDefaults.toggleButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              ),
-            modifier = Modifier.weight(1f).height(56.dp),
-          ) {
-            Icon(
-              painter =
-                painterResource(
-                  when (repeatMode) {
-                    Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                    else -> R.drawable.repeat
-                  },
+            ToggleButton(
+              checked = shuffleModeEnabled,
+              onCheckedChange = { playerConnection.player.shuffleModeEnabled = it },
+              enabled = !isListenTogetherGuest,
+              shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+              colors =
+                ToggleButtonDefaults.toggleButtonColors(
+                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                  checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                  checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
-              contentDescription = null,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-            Text(
-              text = stringResource(R.string.repeat),
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-
-          ToggleButton(
-            checked = false,
-            onCheckedChange = {
-              Toast.makeText(
-                  context,
-                  context.getString(R.string.starting_radio),
-                  Toast.LENGTH_SHORT,
-                )
-                .show()
-              playerConnection.startRadioSeamlessly()
-            },
-            enabled = !isListenTogetherGuest,
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors =
-              ToggleButtonDefaults.toggleButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              ),
-            modifier = Modifier.weight(1f).height(56.dp),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+              modifier = Modifier.weight(1f).height(56.dp),
+            ) {
               Icon(
-                painter = painterResource(R.drawable.radio),
+                painter = painterResource(R.drawable.shuffle),
                 contentDescription = null,
                 modifier = Modifier.size(22.dp),
               )
               Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
               Text(
-                text = stringResource(R.string.start_an_radio),
+                text = stringResource(R.string.shuffle),
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
             }
+
+            ToggleButton(
+              checked = repeatMode != Player.REPEAT_MODE_OFF,
+              onCheckedChange = { playerConnection.player.toggleRepeatMode() },
+              enabled = !isListenTogetherGuest,
+              shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+              colors =
+                ToggleButtonDefaults.toggleButtonColors(
+                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                  checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                  checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+              modifier = Modifier.weight(1f).height(56.dp),
+            ) {
+              Icon(
+                painter =
+                  painterResource(
+                    when (repeatMode) {
+                      Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                      Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                      else -> R.drawable.repeat
+                    },
+                  ),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+              )
+              Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+              Text(
+                text = stringResource(R.string.repeat),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            ToggleButton(
+              checked = false,
+              onCheckedChange = {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.starting_radio),
+                    Toast.LENGTH_SHORT,
+                  )
+                  .show()
+                playerConnection.startRadioSeamlessly()
+              },
+              enabled = !isListenTogetherGuest,
+              shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+              colors =
+                ToggleButtonDefaults.toggleButtonColors(
+                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                  checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                  checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+              modifier = Modifier.weight(1f).height(56.dp),
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  painter = painterResource(R.drawable.radio),
+                  contentDescription = null,
+                  modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                Text(
+                  text = stringResource(R.string.start_an_radio),
+                  style = MaterialTheme.typography.labelMedium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
           }
-        }
         }
 
         Row(

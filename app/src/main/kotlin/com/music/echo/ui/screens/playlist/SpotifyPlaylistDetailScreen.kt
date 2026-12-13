@@ -624,8 +624,7 @@ private fun SpotifyPlaylistHeader(
             else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center,
-          color =
-            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         )
       }
 
@@ -636,8 +635,7 @@ private fun SpotifyPlaylistHeader(
         text = if (isNothing) "SPOTIFY PLAYLIST" else "Spotify Playlist",
         style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Bold,
-        color =
-          if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
+        color = if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
         textAlign = TextAlign.Center,
         modifier = Modifier.padding(horizontal = 32.dp),
       )
@@ -662,8 +660,7 @@ private fun SpotifyPlaylistHeader(
       }
       Surface(
         shape = if (isNothing) CircleShape else RoundedCornerShape(6.dp),
-        color =
-          if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
         border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
@@ -711,8 +708,7 @@ private fun SpotifyPlaylistHeader(
                 ),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint =
-                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
+              tint = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -721,8 +717,7 @@ private fun SpotifyPlaylistHeader(
                   else stringResource(R.string.play))
                   .let { if (isNothing) it.uppercase() else it },
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -762,8 +757,7 @@ private fun SpotifyPlaylistHeader(
                 if (isNothing) stringResource(R.string.shuffle).uppercase()
                 else stringResource(R.string.shuffle),
               style =
-                if (isNothing) NothingTextStyles.monoBadge
-                else MaterialTheme.typography.labelLarge,
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
             )
           }

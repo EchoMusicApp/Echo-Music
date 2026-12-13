@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,7 +138,6 @@ import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
-import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
@@ -596,8 +594,7 @@ fun ArtistScreen(
                         stringResource(
                           if (isSubscribed) R.string.subscribed else R.string.subscribe,
                         ),
-                      iconRes =
-                        if (isSubscribed) R.drawable.subscribed else R.drawable.subscribe,
+                      iconRes = if (isSubscribed) R.drawable.subscribed else R.drawable.subscribe,
                       onClick = onToggleSubscribe,
                       primary = isSubscribed,
                       modifier = Modifier.fillMaxWidth(),
@@ -793,7 +790,8 @@ fun ArtistScreen(
                       ToggleButton(
                         checked = isBlocked,
                         onCheckedChange = { onToggleBlock() },
-                        modifier = Modifier.weight(1f).height(52.dp).semantics { role = Role.Button },
+                        modifier =
+                          Modifier.weight(1f).height(52.dp).semantics { role = Role.Button },
                         shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
                       ) {
                         Icon(
@@ -1246,8 +1244,7 @@ fun ArtistScreen(
         modifier =
           Modifier.background(
               if (isNothingAppBar) nothingAppBarTokens.surface1
-              else
-                androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+              else androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
               CircleShape,
             )
             .then(
@@ -1266,8 +1263,7 @@ fun ArtistScreen(
         modifier =
           Modifier.background(
               if (isNothingAppBar) nothingAppBarTokens.surface1
-              else
-                androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+              else androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
               CircleShape,
             )
             .then(

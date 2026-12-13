@@ -138,8 +138,6 @@ import echo.music.iad1tya.ui.component.HomeShortcutTile
 import echo.music.iad1tya.ui.component.LocalBottomSheetPageState
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.NavigationTitle
-import echo.music.iad1tya.ui.component.NothingDotEqualizer
-import echo.music.iad1tya.ui.component.NothingSectionHeader
 import echo.music.iad1tya.ui.component.NothingStatusPill
 import echo.music.iad1tya.ui.component.PlaylistGridItem
 import echo.music.iad1tya.ui.component.SongGridItem
@@ -871,10 +869,12 @@ fun HomeScreen(
                   Modifier.size(32.dp)
                     .clip(CircleShape)
                     .background(
-                      if (isNothing) tokens.surface1 else MaterialTheme.colorScheme.surfaceContainer,
+                      if (isNothing) tokens.surface1
+                      else MaterialTheme.colorScheme.surfaceContainer,
                     )
                     .then(
-                      if (isNothing) Modifier.border(1.dp, tokens.border, CircleShape) else Modifier,
+                      if (isNothing) Modifier.border(1.dp, tokens.border, CircleShape)
+                      else Modifier,
                     )
                     .clickable(enabled = !isRandomizing, onClick = surpriseMe),
               ) {
@@ -884,7 +884,8 @@ fun HomeScreen(
                   Icon(
                     painter = painterResource(R.drawable.shuffle),
                     contentDescription = stringResource(R.string.home_surprise_me),
-                    tint = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+                    tint =
+                      if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp),
                   )
                 }
@@ -1059,7 +1060,8 @@ fun HomeScreen(
                             .maskBorder(
                               BorderStroke(
                                 1.dp,
-                                if (isNothing) tokens.border else MaterialTheme.colorScheme.outlineVariant,
+                                if (isNothing) tokens.border
+                                else MaterialTheme.colorScheme.outlineVariant,
                               ),
                               if (isNothing) heroShape else MaterialTheme.shapes.extraLarge,
                             )

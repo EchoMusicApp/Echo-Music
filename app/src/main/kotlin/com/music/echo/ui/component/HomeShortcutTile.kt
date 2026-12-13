@@ -104,7 +104,13 @@ fun HomeShortcutTile(
       when {
         isActive && isPlaying ->
           if (isNothing) {
-            NothingDotEqualizer(isPlaying = true, columns = 3, rows = 4, dotSize = 2.5.dp, dotSpacing = 1.5.dp)
+            NothingDotEqualizer(
+              isPlaying = true,
+              columns = 3,
+              rows = 4,
+              dotSize = 2.5.dp,
+              dotSpacing = 1.5.dp,
+            )
           } else {
             Icon(
               painter = painterResource(R.drawable.volume_up),

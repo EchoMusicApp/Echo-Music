@@ -102,7 +102,6 @@ import echo.music.iad1tya.ui.component.LinkSegment
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.NavigationTitle
 import echo.music.iad1tya.ui.component.NothingArtworkFrame
-import echo.music.iad1tya.ui.component.NothingDottedDivider
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.YouTubeGridItem
 import echo.music.iad1tya.ui.menu.AlbumMenu
@@ -233,9 +232,10 @@ fun AlbumScreen(
     state = lazyListState,
     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     modifier =
-      Modifier.fillMaxSize().then(
-        if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
-      ),
+      Modifier.fillMaxSize()
+        .then(
+          if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
+        ),
   ) {
     val albumWithSongs = albumWithSongs
     if (albumWithSongs != null && albumWithSongs.songs.isNotEmpty()) {
@@ -251,7 +251,9 @@ fun AlbumScreen(
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
           if (!isNothing) {
-            Box(modifier = Modifier.matchParentSize().offset { IntOffset(x = 0, y = headerOffset) }) {
+            Box(
+              modifier = Modifier.matchParentSize().offset { IntOffset(x = 0, y = headerOffset) },
+            ) {
               Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
                   model = albumWithSongs.album.thumbnailUrl,
@@ -277,7 +279,8 @@ fun AlbumScreen(
                       .background(
                         brush =
                           Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background),
+                            colors =
+                              listOf(Color.Transparent, MaterialTheme.colorScheme.background),
                           ),
                       ),
                 )
@@ -290,8 +293,7 @@ fun AlbumScreen(
               Modifier.fillMaxWidth()
                 .padding(
                   top =
-                    if (isNothing) 12.dp
-                    else with(density) { ((artSizePx / 1.2f) - 144).toDp() },
+                    if (isNothing) 12.dp else with(density) { ((artSizePx / 1.2f) - 144).toDp() },
                 )
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

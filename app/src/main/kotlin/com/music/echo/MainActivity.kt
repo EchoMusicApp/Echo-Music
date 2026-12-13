@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -143,6 +142,7 @@ import echo.music.iad1tya.constants.AiRecommendationsKey
 import echo.music.iad1tya.constants.AlbumArtThemeRecoloringKey
 import echo.music.iad1tya.constants.AppBarHeight
 import echo.music.iad1tya.constants.AppLanguageKey
+import echo.music.iad1tya.constants.CollapseNavBarOnScrollKey
 import echo.music.iad1tya.constants.DarkModeKey
 import echo.music.iad1tya.constants.DefaultOpenTabKey
 import echo.music.iad1tya.constants.DisableScreenshotKey
@@ -177,7 +177,6 @@ import echo.music.iad1tya.constants.PureBlackKey
 import echo.music.iad1tya.constants.SYSTEM_DEFAULT
 import echo.music.iad1tya.constants.SelectedThemeColorKey
 import echo.music.iad1tya.constants.StopMusicOnTaskClearKey
-import echo.music.iad1tya.constants.CollapseNavBarOnScrollKey
 import echo.music.iad1tya.constants.UseFloatingNavBarKey
 import echo.music.iad1tya.constants.UseNewMiniPlayerDesignKey
 import echo.music.iad1tya.db.MusicDatabase
@@ -1383,13 +1382,11 @@ class MainActivity : ComponentActivity() {
                       if (isNothingTheme) {
                         Row(
                           verticalAlignment = Alignment.CenterVertically,
-                          horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                          horizontalArrangement =
+                            androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                         ) {
                           Box(
-                            modifier =
-                              Modifier.size(7.dp)
-                                .clip(CircleShape)
-                                .background(NothingRed),
+                            modifier = Modifier.size(7.dp).clip(CircleShape).background(NothingRed),
                           )
                           Text(
                             text = currentTitle.uppercase(),
@@ -1933,9 +1930,15 @@ class MainActivity : ComponentActivity() {
                   modifier =
                     Modifier.then(
                         if (
-                          glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.NAV_BAR) ||
-                            glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.MINI_PLAYER) ||
-                            glassEffectConfig.isEnabledFor(echo.music.iad1tya.ui.component.GlassComponent.PLAYER)
+                          glassEffectConfig.isEnabledFor(
+                            echo.music.iad1tya.ui.component.GlassComponent.NAV_BAR,
+                          ) ||
+                            glassEffectConfig.isEnabledFor(
+                              echo.music.iad1tya.ui.component.GlassComponent.MINI_PLAYER,
+                            ) ||
+                            glassEffectConfig.isEnabledFor(
+                              echo.music.iad1tya.ui.component.GlassComponent.PLAYER,
+                            )
                         ) {
                           Modifier.layerBackdrop(appBackdrop)
                         } else {

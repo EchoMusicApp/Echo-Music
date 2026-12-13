@@ -32,7 +32,9 @@ fun HeartBurstIcon(
   unlikedColor: Color = LocalContentColor.current,
 ) {
   val effectiveLikedColor =
-    if (androidx.compose.material3.MaterialTheme.isNothingTheme && likedColor == Color(0xFFFF4081)) {
+    if (
+      androidx.compose.material3.MaterialTheme.isNothingTheme && likedColor == Color(0xFFFF4081)
+    ) {
       NothingRed
     } else {
       likedColor

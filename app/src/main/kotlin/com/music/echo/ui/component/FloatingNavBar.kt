@@ -6,13 +6,13 @@ package echo.music.iad1tya.ui.component
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -105,8 +105,7 @@ fun AppFloatingNavBar(
 
   val tabBarContentModifier =
     when {
-      isNothing ->
-        Modifier.border(1.dp, tokens.border, RoundedCornerShape(percent = 50))
+      isNothing -> Modifier.border(1.dp, tokens.border, RoundedCornerShape(percent = 50))
       useGlass ->
         Modifier.liquidGlass(
           config = glassConfig,

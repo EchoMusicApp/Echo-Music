@@ -237,9 +237,10 @@ fun LibraryScreen(navController: NavController) {
   CompositionLocalProvider(LocalPlayerAwareWindowInsets provides newInsets) {
     Box(
       modifier =
-        Modifier.fillMaxSize().then(
-          if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
-        ),
+        Modifier.fillMaxSize()
+          .then(
+            if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
+          ),
     ) {
       when (effectiveFilter) {
         LibraryFilter.LIBRARY -> {

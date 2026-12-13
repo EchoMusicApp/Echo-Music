@@ -107,7 +107,6 @@ import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.playback.queues.LocalAlbumRadio
-import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -264,8 +263,7 @@ fun ListItem(
         val isNothing = MaterialTheme.isNothingTheme
         Text(
           text = subtitle,
-          style =
-            if (isNothing) NothingTextStyles.meta else MaterialTheme.typography.bodyMedium,
+          style = if (isNothing) NothingTextStyles.meta else MaterialTheme.typography.bodyMedium,
           color =
             if (isNothing) MaterialTheme.nothing.textSecondary
             else MaterialTheme.colorScheme.secondary,
@@ -392,8 +390,7 @@ fun GridItem(
       val isNothing = MaterialTheme.isNothingTheme
       Text(
         text = title,
-        style =
-          if (isNothing) NothingTextStyles.trackTitle else MaterialTheme.typography.bodyLarge,
+        style = if (isNothing) NothingTextStyles.trackTitle else MaterialTheme.typography.bodyLarge,
         color = if (isNothing) MaterialTheme.nothing.textPrimary else LocalContentColor.current,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
@@ -1436,12 +1433,9 @@ fun ItemThumbnail(
         exit = shrinkOut(shrinkTowards = Alignment.Center) + fadeOut(),
       ) {
         Text(
-          text =
-            if (isNothing) albumIndex.toString().padStart(2, '0')
-            else albumIndex.toString(),
+          text = if (isNothing) albumIndex.toString().padStart(2, '0') else albumIndex.toString(),
           style =
-            if (isNothing) NothingTextStyles.monoIndex
-            else MaterialTheme.typography.labelLarge,
+            if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.labelLarge,
           color =
             if (isNothing) MaterialTheme.nothing.textSecondary
             else androidx.compose.material3.LocalContentColor.current,

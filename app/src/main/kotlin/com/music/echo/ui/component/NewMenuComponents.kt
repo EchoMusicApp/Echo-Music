@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -144,7 +143,10 @@ fun NewMenuSectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
       text = text,
       style =
-        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+        MaterialTheme.typography.titleMedium.copy(
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 16.sp,
+        ),
       color = MaterialTheme.colorScheme.primary,
       modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp),
     )
