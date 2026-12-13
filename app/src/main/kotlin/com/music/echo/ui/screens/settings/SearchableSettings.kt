@@ -526,6 +526,12 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/player",
     ),
     SearchableSetting(
+      stringResource(R.string.crossfade_manual_skip),
+      stringResource(R.string.crossfade_manual_skip_desc),
+      "Player and audio",
+      "settings/player",
+    ),
+    SearchableSetting(
       stringResource(R.string.dark_theme_follow_system),
       stringResource(R.string.dark_theme_follow_system_desc),
       "Appearance",
@@ -886,12 +892,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "settings/appearance",
     ),
     SearchableSetting(
-      stringResource(R.string.lyrics_line_spacing),
-      stringResource(R.string.lyrics_line_spacing_desc),
-      "Appearance",
-      "settings/appearance",
-    ),
-    SearchableSetting(
       stringResource(R.string.lyrics_provider_priority),
       stringResource(R.string.lyrics_provider_priority_desc),
       "Content",
@@ -918,12 +918,6 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     SearchableSetting(
       stringResource(R.string.lyrics_text_position),
       stringResource(R.string.lyrics_text_position_desc),
-      "Appearance",
-      "settings/appearance",
-    ),
-    SearchableSetting(
-      stringResource(R.string.lyrics_text_size),
-      stringResource(R.string.lyrics_text_size_desc),
       "Appearance",
       "settings/appearance",
     ),

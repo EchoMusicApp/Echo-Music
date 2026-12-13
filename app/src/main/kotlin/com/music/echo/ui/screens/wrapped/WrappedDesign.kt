@@ -1,5 +1,7 @@
 package com.music.echo.ui.screens.wrapped
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -88,6 +90,7 @@ data class WrappedPalette(
 
 internal val SlidePalettes =
   listOf(
+    // 0: Intro Track (Echo Music Indigo + Cyan signature)
     WrappedPalette(
       Color(0xFF0E0727),
       Color(0xFF6D28D9),
@@ -97,6 +100,7 @@ internal val SlidePalettes =
       Color(0xFF5EF2D6),
       Color(0xFFCBC3E8),
     ),
+    // 1: Total Minutes
     WrappedPalette(
       Color(0xFF1A0F02),
       Color(0xFFFF9F0A),
@@ -106,6 +110,27 @@ internal val SlidePalettes =
       Color(0xFFFFC93C),
       Color(0xFFF1DDB6),
     ),
+    // 2: Listening Age (#1006)
+    WrappedPalette(
+      Color(0xFF071626),
+      Color(0xFF0284C7),
+      Color(0xFF38BDF8),
+      Color(0xFF818CF8),
+      Color(0xFFF0F9FF),
+      Color(0xFF67E8F9),
+      Color(0xFFC2E2F7),
+    ),
+    // 3: Sound Status
+    WrappedPalette(
+      Color(0xFF150421),
+      Color(0xFFA21CAF),
+      Color(0xFF7C3AED),
+      Color(0xFF06B6D4),
+      Color.White,
+      Color(0xFFF0ABFC),
+      Color(0xFFDCC6EC),
+    ),
+    // 4: Genre Stats
     WrappedPalette(
       Color(0xFF02150F),
       Color(0xFF0F9F72),
@@ -115,6 +140,7 @@ internal val SlidePalettes =
       Color(0xFF5EEAD4),
       Color(0xFFB9E4D6),
     ),
+    // 5: Song Stats
     WrappedPalette(
       Color(0xFF1C0306),
       Color(0xFFE11D48),
@@ -124,6 +150,47 @@ internal val SlidePalettes =
       Color(0xFFFFD23F),
       Color(0xFFF5C2C9),
     ),
+    // 6: Top Song Journey
+    WrappedPalette(
+      Color(0xFF170B03),
+      Color(0xFFD97706),
+      Color(0xFFEA580C),
+      Color(0xFFE11D48),
+      Color(0xFFFFFBEB),
+      Color(0xFFFDE047),
+      Color(0xFFF3D5AE),
+    ),
+    // 7: Album Stats + Crate
+    WrappedPalette(
+      Color(0xFF090F26),
+      Color(0xFF3B82F6),
+      Color(0xFF6366F1),
+      Color(0xFF0EA5E9),
+      Color.White,
+      Color(0xFF93C5FD),
+      Color(0xFFCAD8F7),
+    ),
+    // 8: Top Playlists
+    WrappedPalette(
+      Color(0xFF0B1404),
+      Color(0xFF65A30D),
+      Color(0xFF0D9488),
+      Color(0xFFC026D3),
+      Color(0xFFF7FEE7),
+      Color(0xFFBEF264),
+      Color(0xFFD4E3BE),
+    ),
+    // 9: Podcast Stats
+    WrappedPalette(
+      Color(0xFF06161C),
+      Color(0xFF0D9488),
+      Color(0xFF0284C7),
+      Color(0xFF14B8A6),
+      Color(0xFFF0FDFA),
+      Color(0xFF5EEAD4),
+      Color(0xFFB7DDE0),
+    ),
+    // 10: Artist Stats
     WrappedPalette(
       Color(0xFF040A20),
       Color(0xFF2563EB),
@@ -133,34 +200,92 @@ internal val SlidePalettes =
       Color(0xFF7DD3FC),
       Color(0xFFC3D3F2),
     ),
+    // 11: Artist Trading Cards
     WrappedPalette(
-      Color(0xFF13041F),
-      Color(0xFFA21CAF),
-      Color(0xFF7C3AED),
-      Color(0xFF06B6D4),
+      Color(0xFF180824),
+      Color(0xFF9333EA),
+      Color(0xFFEC4899),
+      Color(0xFF4F46E5),
       Color.White,
-      Color(0xFFF0ABFC),
-      Color(0xFFDCC6EC),
+      Color(0xFFF9A8D4),
+      Color(0xFFE5CCF5),
     ),
+    // 12: Listening Place
     WrappedPalette(
-      Color(0xFF1A0902),
-      Color(0xFFEA580C),
-      Color(0xFFE11D48),
-      Color(0xFFF59E0B),
-      Color(0xFFFFF7ED),
-      Color(0xFFFDBA74),
-      Color(0xFFF3D2BC),
+      Color(0xFF031719),
+      Color(0xFF0891B2),
+      Color(0xFF10B981),
+      Color(0xFF312E81),
+      Color(0xFFECFEFF),
+      Color(0xFF67E8F9),
+      Color(0xFFBBE3E8),
     ),
+    // 13: Year as a Book
     WrappedPalette(
-      Color(0xFF0B1203),
-      Color(0xFF65A30D),
-      Color(0xFFC026D3),
-      Color(0xFF0D9488),
-      Color(0xFFF7FEE7),
-      Color(0xFFBEF264),
-      Color(0xFFD4E3BE),
+      Color(0xFF1A0F0A),
+      Color(0xFFB45309),
+      Color(0xFFDC2626),
+      Color(0xFF78350F),
+      Color(0xFFFFF8F1),
+      Color(0xFFFBBF24),
+      Color(0xFFE8D1BF),
+    ),
+    // 14: Time Machine
+    WrappedPalette(
+      Color(0xFF0A0D24),
+      Color(0xFF4F46E5),
+      Color(0xFF06B6D4),
+      Color(0xFF7C3AED),
+      Color.White,
+      Color(0xFFA5B4FC),
+      Color(0xFFCFD6F5),
+    ),
+    // 15: Listening Receipts
+    WrappedPalette(
+      Color(0xFF0E1318),
+      Color(0xFF334155),
+      Color(0xFF0F766E),
+      Color(0xFF1E293B),
+      Color(0xFFF8FAFC),
+      Color(0xFF5EF2D6),
+      Color(0xFFCBD5E1),
+    ),
+    // 16: Thank You Message
+    WrappedPalette(
+      Color(0xFF1B0615),
+      Color(0xFFBE185D),
+      Color(0xFF7E22CE),
+      Color(0xFF2563EB),
+      Color(0xFFFFF1F7),
+      Color(0xFFF9A8D4),
+      Color(0xFFF1C9DE),
     ),
   )
+
+internal fun paletteForSlide(index: Int, artworkColor: Color? = null): WrappedPalette {
+  val basePalette = SlidePalettes[index.coerceIn(0, SlidePalettes.lastIndex)]
+  if (artworkColor == null) return basePalette
+  val tintMixA =
+    Color(
+      red = basePalette.glowA.red * 0.55f + artworkColor.red * 0.45f,
+      green = basePalette.glowA.green * 0.55f + artworkColor.green * 0.45f,
+      blue = basePalette.glowA.blue * 0.55f + artworkColor.blue * 0.45f,
+      alpha = 1f,
+    )
+  val tintMixB =
+    Color(
+      red = basePalette.glowB.red * 0.65f + artworkColor.red * 0.35f,
+      green = basePalette.glowB.green * 0.65f + artworkColor.green * 0.35f,
+      blue = basePalette.glowB.blue * 0.65f + artworkColor.blue * 0.35f,
+      alpha = 1f,
+    )
+  return basePalette.copy(glowA = tintMixA, glowB = tintMixB)
+}
+
+internal fun Context.isWrappedReducedMotion(): Boolean = runCatching {
+  Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}
+  .getOrDefault(false)
 
 internal fun WrappedPosterTheme.stagePalette(): WrappedPalette =
   WrappedPalette(
@@ -191,21 +316,31 @@ internal fun AuroraBackground(
   palette: WrappedPalette,
   modifier: Modifier = Modifier,
   energy: Float = 1f,
+  reduceMotion: Boolean = false,
 ) {
-  val transition = rememberInfiniteTransition(label = "aurora")
-  val t by
-    transition.animateFloat(
-      initialValue = 0f,
-      targetValue = (2 * Math.PI).toFloat(),
-      animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
-      label = "auroraClock",
-    )
+  val t =
+    if (reduceMotion) {
+      0.85f
+    } else {
+      val transition = rememberInfiniteTransition(label = "aurora")
+      val animated by
+        transition.animateFloat(
+          initialValue = 0f,
+          targetValue = (2 * Math.PI).toFloat(),
+          animationSpec =
+            infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
+          label = "auroraClock",
+        )
+      animated
+    }
   Canvas(modifier.fillMaxSize()) {
     drawRect(palette.base)
     val w = size.width
     val h = size.height
+    if (w <= 1f || h <= 1f) return@Canvas
     val r = max(w, h)
     fun glow(color: Color, cx: Float, cy: Float, radius: Float, alpha: Float) {
+      if (radius <= 0.5f) return
       drawCircle(
         brush =
           Brush.radialGradient(
@@ -264,9 +399,15 @@ class SlideClock(internal val anim: Animatable<Float, AnimationVector1D>) {
 }
 
 @Composable
-internal fun rememberSlideClock(totalMs: Int = 6000): SlideClock {
-  val anim = remember { Animatable(0f) }
-  LaunchedEffect(Unit) { anim.animateTo(totalMs.toFloat(), tween(totalMs, easing = LinearEasing)) }
+internal fun rememberSlideClock(totalMs: Int = 6000, reduceMotion: Boolean = false): SlideClock {
+  val anim = remember { Animatable(if (reduceMotion) totalMs.toFloat() else 0f) }
+  LaunchedEffect(reduceMotion) {
+    if (reduceMotion) {
+      anim.snapTo(totalMs.toFloat())
+    } else {
+      anim.animateTo(totalMs.toFloat(), tween(totalMs, easing = LinearEasing))
+    }
+  }
   return remember(anim) { SlideClock(anim) }
 }
 

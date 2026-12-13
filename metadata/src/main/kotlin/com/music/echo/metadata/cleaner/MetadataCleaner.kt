@@ -6,6 +6,9 @@ import com.music.echo.metadata.models.VersionInfo
 object MetadataCleaner {
 
   fun clean(rawTitle: String, rawArtist: String = ""): CleanedMetadata {
+    if (NativeMetadataCleaner.nativeLoaded) {
+      NativeMetadataCleaner.nativeClean(rawTitle, rawArtist)?.let { return it }
+    }
     val junkTags = mutableListOf<String>()
     val featuredArtists = mutableListOf<String>()
     var detectedVersion: VersionInfo? = null

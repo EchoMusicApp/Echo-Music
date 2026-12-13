@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -28,6 +29,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1738,6 +1741,41 @@ fun BottomSheetPlayer(
           animationSpec = tween(durationMillis = 90, easing = LinearEasing),
           label = "playPauseRoundness",
         )
+
+      if (!showInlineLyrics) {
+        PlayerTopPill(
+          modifier =
+            Modifier.align(Alignment.Start)
+              .padding(horizontal = PlayerHorizontalPadding)
+              .padding(bottom = 10.dp),
+          selectedOption = PlayerPillOption.SONG,
+          onOptionSelected = { option ->
+            when (option) {
+              PlayerPillOption.SONG -> {}
+              PlayerPillOption.VIDEO -> {
+                if (isLocalMedia) {
+                  Toast.makeText(
+                      context,
+                      "Video unavailable for local tracks",
+                      Toast.LENGTH_SHORT,
+                    )
+                    .show()
+                } else {
+                  navController.navigate("podcast_video") { launchSingleTop = true }
+                }
+              }
+              PlayerPillOption.MUSIC_FLOW -> {
+                navController.navigate("music_flow") { launchSingleTop = true }
+                state.collapseSoft()
+              }
+            }
+          },
+          contentColor = TextBackgroundColor,
+          musicFlowEnabled = musicFlowEnabled && !isEpisode,
+          firstTabTitle = if (isEpisode) "Episode" else "Song",
+          firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
+        )
+      }
 
       Row(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3457,43 +3495,6 @@ fun BottomSheetPlayer(
                 )
               }
             }
-
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !showInlineLyrics,
-              enter = fadeIn(),
-              exit = fadeOut(),
-              modifier = Modifier.align(Alignment.TopCenter).zIndex(10f),
-            ) {
-              PlayerTopPill(
-                modifier = Modifier.padding(top = 8.dp),
-                selectedOption = PlayerPillOption.SONG,
-                onOptionSelected = { option ->
-                  when (option) {
-                    PlayerPillOption.SONG -> {}
-                    PlayerPillOption.VIDEO -> {
-                      if (isLocalMedia) {
-                        Toast.makeText(
-                            context,
-                            "Video unavailable for local tracks",
-                            Toast.LENGTH_SHORT,
-                          )
-                          .show()
-                      } else {
-                        navController.navigate("podcast_video") { launchSingleTop = true }
-                      }
-                    }
-                    PlayerPillOption.MUSIC_FLOW -> {
-                      navController.navigate("music_flow") { launchSingleTop = true }
-                      state.collapseSoft()
-                    }
-                  }
-                },
-                isLightBackground = isTopLight,
-                musicFlowEnabled = musicFlowEnabled && !isEpisode,
-                firstTabTitle = if (isEpisode) "Episode" else "Song",
-                firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
-              )
-            }
           }
 
           Column(
@@ -3560,43 +3561,6 @@ fun BottomSheetPlayer(
                   isListenTogetherGuest = isListenTogetherGuest,
                 )
               }
-            }
-
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !showInlineLyrics,
-              enter = fadeIn(),
-              exit = fadeOut(),
-              modifier = Modifier.align(Alignment.TopCenter).zIndex(10f),
-            ) {
-              PlayerTopPill(
-                modifier = Modifier.statusBarsPadding().padding(top = 10.dp),
-                selectedOption = PlayerPillOption.SONG,
-                onOptionSelected = { option ->
-                  when (option) {
-                    PlayerPillOption.SONG -> {}
-                    PlayerPillOption.VIDEO -> {
-                      if (isLocalMedia) {
-                        Toast.makeText(
-                            context,
-                            "Video unavailable for local tracks",
-                            Toast.LENGTH_SHORT,
-                          )
-                          .show()
-                      } else {
-                        navController.navigate("podcast_video") { launchSingleTop = true }
-                      }
-                    }
-                    PlayerPillOption.MUSIC_FLOW -> {
-                      navController.navigate("music_flow") { launchSingleTop = true }
-                      state.collapseSoft()
-                    }
-                  }
-                },
-                isLightBackground = isTopLight,
-                musicFlowEnabled = musicFlowEnabled && !isEpisode,
-                firstTabTitle = if (isEpisode) "Episode" else "Song",
-                firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
-              )
             }
           }
 
@@ -3910,60 +3874,98 @@ enum class PlayerPillOption {
 fun PlayerTopPill(
   selectedOption: PlayerPillOption,
   onOptionSelected: (PlayerPillOption) -> Unit,
-  isLightBackground: Boolean,
+  contentColor: Color,
   modifier: Modifier = Modifier,
   musicFlowEnabled: Boolean = true,
   firstTabTitle: String = "Song",
   firstTabIcon: Int = R.drawable.music_note,
 ) {
-  // Frosted translucent glass styling: optimal blend with background media and maximum readability
-  val pillContentColor = Color.White
-  val pillContainerColor = Color.Black.copy(alpha = if (isLightBackground) 0.38f else 0.34f)
-  val pillBorderColor = Color.White.copy(alpha = 0.18f)
-  val selectedBgColor = Color.White.copy(alpha = 0.22f)
-  val unselectedContentColor = Color.White.copy(alpha = 0.72f)
+  var isExpanded by remember { mutableStateOf(false) }
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (isExpanded) 180f else 0f,
+      animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+      label = "playerPillChevronRotation",
+    )
+
+  val pillContainerColor = Color.Transparent
+  val pillBorderColor = contentColor.copy(alpha = 0.28f)
+  val selectedBgColor = Color.Transparent
+  val unselectedContentColor = contentColor.copy(alpha = 0.65f)
 
   Surface(
     shape = CircleShape,
     color = pillContainerColor,
-    contentColor = pillContentColor,
+    contentColor = contentColor,
     border = BorderStroke(1.dp, pillBorderColor),
     modifier = modifier,
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = 3.dp, vertical = 3.dp),
     ) {
       PillTabItem(
         title = firstTabTitle,
         icon = firstTabIcon,
         isSelected = selectedOption == PlayerPillOption.SONG,
-        contentColor = pillContentColor,
+        contentColor = contentColor,
         selectedBgColor = selectedBgColor,
         unselectedContentColor = unselectedContentColor,
-        onClick = { onOptionSelected(PlayerPillOption.SONG) },
+        trailingChevronRotation = chevronRotation,
+        onClick = {
+          if (selectedOption == PlayerPillOption.SONG) {
+            isExpanded = !isExpanded
+          } else {
+            isExpanded = false
+            onOptionSelected(PlayerPillOption.SONG)
+          }
+        },
       )
 
-      PillTabItem(
-        title = "Video",
-        icon = R.drawable.ic_smart_display,
-        isSelected = selectedOption == PlayerPillOption.VIDEO,
-        contentColor = pillContentColor,
-        selectedBgColor = selectedBgColor,
-        unselectedContentColor = unselectedContentColor,
-        onClick = { onOptionSelected(PlayerPillOption.VIDEO) },
-      )
+      androidx.compose.animation.AnimatedVisibility(
+        visible = isExpanded || selectedOption != PlayerPillOption.SONG,
+        enter =
+          androidx.compose.animation.expandHorizontally(
+            expandFrom = Alignment.Start,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+          ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+        exit =
+          androidx.compose.animation.shrinkHorizontally(
+            shrinkTowards = Alignment.Start,
+            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+          ) + fadeOut(animationSpec = tween(durationMillis = 100)),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Spacer(Modifier.width(2.dp))
+          PillTabItem(
+            title = "Video",
+            icon = R.drawable.ic_smart_display,
+            isSelected = selectedOption == PlayerPillOption.VIDEO,
+            contentColor = contentColor,
+            selectedBgColor = selectedBgColor,
+            unselectedContentColor = unselectedContentColor,
+            onClick = {
+              isExpanded = false
+              onOptionSelected(PlayerPillOption.VIDEO)
+            },
+          )
 
-      if (musicFlowEnabled) {
-        PillTabItem(
-          title = stringResource(R.string.music_flow),
-          icon = R.drawable.swipe_vertical,
-          isSelected = selectedOption == PlayerPillOption.MUSIC_FLOW,
-          contentColor = pillContentColor,
-          selectedBgColor = selectedBgColor,
-          unselectedContentColor = unselectedContentColor,
-          onClick = { onOptionSelected(PlayerPillOption.MUSIC_FLOW) },
-        )
+          if (musicFlowEnabled) {
+            Spacer(Modifier.width(2.dp))
+            PillTabItem(
+              title = stringResource(R.string.music_flow),
+              icon = R.drawable.swipe_vertical,
+              isSelected = selectedOption == PlayerPillOption.MUSIC_FLOW,
+              contentColor = contentColor,
+              selectedBgColor = selectedBgColor,
+              unselectedContentColor = unselectedContentColor,
+              onClick = {
+                isExpanded = false
+                onOptionSelected(PlayerPillOption.MUSIC_FLOW)
+              },
+            )
+          }
+        }
       }
     }
   }
@@ -3977,6 +3979,7 @@ private fun PillTabItem(
   contentColor: Color,
   selectedBgColor: Color,
   unselectedContentColor: Color,
+  trailingChevronRotation: Float? = null,
   onClick: () -> Unit,
 ) {
   val backgroundModifier =
@@ -3995,25 +3998,35 @@ private fun PillTabItem(
       Modifier.clip(CircleShape)
         .then(backgroundModifier)
         .clickable(role = Role.Tab, onClick = onClick)
-        .padding(horizontal = 13.dp, vertical = 7.dp),
+        .padding(horizontal = 11.dp, vertical = 6.dp),
   ) {
     Icon(
       painter = painterResource(icon),
       contentDescription = null,
       tint = if (isSelected) contentColor else unselectedContentColor,
-      modifier = Modifier.size(15.dp),
+      modifier = Modifier.size(14.dp),
     )
     Spacer(Modifier.width(5.dp))
     Text(
       text = title,
+      maxLines = 1,
       style =
-        MaterialTheme.typography.labelSmall.copy(
-          fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+        MaterialTheme.typography.labelMedium.copy(
+          fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
           fontSize = 12.sp,
-          letterSpacing = 0.2.sp,
+          letterSpacing = 0.15.sp,
         ),
       color = if (isSelected) contentColor else unselectedContentColor,
     )
+    if (trailingChevronRotation != null) {
+      Spacer(Modifier.width(2.dp))
+      Icon(
+        imageVector = Icons.Rounded.ChevronRight,
+        contentDescription = null,
+        tint = if (isSelected) contentColor.copy(alpha = 0.8f) else unselectedContentColor,
+        modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = trailingChevronRotation },
+      )
+    }
   }
 }
 

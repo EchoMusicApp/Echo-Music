@@ -204,127 +204,21 @@ constructor(
     return null
   }
 
-  private fun normalizeForMatch(value: String): String =
-    value.lowercase().replace(Regex("[\\p{Punct}]"), " ").replace(Regex("\\s+"), " ").trim()
-
-  /**
-   * Strict replacement match. The old code returned the first addon result when nothing matched, so
-   * track N+1 played track N audio. Now null means "no usable replacement" and the caller falls
-   * back to YouTube.
-   *
-   * Three gates must pass before a catalogue track can replace the requested one:
-   * - the base titles (title without version qualifiers/credits) must cover each other, so
-   *   catalogue variants such as "Portami" vs "Portami via / Fabrizio Moro" still match;
-   * - any version qualifier the request carries ("remix", "live", "instrumental", ...) must also
-   *   appear in the candidate, so the plain original is never substituted for a requested remix
-   *   (and vice versa is still allowed, just scored lower);
-   * - when both sides name an artist, they must share an artist token. Artist agreement is a gate,
-   *   not a bonus: this is what stops a same-titled song by a different artist from being matched.
-   *
-   * Plain substring containment is deliberately not used: "Yes" is a substring of "Yesterday". A
-   * token pair matches only when one is a prefix of the other and the shorter is at least
-   * [MIN_TOKEN_MATCH_LEN] characters. Duration only breaks ties among otherwise equivalent
-   * candidates.
-   */
   private fun selectBestMatch(
     tracks: List<AddonTrack>,
     title: String,
     artist: String,
     durationMs: Long?,
-  ): AddonTrack? {
-    if (tracks.isEmpty()) return null
-    val wantTokens = tokenize(title)
-    if (wantTokens.isEmpty()) return null
-    val wantQualifiers = wantTokens.filter { it in QUALIFIER_TOKENS }.toSet()
-    val wantBase = wantTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
-    if (wantBase.isEmpty()) return null
-    val artistTokens = tokenize(artist)
-
-    var best: AddonTrack? = null
-    var bestScore = Int.MIN_VALUE
-    for (track in tracks) {
-      if (track.id.isBlank() || track.title.isBlank()) continue
-      val gotTokens = tokenize(track.title)
-      if (gotTokens.isEmpty()) continue
-      val gotQualifiers = gotTokens.filter { it in QUALIFIER_TOKENS }.toSet()
-      val gotBase = gotTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
-      if (gotBase.isEmpty()) continue
-      if (!coversAllTokens(gotBase, wantBase)) continue
-      // A qualifier the user asked for must exist in the candidate: a remix
-      // request must not be silently served the plain original.
-      if (!wantQualifiers.all { wanted -> gotQualifiers.any { tokensMatch(it, wanted) } }) {
-        continue
-      }
-      val artistMatched = artistMatches(artistTokens, tokenize(track.artist))
-      // Never substitute a different artist when both sides name one.
-      if (artistTokens.isNotEmpty() && !artistMatched) continue
-
-      // Exact base agreement is the strongest signal; partial coverage is
-      // tolerated for catalogue variants but ranks below it.
-      var score =
-        if (gotBase == wantBase) 100
-        else
-          (gotBase.count { got -> wantBase.any { tokensMatch(got, it) } }.toFloat() /
-              maxOf(gotBase.size, wantBase.size) * 60)
-            .toInt()
-      if (artistMatched) score += 60
-      if (gotQualifiers == wantQualifiers) score += 20
-      else if (wantQualifiers.isEmpty()) score -= gotQualifiers.size * 5
-      if (durationMs != null && durationMs > 0 && track.duration != null && track.duration > 0) {
-        val diffMs = kotlin.math.abs(track.duration * 1000L - durationMs)
-        if (diffMs <= 8_000L) score += 10 else if (diffMs <= 20_000L) score += 3
-      }
-      if (score > bestScore) {
-        bestScore = score
-        best = track
-      }
-    }
-    return best
-  }
-
-  /** Normalizes then splits a value into matchable word tokens. */
-  private fun tokenize(value: String): List<String> =
-    normalizeForMatch(value).split(" ").filter { it.isNotBlank() }
-
-  /**
-   * True when the requested artist and the catalogue artist share at least one significant token
-   * exactly. Generic function/credit markers ("the", "and", "feat", ...) are ignored, otherwise
-   * "The Fray" and "The Band" would both match on "the" and a same-titled song by another artist
-   * would pass. The remaining tokens keep a 2-character minimum so meaningful short names such as
-   * "dj", "mc", "lil" and "los" still match.
-   */
-  private fun artistMatches(want: List<String>, got: List<String>): Boolean {
-    val wantSig = want.filter { it.length >= 2 && it !in ARTIST_STOP_TOKENS }
-    val gotSig = got.filter { it.length >= 2 && it !in ARTIST_STOP_TOKENS }
-    if (wantSig.isEmpty() || gotSig.isEmpty()) return false
-    return wantSig.any { it in gotSig }
-  }
-
-  /**
-   * True when every token of the shorter list is matched by a token of the longer one. Extra words
-   * on the longer side are tolerated so catalogue decorations ("Portami via /") do not prevent a
-   * match, but a token of the shorter side with no counterpart does.
-   */
-  private fun coversAllTokens(shorter: List<String>, longer: List<String>): Boolean {
-    if (shorter.isEmpty() || longer.isEmpty()) return false
-    val (fewer, more) = if (shorter.size <= longer.size) shorter to longer else longer to shorter
-    return fewer.all { token -> more.any { tokensMatch(token, it) } }
-  }
-
-  /**
-   * Token match: equality, or a short inflection-style prefix ("love" vs "lover", "run" vs
-   * "running"). A prefix must be at least [MIN_TOKEN_MATCH_LEN] characters *and* the longer token
-   * may exceed it by at most [MAX_PREFIX_SUFFIX_LEN] characters. The length minimum alone was not
-   * enough: a three-character prefix like "yes" still matched "yesterday", so the suffix bound is
-   * what actually rejects unrelated words.
-   */
-  private fun tokensMatch(a: String, b: String): Boolean {
-    if (a == b) return true
-    val shorter = if (a.length <= b.length) a else b
-    val longer = if (a.length <= b.length) b else a
-    if (shorter.length < MIN_TOKEN_MATCH_LEN) return false
-    return longer.startsWith(shorter) && longer.length - shorter.length <= MAX_PREFIX_SUFFIX_LEN
-  }
+  ): AddonTrack? =
+    TrackMatcher.selectBestMatch(
+      candidates =
+        tracks
+          .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+          .map { TrackMatcher.MatchCandidate(it, it.title, it.artist, it.duration) },
+      title = title,
+      artist = artist,
+      durationMs = durationMs,
+    )
 
   suspend fun search(query: String): List<SongItem> =
     withContext(Dispatchers.IO) {
@@ -388,46 +282,7 @@ constructor(
       null
     }
 
-  private fun cleanTitleForSearch(title: String): String {
-    return title
-      .replace(Regex("(?i)\\s*\\((feat\\.|ft\\.|featuring)\\s+[^)]+\\)"), "")
-      .replace(Regex("(?i)\\s*\\[(feat\\.|ft\\.|featuring)\\s+[^]]+\\]"), "")
-      .replace(
-        Regex(
-          "(?i)\\s*-\\s*(official\\s+video|official\\s+audio|audio|video|lyric\\s+video)",
-          RegexOption.IGNORE_CASE,
-        ),
-        "",
-      )
-      .replace(
-        Regex(
-          "(?i)\\s*\\((official\\s+video|official\\s+audio|audio|video|lyrics?)\\)",
-          RegexOption.IGNORE_CASE,
-        ),
-        "",
-      )
-      .replace(
-        Regex(
-          "(?i)\\s*\\[(official\\s+video|official\\s+audio|audio|video|lyrics?)\\]",
-          RegexOption.IGNORE_CASE,
-        ),
-        "",
-      )
-      .trim()
-  }
-
-  /**
-   * Title and artist of an upload titled "Artist - Title", such as a fan upload under its channel's
-   * name: the channel is not the artist, so matching it as given always fails.
-   */
-  private fun uploadIdentity(title: String): Pair<String, String>? {
-    val parts = cleanTitleForSearch(title).split(Regex("\\s+[-–—]\\s+"), limit = 2)
-    if (parts.size != 2) return null
-    val left = parts[0].trim()
-    val right = parts[1].trim()
-    if (left.isEmpty() || right.isEmpty()) return null
-    return right to left
-  }
+  private fun cleanTitleForSearch(title: String): String = TrackMatcher.cleanTitleForSearch(title)
 
   /**
    * Resolves a playable add-on stream for the requested track.
@@ -465,23 +320,7 @@ constructor(
 
       if (title == null || artist == null) return@withContext null
 
-      // Who and what to look for: the song as given, then, for an upload titled
-      // "Artist - Title" under someone else's channel, the two halves of its title.
-      val identities = buildList {
-        add(title to artist)
-        uploadIdentity(title)?.let { if (it !in this) add(it) }
-      }
-      val candidates = buildList {
-        for ((wantTitle, wantArtist) in identities) {
-          val cleanTitle = cleanTitleForSearch(wantTitle)
-          val primaryArtist =
-            wantArtist.split(",", "&", "•", ";", "/").firstOrNull()?.trim() ?: wantArtist
-          val q1 = "$cleanTitle $primaryArtist".trim()
-          add(Triple(q1, wantTitle, wantArtist))
-          val q2 = "$wantTitle $wantArtist".trim()
-          if (q2 != q1) add(Triple(q2, wantTitle, wantArtist))
-        }
-      }
+      val candidates = TrackMatcher.buildSearchQueries(title, artist)
 
       for (addon in selectedAddons) {
         val baseUrl = baseUrlFor(addon)
@@ -637,53 +476,5 @@ constructor(
     /** Isolated BitChord source prefixes tried when the configured one fails. */
     val BASE_ALTERNATIVES = listOf("", "/c", "/a")
     val SOURCE_PREFIXES = setOf("a", "b", "c")
-    /** Shortest token pair accepted as a title match, so "yes" != "yesterday". */
-    const val MIN_TOKEN_MATCH_LEN = 3
-
-    /**
-     * Longest suffix a longer token may have over a shorter prefix token for the pair to still
-     * count as the same word ("love"/"lover" = 1, "run"/"running" = 4). Bounds "yes" vs "yesterday"
-     * (6) out.
-     */
-    const val MAX_PREFIX_SUFFIX_LEN = 4
-
-    /**
-     * Tokens that describe a specific rendition of a song. Unless the user requested the same
-     * qualifier, a candidate carrying it is not the same audio, so the request must not be
-     * satisfied by a different version.
-     */
-    val QUALIFIER_TOKENS =
-      setOf(
-        "remix",
-        "rmx",
-        "remaster",
-        "remastered",
-        "live",
-        "instrumental",
-        "acoustic",
-        "extended",
-        "radio",
-        "edit",
-        "demo",
-        "deluxe",
-        "version",
-        "sped",
-        "slowed",
-        "reverb",
-        "cover",
-        "karaoke",
-        "mix",
-        "unplugged",
-      )
-
-    /** Credit markers that decorate a title without changing the song. */
-    val CREDIT_TOKENS = setOf("feat", "ft", "featuring", "prod")
-
-    /**
-     * Tokens that are too generic to prove two artists are the same. Excluded from the artist gate
-     * so "The Fray" cannot match "The Band" on "the".
-     */
-    val ARTIST_STOP_TOKENS =
-      setOf("the", "and", "of", "with", "feat", "ft", "featuring", "prod", "vs")
   }
 }

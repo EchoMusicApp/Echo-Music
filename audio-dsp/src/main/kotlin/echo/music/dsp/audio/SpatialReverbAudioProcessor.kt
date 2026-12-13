@@ -3,6 +3,7 @@ package echo.music.dsp.audio
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import echo.music.dsp.core.NativeDspBridge
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -79,6 +80,7 @@ class SpatialReverbAudioProcessor : AudioProcessor {
   private var allPassIdxR = IntArray(2)
 
   private var phase8d = 0.0
+  private var nativeHandle: Long = 0L
 
   companion object {
     private val EMPTY_BUFFER: ByteBuffer =
@@ -98,6 +100,14 @@ class SpatialReverbAudioProcessor : AudioProcessor {
     }
 
     allocateBuffers(sampleRate)
+    if (NativeDspBridge.nativeLoaded) {
+      if (nativeHandle == 0L) {
+        nativeHandle = NativeDspBridge.nativeReverbCreate()
+      }
+      if (nativeHandle != 0L) {
+        NativeDspBridge.nativeReverbConfigure(nativeHandle, sampleRate)
+      }
+    }
     active = true
     return inputAudioFormat
   }
@@ -142,6 +152,32 @@ class SpatialReverbAudioProcessor : AudioProcessor {
     if (!reverbOn && !spatialOn) {
       outputBuffer.put(inputBuffer)
       outputBuffer.flip()
+      return
+    }
+
+    if (
+      NativeDspBridge.nativeLoaded &&
+        nativeHandle != 0L &&
+        inputBuffer.isDirect &&
+        outputBuffer.isDirect &&
+        NativeDspBridge.nativeReverbProcessPcm16(
+          nativeHandle,
+          reverbOn,
+          reverbRoomSize,
+          reverbWet,
+          reverbDamping,
+          spatialOn,
+          spatial8dSpeedHz,
+          spatial8dDepth,
+          inputBuffer,
+          inputBuffer.position(),
+          remaining,
+          outputBuffer,
+        )
+    ) {
+      inputBuffer.position(inputBuffer.limit())
+      outputBuffer.position(0)
+      outputBuffer.limit(remaining)
       return
     }
 
@@ -250,6 +286,9 @@ class SpatialReverbAudioProcessor : AudioProcessor {
       allPassL[i].fill(0f)
       allPassR[i].fill(0f)
     }
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeReverbFlush(nativeHandle)
+    }
   }
 
   override fun reset() {
@@ -258,5 +297,9 @@ class SpatialReverbAudioProcessor : AudioProcessor {
     sampleRate = 44100
     channelCount = 0
     encoding = C.ENCODING_INVALID
+    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
+      NativeDspBridge.nativeReverbDestroy(nativeHandle)
+      nativeHandle = 0L
+    }
   }
 }

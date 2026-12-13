@@ -143,6 +143,17 @@ enum class LyricsBackgroundStyle {
   GRADIENT,
 }
 
+enum class LyricsImageAspectRatio(
+  val label: String,
+  val ratio: Float,
+  val exportWidth: Int,
+  val exportHeight: Int,
+) {
+  SQUARE("1:1", 1f, 2160, 2160),
+  PORTRAIT("4:5", 4f / 5f, 2160, 2700),
+  STORY("9:16", 9f / 16f, 1440, 2560),
+}
+
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun LyricsImageCard(
@@ -154,11 +165,16 @@ fun LyricsImageCard(
   textColor: Color? = null,
   secondaryTextColor: Color? = null,
   textAlign: TextAlign = TextAlign.Center,
+  fontScale: Float = 1f,
+  isExtraBold: Boolean = true,
+  showCoverArt: Boolean = true,
+  showBranding: Boolean = true,
+  cornerRadiusDp: Float = 20f,
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
 
-  val cardCornerRadius = 20.dp
+  val cardCornerRadius = cornerRadiusDp.dp
   val padding = 28.dp
   val coverArtSize = 64.dp
 
@@ -207,45 +223,15 @@ fun LyricsImageCard(
   }
 
   Box(
-    modifier = Modifier.background(Color.Black).fillMaxSize(),
+    modifier = Modifier.background(Color.Transparent).fillMaxSize(),
     contentAlignment = Alignment.Center,
   ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-      when (backgroundStyle) {
-        LyricsBackgroundStyle.SOLID -> {
-          Box(modifier = Modifier.fillMaxSize().background(backgroundSolidColor))
-        }
-        LyricsBackgroundStyle.BLUR -> {
-          Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-              Modifier.fillMaxSize().blur(50.dp).background(Color.Black.copy(alpha = 0.3f)),
-          )
-        }
-        LyricsBackgroundStyle.GRADIENT -> {
-          Box(
-            modifier =
-              Modifier.fillMaxSize()
-                .background(
-                  gradientBrush
-                    ?: androidx.compose.ui.graphics.Brush.linearGradient(
-                      listOf(backgroundSolidColor, backgroundSolidColor),
-                    ),
-                ),
-          )
-        }
-      }
-    }
-
     Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(cardCornerRadius))) {
       when (backgroundStyle) {
         LyricsBackgroundStyle.SOLID -> {
           Box(modifier = Modifier.fillMaxSize().background(backgroundSolidColor))
         }
         LyricsBackgroundStyle.BLUR -> {
-
           Image(
             painter = painter,
             contentDescription = null,
@@ -255,12 +241,29 @@ fun LyricsImageCard(
           )
         }
         LyricsBackgroundStyle.GRADIENT -> {
+          val customGradient =
+            backgroundColor?.let { c ->
+              Brush.linearGradient(
+                colors =
+                  listOf(
+                    c,
+                    Color(
+                      red = (c.red * 0.45f).coerceIn(0f, 1f),
+                      green = (c.green * 0.45f).coerceIn(0f, 1f),
+                      blue = (c.blue * 0.45f).coerceIn(0f, 1f),
+                      alpha = c.alpha,
+                    ),
+                  ),
+                tileMode = TileMode.Clamp,
+              )
+            }
           Box(
             modifier =
               Modifier.fillMaxSize()
                 .background(
-                  gradientBrush
-                    ?: androidx.compose.ui.graphics.Brush.linearGradient(
+                  customGradient
+                    ?: gradientBrush
+                    ?: Brush.linearGradient(
                       listOf(backgroundSolidColor, backgroundSolidColor),
                     ),
                 ),
@@ -271,7 +274,7 @@ fun LyricsImageCard(
       Box(
         modifier =
           Modifier.fillMaxSize()
-            .border(1.dp, mainTextColor.copy(alpha = 0.09f), RoundedCornerShape(cardCornerRadius)),
+            .border(1.dp, mainTextColor.copy(alpha = 0.12f), RoundedCornerShape(cardCornerRadius)),
       )
 
       Column(
@@ -282,16 +285,18 @@ fun LyricsImageCard(
           verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         ) {
-          Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-              Modifier.size(coverArtSize)
-                .clip(RoundedCornerShape(3.dp))
-                .border(1.dp, mainTextColor.copy(alpha = 0.16f), RoundedCornerShape(3.dp)),
-          )
-          Spacer(modifier = Modifier.width(16.dp))
+          if (showCoverArt) {
+            Image(
+              painter = painter,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier =
+                Modifier.size(coverArtSize)
+                  .clip(RoundedCornerShape(6.dp))
+                  .border(1.dp, mainTextColor.copy(alpha = 0.16f), RoundedCornerShape(6.dp)),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+          }
           Column(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.Start,
@@ -332,20 +337,21 @@ fun LyricsImageCard(
           val textStyle =
             TextStyle(
               color = mainTextColor,
-              fontWeight = FontWeight.Bold,
+              fontWeight = if (isExtraBold) FontWeight.ExtraBold else FontWeight.Bold,
               textAlign = textAlign,
               letterSpacing = 0.005.em,
             )
 
           val textMeasurer = rememberTextMeasurer()
-          val initialSize =
+          val baseInitial =
             when {
-              lyricText.length < 50 -> 24.sp
-              lyricText.length < 100 -> 20.sp
-              lyricText.length < 200 -> 17.sp
-              lyricText.length < 300 -> 15.sp
-              else -> 13.sp
+              lyricText.length < 50 -> 26f
+              lyricText.length < 100 -> 22f
+              lyricText.length < 200 -> 18f
+              lyricText.length < 300 -> 15f
+              else -> 13f
             }
+          val initialSize = (baseInitial * fontScale).coerceIn(12f, 40f).sp
 
           val dynamicFontSize =
             rememberAdjustedFontSize(
@@ -354,7 +360,7 @@ fun LyricsImageCard(
               maxHeight = availableHeight - 8.dp,
               density = density,
               initialFontSize = initialSize,
-              minFontSize = 18.sp,
+              minFontSize = (14f * fontScale).coerceIn(11f, 22f).sp,
               style = textStyle,
               textMeasurer = textMeasurer,
             )
@@ -364,7 +370,7 @@ fun LyricsImageCard(
             style =
               textStyle.copy(
                 fontSize = dynamicFontSize,
-                lineHeight = dynamicFontSize.value.sp * 1.2f,
+                lineHeight = dynamicFontSize.value.sp * 1.22f,
               ),
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
@@ -372,21 +378,23 @@ fun LyricsImageCard(
           )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-          Image(
-            painter = painterResource(id = R.drawable.ic_launcher_foreground),
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-          )
+        if (showBranding) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Image(
+              painter = painterResource(id = R.drawable.ic_launcher_foreground),
+              contentDescription = null,
+              modifier = Modifier.size(22.dp),
+            )
 
-          Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-          Text(
-            text = context.getString(R.string.app_name),
-            color = secondaryColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-          )
+            Text(
+              text = context.getString(R.string.app_name),
+              color = secondaryColor,
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Bold,
+            )
+          }
         }
       }
     }

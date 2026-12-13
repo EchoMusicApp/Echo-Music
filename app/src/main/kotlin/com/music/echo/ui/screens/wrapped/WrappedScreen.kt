@@ -1,5 +1,6 @@
 package com.music.echo.ui.screens.wrapped
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -26,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,31 +59,51 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.palette.graphics.Palette
+import coil3.ImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.music.innertube.models.WatchEndpoint
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
 import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.playback.queues.YouTubeQueue
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val SLIDE_COUNT = 9
-private const val SLIDE_DURATION_MS = 8500L
-private const val LAST_SLIDE = SLIDE_COUNT - 1
+private val SLIDES = WrappedSlideKind.entries
+private val SLIDE_COUNT = SLIDES.size
+private const val SLIDE_DURATION_MS = 9500L
+private val LAST_SLIDE = SLIDE_COUNT - 1
 
 private val EaseOutQuint = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -105,18 +128,40 @@ private fun WrappedStory(
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
+  val reduceMotion = remember { context.isWrappedReducedMotion() }
   val playerConnection = LocalPlayerConnection.current
+
   val selectedRange by viewModel.selectedRange.collectAsState()
   val isSavingPlaylist by viewModel.isPlaylistSaving.collectAsState()
   val playlistSaved by viewModel.playlistSaved.collectAsState()
+  val savedPlaylistId by viewModel.savedPlaylistId.collectAsState()
+  val samplingGenre by viewModel.samplingGenre.collectAsState()
+  val samplingTrackLabel by viewModel.samplingTrackLabel.collectAsState()
+  val guessEvaluation by viewModel.listeningAgeGuessEvaluation.collectAsState()
   val isPlaying by (playerConnection?.isPlaying ?: MutableStateFlow(false)).collectAsState()
 
   var currentSlide by remember { mutableIntStateOf(0) }
   var held by remember { mutableStateOf(false) }
   var editorOpen by remember { mutableStateOf(false) }
+  var editorSlideKind by remember { mutableStateOf<WrappedSlideKind?>(null) }
+  var editorTradingCardIndex by remember { mutableIntStateOf(0) }
+  var editorReceiptCategory by remember { mutableStateOf(ReceiptCategory.SONGS) }
+  var activeTradingCardIndex by remember { mutableIntStateOf(0) }
+  var activeReceiptSlideCategory by remember { mutableStateOf(ReceiptCategory.SONGS) }
+  var activeReceiptCategory by remember { mutableStateOf<ReceiptCategory?>(null) }
+  var listeningAgeRevealed by remember { mutableStateOf(false) }
+  var isMuted by remember { mutableStateOf(false) }
   var slideProgress by remember { mutableFloatStateOf(0f) }
   var posterTheme by remember { mutableStateOf(WrappedPosterTheme.VIOLET_MINT) }
   val dragX = remember { Animatable(0f) }
+  val dragDownY = remember { Animatable(0f) }
+  val pullRawY = remember { mutableFloatStateOf(0f) }
+  val density = LocalDensity.current
+  val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+  val dragSlopPx = remember(density) { with(density) { 24.dp.toPx() } }
+  val extractedColors = remember { mutableStateMapOf<String, Color>() }
+
+  val activeKind = SLIDES[currentSlide]
 
   fun goTo(index: Int) {
     val target = index.coerceIn(0, LAST_SLIDE)
@@ -126,28 +171,144 @@ private fun WrappedStory(
     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
   }
 
-  BackHandler {
-    if (editorOpen) editorOpen = false else navController.navigateUp()
+  fun openShareForSlide(
+    kind: WrappedSlideKind? = activeKind,
+    tradingCardIndex: Int = activeTradingCardIndex,
+    receiptCategory: ReceiptCategory = activeReceiptSlideCategory,
+  ) {
+    editorSlideKind = kind
+    editorTradingCardIndex = tradingCardIndex
+    editorReceiptCategory = receiptCategory
+    editorOpen = true
   }
 
-  LaunchedEffect(data.topSong) {
-    val topSong = data.topSong
-    if (topSong != null && playerConnection != null) {
-      if (playerConnection.mediaMetadata.value?.id != topSong.id) {
-        playerConnection.playQueue(
-          YouTubeQueue(
-            endpoint = WatchEndpoint(topSong.id),
-            preloadItem = topSong.toMediaMetadata(),
-          ),
-        )
-      } else if (!playerConnection.isPlaying.value) {
-        playerConnection.play()
+  fun applyVerticalDismissDelta(dragAmount: Float): Boolean {
+    if (dragAmount > 0f || pullRawY.floatValue > 0f) {
+      pullRawY.floatValue = (pullRawY.floatValue + dragAmount).coerceAtLeast(0f)
+      if (pullRawY.floatValue > dragSlopPx) {
+        scope.launch { dragDownY.snapTo((pullRawY.floatValue - dragSlopPx) * 0.45f) }
+        return true
       }
+      scope.launch { dragDownY.snapTo(0f) }
+    }
+    return false
+  }
+
+  fun finishVerticalDismiss() {
+    val pulled = pullRawY.floatValue
+    pullRawY.floatValue = 0f
+    if (pulled > dismissThresholdPx) {
+      navController.navigateUp()
+    } else {
+      scope.launch { dragDownY.animateTo(0f, spring(dampingRatio = 0.75f)) }
+    }
+  }
+
+  fun handleSaveOrOpenPlaylist() {
+    val existingId = savedPlaylistId
+    if (playlistSaved && existingId != null) {
+      navController.navigate("local_playlist/$existingId")
+      return
+    }
+    viewModel.createWrappedPlaylist(data) { success ->
+      Toast.makeText(
+          context,
+          if (success) "Saved 'My Top Songs ${data.yearLabel}' to your library"
+          else "Couldn't create the playlist",
+          Toast.LENGTH_SHORT,
+        )
+        .show()
+    }
+  }
+
+  BackHandler {
+    when {
+      editorOpen -> editorOpen = false
+      activeReceiptCategory != null -> activeReceiptCategory = null
+      else -> navController.navigateUp()
+    }
+  }
+
+  // Extract artwork tint dynamically per slide hero artwork
+  val heroImageUrl =
+    when (activeKind) {
+      WrappedSlideKind.INTRO_TRACK -> data.introTrack?.thumbnailUrl ?: data.topSong?.thumbnailUrl
+      WrappedSlideKind.TOP_SONG_JOURNEY,
+      WrappedSlideKind.SONG_STATS -> data.topSong?.thumbnailUrl
+      WrappedSlideKind.ALBUM_STATS -> data.topAlbum?.thumbnailUrl
+      WrappedSlideKind.ARTIST_STATS,
+      WrappedSlideKind.ARTIST_TRADING_CARDS,
+      WrappedSlideKind.THANK_YOU -> data.topArtist?.let { data.imageFor(it) }
+      WrappedSlideKind.PODCAST_STATS -> data.topPodcasts.firstOrNull()?.thumbnailUrl
+      WrappedSlideKind.TOP_PLAYLISTS -> data.top5Playlists.firstOrNull()?.thumbnailUrl
+      else -> null
+    }
+
+  LaunchedEffect(heroImageUrl) {
+    val url = heroImageUrl ?: return@LaunchedEffect
+    if (extractedColors.containsKey(url)) return@LaunchedEffect
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val loader = ImageLoader(context)
+        val req = ImageRequest.Builder(context).data(url).allowHardware(false).build()
+        val result = loader.execute(req) as? SuccessResult ?: return@runCatching
+        val bmp: Bitmap = result.image.toBitmap()
+        val p = Palette.from(bmp).generate()
+        val pickedInt = p.vibrantSwatch?.rgb ?: p.lightVibrantSwatch?.rgb ?: p.dominantSwatch?.rgb
+        if (pickedInt != null) {
+          extractedColors[url] = Color(pickedInt)
+        }
+      }
+    }
+  }
+
+  // Audio playback synchronization per slide unless muted or sampling a specific genre
+  val targetTrackForSlide =
+    when (activeKind) {
+      WrappedSlideKind.INTRO_TRACK -> data.introTrack ?: data.topSong
+      WrappedSlideKind.SONG_STATS,
+      WrappedSlideKind.TOP_SONG_JOURNEY -> data.topSong
+      WrappedSlideKind.ARTIST_STATS,
+      WrappedSlideKind.THANK_YOU ->
+        data.top5ArtistEntries.firstOrNull()?.topSongForArtist ?: data.topSong
+      else -> null
+    }
+
+  LaunchedEffect(data.yearLabel, activeKind, isMuted) {
+    if (isMuted) {
+      playerConnection?.pause()
+      return@LaunchedEffect
+    }
+    if (samplingGenre != null && activeKind == WrappedSlideKind.GENRE_STATS) return@LaunchedEffect
+    val song = targetTrackForSlide ?: return@LaunchedEffect
+    if (playerConnection != null && playerConnection.mediaMetadata.value?.id != song.id) {
+      playerConnection.playQueue(
+        YouTubeQueue(
+          endpoint = WatchEndpoint(song.id),
+          preloadItem = song.toMediaMetadata(),
+        ),
+      )
+    } else if (playerConnection != null && !playerConnection.isPlaying.value && currentSlide == 0) {
+      playerConnection.play()
     }
   }
   DisposableEffect(Unit) { onDispose { playerConnection?.pause() } }
 
-  val paused = held || editorOpen || currentSlide == LAST_SLIDE
+  // Pause auto-advance when user interacts, reads receipts, guesses listening age, or reaches
+  // finale
+  val awaitingGuess =
+    activeKind == WrappedSlideKind.LISTENING_AGE &&
+      data.listeningAge.previousAge != null &&
+      !listeningAgeRevealed &&
+      guessEvaluation == null
+  val paused =
+    held ||
+      editorOpen ||
+      activeReceiptCategory != null ||
+      awaitingGuess ||
+      (activeKind == WrappedSlideKind.GENRE_STATS && samplingGenre != null) ||
+      currentSlide == LAST_SLIDE
+
   LaunchedEffect(currentSlide, paused) {
     if (paused) return@LaunchedEffect
     val startProgress = slideProgress
@@ -164,19 +325,102 @@ private fun WrappedStory(
     }
   }
 
-  val palette =
-    animatePalette(
-      if (currentSlide < LAST_SLIDE) SlidePalettes[currentSlide] else posterTheme.stagePalette(),
-    )
+  val targetPalette =
+    if (currentSlide < LAST_SLIDE) {
+      paletteForSlide(currentSlide, heroImageUrl?.let { extractedColors[it] })
+    } else {
+      posterTheme.stagePalette()
+    }
+  val palette = animatePalette(targetPalette)
 
-  Box(Modifier.fillMaxSize().background(palette.base)) {
-    AuroraBackground(palette)
+  val canNavigateStory = !editorOpen && activeReceiptCategory == null && !awaitingGuess
+
+  LaunchedEffect(editorOpen, activeReceiptCategory, currentSlide) {
+    pullRawY.floatValue = 0f
+    dragDownY.snapTo(0f)
+  }
+
+  val dismissNestedScroll =
+    remember(editorOpen, activeReceiptCategory, dismissThresholdPx, dragSlopPx) {
+      object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+          if (
+            editorOpen || activeReceiptCategory != null || source != NestedScrollSource.UserInput
+          ) {
+            return Offset.Zero
+          }
+          if (available.y < 0f && pullRawY.floatValue > 0f) {
+            val prev = pullRawY.floatValue
+            applyVerticalDismissDelta(available.y)
+            val delta = pullRawY.floatValue - prev
+            return Offset(0f, delta)
+          }
+          return Offset.Zero
+        }
+
+        override fun onPostScroll(
+          consumed: Offset,
+          available: Offset,
+          source: NestedScrollSource,
+        ): Offset {
+          if (
+            editorOpen || activeReceiptCategory != null || source != NestedScrollSource.UserInput
+          ) {
+            return Offset.Zero
+          }
+          if (available.y > 0f && consumed.y == 0f) {
+            applyVerticalDismissDelta(available.y)
+            return Offset(0f, available.y)
+          }
+          return Offset.Zero
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+          if (pullRawY.floatValue > 0f) {
+            val consumed = pullRawY.floatValue > dragSlopPx
+            finishVerticalDismiss()
+            return if (consumed) available else Velocity.Zero
+          }
+          return Velocity.Zero
+        }
+      }
+    }
+
+  Box(
+    Modifier.fillMaxSize().background(palette.base).graphicsLayer {
+      translationY = dragDownY.value.coerceAtLeast(0f)
+    },
+  ) {
+    AuroraBackground(palette, reduceMotion = reduceMotion)
 
     Column(
       Modifier.fillMaxSize()
         .systemBarsPadding()
-        .pointerInput(editorOpen) {
-          if (editorOpen) return@pointerInput
+        .nestedScroll(dismissNestedScroll)
+        .semantics {
+          if (canNavigateStory) {
+            customActions = buildList {
+              if (currentSlide > 0) {
+                add(
+                  CustomAccessibilityAction("Previous story") {
+                    goTo(currentSlide - 1)
+                    true
+                  },
+                )
+              }
+              if (currentSlide < LAST_SLIDE) {
+                add(
+                  CustomAccessibilityAction("Next story") {
+                    goTo(currentSlide + 1)
+                    true
+                  },
+                )
+              }
+            }
+          }
+        }
+        .pointerInput(editorOpen, activeReceiptCategory, awaitingGuess) {
+          if (editorOpen || activeReceiptCategory != null || awaitingGuess) return@pointerInput
           detectTapGestures(
             onPress = {
               held = true
@@ -188,33 +432,64 @@ private fun WrappedStory(
             },
           )
         }
-        .pointerInput(editorOpen) {
-          if (editorOpen) return@pointerInput
-          var total = 0f
+        .pointerInput(editorOpen, activeReceiptCategory, activeKind) {
+          if (
+            editorOpen ||
+              activeReceiptCategory != null ||
+              activeKind == WrappedSlideKind.ARTIST_TRADING_CARDS
+          ) {
+            return@pointerInput
+          }
+          var totalX = 0f
           detectHorizontalDragGestures(
-            onDragStart = { total = 0f },
+            onDragStart = { totalX = 0f },
             onDragEnd = {
-              val threshold = 72.dp.toPx()
+              val threshold = 68.dp.toPx()
               when {
-                total < -threshold -> goTo(currentSlide + 1)
-                total > threshold -> goTo(currentSlide - 1)
+                totalX < -threshold -> goTo(currentSlide + 1)
+                totalX > threshold -> goTo(currentSlide - 1)
               }
-              scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f)) }
+              scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.72f)) }
             },
             onDragCancel = { scope.launch { dragX.animateTo(0f, spring()) } },
             onHorizontalDrag = { change, amount ->
               change.consume()
-              total += amount
-              scope.launch { dragX.snapTo(total) }
+              totalX += amount
+              scope.launch { dragX.snapTo(totalX) }
+            },
+          )
+        }
+        .pointerInput(editorOpen, activeReceiptCategory) {
+          if (editorOpen || activeReceiptCategory != null) return@pointerInput
+          detectVerticalDragGestures(
+            onDragStart = { pullRawY.floatValue = 0f },
+            onDragEnd = { finishVerticalDismiss() },
+            onDragCancel = {
+              pullRawY.floatValue = 0f
+              scope.launch { dragDownY.animateTo(0f, spring(dampingRatio = 0.75f)) }
+            },
+            onVerticalDrag = { change, dragAmount ->
+              if (applyVerticalDismissDelta(dragAmount)) {
+                change.consume()
+              }
             },
           )
         },
     ) {
-      StoryProgress(currentSlide, slideProgress, palette.ink)
+      StoryProgress(
+        current = currentSlide,
+        progress = slideProgress,
+        tint = palette.ink,
+        canNavigate = canNavigateStory,
+        onPrevious = { goTo(currentSlide - 1) },
+        onNext = { goTo(currentSlide + 1) },
+      )
       StoryHeader(
         data = data,
         selectedRange = selectedRange,
+        isMuted = isMuted,
         isPlaying = isPlaying,
+        showShareButton = !awaitingGuess,
         tint = palette.ink,
         onCycleRange = {
           val next =
@@ -226,73 +501,264 @@ private fun WrappedStory(
           viewModel.setTimeRange(next)
           currentSlide = 0
           slideProgress = 0f
+          listeningAgeRevealed = false
+          activeTradingCardIndex = 0
         },
-        onToggleSound = { if (isPlaying) playerConnection?.pause() else playerConnection?.play() },
+        onShareSlide = { openShareForSlide(activeKind) },
+        onToggleSound = {
+          val nextMute = !isMuted
+          isMuted = nextMute
+          if (nextMute) {
+            viewModel.cancelPendingSamples()
+            playerConnection?.pause()
+          } else {
+            playerConnection?.play()
+          }
+        },
         onClose = { navController.navigateUp() },
       )
 
       Box(
-        Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).graphicsLayer {
+        Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).graphicsLayer {
           translationX = dragX.value * 0.35f
-          rotationZ = dragX.value / size.width * 4f
+          rotationZ = if (reduceMotion) 0f else dragX.value / size.width * 3.5f
         },
       ) {
         AnimatedContent(
           targetState = currentSlide,
           transitionSpec = {
-            val forward = targetState > initialState
-            val enter =
-              fadeIn(tween(380, delayMillis = 80)) +
-                scaleIn(
-                  tween(700, easing = EaseOutQuint),
-                  initialScale = if (forward) 1.14f else 0.86f,
-                )
-            val exit =
-              fadeOut(tween(240)) +
-                scaleOut(
-                  tween(420, easing = EaseOutQuint),
-                  targetScale = if (forward) 0.86f else 1.14f,
-                ) +
-                slideOutVertically(tween(420)) { if (forward) -it / 12 else it / 12 }
-            (enter togetherWith exit).using(SizeTransform(clip = false))
+            if (reduceMotion) {
+              fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+            } else {
+              val forward = targetState > initialState
+              val enter =
+                fadeIn(tween(340, delayMillis = 60)) +
+                  scaleIn(
+                    tween(620, easing = EaseOutQuint),
+                    initialScale = if (forward) 1.08f else 0.92f,
+                  )
+              val exit =
+                fadeOut(tween(220)) +
+                  scaleOut(
+                    tween(380, easing = EaseOutQuint),
+                    targetScale = if (forward) 0.92f else 1.08f,
+                  ) +
+                  slideOutVertically(tween(380)) { if (forward) -it / 14 else it / 14 }
+              (enter togetherWith exit).using(SizeTransform(clip = false))
+            }
           },
           label = "wrappedSlide",
         ) { slide ->
-          when (slide) {
-            0 -> IntroSlide(data, palette) { goTo(1) }
-            1 -> MinutesSlide(data, palette)
-            2 -> ExplorationSlide(data, palette)
-            3 ->
-              TopSongSlide(data, palette, isPlaying) {
-                if (isPlaying) playerConnection?.pause() else playerConnection?.play()
-              }
-            4 -> TopSongsSlide(data, palette)
-            5 -> TopArtistSlide(data, palette)
-            6 -> TopArtistsSlide(data, palette)
-            7 -> PersonaSlide(data, palette)
-            else ->
+          when (SLIDES[slide]) {
+            WrappedSlideKind.INTRO_TRACK ->
+              IntroTrackSlide(
+                data = data,
+                palette = palette,
+                isPlaying = isPlaying && !isMuted,
+                reduceMotion = reduceMotion,
+                onPlayIntroTrack = {
+                  (data.introTrack ?: data.topSong)?.let { s ->
+                    isMuted = false
+                    viewModel.sampleSong(s, playerConnection)
+                  }
+                },
+                onStart = { goTo(1) },
+              )
+
+            WrappedSlideKind.TOTAL_MINUTES ->
+              MinutesSlide(data = data, palette = palette, reduceMotion = reduceMotion)
+
+            WrappedSlideKind.LISTENING_AGE ->
+              ListeningAgeSlide(
+                data = data,
+                palette = palette,
+                guessEvaluation = guessEvaluation,
+                revealed = listeningAgeRevealed,
+                reduceMotion = reduceMotion,
+                onSubmitGuess = { guess ->
+                  viewModel.submitListeningAgeGuess(guess)
+                  listeningAgeRevealed = true
+                },
+                onSkipGuessReveal = { listeningAgeRevealed = true },
+              )
+
+            WrappedSlideKind.SOUND_STATUS ->
+              SoundStatusSlide(data = data, palette = palette, reduceMotion = reduceMotion)
+
+            WrappedSlideKind.GENRE_STATS ->
+              GenreStatsSlide(
+                data = data,
+                palette = palette,
+                samplingGenre = samplingGenre,
+                samplingTrackLabel = samplingTrackLabel,
+                isPlaying = isPlaying && !isMuted,
+                reduceMotion = reduceMotion,
+                onSampleGenre = { genre ->
+                  isMuted = false
+                  viewModel.sampleGenre(genre, playerConnection)
+                },
+              )
+
+            WrappedSlideKind.SONG_STATS ->
+              SongStatsSlide(
+                data = data,
+                palette = palette,
+                isSaving = isSavingPlaylist,
+                isSaved = playlistSaved,
+                reduceMotion = reduceMotion,
+                onSampleSong = { song ->
+                  isMuted = false
+                  viewModel.sampleSong(song, playerConnection)
+                },
+                onSaveOrOpenPlaylist = ::handleSaveOrOpenPlaylist,
+                onOpenReceipt = { activeReceiptCategory = ReceiptCategory.SONGS },
+              )
+
+            WrappedSlideKind.TOP_SONG_JOURNEY ->
+              TopSongJourneySlide(
+                data = data,
+                palette = palette,
+                isPlaying = isPlaying && !isMuted,
+                reduceMotion = reduceMotion,
+                onSampleSong = { song ->
+                  isMuted = false
+                  viewModel.sampleSong(song, playerConnection)
+                },
+              )
+
+            WrappedSlideKind.ALBUM_STATS ->
+              AlbumStatsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onOpenReceipt = { activeReceiptCategory = ReceiptCategory.ALBUMS },
+              )
+
+            WrappedSlideKind.TOP_PLAYLISTS ->
+              TopPlaylistsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onOpenPlaylist = { pl ->
+                  val sampleId = pl.sampleSongId
+                  if (sampleId != null) {
+                    isMuted = false
+                    viewModel.sampleSongById(sampleId, pl.name, playerConnection)
+                  } else if (pl.isUserMix) {
+                    navController.navigate("local_playlist/${pl.id}")
+                  } else if (!pl.browseId.isNullOrBlank()) {
+                    navController.navigate("online_playlist/${pl.browseId}")
+                  }
+                },
+                onOpenReceipt = { activeReceiptCategory = ReceiptCategory.PLAYLISTS },
+              )
+
+            WrappedSlideKind.PODCAST_STATS ->
+              PodcastStatsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onOpenShow = { pod ->
+                  if (!pod.showBrowseId.isNullOrBlank()) {
+                    navController.navigate("online_playlist/${pod.showBrowseId}")
+                  } else {
+                    isMuted = false
+                    viewModel.sampleSongById(pod.id, pod.title, playerConnection)
+                  }
+                },
+                onOpenReceipt = { activeReceiptCategory = ReceiptCategory.PODCASTS },
+              )
+
+            WrappedSlideKind.ARTIST_STATS ->
+              ArtistStatsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onOpenReceipt = { activeReceiptCategory = ReceiptCategory.ARTISTS },
+              )
+
+            WrappedSlideKind.ARTIST_TRADING_CARDS ->
+              ArtistTradingCardsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onShareTradingCard = { index ->
+                  activeTradingCardIndex = index
+                  openShareForSlide(WrappedSlideKind.ARTIST_TRADING_CARDS, tradingCardIndex = index)
+                },
+                onActiveCardChanged = { activeTradingCardIndex = it },
+                onSampleSignatureSong = { id, title ->
+                  isMuted = false
+                  viewModel.sampleSongById(id, title, playerConnection)
+                },
+              )
+
+            WrappedSlideKind.LISTENING_PLACE ->
+              ListeningPlaceSlide(data = data, palette = palette, reduceMotion = reduceMotion)
+
+            WrappedSlideKind.YEAR_AS_BOOK ->
+              YearAsBookSlide(data = data, palette = palette, reduceMotion = reduceMotion)
+
+            WrappedSlideKind.TIME_MACHINE ->
+              TimeMachineSlide(data = data, palette = palette, reduceMotion = reduceMotion)
+
+            WrappedSlideKind.LISTENING_RECEIPTS ->
+              ListeningReceiptsSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                selectedCategory = activeReceiptSlideCategory,
+                onCategoryChange = { activeReceiptSlideCategory = it },
+                onShareReceiptSlide = { category ->
+                  activeReceiptSlideCategory = category
+                  openShareForSlide(
+                    WrappedSlideKind.LISTENING_RECEIPTS,
+                    receiptCategory = category,
+                  )
+                },
+              )
+
+            WrappedSlideKind.THANK_YOU ->
+              ThankYouSlide(
+                data = data,
+                palette = palette,
+                reduceMotion = reduceMotion,
+                onContinueToPoster = { goTo(LAST_SLIDE) },
+              )
+
+            WrappedSlideKind.SUMMARY_POSTER ->
               RecapSlide(
                 data = data,
                 palette = palette,
                 posterTheme = posterTheme,
                 isSaving = isSavingPlaylist,
                 isSaved = playlistSaved,
-                onOpenEditor = { editorOpen = true },
-                onSavePlaylist = {
-                  viewModel.createWrappedPlaylist(data) { success ->
-                    Toast.makeText(
-                        context,
-                        if (success) "Saved 'Your ${data.yearLabel} Wrapped' to your library"
-                        else "Couldn't create the playlist",
-                        Toast.LENGTH_SHORT,
-                      )
-                      .show()
-                  }
+                reduceMotion = reduceMotion,
+                onOpenEditor = { openShareForSlide(WrappedSlideKind.SUMMARY_POSTER) },
+                onSaveOrOpenPlaylist = ::handleSaveOrOpenPlaylist,
+                onReplay = {
+                  listeningAgeRevealed = false
+                  goTo(0)
                 },
-                onReplay = { goTo(0) },
               )
           }
         }
+      }
+    }
+
+    val openCategory = activeReceiptCategory
+    AnimatedVisibility(
+      visible = openCategory != null,
+      enter = slideInVertically(tween(340, easing = EaseOutQuint)) { it } + fadeIn(tween(220)),
+      exit = slideOutVertically(tween(260, easing = EaseOutQuint)) { it } + fadeOut(tween(180)),
+    ) {
+      if (openCategory != null) {
+        ListeningReceiptSheet(
+          data = data,
+          initialCategory = openCategory,
+          palette = palette,
+          onClose = { activeReceiptCategory = null },
+        )
       }
     }
 
@@ -304,6 +770,9 @@ private fun WrappedStory(
       WrappedShareEditor(
         data = data,
         theme = posterTheme,
+        initialSlideKind = editorSlideKind,
+        initialTradingCardIndex = editorTradingCardIndex,
+        initialReceiptCategory = editorReceiptCategory,
         onThemeChange = { posterTheme = it },
         onClose = { editorOpen = false },
       )
@@ -312,10 +781,39 @@ private fun WrappedStory(
 }
 
 @Composable
-private fun StoryProgress(current: Int, progress: Float, tint: Color) {
+private fun StoryProgress(
+  current: Int,
+  progress: Float,
+  tint: Color,
+  canNavigate: Boolean,
+  onPrevious: () -> Unit,
+  onNext: () -> Unit,
+) {
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).semantics {
+      contentDescription = "Story progress, slide ${current + 1} of $SLIDE_COUNT"
+      if (canNavigate) {
+        customActions = buildList {
+          if (current > 0) {
+            add(
+              CustomAccessibilityAction("Previous story") {
+                onPrevious()
+                true
+              },
+            )
+          }
+          if (current < LAST_SLIDE) {
+            add(
+              CustomAccessibilityAction("Next story") {
+                onNext()
+                true
+              },
+            )
+          }
+        }
+      }
+    },
+    horizontalArrangement = Arrangement.spacedBy(3.dp),
   ) {
     for (i in 0 until SLIDE_COUNT) {
       val fill =
@@ -335,9 +833,12 @@ private fun StoryProgress(current: Int, progress: Float, tint: Color) {
 private fun StoryHeader(
   data: WrappedData,
   selectedRange: WrappedTimeRange,
+  isMuted: Boolean,
   isPlaying: Boolean,
+  showShareButton: Boolean,
   tint: Color,
   onCycleRange: () -> Unit,
+  onShareSlide: () -> Unit,
   onToggleSound: () -> Unit,
   onClose: () -> Unit,
 ) {
@@ -349,15 +850,16 @@ private fun StoryHeader(
       painter = painterResource(R.drawable.ic_launcher_nobg),
       contentDescription = "Echo Music",
       colorFilter = ColorFilter.tint(tint),
-      modifier = Modifier.size(24.dp),
+      modifier = Modifier.size(22.dp),
     )
     Spacer(Modifier.width(8.dp))
-    Text("Echo Music", style = displayStyle(18.sp, 700, -0.02f), color = tint)
-    Spacer(Modifier.width(10.dp))
+    Text("Echo Music", style = displayStyle(16.sp, 700, -0.02f), color = tint)
+    Spacer(Modifier.width(8.dp))
     Row(
       Modifier.clip(CircleShape)
         .background(tint.copy(alpha = 0.14f))
-        .clickable(onClick = onCycleRange)
+        .clickable(role = Role.Button, onClick = onCycleRange)
+        .semantics { contentDescription = "Switch Wrapped year range, currently ${data.yearLabel}" }
         .padding(horizontal = 10.dp, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -373,14 +875,23 @@ private fun StoryHeader(
       }
     }
     Spacer(Modifier.weight(1f))
+    if (showShareButton) {
+      RoundIconButton(
+        R.drawable.share,
+        "Share this slide",
+        onShareSlide,
+        tint,
+      )
+      Spacer(Modifier.width(6.dp))
+    }
     RoundIconButton(
-      if (isPlaying) R.drawable.volume_up else R.drawable.volume_off,
-      if (isPlaying) "Mute" else "Play music",
+      if (!isMuted && isPlaying) R.drawable.volume_up else R.drawable.volume_off,
+      if (!isMuted && isPlaying) "Mute preview audio" else "Unmute preview audio",
       onToggleSound,
       tint,
     )
-    Spacer(Modifier.width(8.dp))
-    RoundIconButton(R.drawable.close, "Close", onClose, tint)
+    Spacer(Modifier.width(6.dp))
+    RoundIconButton(R.drawable.close, "Close Wrapped", onClose, tint)
   }
 }
 

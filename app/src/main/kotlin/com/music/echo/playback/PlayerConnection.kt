@@ -1,6 +1,7 @@
 package echo.music.iad1tya.playback
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -445,7 +446,7 @@ class PlayerConnection(
         lanSync.nextRemote()
         return
       }
-      player.seekToNext()
+      service.runWithSkipFade(towardNext = true) { player.seekToNext() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
@@ -470,6 +471,8 @@ class PlayerConnection(
         lanSync.previousRemote()
         return
       }
+      // A Next still fading out happens first, so it can't run after this and undo it.
+      service.settlePendingSkip()
 
       if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
         player.seekTo(0)
@@ -481,8 +484,7 @@ class PlayerConnection(
         player.playWhenReady = true
         onRestartSong?.invoke()
       } else {
-
-        player.seekToPreviousMediaItem()
+        fadeToPreviousItem()
         if (
           player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
         ) {
@@ -493,6 +495,27 @@ class PlayerConnection(
       }
     } catch (e: Exception) {
       Timber.tag(TAG).e(e, "Error in seekToPrevious")
+    }
+  }
+
+  /**
+   * Fades to the previous song, picked now: the song ending on its own or the queue being edited
+   * during the short fade-out must not change where Previous lands.
+   */
+  private fun fadeToPreviousItem() {
+    val target = player.previousMediaItemIndex
+    if (target == C.INDEX_UNSET || target == player.currentMediaItemIndex) {
+      service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
+      return
+    }
+    val targetUid = player.windowUidAt(target)
+    service.runWithSkipFade(towardNext = false) {
+      val index = player.queueIndexOf(targetUid, target)
+      when {
+        index != C.INDEX_UNSET -> player.seekToDefaultPosition(index)
+        // That song was removed meanwhile: go to whatever is before the current song now.
+        player.hasPreviousMediaItem() -> player.seekToPreviousMediaItem()
+      }
     }
   }
 
@@ -507,8 +530,9 @@ class PlayerConnection(
         lanSync.previousRemote()
         return
       }
+      service.settlePendingSkip()
       if (!player.hasPreviousMediaItem()) return
-      player.seekToPreviousMediaItem()
+      fadeToPreviousItem()
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }

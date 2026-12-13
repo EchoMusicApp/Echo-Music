@@ -27,6 +27,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.component.LyricsBackgroundStyle
+import echo.music.iad1tya.ui.component.LyricsImageAspectRatio
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -48,10 +49,16 @@ object ComposeToImage {
     textColor: Int? = null,
     secondaryTextColor: Int? = null,
     lyricsAlignment: Layout.Alignment = Layout.Alignment.ALIGN_CENTER,
+    aspectRatio: LyricsImageAspectRatio = LyricsImageAspectRatio.SQUARE,
+    fontScale: Float = 1f,
+    isExtraBold: Boolean = true,
+    showCoverArt: Boolean = true,
+    showBranding: Boolean = true,
+    cornerRadiusDp: Float = 20f,
   ): Bitmap =
     withContext(Dispatchers.Default) {
-      val imageWidth = 2160
-      val imageHeight = 2160
+      val imageWidth = aspectRatio.exportWidth
+      val imageHeight = aspectRatio.exportHeight
 
       val bitmap = createBitmap(imageWidth, imageHeight)
       val canvas = Canvas(bitmap)
@@ -113,38 +120,41 @@ object ComposeToImage {
           }
         }
         LyricsBackgroundStyle.GRADIENT -> {
-          if (coverArtBitmap != null) {
-            val palette = Palette.from(coverArtBitmap).generate()
-            val vibrant = palette.getVibrantColor(bgColor)
-            val darkVibrant = palette.getDarkVibrantColor(bgColor)
-
-            val gradient =
-              LinearGradient(
-                0f,
-                0f,
-                imageWidth.toFloat(),
-                imageHeight.toFloat(),
-                intArrayOf(vibrant, darkVibrant),
-                null,
-                Shader.TileMode.CLAMP,
-              )
-            backgroundPaint.shader = gradient
-            canvas.drawRect(backgroundRect, backgroundPaint)
-          } else {
-            backgroundPaint.color = bgColor
-            canvas.drawRect(backgroundRect, backgroundPaint)
-          }
+          val (c1, c2) =
+            if (backgroundColor != null) {
+              val r = (android.graphics.Color.red(bgColor) * 0.45f).toInt().coerceIn(0, 255)
+              val g = (android.graphics.Color.green(bgColor) * 0.45f).toInt().coerceIn(0, 255)
+              val b = (android.graphics.Color.blue(bgColor) * 0.45f).toInt().coerceIn(0, 255)
+              bgColor to android.graphics.Color.argb(android.graphics.Color.alpha(bgColor), r, g, b)
+            } else if (coverArtBitmap != null) {
+              val palette = Palette.from(coverArtBitmap).generate()
+              palette.getVibrantColor(bgColor) to palette.getDarkVibrantColor(bgColor)
+            } else {
+              bgColor to bgColor
+            }
+          val gradient =
+            LinearGradient(
+              0f,
+              0f,
+              imageWidth.toFloat(),
+              imageHeight.toFloat(),
+              intArrayOf(c1, c2),
+              null,
+              Shader.TileMode.CLAMP,
+            )
+          backgroundPaint.shader = gradient
+          canvas.drawRect(backgroundRect, backgroundPaint)
         }
       }
 
       val scale = imageWidth / 340f
 
-      val cornerRadius = 20f * scale
+      val cornerRadius = cornerRadiusDp * scale
 
       val borderPaint =
         Paint().apply {
           color = mainTextColor
-          alpha = (255 * 0.09).toInt()
+          alpha = (255 * 0.12).toInt()
           style = Paint.Style.STROKE
           strokeWidth = 1f * scale
           isAntiAlias = true
@@ -156,31 +166,33 @@ object ComposeToImage {
       val coverArtSize = 64f * scale
       val headerBottomPadding = 12f * scale
 
-      val coverCornerRadius = 3f * scale
-      coverArtBitmap?.let {
-        val rect = RectF(padding, padding, padding + coverArtSize, padding + coverArtSize)
-        val path =
-          Path().apply {
-            addRoundRect(rect, coverCornerRadius, coverCornerRadius, Path.Direction.CW)
-          }
+      val coverCornerRadius = 6f * scale
+      if (showCoverArt) {
+        coverArtBitmap?.let {
+          val rect = RectF(padding, padding, padding + coverArtSize, padding + coverArtSize)
+          val path =
+            Path().apply {
+              addRoundRect(rect, coverCornerRadius, coverCornerRadius, Path.Direction.CW)
+            }
 
-        val coverBorderPaint =
-          Paint().apply {
-            color = mainTextColor
-            alpha = (255 * 0.16).toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1f * scale
-            isAntiAlias = true
-          }
+          val coverBorderPaint =
+            Paint().apply {
+              color = mainTextColor
+              alpha = (255 * 0.16).toInt()
+              style = Paint.Style.STROKE
+              strokeWidth = 1f * scale
+              isAntiAlias = true
+            }
 
-        canvas.save()
-        canvas.clipPath(path)
-        canvas.drawBitmap(it, null, rect, null)
-        canvas.restore()
-        canvas.drawRoundRect(rect, coverCornerRadius, coverCornerRadius, coverBorderPaint)
+          canvas.save()
+          canvas.clipPath(path)
+          canvas.drawBitmap(it, null, rect, null)
+          canvas.restore()
+          canvas.drawRoundRect(rect, coverCornerRadius, coverCornerRadius, coverBorderPaint)
+        }
       }
 
-      val textStartX = padding + coverArtSize + (16f * scale)
+      val textStartX = if (showCoverArt) padding + coverArtSize + (16f * scale) else padding
       val textMaxWidth = imageWidth - textStartX - padding
 
       val titlePaint =
@@ -240,60 +252,69 @@ object ComposeToImage {
       val logoIconSize = 16f * scale
       val footerY = imageHeight - padding - logoBoxSize
 
-      val logoBgPaint =
-        Paint().apply {
-          color = secondaryTxtColor
-          isAntiAlias = true
+      if (showBranding) {
+        val logoBgPaint =
+          Paint().apply {
+            color = secondaryTxtColor
+            isAntiAlias = true
+          }
+        val logoBoxRect = RectF(padding, footerY, padding + logoBoxSize, footerY + logoBoxSize)
+
+        canvas.drawOval(logoBoxRect, logoBgPaint)
+
+        val rawLogo = context.getDrawable(R.mipmap.ic_launcher)?.toBitmap()
+        rawLogo?.let {
+          val logoPaint = Paint().apply { isAntiAlias = true }
+
+          val logoOffset = (logoBoxSize - logoIconSize) / 2f
+          val logoRect =
+            RectF(
+              padding + logoOffset,
+              footerY + logoOffset,
+              padding + logoBoxSize - logoOffset,
+              footerY + logoBoxSize - logoOffset,
+            )
+          canvas.drawBitmap(it, null, logoRect, logoPaint)
         }
-      val logoBoxRect = RectF(padding, footerY, padding + logoBoxSize, footerY + logoBoxSize)
 
-      canvas.drawOval(logoBoxRect, logoBgPaint)
+        val appName = context.getString(R.string.app_name)
+        val appNamePaint =
+          TextPaint().apply {
+            color = secondaryTxtColor
+            textSize = 14f * scale
+            typeface = Typeface.DEFAULT_BOLD
+            isAntiAlias = true
+          }
 
-      val rawLogo = context.getDrawable(R.mipmap.ic_launcher)?.toBitmap()
-      rawLogo?.let {
-        val logoPaint = Paint().apply { isAntiAlias = true }
+        val appNameX = padding + logoBoxSize + (8f * scale)
 
-        val logoOffset = (logoBoxSize - logoIconSize) / 2f
-        val logoRect =
-          RectF(
-            padding + logoOffset,
-            footerY + logoOffset,
-            padding + logoBoxSize - logoOffset,
-            footerY + logoBoxSize - logoOffset,
-          )
-        canvas.drawBitmap(it, null, logoRect, logoPaint)
+        val appNameY =
+          footerY + logoBoxSize / 2f - (appNamePaint.descent() + appNamePaint.ascent()) / 2f
+        canvas.drawText(appName, appNameX, appNameY, appNamePaint)
       }
 
-      val appName = context.getString(R.string.app_name)
-      val appNamePaint =
-        TextPaint().apply {
-          color = secondaryTxtColor
-          textSize = 14f * scale
-          typeface = Typeface.DEFAULT_BOLD
-          isAntiAlias = true
-        }
-
-      val appNameX = padding + logoBoxSize + (8f * scale)
-
-      val appNameY =
-        footerY + logoBoxSize / 2f - (appNamePaint.descent() + appNamePaint.ascent()) / 2f
-      canvas.drawText(appName, appNameX, appNameY, appNamePaint)
-
       val lyricsTop = padding + coverArtSize + headerBottomPadding
-      val lyricsBottom = footerY - (12f * scale)
+      val lyricsBottom = if (showBranding) footerY - (12f * scale) else imageHeight - padding
       val lyricsHeight = lyricsBottom - lyricsTop
       val lyricsWidth = imageWidth - (padding * 2)
+
+      val lyricsTypeface =
+        if (isExtraBold && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          Typeface.create(Typeface.DEFAULT, 800, false)
+        } else {
+          Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
 
       val lyricsPaint =
         TextPaint().apply {
           color = mainTextColor
-          typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+          typeface = lyricsTypeface
           isAntiAlias = true
           letterSpacing = 0.005f
         }
 
-      var lyricsTextSize = 50f * scale
-      val minLyricsSize = 13f * scale
+      var lyricsTextSize = 50f * scale * fontScale
+      val minLyricsSize = 13f * scale * fontScale
       var lyricsLayout: StaticLayout
 
       while (lyricsTextSize > minLyricsSize) {

@@ -2,6 +2,7 @@ package echo.music.iad1tya.data.sources.extra
 
 import android.util.Base64
 import com.music.echo.extensions.AddonStreamResponse
+import com.music.echo.extensions.TrackMatcher
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -14,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -83,6 +84,7 @@ object ExtraAudioSources {
   suspend fun resolveAsAddonStream(
     title: String?,
     artist: String?,
+    durationMs: Long? = null,
     enableMonochrome: Boolean,
     enableJioSaavn: Boolean,
   ): AddonStreamResponse? {
@@ -90,6 +92,7 @@ object ExtraAudioSources {
       resolveStream(
         title = title.orEmpty(),
         artist = artist.orEmpty(),
+        durationMs = durationMs,
         enableMonochrome = enableMonochrome,
         enableJioSaavn = enableJioSaavn,
       ) ?: return null
@@ -107,50 +110,69 @@ object ExtraAudioSources {
   suspend fun resolveStream(
     title: String,
     artist: String,
+    durationMs: Long? = null,
     enableMonochrome: Boolean,
     enableJioSaavn: Boolean,
   ): ExtraStreamResult? =
     withContext(Dispatchers.IO) {
-      val query = listOf(title.trim(), artist.trim()).filter { it.isNotEmpty() }.joinToString(" ")
-      if (query.isBlank()) return@withContext null
+      if (title.isBlank() || artist.isBlank()) return@withContext null
+      val queries = TrackMatcher.buildSearchQueries(title, artist)
+      if (queries.isEmpty()) return@withContext null
 
       if (enableMonochrome) {
-        resolveMonochrome(query)?.let { return@withContext it }
+        resolveMonochrome(queries, durationMs)?.let { return@withContext it }
       }
       if (enableJioSaavn) {
-        resolveJioSaavn(query)?.let { return@withContext it }
+        resolveJioSaavn(queries, durationMs)?.let { return@withContext it }
       }
       null
     }
 
-  private fun resolveMonochrome(query: String): ExtraStreamResult? =
+  private fun resolveMonochrome(
+    queries: List<Triple<String, String, String>>,
+    durationMs: Long?,
+  ): ExtraStreamResult? =
     runCatching {
-      val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
-      val req =
-        Request.Builder()
-          .url(url)
-          .header("Accept", "application/json")
-          .header("User-Agent", USER_AGENT)
-          .build()
-      val body =
-        httpClient.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) return@runCatching null
-          resp.body?.string()
-        } ?: return@runCatching null
+      var matchedId: String? = null
+      for ((query, wantTitle, wantArtist) in queries) {
+        val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
+        val req =
+          Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val body =
+          httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body?.string()
+          } ?: continue
 
-      val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
-      val tracks = root["tracks"] as? JsonArray ?: return@runCatching null
-      val first =
-        tracks.firstNotNullOfOrNull { element ->
-          val obj = element as? JsonObject ?: return@firstNotNullOfOrNull null
-          if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) {
-            return@firstNotNullOfOrNull null
+        val root = json.parseToJsonElement(body) as? JsonObject ?: continue
+        val tracks = root["tracks"] as? JsonArray ?: continue
+        val candidates =
+          tracks.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) {
+              return@mapNotNull null
+            }
+            val id =
+              (obj["trackId"] as? JsonPrimitive)?.contentOrNull
+                ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
+                ?: return@mapNotNull null
+            val trackTitle =
+              (obj["title"] as? JsonPrimitive)?.contentOrNull
+                ?: (obj["name"] as? JsonPrimitive)?.contentOrNull
+                ?: return@mapNotNull null
+            val trackArtist = extractMonochromeArtist(obj)
+            val durSec = (obj["duration"] as? JsonPrimitive)?.intOrNull
+            TrackMatcher.MatchCandidate(id, trackTitle, trackArtist, durSec)
           }
-          (obj["trackId"] as? JsonPrimitive)?.contentOrNull
-            ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
-        } ?: return@runCatching null
+        matchedId = TrackMatcher.selectBestMatch(candidates, wantTitle, wantArtist, durationMs)
+        if (matchedId != null) break
+      }
+      val trackId = matchedId ?: return@runCatching null
 
-      val streamUrl = "$MONOCHROME_SERVER/track/$first"
+      val streamUrl = "$MONOCHROME_SERVER/track/$trackId"
       val headReq =
         Request.Builder()
           .url(streamUrl)
@@ -168,45 +190,120 @@ object ExtraAudioSources {
       )
     }.getOrNull()
 
-  private fun resolveJioSaavn(query: String): ExtraStreamResult? =
-    runCatching {
-      val url =
-        "$SAAVN_API?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&p=1&n=5&q=${encode(query)}"
-      val req =
-        Request.Builder()
-          .url(url)
-          .header("Accept", "application/json")
-          .header("User-Agent", USER_AGENT)
-          .header("Cookie", "explicit_content=1")
-          .build()
-      val body =
-        httpClient.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) return@runCatching null
-          resp.body?.string()
-        } ?: return@runCatching null
-
-      val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
-      val results = root["results"] as? JsonArray ?: return@runCatching null
-      for (el in results) {
-        val song = el as? JsonObject ?: continue
-        val more = song["more_info"] as? JsonObject ?: continue
-        val encrypted =
-          (more["encrypted_media_url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: continue
-        val decrypted = decryptSaavnUrl(encrypted) ?: continue
-        val has320 =
-          (more["320kbps"] as? JsonPrimitive)?.contentOrNull.equals("true", ignoreCase = true)
-        val bestUrl =
-          if (has320) upgradeSaavnBitrate(decrypted, 320) else decrypted
-        return@runCatching ExtraStreamResult(
-          url = bestUrl,
-          sourceName = "JioSaavn",
-          qualityLabel = if (has320) "AAC 320" else "AAC 160",
-          codec = "AAC",
-        )
+  private fun extractMonochromeArtist(obj: JsonObject): String {
+    (obj["artist"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return it }
+    (obj["artist"] as? JsonObject)?.let { artistObj ->
+      (artistObj["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+        return it
       }
-      null
+    }
+    (obj["artists"] as? JsonArray)?.let { arr ->
+      val names =
+        arr.mapNotNull { el ->
+          when (el) {
+            is JsonPrimitive -> el.contentOrNull
+            is JsonObject -> (el["name"] as? JsonPrimitive)?.contentOrNull
+            else -> null
+          }?.takeIf { it.isNotBlank() }
+        }
+      if (names.isNotEmpty()) return names.joinToString(", ")
+    }
+    return ""
+  }
+
+  private fun resolveJioSaavn(
+    queries: List<Triple<String, String, String>>,
+    durationMs: Long?,
+  ): ExtraStreamResult? =
+    runCatching {
+      var matchedSong: JsonObject? = null
+      for ((query, wantTitle, wantArtist) in queries) {
+        val url =
+          "$SAAVN_API?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&p=1&n=5&q=${encode(query)}"
+        val req =
+          Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .header("Cookie", "explicit_content=1")
+            .build()
+        val body =
+          httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body?.string()
+          } ?: continue
+
+        val root = json.parseToJsonElement(body) as? JsonObject ?: continue
+        val results = root["results"] as? JsonArray ?: continue
+        val candidates =
+          results.mapNotNull { el ->
+            val song = el as? JsonObject ?: return@mapNotNull null
+            val more = song["more_info"] as? JsonObject ?: return@mapNotNull null
+            val encrypted =
+              (more["encrypted_media_url"] as? JsonPrimitive)?.contentOrNull?.takeIf {
+                it.isNotBlank()
+              } ?: return@mapNotNull null
+            if (decryptSaavnUrl(encrypted) == null) return@mapNotNull null
+
+            val songTitle =
+              decodeHtmlEntities(
+                (song["title"] as? JsonPrimitive)?.contentOrNull
+                  ?: (song["song"] as? JsonPrimitive)?.contentOrNull
+                  ?: return@mapNotNull null,
+              )
+            val songArtist = decodeHtmlEntities(extractSaavnArtist(song, more))
+            val durSec =
+              (more["duration"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                ?: (more["duration"] as? JsonPrimitive)?.intOrNull
+            TrackMatcher.MatchCandidate(song, songTitle, songArtist, durSec)
+          }
+        matchedSong = TrackMatcher.selectBestMatch(candidates, wantTitle, wantArtist, durationMs)
+        if (matchedSong != null) break
+      }
+
+      val song = matchedSong ?: return@runCatching null
+      val more = song["more_info"] as? JsonObject ?: return@runCatching null
+      val encrypted =
+        (more["encrypted_media_url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+          ?: return@runCatching null
+      val decrypted = decryptSaavnUrl(encrypted) ?: return@runCatching null
+      val has320 =
+        (more["320kbps"] as? JsonPrimitive)?.contentOrNull.equals("true", ignoreCase = true)
+      val bestUrl = if (has320) upgradeSaavnBitrate(decrypted, 320) else decrypted
+      ExtraStreamResult(
+        url = bestUrl,
+        sourceName = "JioSaavn",
+        qualityLabel = if (has320) "AAC 320" else "AAC 160",
+        codec = "AAC",
+      )
     }.getOrNull()
+
+  private fun extractSaavnArtist(song: JsonObject, more: JsonObject): String {
+    val artistMap = more["artistMap"] as? JsonObject
+    val primary = artistMap?.get("primary_artists") as? JsonArray
+    val primaryNames =
+      primary
+        ?.mapNotNull { el ->
+          ((el as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.takeIf {
+            it.isNotBlank()
+          }
+        }
+        .orEmpty()
+    if (primaryNames.isNotEmpty()) return primaryNames.joinToString(", ")
+
+    val singers = (more["singers"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    if (singers != null) return singers
+
+    return (song["subtitle"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+  }
+
+  private fun decodeHtmlEntities(value: String): String =
+    value
+      .replace("&amp;", "&")
+      .replace("&quot;", "\"")
+      .replace("&#039;", "'")
+      .replace("&apos;", "'")
+      .replace("&lt;", "<")
+      .replace("&gt;", ">")
 
   private fun decryptSaavnUrl(encrypted: String): String? =
     runCatching {
