@@ -973,6 +973,16 @@ object BeatAnalyzer {
     shouldCancel: () -> Boolean,
     onChunk: (FloatArray, Int, Long) -> Unit,
   ): Boolean {
+    if (android.os.Build.VERSION.SDK_INT >= 35) {
+      val from = extractor.sampleTime.coerceAtLeast(0L)
+      val log = { text: String -> echo.music.iad1tya.playback.mix.MixDiagLog.log("codec", text) }
+      when (BatchedDecoder.decode(extractor, format, shouldCancel, log, onChunk)) {
+        BatchedDecoder.Outcome.DONE -> return true
+        BatchedDecoder.Outcome.STOPPED -> return false
+        // This decoder does not take batches: one packet a turn, from where it was.
+        BatchedDecoder.Outcome.NOT_STARTED -> extractor.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+      }
+    }
     val mime = format.getString(MediaFormat.KEY_MIME) ?: return false
     val codec = MediaCodec.createDecoderByType(mime)
     try {
