@@ -63,6 +63,7 @@ constructor(
   private var cachedAdaptiveAlbumArt: Bitmap? = null
   private var cachedBannerAlbumArt: Bitmap? = null
   private var cachedAccentColor: Int = 0xFFA855F7.toInt()
+  private var lastAdaptiveWidgetState: AdaptiveWidgetRenderState? = null
 
   suspend fun updateWidgets(
     title: String,
@@ -76,6 +77,7 @@ constructor(
     repeatMode: Int = 0,
     isMuted: Boolean = false,
     queueItems: List<WidgetQueueItem> = emptyList(),
+    skipUnchangedAdaptive: Boolean = false,
   ) {
     val appWidgetManager = AppWidgetManager.getInstance(context)
 
@@ -294,70 +296,66 @@ constructor(
     val adaptiveComponent = ComponentName(context, EchoAdaptiveWidgetReceiver::class.java)
     val adaptiveWidgetIds = appWidgetManager.getAppWidgetIds(adaptiveComponent)
     if (adaptiveWidgetIds.isNotEmpty()) {
-      AdaptiveQueueWidgetService.queueData = queueItems
-      adaptiveWidgetIds.forEach { widgetId ->
-        val options = appWidgetManager.getAppWidgetOptions(widgetId)
-        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
-
-        val buildSingleLayoutViews = {
-          if (minHeight >= 130) {
-            createAdaptiveExpandedRemoteViews(
-              widgetId,
-              title,
-              artist,
-              adaptiveAlbumArt,
-              isPlaying,
-              isShuffle,
-              repeatMode,
-              queueItems,
-            )
+      val adaptiveState =
+        AdaptiveWidgetRenderState(
+          widgetIds = adaptiveWidgetIds.toList(),
+          title = title,
+          artist = artist,
+          artworkUri = artworkUri,
+          hasArtworkBitmap = adaptiveAlbumArt != null,
+          isPlaying = isPlaying,
+          isShuffle = isShuffle,
+          repeatMode = repeatMode,
+          queueItems = queueItems.toList(),
+        )
+      if (!shouldSkipAdaptiveWidgetUpdate(lastAdaptiveWidgetState, adaptiveState, skipUnchangedAdaptive)) {
+        AdaptiveQueueWidgetService.queueData = queueItems
+        val buildCompact = {
+          createAdaptiveCompactRemoteViews(
+            title,
+            artist,
+            adaptiveAlbumArt,
+            isPlaying,
+            isShuffle,
+            repeatMode,
+          )
+        }
+        val buildExpanded = { widgetId: Int ->
+          createAdaptiveExpandedRemoteViews(
+            widgetId,
+            title,
+            artist,
+            adaptiveAlbumArt,
+            isPlaying,
+            isShuffle,
+            repeatMode,
+            queueItems,
+          )
+        }
+        adaptiveWidgetIds.forEach { widgetId ->
+          val options = appWidgetManager.getAppWidgetOptions(widgetId)
+          val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
+          val singleLayout = { if (minHeight >= 130) buildExpanded(widgetId) else buildCompact() }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val sizedViews =
+              RemoteViews(
+                mapOf(
+                  SizeF(200f, 80f) to buildCompact(),
+                  SizeF(200f, 150f) to buildExpanded(widgetId),
+                ),
+              )
+            if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
+              appWidgetManager.updateAppWidget(widgetId, singleLayout())
+            }
           } else {
-            createAdaptiveCompactRemoteViews(
-              title,
-              artist,
-              adaptiveAlbumArt,
-              isPlaying,
-              isShuffle,
-              repeatMode,
-            )
+            appWidgetManager.updateAppWidget(widgetId, singleLayout())
           }
+          appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_queue_list)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          val compactViews =
-            createAdaptiveCompactRemoteViews(
-              title,
-              artist,
-              adaptiveAlbumArt,
-              isPlaying,
-              isShuffle,
-              repeatMode,
-            )
-          val expandedViews =
-            createAdaptiveExpandedRemoteViews(
-              widgetId,
-              title,
-              artist,
-              adaptiveAlbumArt,
-              isPlaying,
-              isShuffle,
-              repeatMode,
-              queueItems,
-            )
-          val sizedViews =
-            RemoteViews(
-              mapOf(
-                SizeF(200f, 80f) to compactViews,
-                SizeF(200f, 150f) to expandedViews,
-              ),
-            )
-          if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
-            appWidgetManager.updateAppWidget(widgetId, buildSingleLayoutViews())
-          }
-        } else {
-          appWidgetManager.updateAppWidget(widgetId, buildSingleLayoutViews())
-        }
-        appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_queue_list)
+        lastAdaptiveWidgetState = adaptiveState
       }
+    } else {
+      lastAdaptiveWidgetState = null
     }
 
     playlistWidgetManager.updateWidgets(
@@ -1559,3 +1557,21 @@ internal fun resolveWidgetTrackDisplay(
     songThumbnailUrl?.takeIf { it.isNotBlank() } ?: metadataThumbnailUrl?.takeIf { it.isNotBlank() }
   return WidgetTrackDisplay(title = title, artist = artist, artworkUri = artworkUri)
 }
+
+internal data class AdaptiveWidgetRenderState(
+  val widgetIds: List<Int>,
+  val title: String,
+  val artist: String,
+  val artworkUri: String?,
+  val hasArtworkBitmap: Boolean,
+  val isPlaying: Boolean,
+  val isShuffle: Boolean,
+  val repeatMode: Int,
+  val queueItems: List<WidgetQueueItem>,
+)
+
+internal fun shouldSkipAdaptiveWidgetUpdate(
+  previous: AdaptiveWidgetRenderState?,
+  current: AdaptiveWidgetRenderState,
+  skipIfUnchanged: Boolean,
+): Boolean = skipIfUnchanged && previous == current

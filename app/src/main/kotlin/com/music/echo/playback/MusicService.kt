@@ -5758,11 +5758,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return super.onStartCommand(intent, flags, startId)
   }
 
-  private fun updateWidgetUI(isPlaying: Boolean) {
+  private fun updateWidgetUI(
+    isPlaying: Boolean,
+    skipUnchangedAdaptive: Boolean = false,
+  ) {
     scope.launch {
       try {
-        val songData = currentSong.value
-        val activeMeta = currentMediaMetadata.value ?: if (::player.isInitialized) player.currentMetadata else null
+        val activeMeta =
+          (if (::player.isInitialized) player.currentMetadata else null) ?: currentMediaMetadata.value
+        val songData = currentSong.value?.takeIf { activeMeta == null || it.song.id == activeMeta.id }
         val display =
           resolveWidgetTrackDisplay(
             songTitle = songData?.song?.title,
@@ -5830,6 +5834,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           repeatMode = if (::player.isInitialized) player.repeatMode else Player.REPEAT_MODE_OFF,
           isMuted = isMuted.value,
           queueItems = queueItems,
+          skipUnchangedAdaptive = skipUnchangedAdaptive,
         )
       } catch (e: Exception) {
         Timber.tag(TAG).w(e, "Failed to update home screen widgets")
@@ -5844,7 +5849,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     widgetUpdateJob = scope.launch {
       while (isActive) {
         if (player.isPlaying) {
-          updateWidgetUI(true)
+          updateWidgetUI(true, skipUnchangedAdaptive = true)
         }
         // Each tick fully rebuilds and re-sends the widget's RemoteViews (album art
         // included) over binder IPC to the launcher. At 200ms that's 5 full widget
