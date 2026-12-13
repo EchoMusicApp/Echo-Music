@@ -790,6 +790,26 @@ private fun OnlinePlaylistHeader(
 
       Spacer(Modifier.height(24.dp))
 
+      // DJ mix for this playlist, on a row of its own: beside the others it squeezed "Play".
+      if (!playlist.isPodcast) {
+        echo.music.iad1tya.ui.component.MixPlayButton {
+          if (songs.isNotEmpty()) {
+            // From a song picked at random (the list turned round there, so every song still
+            // plays): started from the first one every time, the mix came out the same.
+            val at = kotlin.random.Random.nextInt(songs.size)
+            playerConnection.playQueue(
+              YouTubePlaylistQueue(
+                playlistId = playlist.id,
+                playlistTitle = playlist.title,
+                initialSongs = songs.drop(at) + songs.take(at),
+                initialContinuation = continuation,
+              ),
+            )
+          }
+        }
+        Spacer(Modifier.height(12.dp))
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -878,25 +898,6 @@ private fun OnlinePlaylistHeader(
                 },
               style = MaterialTheme.typography.labelLarge,
             )
-          }
-        }
-
-        // DJ mix for this playlist, remembered.
-        if (!playlist.isPodcast) {
-          echo.music.iad1tya.ui.component.MixPlayButton {
-            if (songs.isNotEmpty()) {
-              // From a song picked at random (the list turned round there, so every song still
-              // plays): started from the first one every time, the mix came out the same.
-              val at = kotlin.random.Random.nextInt(songs.size)
-              playerConnection.playQueue(
-                YouTubePlaylistQueue(
-                  playlistId = playlist.id,
-                  playlistTitle = playlist.title,
-                  initialSongs = songs.drop(at) + songs.take(at),
-                  initialContinuation = continuation,
-                ),
-              )
-            }
           }
         }
 

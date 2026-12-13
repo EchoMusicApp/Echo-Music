@@ -864,11 +864,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /** The next song being decoded for the mix running now. */
   private var mixDecoder: echo.music.iad1tya.playback.mix.IncomingDecoder? = null
 
-  /** The song whose transition is not mixed this time (the next one was not ready). */
-  private var mixSkippedFor: String? = null
+  /**
+   * The transition (from, to) that could not be mixed this time, e.g. the next song was not ready.
+   * Forgotten when a song starts or is seeked, so it is tried again: kept, a song skipped once was
+   * never mixed again when it came back.
+   */
+  private var mixSkippedPair: Pair<String, String>? = null
 
-  /** The song whose "not mixed this time" was already written to the log. */
-  private var mixSkipReported: String? = null
+  /** The transition whose "not mixed this time" was already written to the log. */
+  private var mixSkipReported: Pair<String, String>? = null
+
+  private fun forgetMixSkip() {
+    mixSkippedPair = null
+    mixSkipReported = null
+  }
 
   /** The transition running on the mix engine, apart from the crossfade scheduler's job. */
   private var mixJob: Job? = null
@@ -4000,6 +4009,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       readySinceJump = false
       return
     }
+    forgetMixSkip()
     resumePodcastPosition(mediaItem, prevItem, reason)
     applyEpisodeSpeed()
     if (prevItem != null) {
@@ -6505,6 +6515,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       // which otherwise armed at a blend point the song had already passed.)
       mixJob?.cancel()
       mixJob = null
+      forgetMixSkip()
       prepareAutomixForCurrentPair()
       scheduleCrossfade()
     }
@@ -6703,7 +6714,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       val again = computeAutomixPlan(player.duration).plan
       if (again == null || again.nextId != plan.nextId || again.triggerTimeMs - player.currentPosition < 1_500) {
         automixLog("mix: the next song plays lossless and could not be planned on it in time, plain transition")
-        mixSkippedFor = plan.currentId
+        mixSkippedPair = plan.currentId to plan.nextId
         scope.launch { scheduleCrossfade() }
         return
       }
@@ -6742,7 +6753,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     if (!buffered) {
       automixLog("mix: the next song could not be buffered in time, plain transition this time")
-      mixSkippedFor = plan.currentId
+      mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
@@ -6757,7 +6768,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val budget = plan.triggerTimeMs - player.currentPosition - MIX_ARM_MARGIN_MS - 1_000
     if (budget < MIX_ALIGN_MIN_LEAD_MS) {
       automixLog("mix: the blend is ${plan.triggerTimeMs - player.currentPosition} ms away, too late to render it: plain transition this time")
-      mixSkippedFor = plan.currentId
+      mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
@@ -6837,7 +6848,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       // A failed render is not kept for a re-plan to pick up: the next try renders again.
       if (blendRender?.key == renderKey) blendRender = null
       automixLog("mix: the transition could not be rendered (${renderMs} ms): plain transition this time")
-      mixSkippedFor = plan.currentId
+      mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
@@ -6846,7 +6857,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val playerSpeed = player.playbackParameters.speed
     if (kotlin.math.abs(playerSpeed - 1f) > 0.001f) {
       automixLog("mix: the player is at ${playerSpeed}x, plain transition this time")
-      mixSkippedFor = plan.currentId
+      mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
@@ -7187,11 +7198,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       // the very end (on a techno record that came a few beats from the end and sounded awful).
       var fallbackFade: Pair<Long, Long>? = null
       if (mixPlan != null && automixEnabled && mixSink != null) {
-        if (mixSkippedFor == mixPlan.currentId) {
+        if (mixSkippedPair == mixPlan.currentId to mixPlan.nextId) {
           fallbackFade = fallbackFadeFor(mixPlan.triggerTimeMs, trackDuration)
           // A plain crossfade is coming: say why, or the log looks like the mix ignored the pair.
-          if (mixSkipReported != mixPlan.currentId) {
-            mixSkipReported = mixPlan.currentId
+          if (mixSkipReported != mixSkippedPair) {
+            mixSkipReported = mixSkippedPair
             automixLog("mix: ${mixPlan.currentId} is not mixed this time (reloaded, or the next song was not ready)")
           }
           // Nor may the screen advertise a mix that will not run.
@@ -7236,7 +7247,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       if (
         isActive &&
-          crossfadeEnabled &&
+          // The fade standing in for a mix plays with the crossfade off too (its default).
+          (crossfadeEnabled || fallbackFade != null) &&
           player.isPlaying &&
           player.currentMediaItem?.mediaId == targetMediaId &&
           !sleepTimer.pauseWhenSongEnd
