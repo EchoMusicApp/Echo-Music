@@ -14,7 +14,7 @@ class ExtraAudioSourcesTest {
         """{"artists":[],"tracks":[
           {"artistNames":["A"],"duration":1000,"playable":false,"title":"Gone","trackId":"1"},
           {"artistNames":["Daft Punk","Pharrell Williams"],"duration":369626,"playable":true,
-           "title":"Get Lucky","trackId":"155142501534011392"}]}"""
+           "title":"Get Lucky","trackId":"155142501534011392"}]}""",
       )
     val track = tracks.single()
     assertEquals("155142501534011392", track.id)

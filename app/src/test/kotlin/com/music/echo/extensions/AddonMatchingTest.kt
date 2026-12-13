@@ -47,7 +47,13 @@ class AddonMatchingTest {
   fun titleOnlySearch_needsTheWholeTitle() {
     val tracks = listOf(track("Stay", "Sam Smith"))
     assertNull(
-      manager.selectBestMatch(tracks, "Stay With Me", "Sam Smith", null, requiredTitle = "Stay With Me")
+      manager.selectBestMatch(
+        tracks,
+        "Stay With Me",
+        "Sam Smith",
+        null,
+        requiredTitle = "Stay With Me",
+      ),
     )
     assertEquals(
       "Stay With Me",
@@ -209,7 +215,8 @@ class AddonMatchingTest {
 
   @Test
   fun sameTitleByAnotherArtist_isRefused() {
-    val tracks = listOf(track("Follow You", "Noizy", 164), track("Follow You", "Imagine Dragons", 176))
+    val tracks =
+      listOf(track("Follow You", "Noizy", 164), track("Follow You", "Imagine Dragons", 176))
     assertNull(manager.selectBestMatch(tracks, "Follow You", "Nozi", 180_000L))
   }
 
@@ -217,8 +224,14 @@ class AddonMatchingTest {
   fun remix_isServedOnlyWhenAskedFor() {
     val original = track("Follow You", "Nozi", 180)
     val remix = track("Follow You (Remix)", "Nozi", 200)
-    assertEquals(remix, manager.selectBestMatch(listOf(original, remix), "Follow You (Remix)", "Nozi", 200_000L))
+    assertEquals(
+      remix,
+      manager.selectBestMatch(listOf(original, remix), "Follow You (Remix)", "Nozi", 200_000L),
+    )
     assertNull(manager.selectBestMatch(listOf(original), "Follow You (Remix)", "Nozi", 200_000L))
-    assertEquals(original, manager.selectBestMatch(listOf(remix, original), "Follow You", "Nozi", 180_000L))
+    assertEquals(
+      original,
+      manager.selectBestMatch(listOf(remix, original), "Follow You", "Nozi", 180_000L),
+    )
   }
 }
