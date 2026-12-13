@@ -42,6 +42,9 @@ object TrackMatcher {
 
   private val CREDIT_TOKENS = setOf("feat", "ft", "featuring", "prod")
 
+  private val ALTERNATE_VERSION_TOKENS =
+    setOf("instrumental", "karaoke", "cover", "slowed", "reverb", "sped")
+
   private val ARTIST_STOP_TOKENS =
     setOf("the", "and", "of", "with", "feat", "ft", "featuring", "prod", "vs")
 
@@ -116,24 +119,36 @@ object TrackMatcher {
     durationMs: Long?,
   ): T? {
     if (candidates.isEmpty()) return null
-    val wantTokens = tokenize(title)
+    val wantClean = cleanTitleForSearch(title)
+    val wantTokens = tokenize(wantClean)
     if (wantTokens.isEmpty()) return null
     val wantQualifiers = wantTokens.filter { it in QUALIFIER_TOKENS }.toSet()
     val wantBase = wantTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
     if (wantBase.isEmpty()) return null
+    val wantCoreBase = coreTitleTokens(wantClean).ifEmpty { wantBase }
     val artistTokens = tokenize(artist)
 
     var best: T? = null
     var bestScore = Int.MIN_VALUE
     for (candidate in candidates) {
       if (candidate.title.isBlank()) continue
-      val gotTokens = tokenize(candidate.title)
+      val gotClean = cleanTitleForSearch(candidate.title)
+      val gotTokens = tokenize(gotClean)
       if (gotTokens.isEmpty()) continue
       val gotQualifiers = gotTokens.filter { it in QUALIFIER_TOKENS }.toSet()
       val gotBase = gotTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
       if (gotBase.isEmpty()) continue
+      val gotCoreBase = coreTitleTokens(gotClean).ifEmpty { gotBase }
+      if (!wantCoreBase.all { core -> gotCoreBase.any { tokensMatch(core, it) } }) continue
       if (!coversAllTokens(gotBase, wantBase)) continue
       if (!wantQualifiers.all { wanted -> gotQualifiers.any { tokensMatch(it, wanted) } }) {
+        continue
+      }
+      if (
+        (gotQualifiers - wantQualifiers).any { got ->
+          ALTERNATE_VERSION_TOKENS.any { tokensMatch(got, it) }
+        }
+      ) {
         continue
       }
       val artistMatched = artistMatches(artistTokens, tokenize(candidate.artist))
@@ -166,6 +181,12 @@ object TrackMatcher {
 
   private fun tokenize(value: String): List<String> =
     normalizeForMatch(value).split(" ").filter { it.isNotBlank() }
+
+  private fun coreTitleTokens(cleanTitle: String): List<String> {
+    val stripped =
+      cleanTitle.replace(Regex("(?:\\s*(?:\\([^)]*\\)|\\[[^]]*\\]))+\\s*$"), "").trim()
+    return tokenize(stripped).filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
+  }
 
   private fun artistMatches(want: List<String>, got: List<String>): Boolean {
     val wantSig = want.filter { it.length >= 2 && it !in ARTIST_STOP_TOKENS }
