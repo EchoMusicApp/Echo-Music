@@ -22,14 +22,6 @@ plugins {
 // com.spotify.music, tested on OriginOS 7 / India) to install Echo under that package.
 val vivoIslandPackage = project.findProperty("vivoIslandPackage")?.toString()?.takeIf { it.isNotBlank() }
 
-// google-services.json only matches the default package, so skip Firebase for vivo builds.
-val hasGoogleServicesConfig = file("google-services.json").exists() && vivoIslandPackage == null
-
-if (hasGoogleServicesConfig) {
-  apply(plugin = "com.google.gms.google-services")
-  apply(plugin = "com.google.firebase.crashlytics")
-}
-
 android {
   namespace = "echo.music.iad1tya"
   compileSdk = 37
@@ -211,7 +203,7 @@ android {
     checkDependencies = false
   }
 
-  androidResources { generateLocaleConfig = true }
+  androidResources { localeFilters += listOf("en") }
 
   packaging {
     jniLibs {
@@ -260,11 +252,6 @@ dependencies {
   implementation(project(":audio-dsp"))
   implementation(project(":dsp-core"))
   implementation(project(":usbaudio"))
-
-  // Firebase - GMS flavor only (excluded from F-Droid / FOSS builds)
-  "gmsImplementation"(platform("com.google.firebase:firebase-bom:35.2.0"))
-  "gmsImplementation"("com.google.firebase:firebase-analytics")
-  "gmsImplementation"("com.google.firebase:firebase-crashlytics")
 
   // GMS Location Services for high-accuracy weather AI context
   "gmsImplementation"(libs.play.services.location)
@@ -320,7 +307,6 @@ dependencies {
   "gmsImplementation"(libs.cast.framework)
 
   implementation(libs.room.runtime)
-  implementation(libs.kuromoji.ipadic)
   implementation(libs.tinypinyin)
 
   implementation(libs.room.ktx)
@@ -367,9 +353,6 @@ dependencies {
   implementation("androidx.compose.material:material-icons-extended:1.7.8")
   implementation(libs.work.runtime.ktx)
   implementation(libs.androidx.core.splashscreen)
-  implementation(libs.ffmpeg.kit.audio)
-  implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
-  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

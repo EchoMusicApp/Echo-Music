@@ -14,9 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.datastore.preferences.core.edit
 import androidx.documentfile.provider.DocumentFile
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
-import com.music.innertube.YouTube
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AudioQuality
 import echo.music.iad1tya.constants.ExportProgressKey
@@ -29,8 +26,6 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +35,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -126,9 +120,6 @@ class AudioExportService : Service() {
     try {
       val tempSourceFile =
         File.createTempFile("export_source_", ".m4a", cacheDir).also(tempFiles::add)
-      val tempArtworkFile =
-        File.createTempFile("export_cover_", ".jpg", cacheDir).also(tempFiles::add)
-      val tempMp3File = File.createTempFile("export_result_", ".mp3", cacheDir).also(tempFiles::add)
       addExportingSongId(songId)
       val connectivityManager =
         getSystemService<ConnectivityManager>() ?: error("No connectivity manager")
@@ -140,24 +131,11 @@ class AudioExportService : Service() {
           )
           .getOrThrow()
 
-      val year = fetchSongYear(songId)
-      currentCoroutineContext().ensureActive()
       downloadStream(playbackData, tempSourceFile) { percent ->
         updateExportProgress(songId, percent)
       }
-      val artworkDownloaded = downloadArtwork(artworkUrl, tempArtworkFile)
       currentCoroutineContext().ensureActive()
-      convertToMp3(
-        sourceFile = tempSourceFile,
-        outputFile = tempMp3File,
-        songTitle = songTitle,
-        songArtist = songArtist,
-        songAlbum = songAlbum,
-        year = year,
-        artworkFile = if (artworkDownloaded) tempArtworkFile else null,
-      )
-      currentCoroutineContext().ensureActive()
-      writeOutputFile(safeTitle, targetDirectoryUri, tempMp3File)
+      writeOutputFile(safeTitle, targetDirectoryUri, tempSourceFile)
       addExportedSongId(songId)
     } catch (e: Exception) {
       if (e is CancellationException) throw e
@@ -170,11 +148,6 @@ class AudioExportService : Service() {
       }
     }
   }
-
-  private suspend fun fetchSongYear(songId: String): Int? =
-    YouTube.getMediaInfo(songId).getOrNull()?.uploadDate?.let {
-      Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull()
-    }
 
   private suspend fun downloadStream(
     playbackData: PlaybackData,
@@ -219,55 +192,18 @@ class AudioExportService : Service() {
     }
   }
 
-  private fun downloadArtwork(artworkUrl: String, destFile: File): Boolean {
-    if (artworkUrl.isBlank()) return false
-    return runCatching {
-      httpClient.newCall(Request.Builder().url(artworkUrl).build()).execute().use { response ->
-        if (!response.isSuccessful) return@use
-        response.body?.byteStream()?.use { input ->
-          destFile.outputStream().use { output ->
-            input.copyTo(output)
-            output.flush()
-          }
-        }
-      }
-    }
-      .isSuccess && destFile.length() > 0L
-  }
-
-  private suspend fun convertToMp3(
-    sourceFile: File,
-    outputFile: File,
-    songTitle: String,
-    songArtist: String,
-    songAlbum: String,
-    year: Int?,
-    artworkFile: File?,
-  ) {
-    val args =
-      buildFfmpegArguments(
-        inputPath = sourceFile.absolutePath,
-        outputPath = outputFile.absolutePath,
-        title = songTitle,
-        artist = songArtist,
-        album = songAlbum,
-        year = year,
-        coverPath = artworkFile?.absolutePath,
-      )
-    suspendCancellableCoroutine<Unit> { continuation ->
-      val session =
-        FFmpegKit.executeWithArgumentsAsync(args) { completed ->
-          if (!continuation.isActive) return@executeWithArgumentsAsync
-          val returnCode = completed.returnCode
-          if (returnCode != null && ReturnCode.isSuccess(returnCode) && outputFile.length() > 0L) {
-            continuation.resume(Unit)
-          } else {
-            continuation.resumeWithException(
-              IllegalStateException("FFmpeg export failed: ${completed.output}"),
-            )
-          }
-        }
-      continuation.invokeOnCancellation { FFmpegKit.cancel(session.sessionId) }
+  /** Keeps the container YouTube sent (usually m4a or webm) instead of converting it. */
+  private fun audioType(file: File): Pair<String, String> {
+    val head = ByteArray(12)
+    file.inputStream().use { it.read(head) }
+    val text = String(head, Charsets.ISO_8859_1)
+    return when {
+      text.substring(4, 8) == "ftyp" -> "m4a" to "audio/mp4"
+      text.startsWith("OggS") -> "ogg" to "audio/ogg"
+      text.startsWith("fLaC") -> "flac" to "audio/flac"
+      text.startsWith("ID3") -> "mp3" to "audio/mpeg"
+      head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() -> "webm" to "audio/webm"
+      else -> "m4a" to "audio/mp4"
     }
   }
 
@@ -276,17 +212,18 @@ class AudioExportService : Service() {
     targetDirectoryUri: String,
     sourceFile: File,
   ) {
+    val (extension, mimeType) = audioType(sourceFile)
     val uri = Uri.parse(targetDirectoryUri)
     if (uri.scheme == "file") {
       val folder = File(uri.path ?: error("Invalid export directory"))
       if (!folder.exists() && !folder.mkdirs()) error("Unable to create export directory")
-      val stagedFile = File.createTempFile("export_", ".mp3", folder)
+      val stagedFile = File.createTempFile("export_", ".$extension", folder)
       try {
         stagedFile.outputStream().use { copyExport(sourceFile, it) }
         currentCoroutineContext().ensureActive()
         Files.move(
           stagedFile.toPath(),
-          File(folder, "$safeTitle.mp3").toPath(),
+          File(folder, "$safeTitle.$extension").toPath(),
           StandardCopyOption.REPLACE_EXISTING,
         )
       } finally {
@@ -296,7 +233,7 @@ class AudioExportService : Service() {
       val destinationDir =
         DocumentFile.fromTreeUri(this, uri) ?: error("Export directory unavailable")
       val outputFile =
-        destinationDir.createFile("audio/mpeg", "$safeTitle.mp3")
+        destinationDir.createFile(mimeType, "$safeTitle.$extension")
           ?: error("Unable to create output file")
       try {
         val output =
@@ -473,53 +410,5 @@ class AudioExportService : Service() {
         "song_${System.currentTimeMillis()}"
       }
 
-    private fun buildFfmpegArguments(
-      inputPath: String,
-      outputPath: String,
-      title: String,
-      artist: String,
-      album: String,
-      year: Int?,
-      coverPath: String?,
-    ): Array<String> {
-      val args = mutableListOf("-y", "-i", inputPath)
-      if (coverPath != null) {
-        args.addAll(
-          listOf(
-            "-i",
-            coverPath,
-            "-map",
-            "0:a",
-            "-map",
-            "1:v",
-            "-c:v",
-            "mjpeg",
-            "-disposition:v",
-            "attached_pic",
-          ),
-        )
-      }
-      args.addAll(listOf("-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3"))
-      args.addAll(
-        listOf(
-          "-metadata",
-          "title=$title",
-          "-metadata",
-          "artist=$artist",
-          "-metadata",
-          "album=$album",
-        ),
-      )
-      if (year != null) {
-        args.addAll(listOf("-metadata", "date=$year", "-metadata", "year=$year"))
-      }
-      if (coverPath != null) {
-        args.addAll(
-          listOf("-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"),
-        )
-      }
-      args.add(outputPath)
-      return args.toTypedArray()
-    }
   }
 }

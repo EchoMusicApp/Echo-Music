@@ -1,7 +1,6 @@
 package echo.music.iad1tya.lyrics
 
 import android.text.format.DateUtils
-import com.atilika.kuromoji.ipadic.Tokenizer
 import com.github.promeg.pinyinhelper.Pinyin
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
@@ -1250,8 +1249,6 @@ object LyricsUtils {
 
   private val MACEDONIAN_SPECIFIC_CYRILLIC_LETTERS = setOf("Ѓ", "ѓ", "Ѕ", "ѕ", "Ќ", "ќ")
 
-  private val kuromojiTokenizer: Tokenizer by lazy { Tokenizer() }
-
   private val HEX_ENTITY_REGEX = "&#x([0-9a-fA-F]+);".toRegex()
   private val DEC_ENTITY_REGEX = "&#(\\d+);".toRegex()
 
@@ -1643,26 +1640,14 @@ object LyricsUtils {
     return romajiBuilder.toString().lowercase()
   }
 
+  /** Kana only: kanji needs a large dictionary, so it is left as written. */
   suspend fun romanizeJapanese(text: String): String =
     withContext(Dispatchers.Default) {
-      val tokens = kuromojiTokenizer.tokenize(text)
-      val romanizedTokens = tokens.mapIndexed { index, token ->
-        val currentReading =
-          if (token.reading.isNullOrEmpty() || token.reading == "*") {
-            token.surface
-          } else {
-            token.reading
-          }
-        val nextTokenReading =
-          if (index + 1 < tokens.size) {
-            tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" }
-              ?: tokens[index + 1].surface
-          } else {
-            null
-          }
-        katakanaToRomaji(currentReading, nextTokenReading)
-      }
-      romanizedTokens.joinToString(" ")
+      val katakana =
+        buildString(text.length) {
+          text.forEach { ch -> append(if (ch in '\u3041'..'\u3096') ch + 0x60 else ch) }
+        }
+      katakanaToRomaji(katakana, null)
     }
 
   fun katakanaToRomaji(katakana: String?, nextKatakana: String? = null): String {
