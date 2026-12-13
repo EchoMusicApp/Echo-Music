@@ -241,11 +241,7 @@ fun Lyrics(
   val currentSong by playerConnection.currentSong.collectAsState(initial = null)
   val lyrics = remember(lyricsEntity) { lyricsEntity?.lyrics?.trim() }
 
-  val playerBackground by
-    rememberEnumPreference(
-      key = PlayerBackgroundStyleKey,
-      defaultValue = PlayerBackgroundStyle.GRADIENT,
-    )
+  val playerBackground = PlayerBackgroundStyle.APPLE_MUSIC
 
   val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
   val isSystemInDarkTheme = isSystemInDarkTheme()

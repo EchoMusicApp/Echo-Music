@@ -503,7 +503,7 @@ private fun ArtistTradingCardView(
           )
           Text(card.discoveryLabel, style = bodyStyle(13.sp), color = palette.accent)
           Text(
-            "Echo Tier: ${card.fanTierLabel} (${card.playCount} total streams, ${card.minutesListened} minutes across ${card.uniqueSongsPlayed} distinct tracks).",
+            "Spinn Tier: ${card.fanTierLabel} (${card.playCount} total streams, ${card.minutesListened} minutes across ${card.uniqueSongsPlayed} distinct tracks).",
             style = bodyStyle(13.sp),
             color = palette.muted,
           )
@@ -967,7 +967,7 @@ internal fun ThankYouSlide(
         Column {
           Text("PODCAST HOSTS", style = labelStyle(9.sp, 900), color = palette.accent)
           Text(
-            note.topPodcastShowName ?: "Echo Podcast Network",
+            note.topPodcastShowName ?: "Spinn Podcast Network",
             style = displayStyle(17.sp, 800),
             color = palette.ink,
           )

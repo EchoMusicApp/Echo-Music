@@ -351,7 +351,7 @@
     <string name="listen_together_smart_resync">Resincronització intel·ligent de xarxa</string>
     <string name="listen_together_smart_resync_desc">Posi’s al dia automàticament amb l’amfitrió després d’una caiguda de la connexió</string>
     <string name="spotify_import_title">Importa des de Spotify</string>
-    <string name="spotify_import_desc">Connecteu Spotify, trieu llistes de reproducció i copieu-les a les llistes locals d’Echo Music.</string>
+    <string name="spotify_import_desc">Connecteu Spotify, trieu llistes de reproducció i copieu-les a les llistes locals d’Spinn.</string>
     <string name="spotify_connect">Connecta Spotify</string>
     <string name="spotify_refresh">Actualitza la col·lecció de Spotify</string>
     <string name="spotify_select_sources">Selecciona les llistes de Spotify</string>
@@ -412,10 +412,10 @@
     <string name="recognition_notification_processing">S\'està identificant…</string>
     <string name="recognition_notification_no_match">No s\'ha trobat cap coincidència</string>
     <string name="recognition_notification_failed">Ha fallat el reconeixement</string>
-    <string name="listen_on_echo_music">Escolta-ho a Echo Music</string>
+    <string name="listen_on_echo_music">Escolta-ho a Spinn</string>
     <string name="qs_tile_music_recognizer">Reconeix música</string>
-    <string name="echo_brain_beta">Echo Brain (beta)</string>
-    <string name="echo_brain_enable">Activa Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (beta)</string>
+    <string name="echo_brain_enable">Activa Spinn Brain</string>
     <string name="echo_brain_enable_desc">Insereix automàticament recomanacions d\'IA basades en els vostres hàbits d\'escolta</string>
     <string name="echo_brain_profile_statistics">Estadístiques del perfil</string>
     <string name="echo_brain_learning_level">Nivell d\'aprenentatge</string>
@@ -442,9 +442,9 @@
     <string name="listenbrainz_scrobbling">Scrobbling de ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Envia automàticament a ListenBrainz les peces que heu escoltat</string>
     <string name="set_listenbrainz_token">Defineix el testimoni de ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Configura els paràmetres de l\'extractor</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Extreu automàticament les configuracions de reproducció de YouTube. Està bloquejat en l\'estat Actiu.</string>
     <string name="force_update_cipher">Força l\'actualització de les configuracions</string>
     <string name="force_update_cipher_desc">Baixa els mapatges de substitució més recents de l\'extractor. Limitat a 3 actualitzacions al dia.</string>

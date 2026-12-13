@@ -240,7 +240,7 @@ private fun CardHeader(data: WrappedData, theme: WrappedPosterTheme, dims: CardD
     )
     Spacer(Modifier.width(dims.d(6)))
     Text(
-      "Echo Music",
+      "Spinn",
       style = displayStyle(dims.s(15f), 700, -0.02f),
       color = theme.composeHeadline,
     )
@@ -734,11 +734,11 @@ private fun SlideHighlightLayout(
         QuadPoster(
           "THANK YOU",
           data.thankYouNote.topArtistName,
-          "and Echo creators",
+          "and Spinn creators",
           listOf(
             data.thankYouNote.artistMessage,
             data.thankYouNote.topPodcastShowName?.let { "Host shoutout: $it" }
-              ?: "Here's to next year on Echo!",
+              ?: "Here's to next year on Spinn!",
           ),
         )
       WrappedSlideKind.ARTIST_TRADING_CARDS -> {

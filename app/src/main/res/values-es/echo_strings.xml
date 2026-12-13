@@ -552,7 +552,7 @@
     <string name="eq_preset_dirac_game">Dirac Game</string>
     <string name="eq_enable_title">Ecualizador</string>
     <string name="eq_enable_summary">Activar procesamiento de audio profesional</string>
-    <string name="eq_label_echo">Echo Signature</string>
+    <string name="eq_label_echo">Spinn Signature</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
     <string name="eq_label_dirac">Dirac Audio</string>
     <string name="eq_reset">Restablecer</string>
@@ -599,32 +599,32 @@
     <string name="widget_description">Widget del reproductor de música con controles de reproducción</string>
     <string name="queue_widget_description">Reproductor de música con vista previa de la cola</string>
     <string name="turntable_widget_description">Widget circular de música con controles de reproducción y Me gusta</string>
-    <string name="widget_music_player">Echo Classic (4×1)</string>
-    <string name="widget_turntable">Echo Classic Turntable (2×2)</string>
-    <string name="widget_modern_name">Echo Modern (4×2)</string>
+    <string name="widget_music_player">Spinn Classic (4×1)</string>
+    <string name="widget_turntable">Spinn Classic Turntable (2×2)</string>
+    <string name="widget_modern_name">Spinn Modern (4×2)</string>
     <string name="widget_modern_desc">Reproductor elegante con barra de progreso, favoritos y controles de biblioteca</string>
-    <string name="widget_device_name">Echo Stream (4×2)</string>
+    <string name="widget_device_name">Spinn Stream (4×2)</string>
     <string name="widget_device_desc">Tarjeta moderna que muestra el dispositivo activo y la salida de audio</string>
-    <string name="widget_square_name">Echo Compact (2×2)</string>
+    <string name="widget_square_name">Spinn Compact (2×2)</string>
     <string name="widget_square_desc">Reproductor cuadrado minimalista con controles brillantes</string>
-    <string name="widget_showcase_name">Echo Showcase (4×4)</string>
+    <string name="widget_showcase_name">Spinn Showcase (4×4)</string>
     <string name="widget_showcase_desc">Tarjeta ampliada con portada completa y encabezado de la app</string>
-    <string name="widget_slim_name">Echo Pill (4×1)</string>
+    <string name="widget_slim_name">Spinn Pill (4×1)</string>
     <string name="widget_slim_desc">Barra horizontal ultracompacta con progreso de reproducción en vivo</string>
-    <string name="widget_vinyl_name">Echo Vinyl Disc (Square)</string>
+    <string name="widget_vinyl_name">Spinn Vinyl Disc (Square)</string>
     <string name="widget_vinyl_desc">Tocadiscos de vinilo giratorio realista con brazo y cristal oscuro esmerilado</string>
-    <string name="widget_aurora_name">Echo Aurora Studio (4×2)</string>
+    <string name="widget_aurora_name">Spinn Aurora Studio (4×2)</string>
     <string name="widget_aurora_desc">Tarjeta translúcida Aurora con letras sincronizadas, selector de dispositivo y controles brillantes</string>
-    <string name="widget_vintage_name">Echo Vintage Turntable (4×2)</string>
+    <string name="widget_vintage_name">Spinn Vintage Turntable (4×2)</string>
     <string name="widget_vintage_desc">Tocadiscos retro cálido con disco de vinilo giratorio y detalles en tono chocolate</string>
-    <string name="widget_adaptive_name">Echo Adaptive Player</string>
+    <string name="widget_adaptive_name">Spinn Adaptive Player</string>
     <string name="widget_adaptive_desc">Reproductor adaptable 2 en 1 que se expande para mostrar la cola de próximas canciones</string>
     <string name="widget_queue_empty">No hay próximas canciones</string>
 
     <string name="playback_progress">Progreso de reproducción</string>
     <string name="widget_playing_on">Reproduciendo en</string>
     <string name="widget_this_phone">Este teléfono</string>
-    <string name="widget_echo_music">Echo Music</string>
+    <string name="widget_echo_music">Spinn</string>
     <string name="widget_queue">Cola</string>
     <string name="widget_cast">Transmitir</string>
     <string name="widget_options">Más opciones</string>
@@ -745,7 +745,7 @@
     <string name="ai_lyrics_translation">Centro de IA (AI Hub)</string>
     <string name="contribute_to_lossless">Contribuir a música Lossless</string>
     <string name="lossless_music_hub">Centro de música Lossless</string>
-    <string name="lossless_desc">Añade audio .flac sin pérdida de alta fidelidad al ecosistema de Echo Music. Tamaño máximo: 99 MB.</string>
+    <string name="lossless_desc">Añade audio .flac sin pérdida de alta fidelidad al ecosistema de Spinn. Tamaño máximo: 99 MB.</string>
     <string name="login_with_github">Iniciar sesión con GitHub</string>
     <string name="lossless_audio_file">Archivo de audio Lossless</string>
     <string name="choose_file">Elegir archivo .flac (Máx. 99 MB)</string>
@@ -860,7 +860,7 @@
     <string name="delete_from_history">Eliminar del historial</string>
     <string name="re_listen">Volver a escuchar</string>
     <string name="hold_to_recognize">Mantén pulsado el icono de búsqueda para identificar música</string>
-    <string name="play_on_app">Reproducir en Echo Music</string>
+    <string name="play_on_app">Reproducir en Spinn</string>
     <string name="recognized_track">Pista identificada</string>
 
     <!-- CSV Import Strings -->
@@ -1058,7 +1058,7 @@
     <string name="local_songs_empty_desc">Abre los ajustes desde la barra superior y escanea el dispositivo para buscar audio sin conexión.</string>
     <string name="local_songs_no_matches_desc">Prueba con otro nombre de canción, artista o álbum.</string>
     <!-- Music Recognizer Widget strings -->
-    <string name="widget_recognizer_name">Echo Recognizer (1×1)</string>
+    <string name="widget_recognizer_name">Spinn Recognizer (1×1)</string>
     <string name="widget_recognizer_description">Identifica canciones que estén sonando a tu alrededor directamente desde tu pantalla de inicio</string>
     <string name="widget_recognizer_tap_to_search">Toca para identificar una canción</string>
     <string name="widget_recognizer_listening">Escuchando…</string>
@@ -1072,7 +1072,7 @@
     <string name="widget_recognizer_channel_name">Reconocimiento de música</string>
     <string name="widget_recognizer_channel_desc">Muestra una notificación mientras se identifica una canción desde el widget</string>
     <string name="widget_recognizer_notification_text">Grabando audio para identificar la canción…</string>
-    <string name="widget_playlists">Echo Playlists (4×2)</string>
+    <string name="widget_playlists">Spinn Playlists (4×2)</string>
     <string name="widget_playlists_description">Accesos directos a listas con controles de minirreproductor</string>
 
     <string name="choose_something_below">Elige una opción abajo</string>

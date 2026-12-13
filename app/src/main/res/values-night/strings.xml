@@ -323,7 +323,7 @@
     <string name="backup_create_failed">Couldn\'t create backup</string>
     <string name="restore_failed">Failed to restore backup</string>
     <string name="discord_integration">Discord Integration</string>
-    <string name="discord_information">Echo Music uses the KizzyRPC library to set your Discord account\'s status. This involves using the Discord Gateway connection, which may be considered a violation of Discord\'s Terms of Service. However, there are no known cases of user accounts being suspended for this reason. Use at your own risk.\nEcho Music will only extract your token, and everything else is stored locally.</string>
+    <string name="discord_information">Spinn uses the KizzyRPC library to set your Discord account\'s status. This involves using the Discord Gateway connection, which may be considered a violation of Discord\'s Terms of Service. However, there are no known cases of user accounts being suspended for this reason. Use at your own risk.\nSpinn will only extract your token, and everything else is stored locally.</string>
     <string name="dismiss">Dismiss</string>
     <string name="options">Options</string>
     <string name="preview">Preview</string>
@@ -349,7 +349,7 @@
     <string name="listen_together_smart_resync">Smart Network Resync</string>
     <string name="listen_together_smart_resync_desc">Automatically catch up with the host after a connection drop</string>
     <string name="spotify_import_title">Import from Spotify</string>
-    <string name="spotify_import_desc">Connect Spotify, choose playlists, and mirror them to local Echo Music playlists.</string>
+    <string name="spotify_import_desc">Connect Spotify, choose playlists, and mirror them to local Spinn playlists.</string>
     <string name="spotify_connect">Connect Spotify</string>
     <string name="spotify_refresh">Refresh Spotify library</string>
     <string name="spotify_select_sources">Select Spotify playlists</string>
@@ -393,10 +393,10 @@
     <string name="recognition_notification_processing">Identifying…</string>
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
-    <string name="listen_on_echo_music">Listen on Echo Music</string>
+    <string name="listen_on_echo_music">Listen on Spinn</string>
     <string name="qs_tile_music_recognizer">Recognize music</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Enable Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Enable Spinn Brain</string>
     <string name="echo_brain_enable_desc">Automatically add AI recommendations based on your listening habits</string>
     <string name="echo_brain_profile_statistics">Profile Statistics</string>
     <string name="echo_brain_learning_level">Learning Level</string>
@@ -423,9 +423,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz scrobbling</string>
     <string name="listenbrainz_scrobbling_description">Automatically submit the tracks you listen to to ListenBrainz</string>
     <string name="set_listenbrainz_token">Set ListenBrainz Token</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Configure extractor settings</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Automatically extracts YouTube playback configurations. Always active.</string>
     <string name="force_update_cipher">Force Configuration Update</string>
     <string name="force_update_cipher_desc">Download the latest extractor override mappings. Limited to 3 updates per day.</string>

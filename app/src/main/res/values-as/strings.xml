@@ -349,7 +349,7 @@
     <string name="listen_together_smart_resync">স্মাৰ্ট নেটৱৰ্ক পুনঃসমলয়</string>
     <string name="listen_together_smart_resync_desc">সংযোগ বিচ্ছিন্ন হোৱাৰ পিছত স্বয়ংক্ৰিয়ভাৱে হ’ষ্টৰ সৈতে মিলাওক</string>
     <string name="spotify_import_title">Spotify-ৰ পৰা আমদানি কৰক</string>
-    <string name="spotify_import_desc">Spotify সংযোগ কৰক, প্লেলিষ্ট বাছক আৰু সেইবোৰ স্থানীয় Echo Music প্লেলিষ্টলৈ প্ৰতিফলিত কৰক।</string>
+    <string name="spotify_import_desc">Spotify সংযোগ কৰক, প্লেলিষ্ট বাছক আৰু সেইবোৰ স্থানীয় Spinn প্লেলিষ্টলৈ প্ৰতিফলিত কৰক।</string>
     <string name="spotify_connect">Spotify সংযোগ কৰক</string>
     <string name="spotify_refresh">Spotify লাইব্ৰেৰী সতেজ কৰক</string>
     <string name="spotify_select_sources">Spotify প্লেলিষ্টসমূহ বাছক</string>
@@ -393,10 +393,10 @@
     <string name="recognition_notification_processing">চিনাক্ত কৰা হৈছে…</string>
     <string name="recognition_notification_no_match">কোনো মিল পোৱা নগ’ল</string>
     <string name="recognition_notification_failed">চিনাক্তকৰণ বিফল হ’ল</string>
-    <string name="listen_on_echo_music">Echo Music-ত শুনক</string>
+    <string name="listen_on_echo_music">Spinn-ত শুনক</string>
     <string name="qs_tile_music_recognizer">সংগীত চিনাক্ত কৰক</string>
-    <string name="echo_brain_beta">Echo Brain (বিটা)</string>
-    <string name="echo_brain_enable">Echo Brain সক্ষম কৰক</string>
+    <string name="echo_brain_beta">Spinn Brain (বিটা)</string>
+    <string name="echo_brain_enable">Spinn Brain সক্ষম কৰক</string>
     <string name="echo_brain_enable_desc">আপোনাৰ শুনাৰ অভ্যাসৰ ভিত্তিত AI পৰামৰ্শ স্বয়ংক্ৰিয়ভাৱে যোগ কৰক</string>
     <string name="echo_brain_profile_statistics">প্ৰ’ফাইলৰ পৰিসংখ্যা</string>
     <string name="echo_brain_learning_level">শিক্ষণৰ স্তৰ</string>
@@ -423,9 +423,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz স্ক্ৰ’বলিং</string>
     <string name="listenbrainz_scrobbling_description">আপুনি শুনা ট্ৰেকসমূহ স্বয়ংক্ৰিয়ভাৱে ListenBrainz-লৈ পঠিয়াওক</string>
     <string name="set_listenbrainz_token">ListenBrainz ট’কেন নিৰ্ধাৰণ কৰক</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">এক্সট্ৰেক্টৰৰ ছেটিংছ বিন্যাস কৰক</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube প্লেবেক বিন্যাসসমূহ স্বয়ংক্ৰিয়ভাৱে আহৰণ কৰে। সক্ৰিয় অৱস্থাত লক কৰা আছে।</string>
     <string name="force_update_cipher">বিন্যাসসমূহ বলপূৰ্বক আপডেট কৰক</string>
     <string name="force_update_cipher_desc">এক্সট্ৰেক্টৰৰ শেহতীয়া অভাৰৰাইড মেপিংসমূহ ডাউনলোড কৰক। প্ৰতিদিনে ৩টা আপডেটত সীমাবদ্ধ।</string>

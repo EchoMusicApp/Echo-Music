@@ -369,7 +369,7 @@
     <string name="listen_together_smart_resync">Išmanusis tinklo sinchronizavimas</string>
     <string name="listen_together_smart_resync_desc">Nutrūkus ryšiui automatiškai susilyginti su vedėju</string>
     <string name="spotify_import_title">Importuoti iš „Spotify“</string>
-    <string name="spotify_import_desc">Prijunkite „Spotify“, pasirinkite grojaraščius ir nukopijuokite juos į vietinius „Echo Music“ grojaraščius.</string>
+    <string name="spotify_import_desc">Prijunkite „Spotify“, pasirinkite grojaraščius ir nukopijuokite juos į vietinius „Spinn“ grojaraščius.</string>
     <string name="spotify_connect">Prijungti „Spotify“</string>
     <string name="spotify_refresh">Atnaujinti „Spotify“ biblioteką</string>
     <string name="spotify_select_sources">Pasirinkti „Spotify“ grojaraščius</string>
@@ -413,10 +413,10 @@
     <string name="recognition_notification_processing">Atpažįstama…</string>
     <string name="recognition_notification_no_match">Atitikmenų nerasta</string>
     <string name="recognition_notification_failed">Atpažinti nepavyko</string>
-    <string name="listen_on_echo_music">Klausytis per „Echo Music“</string>
+    <string name="listen_on_echo_music">Klausytis per „Spinn“</string>
     <string name="qs_tile_music_recognizer">Atpažinti muziką</string>
-    <string name="echo_brain_beta">„Echo Brain“ (beta versija)</string>
-    <string name="echo_brain_enable">Įjungti „Echo Brain“</string>
+    <string name="echo_brain_beta">„Spinn Brain“ (beta versija)</string>
+    <string name="echo_brain_enable">Įjungti „Spinn Brain“</string>
     <string name="echo_brain_enable_desc">Automatiškai įtraukti DI rekomendacijas pagal jūsų klausymosi įpročius</string>
     <string name="echo_brain_profile_statistics">Profilio statistika</string>
     <string name="echo_brain_learning_level">Mokymosi lygis</string>
@@ -443,9 +443,9 @@
     <string name="listenbrainz_scrobbling">„ListenBrainz“ klausymų registravimas</string>
     <string name="listenbrainz_scrobbling_description">Automatiškai siųsti klausytus kūrinius į „ListenBrainz“</string>
     <string name="set_listenbrainz_token">Nustatyti „ListenBrainz“ prieigos raktą</string>
-    <string name="youtube_decryption_settings">„Echo Extractor“</string>
+    <string name="youtube_decryption_settings">„Spinn Extractor“</string>
     <string name="youtube_decryption_desc">Konfigūruoti išskleidimo priemonės nustatymus</string>
-    <string name="youtube_decryption_support">„Echo Extractor“</string>
+    <string name="youtube_decryption_support">„Spinn Extractor“</string>
     <string name="youtube_decryption_support_desc">Automatiškai išskleidžia „YouTube“ atkūrimo konfigūracijas. Visada įjungta.</string>
     <string name="force_update_cipher">Priverstinai atnaujinti konfigūracijas</string>
     <string name="force_update_cipher_desc">Atsisiųsti naujausias išskleidimo priemonės perrašymo atitiktis. Leidžiami 3 naujinimai per dieną.</string>

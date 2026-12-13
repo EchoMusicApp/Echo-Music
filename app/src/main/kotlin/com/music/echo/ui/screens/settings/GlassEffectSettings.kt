@@ -174,60 +174,6 @@ fun GlassEffectSettings(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    Material3SettingsGroup(
-      title = stringResource(R.string.nav_bar_style),
-      items =
-        listOf(
-          Material3SettingsItem(
-            icon = painterResource(R.drawable.nav_bar),
-            title = { Text(stringResource(R.string.floating_nav_bar)) },
-            description = { Text(stringResource(R.string.floating_nav_bar_desc)) },
-            trailingContent = {
-              Switch(
-                checked = useFloatingNavBar,
-                onCheckedChange = onUseFloatingNavBarChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (useFloatingNavBar) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onUseFloatingNavBarChange(!useFloatingNavBar) },
-          ),
-          // Only the default bar collapses this way; the floating bar has its own shrink.
-          Material3SettingsItem(
-            icon = painterResource(R.drawable.nav_bar),
-            title = { Text(stringResource(R.string.collapse_nav_bar_on_scroll)) },
-            description = { Text(stringResource(R.string.collapse_nav_bar_on_scroll_desc)) },
-            trailingContent = {
-              Switch(
-                checked = collapseNavBarOnScroll,
-                onCheckedChange = onCollapseNavBarOnScrollChange,
-                enabled = !useFloatingNavBar,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (collapseNavBarOnScroll) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = {
-              if (!useFloatingNavBar) onCollapseNavBarOnScrollChange(!collapseNavBarOnScroll)
-            },
-          ),
-        ),
-    )
 
     Spacer(modifier = Modifier.height(16.dp))
 

@@ -339,7 +339,7 @@
     <string name="listen_together_smart_resync">ซิงค์เครือข่ายอัจฉริยะ</string>
     <string name="listen_together_smart_resync_desc">ตามให้ทันโฮสต์โดยอัตโนมัติหลังการเชื่อมต่อหลุด</string>
     <string name="spotify_import_title">นำเข้าจาก Spotify</string>
-    <string name="spotify_import_desc">เชื่อมต่อ Spotify เลือกเพลย์ลิสต์ แล้วคัดลอกมาเป็นเพลย์ลิสต์ใน Echo Music</string>
+    <string name="spotify_import_desc">เชื่อมต่อ Spotify เลือกเพลย์ลิสต์ แล้วคัดลอกมาเป็นเพลย์ลิสต์ใน Spinn</string>
     <string name="spotify_connect">เชื่อมต่อ Spotify</string>
     <string name="spotify_refresh">รีเฟรชคลังเพลง Spotify</string>
     <string name="spotify_select_sources">เลือกเพลย์ลิสต์ Spotify</string>
@@ -383,10 +383,10 @@
     <string name="recognition_notification_processing">กำลังระบุเพลง…</string>
     <string name="recognition_notification_no_match">ไม่พบเพลงที่ตรงกัน</string>
     <string name="recognition_notification_failed">การจดจำเพลงล้มเหลว</string>
-    <string name="listen_on_echo_music">ฟังบน Echo Music</string>
+    <string name="listen_on_echo_music">ฟังบน Spinn</string>
     <string name="qs_tile_music_recognizer">จดจำเพลง</string>
-    <string name="echo_brain_beta">Echo Brain (เบต้า)</string>
-    <string name="echo_brain_enable">เปิดใช้ Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (เบต้า)</string>
+    <string name="echo_brain_enable">เปิดใช้ Spinn Brain</string>
     <string name="echo_brain_enable_desc">แทรกคำแนะนำจาก AI โดยอัตโนมัติตามพฤติกรรมการฟังของคุณ</string>
     <string name="echo_brain_profile_statistics">สถิติโปรไฟล์</string>
     <string name="echo_brain_learning_level">ระดับการเรียนรู้</string>
@@ -413,9 +413,9 @@
     <string name="listenbrainz_scrobbling">การส่งข้อมูลไปยัง ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">ส่งเพลงที่คุณฟังไปยัง ListenBrainz โดยอัตโนมัติ</string>
     <string name="set_listenbrainz_token">ตั้งค่าโทเคน ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">กำหนดค่าตัวแยกข้อมูล</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">แยกการตั้งค่าการเล่น YouTube โดยอัตโนมัติ ล็อกไว้ที่ใช้งานอยู่เสมอ</string>
     <string name="force_update_cipher">บังคับอัปเดตการตั้งค่า</string>
     <string name="force_update_cipher_desc">ดาวโหลดตัวแมปการแทนที่ตัวแยกข้อมูลล่าสุด จำกัดการอัปเดต 3 ครั้งต่อวัน</string>

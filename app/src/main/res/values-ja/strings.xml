@@ -334,7 +334,7 @@
     <string name="listen_together_smart_resync">スマートネットワーク再同期</string>
     <string name="listen_together_smart_resync_desc">接続が切れた後にホストに自動的に追いつく</string>
     <string name="spotify_import_title">Spotifyからインポート</string>
-    <string name="spotify_import_desc">Spotifyに接続し、プレイリストを選択して、ローカルのEcho Musicプレイリストにミラーリングします。</string>
+    <string name="spotify_import_desc">Spotifyに接続し、プレイリストを選択して、ローカルのSpinnプレイリストにミラーリングします。</string>
     <string name="spotify_connect">Spotifyに接続</string>
     <string name="spotify_refresh">Spotifyライブラリを更新</string>
     <string name="spotify_select_sources">Spotifyプレイリストを選択</string>
@@ -394,10 +394,10 @@
     <string name="recognition_notification_processing">識別中…</string>
     <string name="recognition_notification_no_match">一致する曲が見つかりませんでした</string>
     <string name="recognition_notification_failed">認識に失敗しました</string>
-    <string name="listen_on_echo_music">Echo Musicで聴く</string>
+    <string name="listen_on_echo_music">Spinnで聴く</string>
     <string name="qs_tile_music_recognizer">音楽を認識</string>
-    <string name="echo_brain_beta">Echo Brain（ベータ版）</string>
-    <string name="echo_brain_enable">Echo Brainを有効にする</string>
+    <string name="echo_brain_beta">Spinn Brain（ベータ版）</string>
+    <string name="echo_brain_enable">Spinn Brainを有効にする</string>
     <string name="echo_brain_enable_desc">再生傾向に基づくAIのおすすめを自動的に追加します</string>
     <string name="echo_brain_profile_statistics">プロフィール統計</string>
     <string name="echo_brain_learning_level">学習レベル</string>
@@ -424,9 +424,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainzへのScrobble</string>
     <string name="listenbrainz_scrobbling_description">再生したトラックをListenBrainzへ自動的に送信します</string>
     <string name="set_listenbrainz_token">ListenBrainzトークンを設定</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">抽出ツールの設定を構成します</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTubeの再生設定を自動的に抽出します。常に有効に設定されています。</string>
     <string name="force_update_cipher">設定を強制更新</string>
     <string name="force_update_cipher_desc">抽出ツールの最新オーバーライドマッピングをダウンロードします。更新は1日3回までです。</string>

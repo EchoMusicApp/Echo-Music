@@ -362,7 +362,7 @@
     <string name="listen_together_smart_resync">Akıllı Ağ Yeniden Senkronizasyonu</string>
     <string name="listen_together_smart_resync_desc">Bağlantı kesildikten sonra sunucuyu otomatik olarak yakala</string>
     <string name="spotify_import_title">Spotify\'dan İçe Aktar</string>
-    <string name="spotify_import_desc">Spotify\'ı bağlayın, çalma listeleri seçin ve bunları yerel Echo Music çalma listelerine yansıtın.</string>
+    <string name="spotify_import_desc">Spotify\'ı bağlayın, çalma listeleri seçin ve bunları yerel Spinn çalma listelerine yansıtın.</string>
     <string name="spotify_connect">Spotify\'ı Bağla</string>
     <string name="spotify_refresh">Spotify kütüphanesini yenile</string>
     <string name="spotify_select_sources">Spotify çalma listelerini seç</string>
@@ -421,10 +421,10 @@
     <string name="recognition_notification_processing">Tanımlanıyor…</string>
     <string name="recognition_notification_no_match">Eşleşme bulunamadı</string>
     <string name="recognition_notification_failed">Tanıma başarısız oldu</string>
-    <string name="listen_on_echo_music">Echo Music\'te dinle</string>
+    <string name="listen_on_echo_music">Spinn\'te dinle</string>
     <string name="qs_tile_music_recognizer">Müziği tanı</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Echo Brain\'i etkinleştir</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Spinn Brain\'i etkinleştir</string>
     <string name="echo_brain_enable_desc">Dinleme alışkanlıklarınıza göre yapay zekâ önerilerini otomatik olarak ekle</string>
     <string name="echo_brain_profile_statistics">Profil İstatistikleri</string>
     <string name="echo_brain_learning_level">Öğrenme Düzeyi</string>
@@ -451,9 +451,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz skroplama</string>
     <string name="listenbrainz_scrobbling_description">Dinlediğiniz parçaları ListenBrainz\'e otomatik olarak gönderin</string>
     <string name="set_listenbrainz_token">ListenBrainz Jetonunu Ayarla</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Ayıklayıcı ayarlarını yapılandırın</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube oynatma yapılandırmalarını otomatik olarak ayıklar. Etkin durumda kilitlidir.</string>
     <string name="force_update_cipher">Yapılandırmaları Güncellemeye Zorla</string>
     <string name="force_update_cipher_desc">En son ayıklayıcı geçersiz kılma eşlemelerini indirin. Günde 3 güncellemeyle sınırlıdır.</string>

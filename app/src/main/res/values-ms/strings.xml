@@ -339,7 +339,7 @@
     <string name="listen_together_smart_resync">Penyegerakan Semula Rangkaian Pintar</string>
     <string name="listen_together_smart_resync_desc">Selaras semula dengan hos secara automatik selepas sambungan terputus</string>
     <string name="spotify_import_title">Import daripada Spotify</string>
-    <string name="spotify_import_desc">Sambungkan Spotify, pilih senarai main dan salinnya ke senarai main Echo Music setempat.</string>
+    <string name="spotify_import_desc">Sambungkan Spotify, pilih senarai main dan salinnya ke senarai main Spinn setempat.</string>
     <string name="spotify_connect">Sambungkan Spotify</string>
     <string name="spotify_refresh">Muat semula pustaka Spotify</string>
     <string name="spotify_select_sources">Pilih senarai main Spotify</string>
@@ -383,10 +383,10 @@
     <string name="recognition_notification_processing">Mengenal pasti…</string>
     <string name="recognition_notification_no_match">Tiada padanan ditemui</string>
     <string name="recognition_notification_failed">Pengecaman gagal</string>
-    <string name="listen_on_echo_music">Dengar di Echo Music</string>
+    <string name="listen_on_echo_music">Dengar di Spinn</string>
     <string name="qs_tile_music_recognizer">Kenal pasti muzik</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Dayakan Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Dayakan Spinn Brain</string>
     <string name="echo_brain_enable_desc">Masukkan cadangan AI secara automatik berdasarkan tabiat mendengar anda</string>
     <string name="echo_brain_profile_statistics">Statistik Profil</string>
     <string name="echo_brain_learning_level">Tahap Pembelajaran</string>
@@ -413,9 +413,9 @@
     <string name="listenbrainz_scrobbling">Skrobbling ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Hantar lagu yang anda dengar ke ListenBrainz secara automatik</string>
     <string name="set_listenbrainz_token">Tetapkan Token ListenBrainz</string>
-    <string name="youtube_decryption_settings">Pengekstrak Echo</string>
+    <string name="youtube_decryption_settings">Pengekstrak Spinn</string>
     <string name="youtube_decryption_desc">Konfigurasikan tetapan pengekstrak</string>
-    <string name="youtube_decryption_support">Pengekstrak Echo</string>
+    <string name="youtube_decryption_support">Pengekstrak Spinn</string>
     <string name="youtube_decryption_support_desc">Mengekstrak konfigurasi main balik YouTube secara automatik. Dikunci kepada aktif.</string>
     <string name="force_update_cipher">Paksa Kemas Kini Konfigurasi</string>
     <string name="force_update_cipher_desc">Muat turun pemetaan ganti pengekstrak terkini. Terhad kepada 3 kemas kini sehari.</string>

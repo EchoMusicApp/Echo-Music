@@ -1532,32 +1532,6 @@ fun PlayerSettings(
             onClick = { onStopMusicOnTaskClearChange(!stopMusicOnTaskClear) },
           ),
           Material3SettingsItem(
-            icon = painterResource(R.drawable.cast_tv),
-            title = { Text("Echo Connect (LAN Sync)") },
-            description = {
-              Text(
-                "Discover Echo Music Desktop on your Wi-Fi for playback handoff, remote control, and podcast sync",
-              )
-            },
-            trailingContent = {
-              Switch(
-                checked = lanSyncEnabled,
-                onCheckedChange = onLanSyncEnabledChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (lanSyncEnabled) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onLanSyncEnabledChange(!lanSyncEnabled) },
-          ),
-          Material3SettingsItem(
             isHighlighted =
               (highlightKey == stringResource(R.string.pause_music_when_media_is_muted)),
             icon = painterResource(R.drawable.volume_off_pause),

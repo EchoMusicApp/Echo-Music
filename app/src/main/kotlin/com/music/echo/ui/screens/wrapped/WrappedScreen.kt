@@ -848,12 +848,12 @@ private fun StoryHeader(
   ) {
     Image(
       painter = painterResource(R.drawable.ic_launcher_nobg),
-      contentDescription = "Echo Music",
+      contentDescription = "Spinn",
       colorFilter = ColorFilter.tint(tint),
       modifier = Modifier.size(22.dp),
     )
     Spacer(Modifier.width(8.dp))
-    Text("Echo Music", style = displayStyle(16.sp, 700, -0.02f), color = tint)
+    Text("Spinn", style = displayStyle(16.sp, 700, -0.02f), color = tint)
     Spacer(Modifier.width(8.dp))
     Row(
       Modifier.clip(CircleShape)
@@ -941,7 +941,7 @@ private fun InsufficientDataView(
     ) {
       Image(
         painter = painterResource(R.drawable.ic_launcher_nobg),
-        contentDescription = "Echo Music",
+        contentDescription = "Spinn",
         colorFilter = ColorFilter.tint(palette.accent),
         modifier = Modifier.size(64.dp),
       )
@@ -952,7 +952,7 @@ private fun InsufficientDataView(
       Text("listening", style = accentStyle(40.sp), color = palette.accent)
       Spacer(Modifier.height(14.dp))
       Text(
-        "You've played ${state.songsPlayed} songs so far. Play at least ${state.minSongsRequired} to unlock your Echo Wrapped.",
+        "You've played ${state.songsPlayed} songs so far. Play at least ${state.minSongsRequired} to unlock your Spinn Wrapped.",
         style = bodyStyle(15.sp),
         color = Color.White.copy(alpha = 0.72f),
         textAlign = TextAlign.Center,

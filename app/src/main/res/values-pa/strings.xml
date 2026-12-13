@@ -292,7 +292,7 @@
     <string name="listen_together_smart_resync">ਸਮਾਰਟ ਨੈੱਟਵਰਕ ਰੀਸਿੰਕ</string>
     <string name="listen_together_smart_resync_desc">ਕਨੈਕਸ਼ਨ ਡਿੱਗਣ ਤੋਂ ਬਾਅਦ ਆਪਣੇ ਆਪ ਹੋਸਟ ਨਾਲ ਮੇਲ ਕਰੋ</string>
     <string name="spotify_import_title">Spotify ਤੋਂ ਅਯਾਤ ਕਰੋ</string>
-    <string name="spotify_import_desc">Spotify ਨਾਲ ਕਨੈਕਟ ਕਰੋ, ਪਲੇਲਿਸਟਾਂ ਚੁਣੋ, ਅਤੇ ਉਹਨਾਂ ਨੂੰ ਸਥਾਨਕ Echo Music ਪਲੇਲਿਸਟਾਂ ਵਿੱਚ ਸ਼ੀਸ਼ਾ ਬਣਾਓ।</string>
+    <string name="spotify_import_desc">Spotify ਨਾਲ ਕਨੈਕਟ ਕਰੋ, ਪਲੇਲਿਸਟਾਂ ਚੁਣੋ, ਅਤੇ ਉਹਨਾਂ ਨੂੰ ਸਥਾਨਕ Spinn ਪਲੇਲਿਸਟਾਂ ਵਿੱਚ ਸ਼ੀਸ਼ਾ ਬਣਾਓ।</string>
     <string name="spotify_connect">Spotify ਕਨੈਕਟ ਕਰੋ</string>
     <string name="spotify_refresh">Spotify ਲਾਇਬ੍ਰੇਰੀ ਰਿਫ੍ਰੈਸ਼ ਕਰੋ</string>
     <string name="spotify_select_sources">Spotify ਪਲੇਲਿਸਟਾਂ ਚੁਣੋ</string>
@@ -403,10 +403,10 @@
     <string name="recognition_notification_processing">ਪਛਾਣ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ…</string>
     <string name="recognition_notification_no_match">ਕੋਈ ਮੇਲ ਨਹੀਂ ਮਿਲਿਆ</string>
     <string name="recognition_notification_failed">ਪਛਾਣ ਅਸਫਲ ਰਹੀ</string>
-    <string name="listen_on_echo_music">Echo Music ਉੱਤੇ ਸੁਣੋ</string>
+    <string name="listen_on_echo_music">Spinn ਉੱਤੇ ਸੁਣੋ</string>
     <string name="qs_tile_music_recognizer">ਸੰਗੀਤ ਪਛਾਣੋ</string>
-    <string name="echo_brain_beta">Echo Brain (ਬੀਟਾ)</string>
-    <string name="echo_brain_enable">Echo Brain ਚਾਲੂ ਕਰੋ</string>
+    <string name="echo_brain_beta">Spinn Brain (ਬੀਟਾ)</string>
+    <string name="echo_brain_enable">Spinn Brain ਚਾਲੂ ਕਰੋ</string>
     <string name="echo_brain_enable_desc">ਤੁਹਾਡੀਆਂ ਸੁਣਨ ਦੀਆਂ ਆਦਤਾਂ ਦੇ ਆਧਾਰ ਉੱਤੇ AI ਸਿਫਾਰਸ਼ਾਂ ਆਪਣੇ-ਆਪ ਸ਼ਾਮਲ ਕਰੋ</string>
     <string name="echo_brain_profile_statistics">ਪ੍ਰੋਫਾਈਲ ਅੰਕੜੇ</string>
     <string name="echo_brain_learning_level">ਸਿੱਖਣ ਦਾ ਪੱਧਰ</string>
@@ -433,9 +433,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz ਸਕ੍ਰੌਬਲਿੰਗ</string>
     <string name="listenbrainz_scrobbling_description">ਤੁਹਾਡੇ ਸੁਣੇ ਹੋਏ ਟਰੈਕ ਆਪਣੇ-ਆਪ ListenBrainz ਨੂੰ ਭੇਜੋ</string>
     <string name="set_listenbrainz_token">ListenBrainz ਟੋਕਨ ਸੈੱਟ ਕਰੋ</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">ਐਕਸਟ੍ਰੈਕਟਰ ਸੈਟਿੰਗਾਂ ਦੀ ਸੰਰਚਨਾ ਕਰੋ</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube ਪਲੇਬੈਕ ਸੰਰਚਨਾਵਾਂ ਨੂੰ ਆਪਣੇ-ਆਪ ਕੱਢਦਾ ਹੈ। ਹਮੇਸ਼ਾ ਸਰਗਰਮ ਵਜੋਂ ਲੌਕ ਹੈ।</string>
     <string name="force_update_cipher">ਸੰਰਚਨਾਵਾਂ ਨੂੰ ਜ਼ਬਰਦਸਤੀ ਅੱਪਡੇਟ ਕਰੋ</string>
     <string name="force_update_cipher_desc">ਐਕਸਟ੍ਰੈਕਟਰ ਦੇ ਨਵੀਨਤਮ ਓਵਰਰਾਈਡ ਮੈਪਿੰਗ ਡਾਊਨਲੋਡ ਕਰੋ। ਹਰ ਦਿਨ ਵੱਧ ਤੋਂ ਵੱਧ 3 ਅੱਪਡੇਟਾਂ ਦੀ ਸੀਮਾ ਹੈ।</string>

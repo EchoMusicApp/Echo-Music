@@ -827,19 +827,6 @@ fun OldPlayerMenu(
       Material3MenuGroup(
         items =
           buildList {
-            add(
-              Material3MenuItemData(
-                title = { Text(text = stringResource(R.string.listen_together)) },
-                icon = {
-                  Icon(
-                    painter = painterResource(R.drawable.group),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                  )
-                },
-                onClick = { showListenTogetherDialog = true },
-              ),
-            )
             if (isListenTogetherGuest) {
               add(
                 Material3MenuItemData(

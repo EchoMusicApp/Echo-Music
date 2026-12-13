@@ -339,7 +339,7 @@
     <string name="listen_together_smart_resync">ធ្វើសមកាលកម្មបណ្តាញឆ្លាតវៃឡើងវិញ</string>
     <string name="listen_together_smart_resync_desc">តាមទាន់ម្ចាស់បន្ទប់ដោយស្វ័យប្រវត្តិបន្ទាប់ពីការតភ្ជាប់ដាច់</string>
     <string name="spotify_import_title">នាំចូលពី Spotify</string>
-    <string name="spotify_import_desc">ភ្ជាប់ Spotify ជ្រើសរើសបញ្ជីចាក់ ហើយចម្លងពួកវាទៅក្នុងបញ្ជីចាក់ Echo Music ក្នុងឧបករណ៍។</string>
+    <string name="spotify_import_desc">ភ្ជាប់ Spotify ជ្រើសរើសបញ្ជីចាក់ ហើយចម្លងពួកវាទៅក្នុងបញ្ជីចាក់ Spinn ក្នុងឧបករណ៍។</string>
     <string name="spotify_connect">ភ្ជាប់ Spotify</string>
     <string name="spotify_refresh">ផ្ទុកបណ្ណាល័យ Spotify ឡើងវិញ</string>
     <string name="spotify_select_sources">ជ្រើសរើសបញ្ជីចាក់ Spotify</string>
@@ -383,10 +383,10 @@
     <string name="recognition_notification_processing">កំពុងសម្គាល់…</string>
     <string name="recognition_notification_no_match">រកមិនឃើញបទដែលត្រូវគ្នា</string>
     <string name="recognition_notification_failed">ការសម្គាល់បានបរាជ័យ</string>
-    <string name="listen_on_echo_music">ស្តាប់លើ Echo Music</string>
+    <string name="listen_on_echo_music">ស្តាប់លើ Spinn</string>
     <string name="qs_tile_music_recognizer">សម្គាល់តន្ត្រី</string>
-    <string name="echo_brain_beta">Echo Brain (សាកល្បង)</string>
-    <string name="echo_brain_enable">បើក Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (សាកល្បង)</string>
+    <string name="echo_brain_enable">បើក Spinn Brain</string>
     <string name="echo_brain_enable_desc">បញ្ចូលការណែនាំពី AI ដោយស្វ័យប្រវត្តិ ផ្អែកលើទម្លាប់ស្តាប់របស់អ្នក</string>
     <string name="echo_brain_profile_statistics">ស្ថិតិប្រវត្តិរូប</string>
     <string name="echo_brain_learning_level">កម្រិតសិក្សា</string>
@@ -413,9 +413,9 @@
     <string name="listenbrainz_scrobbling">ការកត់ត្រាការស្តាប់ទៅ ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">បញ្ជូនបទដែលអ្នកបានស្តាប់ទៅ ListenBrainz ដោយស្វ័យប្រវត្តិ</string>
     <string name="set_listenbrainz_token">កំណត់ថូខឹន ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">កំណត់រចនាសម្ព័ន្ធឧបករណ៍ស្រង់ទិន្នន័យ</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">ស្រង់ការកំណត់រចនាសម្ព័ន្ធចាក់របស់ YouTube ដោយស្វ័យប្រវត្តិ។ បានចាក់សោឱ្យនៅសកម្ម។</string>
     <string name="force_update_cipher">បង្ខំធ្វើបច្ចុប្បន្នភាពការកំណត់រចនាសម្ព័ន្ធ</string>
     <string name="force_update_cipher_desc">ទាញយកផែនទីកំណត់ជំនួសថ្មីបំផុតរបស់ឧបករណ៍ស្រង់ទិន្នន័យ។ កំណត់ត្រឹម 3 បច្ចុប្បន្នភាពក្នុងមួយថ្ងៃ។</string>

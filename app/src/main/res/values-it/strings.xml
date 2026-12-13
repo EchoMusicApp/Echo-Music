@@ -376,7 +376,7 @@
     <string name="listen_together_smart_resync">Risincronizzazione intelligente della rete</string>
     <string name="listen_together_smart_resync_desc">Raggiungi automaticamente l’host dopo una caduta di connessione</string>
     <string name="spotify_import_title">Importa da Spotify</string>
-    <string name="spotify_import_desc">Collega Spotify, scegli le playlist e specchiale in playlist Echo Music locali.</string>
+    <string name="spotify_import_desc">Collega Spotify, scegli le playlist e specchiale in playlist Spinn locali.</string>
     <string name="spotify_connect">Collega Spotify</string>
     <string name="spotify_refresh">Aggiorna la libreria Spotify</string>
     <string name="spotify_select_sources">Seleziona le playlist Spotify</string>
@@ -437,10 +437,10 @@
     <string name="recognition_notification_processing">Identificazione in corso…</string>
     <string name="recognition_notification_no_match">Nessuna corrispondenza trovata</string>
     <string name="recognition_notification_failed">Riconoscimento non riuscito</string>
-    <string name="listen_on_echo_music">Ascolta su Echo Music</string>
+    <string name="listen_on_echo_music">Ascolta su Spinn</string>
     <string name="qs_tile_music_recognizer">Riconosci la musica</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Abilita Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Abilita Spinn Brain</string>
     <string name="echo_brain_enable_desc">Inserisce automaticamente consigli dell\'IA basati sulle tue abitudini di ascolto</string>
     <string name="echo_brain_profile_statistics">Statistiche del profilo</string>
     <string name="echo_brain_learning_level">Livello di apprendimento</string>
@@ -467,9 +467,9 @@
     <string name="listenbrainz_scrobbling">Scrobbling di ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Invia automaticamente a ListenBrainz i brani che hai ascoltato</string>
     <string name="set_listenbrainz_token">Imposta il token di ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Configura le impostazioni dell\'estrattore</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Estrae automaticamente le configurazioni di riproduzione di YouTube. L\'opzione è bloccata su Attivo.</string>
     <string name="force_update_cipher">Forza aggiornamento delle configurazioni</string>
     <string name="force_update_cipher_desc">Scarica le mappature di sostituzione più recenti dell\'estrattore. Limite di 3 aggiornamenti al giorno.</string>

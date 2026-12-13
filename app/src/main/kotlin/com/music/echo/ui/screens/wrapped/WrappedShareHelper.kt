@@ -126,7 +126,7 @@ object WrappedShareHelper {
               put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
               put(
                 MediaStore.MediaColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + "/Echo Music",
+                Environment.DIRECTORY_PICTURES + "/Spinn",
               )
               put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
@@ -181,7 +181,7 @@ object WrappedShareHelper {
       bitmap = bitmap,
       fileName = "echo_wrapped_${data.yearLabel}",
       caption =
-        "My ${data.yearLabel} Wrapped on Echo Music\n" +
+        "My ${data.yearLabel} Wrapped on Spinn\n" +
           "Top song: ${data.topSong?.title ?: "-"}\n" +
           "Top artist: ${data.topArtist?.title ?: "-"}",
     )
@@ -202,7 +202,7 @@ object WrappedShareHelper {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
     context.startActivity(
-      Intent.createChooser(intent, "Share Echo Wrapped").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      Intent.createChooser(intent, "Share Spinn Wrapped").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
   }
 

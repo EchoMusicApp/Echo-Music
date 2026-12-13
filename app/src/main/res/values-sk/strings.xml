@@ -363,7 +363,7 @@
     <string name="listen_together_smart_resync">Inteligentná resynchronizácia siete</string>
     <string name="listen_together_smart_resync_desc">Po prerušení pripojenia sa automaticky dobehnite s hosťom</string>
     <string name="spotify_import_title">Importovať zo Spotify</string>
-    <string name="spotify_import_desc">Pripojte Spotify, vyberte playlisty a zrkadlite ich do miestnych playlistov Echo Music.</string>
+    <string name="spotify_import_desc">Pripojte Spotify, vyberte playlisty a zrkadlite ich do miestnych playlistov Spinn.</string>
     <string name="spotify_connect">Pripojiť Spotify</string>
     <string name="spotify_refresh">Obnoviť knižnicu Spotify</string>
     <string name="spotify_select_sources">Vybrať playlisty Spotify</string>
@@ -423,10 +423,10 @@
     <string name="recognition_notification_processing">Rozpoznáva sa…</string>
     <string name="recognition_notification_no_match">Nenašla sa žiadna zhoda</string>
     <string name="recognition_notification_failed">Rozpoznávanie zlyhalo</string>
-    <string name="listen_on_echo_music">Počúvať v Echo Music</string>
+    <string name="listen_on_echo_music">Počúvať v Spinn</string>
     <string name="qs_tile_music_recognizer">Rozpoznať hudbu</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Povoliť Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Povoliť Spinn Brain</string>
     <string name="echo_brain_enable_desc">Automaticky pridávať odporúčania umelej inteligencie podľa vašich návykov pri počúvaní</string>
     <string name="echo_brain_profile_statistics">Štatistiky profilu</string>
     <string name="echo_brain_learning_level">Úroveň učenia</string>
@@ -453,9 +453,9 @@
     <string name="listenbrainz_scrobbling">Scrobbling cez ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Automaticky odosielať vypočuté skladby do služby ListenBrainz</string>
     <string name="set_listenbrainz_token">Nastaviť token ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Konfigurovať nastavenia extraktora</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Automaticky extrahuje konfigurácie prehrávania služby YouTube. Trvalo nastavené ako aktívne.</string>
     <string name="force_update_cipher">Vynútiť aktualizáciu konfigurácií</string>
     <string name="force_update_cipher_desc">Stiahnuť najnovšie mapovania prepísania extraktora. Limit je 3 aktualizácie za deň.</string>

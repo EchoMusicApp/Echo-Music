@@ -12,6 +12,19 @@ data class SearchableSetting(
   val route: String,
 )
 
+private val removedRoutes =
+  listOf(
+    "settings/update",
+    "settings/ai",
+    "settings/discord",
+    "settings/lastfm",
+    "settings/integrations",
+    "settings/spotify",
+    "settings/navidrome",
+    "settings/jellyfin",
+    "settings/appearance/app_icon",
+  )
+
 @Composable
 fun getAllSearchableSettings(): List<SearchableSetting> {
   return listOf(
@@ -1972,13 +1985,13 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
     ),
 
     // About Screen - Social & Support Links
-    SearchableSetting("Website", "Visit the Echo Music website", "About", "settings/about"),
-    SearchableSetting("Instagram", "Follow Echo Music on Instagram", "About", "settings/about"),
-    SearchableSetting("X (Twitter)", "Follow Echo Music on X", "About", "settings/about"),
+    SearchableSetting("Website", "Visit the Spinn website", "About", "settings/about"),
+    SearchableSetting("Instagram", "Follow Spinn on Instagram", "About", "settings/about"),
+    SearchableSetting("X (Twitter)", "Follow Spinn on X", "About", "settings/about"),
     SearchableSetting("Buy Me a Coffee", "Support the developer", "About", "settings/about"),
     SearchableSetting("Patreon", "Support the developer on Patreon", "About", "settings/about"),
     SearchableSetting("UPI", "Support the developer via UPI", "About", "settings/about"),
-    SearchableSetting("Discord", "Join the Echo Music community", "About", "settings/about"),
+    SearchableSetting("Discord", "Join the Spinn community", "About", "settings/about"),
   ) +
     listOf(
         SearchableSetting(
@@ -2460,7 +2473,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "settings/appearance/app_icon",
         ),
         SearchableSetting(
-          "Echo Cat Icon",
+          "Spinn Cat Icon",
           "Playful cat launcher icon by Alarp_Svc",
           "Appearance",
           "settings/appearance/app_icon",
@@ -2645,7 +2658,7 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "settings/listening_summary",
         ),
         SearchableSetting(
-          "Echo Wrapped",
+          "Spinn Wrapped",
           "View your personalized music journey and listening story",
           "Listening Summary",
           "wrapped",
@@ -2676,4 +2689,5 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
         ),
       )
       .distinctBy { it.title to it.route }
+      .filterNot { setting -> removedRoutes.any { setting.route.startsWith(it) } }
 }

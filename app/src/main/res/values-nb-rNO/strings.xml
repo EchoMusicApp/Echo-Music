@@ -339,7 +339,7 @@
     <string name="listen_together_smart_resync">Smart nettverkssynkronisering</string>
     <string name="listen_together_smart_resync_desc">Ta automatisk igjen verten etter et tilkoblingsbrudd</string>
     <string name="spotify_import_title">Importer fra Spotify</string>
-    <string name="spotify_import_desc">Koble til Spotify, velg spillelister, og speil dem til lokale Echo Music-spillelister.</string>
+    <string name="spotify_import_desc">Koble til Spotify, velg spillelister, og speil dem til lokale Spinn-spillelister.</string>
     <string name="spotify_connect">Koble til Spotify</string>
     <string name="spotify_refresh">Oppdater Spotify-biblioteket</string>
     <string name="spotify_select_sources">Velg Spotify-spillelister</string>
@@ -402,10 +402,10 @@
     <string name="recognition_notification_processing">Identifiserer…</string>
     <string name="recognition_notification_no_match">Fant ingen treff</string>
     <string name="recognition_notification_failed">Gjenkjenningen mislyktes</string>
-    <string name="listen_on_echo_music">Lytt på Echo Music</string>
+    <string name="listen_on_echo_music">Lytt på Spinn</string>
     <string name="qs_tile_music_recognizer">Gjenkjenn musikk</string>
-    <string name="echo_brain_beta">Echo Brain (beta)</string>
-    <string name="echo_brain_enable">Aktiver Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (beta)</string>
+    <string name="echo_brain_enable">Aktiver Spinn Brain</string>
     <string name="echo_brain_enable_desc">Legg automatisk til KI-anbefalinger basert på lyttevanene dine</string>
     <string name="echo_brain_profile_statistics">Profilstatistikk</string>
     <string name="echo_brain_learning_level">Læringsnivå</string>
@@ -432,9 +432,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz-skrobbling</string>
     <string name="listenbrainz_scrobbling_description">Send avspilte spor automatisk til ListenBrainz</string>
     <string name="set_listenbrainz_token">Angi ListenBrainz-token</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Konfigurer innstillingene for uttrekkeren</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Henter automatisk ut konfigurasjoner for YouTube-avspilling. Låst til aktiv.</string>
     <string name="force_update_cipher">Tving oppdatering av konfigurasjoner</string>
     <string name="force_update_cipher_desc">Last ned de nyeste overstyringstilordningene for uttrekkeren. Begrenset til 3 oppdateringer per dag.</string>

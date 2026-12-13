@@ -114,28 +114,6 @@ fun SettingsScreen(
         ),
       )
     }
-    if (matches("echo connect", "sync", "desktop", "pair")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == "Echo Connect"),
-          icon = painterResource(R.drawable.ic_echo_connect),
-          title = { Text("Echo Connect") },
-          description = { Text("Pair with Desktop, sync account, playlists & playback") },
-          onClick = { navController.navigate("settings/echo_connect") },
-        ),
-      )
-    }
-    if (matches(listenTogetherText, listenTogetherDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == listenTogetherText),
-          icon = painterResource(R.drawable.group),
-          title = { Text(listenTogetherText) },
-          description = { Text(listenTogetherDesc) },
-          onClick = { navController.navigate(Screens.ListenTogether.route) },
-        ),
-      )
-    }
     if (matches("listening summary", "history", "stats")) {
       add(
         Material3SettingsItem(
@@ -150,7 +128,7 @@ fun SettingsScreen(
       add(
         Material3SettingsItem(
           icon = painterResource(R.drawable.ic_echo_wrapped),
-          title = { Text("Echo Wrapped") },
+          title = { Text("Spinn Wrapped") },
           description = { Text("Your year in sound & personal music recap") },
           onClick = { navController.navigate("wrapped") },
         ),
@@ -226,27 +204,19 @@ fun SettingsScreen(
         ),
       )
     }
-    if (matches(aiLyricsText, aiLyricsDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == aiLyricsText),
-          customIcon = {
-            Text(
-              text = "Ai",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-              color =
-                if (highlightKey == aiLyricsText) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          },
-          title = { Text(aiLyricsText) },
-          description = { Text(aiLyricsDesc) },
-          onClick = { navController.navigate("settings/ai") },
-        ),
-      )
-    }
   }
+
+  val spinnToolItems =
+    echo.music.iad1tya.spinn.SpinnTool.entries
+      .filter { matches(it.title, it.description) }
+      .map { tool ->
+        Material3SettingsItem(
+          icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(tool.icon),
+          title = { Text(tool.title) },
+          description = { Text(tool.description) },
+          onClick = { navController.navigate(tool.route) },
+        )
+      }
 
   val libraryItems = buildList {
     if (matches(contentText, contentDesc, "language", "country", "lyrics")) {
@@ -297,28 +267,6 @@ fun SettingsScreen(
 
   val systemItems = buildList {
     if (matches(systemUpdateText, systemUpdateDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == systemUpdateText),
-          icon =
-            painterResource(
-              if (isUpdateAvailable) R.drawable.ic_launcher_nobg else R.drawable.update,
-            ),
-          title = { Text(systemUpdateText) },
-          description =
-            if (isUpdateAvailable) {
-              {
-                Text(
-                  text = stringResource(R.string.update_available),
-                  color = MaterialTheme.colorScheme.error,
-                )
-              }
-            } else {
-              { Text(systemUpdateDesc) }
-            },
-          onClick = { navController.navigate("settings/update") },
-        ),
-      )
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && matches("supported links", "app linking")) {
       add(
@@ -364,7 +312,7 @@ fun SettingsScreen(
     }
   }
 
-  val allTopLevelItems = accountItems + audioItems + personalizeItems + libraryItems + systemItems
+  val allTopLevelItems = accountItems + audioItems + spinnToolItems + personalizeItems + libraryItems + systemItems
 
   val scrollState = rememberScrollState()
   Column(
@@ -502,12 +450,21 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(16.dp))
       }
 
+      if (selectedCategory == SettingsCategory.ALL && spinnToolItems.isNotEmpty()) {
+        Material3SettingsGroup(
+          title = "Spinn Tools",
+          scrollState = scrollState,
+          items = spinnToolItems,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+      }
+
       if (
         (selectedCategory == SettingsCategory.ALL ||
           selectedCategory == SettingsCategory.PERSONALIZE) && personalizeItems.isNotEmpty()
       ) {
         Material3SettingsGroup(
-          title = "Personalization & AI",
+          title = "Personalization",
           scrollState = scrollState,
           items = personalizeItems,
         )

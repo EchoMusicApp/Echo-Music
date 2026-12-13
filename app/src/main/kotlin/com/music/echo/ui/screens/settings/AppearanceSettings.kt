@@ -129,11 +129,7 @@ import echo.music.iad1tya.ui.component.SquigglySlider
 import echo.music.iad1tya.ui.component.ThumbnailCornerRadiusModal
 import echo.music.iad1tya.ui.component.WavySlider
 import echo.music.iad1tya.ui.theme.DefaultThemeColor
-import echo.music.iad1tya.ui.theme.GoogleSansFontFamily
-import echo.music.iad1tya.ui.theme.OutfitFontFamily
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
-import echo.music.iad1tya.ui.theme.PlusJakartaSansFontFamily
-import echo.music.iad1tya.ui.theme.SansFlexFontFamily
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.AppIconType
 import echo.music.iad1tya.utils.IconUtils
@@ -161,22 +157,7 @@ fun AppearanceSettings(
     remember(selectedFontValue, customFontPathValue) {
       when (AppFont.fromValue(selectedFontValue)) {
         AppFont.SYSTEM -> FontFamily.Default
-        AppFont.GOOGLE_SANS -> GoogleSansFontFamily
-        AppFont.SANS_FLEX -> SansFlexFontFamily
-        AppFont.OUTFIT -> OutfitFontFamily
-        AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
-        AppFont.CUSTOM -> {
-          try {
-            if (customFontPathValue.isNotEmpty() && java.io.File(customFontPathValue).exists()) {
-              val typeface = android.graphics.Typeface.createFromFile(customFontPathValue)
-              FontFamily(androidx.compose.ui.text.font.Typeface(typeface))
-            } else {
-              FontFamily.Default
-            }
-          } catch (e: Exception) {
-            FontFamily.Default
-          }
-        }
+        AppFont.SERIF -> FontFamily.Serif
       }
     }
   val (albumArtThemeRecoloring, onAlbumArtThemeRecoloringChange) =
@@ -221,8 +202,7 @@ fun AppearanceSettings(
     }
   }
 
-  val (useNewPlayerDesign, onUseNewPlayerDesignChange) =
-    rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
+  val useNewPlayerDesign = false
   val (showCodecOnPlayer, onShowCodecOnPlayerChange) =
     rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, defaultValue = false)
   val (hidePlayerSlider, onHidePlayerSliderChange) =
@@ -231,8 +211,7 @@ fun AppearanceSettings(
     rememberPreference(HidePlayerThumbnailKey, defaultValue = false)
   val (cropAlbumArt, onCropAlbumArtChange) =
     rememberPreference(CropAlbumArtKey, defaultValue = false)
-  val (playerBackground, onPlayerBackgroundChange) =
-    rememberEnumPreference(PlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.GRADIENT)
+  val playerBackground = PlayerBackgroundStyle.APPLE_MUSIC
   val (miniPlayerBackground, onMiniPlayerBackgroundChange) =
     rememberEnumPreference(
       MiniPlayerBackgroundStyleKey,
@@ -340,9 +319,7 @@ fun AppearanceSettings(
 
   var showSliderOptionDialog by rememberSaveable { mutableStateOf(false) }
 
-  var showPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
 
-  var showMiniPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
 
   var showPlayerButtonsStyleDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -413,30 +390,7 @@ fun AppearanceSettings(
     )
   }
 
-  if (showPlayerBackgroundDialog) {
-    PlayerBackgroundStyleModal(
-      current = playerBackground,
-      availableStyles = availableBackgroundStyles,
-      onSelect = onPlayerBackgroundChange,
-      onDismiss = { showPlayerBackgroundDialog = false },
-      buttonStyle = playerButtonsStyle,
-      sliderStyle = sliderStyle,
-      isSquiggly = squigglySlider,
-      wavyPlayPause = wavyPlayPause,
-      thumbnailCornerRadius = thumbnailCornerRadius.dp,
-      cropAlbumArt = cropAlbumArt,
-      fontFamily = activeFontFamily,
-    )
-  }
 
-  if (showMiniPlayerBackgroundDialog) {
-    MiniPlayerBackgroundStyleModal(
-      current = miniPlayerBackground,
-      availableStyles = availableMiniPlayerBackgroundStyles,
-      onSelect = onMiniPlayerBackgroundChange,
-      onDismiss = { showMiniPlayerBackgroundDialog = false },
-    )
-  }
 
   var showDefaultOpenTabDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -471,7 +425,8 @@ fun AppearanceSettings(
       },
       title = stringResource(R.string.default_lib_chips),
       current = defaultChip,
-      values = LibraryFilter.entries.filter { it != LibraryFilter.SPOTIFY },
+      values =
+        LibraryFilter.entries.filter { it != LibraryFilter.SPOTIFY && it != LibraryFilter.PODCASTS },
       valueText = {
         when (it) {
           LibraryFilter.SONGS -> stringResource(R.string.songs)
@@ -995,28 +950,13 @@ fun AppearanceSettings(
         buildList {
           add(
             Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.legacy_icon)),
-              icon = painterResource(R.drawable.grid_view),
-              title = { Text("App Icon") },
-              description = { Text("Choose your launcher icon") },
-              onClick = { navController.navigate("settings/appearance/app_icon") },
-            ),
-          )
-          add(
-            Material3SettingsItem(
               icon = painterResource(echo.music.iad1tya.R.drawable.alphabet_cyrillic),
               title = { Text(stringResource(echo.music.iad1tya.R.string.app_font)) },
               trailingContent = {
                 val fontLabel =
                   when (AppFont.fromValue(selectedFontValue)) {
                     AppFont.SYSTEM -> stringResource(echo.music.iad1tya.R.string.font_system)
-                    AppFont.GOOGLE_SANS ->
-                      stringResource(echo.music.iad1tya.R.string.font_google_sans)
-                    AppFont.SANS_FLEX -> stringResource(echo.music.iad1tya.R.string.font_sans_flex)
-                    AppFont.OUTFIT -> stringResource(echo.music.iad1tya.R.string.font_outfit)
-                    AppFont.PLUS_JAKARTA_SANS ->
-                      stringResource(echo.music.iad1tya.R.string.font_plus_jakarta_sans)
-                    AppFont.CUSTOM -> stringResource(echo.music.iad1tya.R.string.font_custom)
+                    AppFont.SERIF -> "Serif"
                   }
                 Text(fontLabel)
               },
@@ -1100,36 +1040,6 @@ fun AppearanceSettings(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    Material3SettingsGroup(
-      scrollState = scrollState,
-      title = stringResource(id = R.string.mini_player),
-      items =
-        buildList {
-          add(
-            Material3SettingsItem(
-              isHighlighted =
-                (highlightKey == stringResource(R.string.miniplayer_background_style)),
-              icon = painterResource(R.drawable.dock_to_top),
-              title = { Text(stringResource(R.string.miniplayer_background_style)) },
-              description = {
-                Text(
-                  when (miniPlayerBackground) {
-                    PlayerBackgroundStyle.DEFAULT -> stringResource(R.string.follow_theme)
-                    PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
-                    PlayerBackgroundStyle.BLUR -> stringResource(R.string.player_background_blur)
-                    PlayerBackgroundStyle.GLOW_ANIMATED -> stringResource(R.string.glow_animated)
-                    PlayerBackgroundStyle.LIVE_MESH -> stringResource(R.string.live_mesh)
-                    PlayerBackgroundStyle.LIQUID_GLASS ->
-                      stringResource(R.string.player_background_liquid_glass)
-                    else -> stringResource(R.string.follow_theme)
-                  },
-                )
-              },
-              onClick = { showMiniPlayerBackgroundDialog = true },
-            ),
-          )
-        },
-    )
 
     Spacer(modifier = Modifier.height(16.dp))
 
@@ -1138,39 +1048,6 @@ fun AppearanceSettings(
       title = stringResource(R.string.player),
       items =
         listOfNotNull(
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == "Apple Music Inspired"),
-            icon = painterResource(R.drawable.apple_music_me),
-            title = { Text("Apple Music Inspired") },
-            trailingContent = {
-              Switch(
-                checked = !useNewPlayerDesign,
-                onCheckedChange = { isChecked ->
-                  onUseNewPlayerDesignChange(!isChecked)
-                  if (isChecked) {
-                    onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-                  }
-                },
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (!useNewPlayerDesign) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = {
-              val newAppleMusicInspired = useNewPlayerDesign
-              onUseNewPlayerDesignChange(!newAppleMusicInspired)
-              if (newAppleMusicInspired) {
-                onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-              }
-            },
-          ),
           if (!useNewPlayerDesign)
             Material3SettingsItem(
               isHighlighted = (highlightKey == "Hide volume slider"),
@@ -1196,26 +1073,6 @@ fun AppearanceSettings(
               onClick = { onHidePlayerSliderChange(!hidePlayerSlider) },
             )
           else null,
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.player_background_style)),
-            icon = painterResource(R.drawable.gradient),
-            title = { Text(stringResource(R.string.player_background_style)) },
-            description = {
-              Text(
-                when (playerBackground) {
-                  PlayerBackgroundStyle.DEFAULT -> stringResource(R.string.follow_theme)
-                  PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
-                  PlayerBackgroundStyle.BLUR -> stringResource(R.string.player_background_blur)
-                  PlayerBackgroundStyle.GLOW_ANIMATED -> stringResource(R.string.glow_animated)
-                  PlayerBackgroundStyle.APPLE_MUSIC -> stringResource(R.string.apple_music)
-                  PlayerBackgroundStyle.LIVE_MESH -> stringResource(R.string.live_mesh)
-                  PlayerBackgroundStyle.LIQUID_GLASS ->
-                    stringResource(R.string.player_background_liquid_glass)
-                },
-              )
-            },
-            onClick = { showPlayerBackgroundDialog = true },
-          ),
           if (playerBackground != PlayerBackgroundStyle.APPLE_MUSIC)
             Material3SettingsItem(
               isHighlighted = (highlightKey == stringResource(R.string.hide_player_thumbnail)),

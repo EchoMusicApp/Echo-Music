@@ -342,7 +342,7 @@
     <string name="listen_together_smart_resync">സ്മാർട്ട് നെറ്റ്‌വർക്ക് വീണ്ടും സമന്വയിപ്പിക്കൽ</string>
     <string name="listen_together_smart_resync_desc">കണക്ഷൻ തകർന്നതിന് ശേഷം ഹോസ്റ്റുമായി യാന്ത്രികമായി പൊരുത്തപ്പെടുക</string>
     <string name="spotify_import_title">Spotify-ൽ നിന്ന് ഇറക്കുമതി ചെയ്യുക</string>
-    <string name="spotify_import_desc">Spotify കണക്റ്റുചെയ്യുക, പ്ലേലിസ്റ്റുകൾ തിരഞ്ഞെടുക്കുക, അവ പ്രാദേശിക Echo Music പ്ലേലിസ്റ്റുകളിലേക്ക് മിറർ ചെയ്യുക.</string>
+    <string name="spotify_import_desc">Spotify കണക്റ്റുചെയ്യുക, പ്ലേലിസ്റ്റുകൾ തിരഞ്ഞെടുക്കുക, അവ പ്രാദേശിക Spinn പ്ലേലിസ്റ്റുകളിലേക്ക് മിറർ ചെയ്യുക.</string>
     <string name="spotify_connect">Spotify കണക്റ്റുചെയ്യുക</string>
     <string name="spotify_refresh">Spotify ലൈബ്രറി പുതുക്കുക</string>
     <string name="spotify_select_sources">Spotify പ്ലേലിസ്റ്റുകൾ തിരഞ്ഞെടുക്കുക</string>
@@ -402,10 +402,10 @@
     <string name="recognition_notification_processing">തിരിച്ചറിയുന്നു…</string>
     <string name="recognition_notification_no_match">പൊരുത്തമൊന്നും കണ്ടെത്തിയില്ല</string>
     <string name="recognition_notification_failed">തിരിച്ചറിയൽ പരാജയപ്പെട്ടു</string>
-    <string name="listen_on_echo_music">Echo Music-ൽ കേൾക്കുക</string>
+    <string name="listen_on_echo_music">Spinn-ൽ കേൾക്കുക</string>
     <string name="qs_tile_music_recognizer">സംഗീതം തിരിച്ചറിയുക</string>
-    <string name="echo_brain_beta">Echo Brain (ബീറ്റ)</string>
-    <string name="echo_brain_enable">Echo Brain പ്രവർത്തനക്ഷമമാക്കുക</string>
+    <string name="echo_brain_beta">Spinn Brain (ബീറ്റ)</string>
+    <string name="echo_brain_enable">Spinn Brain പ്രവർത്തനക്ഷമമാക്കുക</string>
     <string name="echo_brain_enable_desc">നിങ്ങളുടെ ശ്രവണ ശീലങ്ങളെ അടിസ്ഥാനമാക്കി AI ശുപാർശകൾ സ്വയമേവ ഉൾപ്പെടുത്തുക</string>
     <string name="echo_brain_profile_statistics">പ്രൊഫൈൽ സ്ഥിതിവിവരക്കണക്കുകൾ</string>
     <string name="echo_brain_learning_level">പഠന നില</string>
@@ -432,9 +432,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz സ്ക്രോബ്ലിംഗ്</string>
     <string name="listenbrainz_scrobbling_description">നിങ്ങൾ കേട്ട ട്രാക്കുകൾ സ്വയമേവ ListenBrainz-ലേക്ക് സമർപ്പിക്കുക</string>
     <string name="set_listenbrainz_token">ListenBrainz ടോക്കൺ സജ്ജമാക്കുക</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">എക്‌സ്‌ട്രാക്ടർ ക്രമീകരണങ്ങൾ സജ്ജമാക്കുക</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube പ്ലേബാക്ക് കോൺഫിഗറേഷനുകൾ സ്വയമേവ വേർതിരിച്ചെടുക്കുന്നു. സജീവ നിലയിൽ ലോക്ക് ചെയ്തിരിക്കുന്നു.</string>
     <string name="force_update_cipher">കോൺഫിഗറേഷനുകൾ നിർബന്ധമായി അപ്‌ഡേറ്റ് ചെയ്യുക</string>
     <string name="force_update_cipher_desc">ഏറ്റവും പുതിയ എക്‌സ്‌ട്രാക്ടർ ഓവർറൈഡ് മാപ്പിങ്ങുകൾ ഡൗൺലോഡ് ചെയ്യുക. പ്രതിദിനം 3 അപ്‌ഡേറ്റുകളായി പരിമിതപ്പെടുത്തിയിരിക്കുന്നു.</string>

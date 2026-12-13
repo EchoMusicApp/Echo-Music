@@ -348,7 +348,7 @@
     <string name="listen_together_smart_resync">Intelligenti Netzwerk-Nöisynchronisierig</string>
     <string name="listen_together_smart_resync_desc">Nach eme Verbindigsabbruch automatisch zum Host ufschliesse</string>
     <string name="spotify_import_title">Us Spotify importiere</string>
-    <string name="spotify_import_desc">Spotify verbinde, Abspiellischte uswähle und als lokali Echo-Music-Abspiellischte spiegle.</string>
+    <string name="spotify_import_desc">Spotify verbinde, Abspiellischte uswähle und als lokali Spinn-Music-Abspiellischte spiegle.</string>
     <string name="spotify_connect">Spotify verbinde</string>
     <string name="spotify_refresh">Spotify-Bibliothek aktualisiere</string>
     <string name="spotify_select_sources">Spotify-Abspiellischte uswähle</string>
@@ -392,10 +392,10 @@
     <string name="recognition_notification_processing">Wird erkannt…</string>
     <string name="recognition_notification_no_match">Kei Treffer gfunde</string>
     <string name="recognition_notification_failed">Erchennig fählgschlage</string>
-    <string name="listen_on_echo_music">Uf Echo Music lose</string>
+    <string name="listen_on_echo_music">Uf Spinn lose</string>
     <string name="qs_tile_music_recognizer">Müsig erkenne</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Echo Brain aktiviere</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Spinn Brain aktiviere</string>
     <string name="echo_brain_enable_desc">Automatisch KI-Empfählig ahhand va dine Losegwohnheite hinzuefiege</string>
     <string name="echo_brain_profile_statistics">Profilstatistik</string>
     <string name="echo_brain_learning_level">Lärnstufe</string>
@@ -422,9 +422,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz-Scrobbling</string>
     <string name="listenbrainz_scrobbling_description">Dini gloste Titel automatisch an ListenBrainz übermittle</string>
     <string name="set_listenbrainz_token">ListenBrainz-Token feschtlege</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Extractor-Istellige konfiguriere</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Extrahiert YouTube-Widergabkonfiguratione automatisch. Fescht uf «Aktiv» gstellt.</string>
     <string name="force_update_cipher">Aktualisierig va de Konfiguratione erzwinge</string>
     <string name="force_update_cipher_desc">Di nöischte Überschribigszueordnige vom Extractor abelade. Uf 3 Aktualisierige pro Tag begrenzt.</string>

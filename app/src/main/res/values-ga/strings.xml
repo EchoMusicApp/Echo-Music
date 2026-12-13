@@ -377,7 +377,7 @@
     <string name="listen_together_smart_resync">Athshioncrónú cliste líonra</string>
     <string name="listen_together_smart_resync_desc">Déan suas go huathoibríoch leis an óstach tar éis titim naisc</string>
     <string name="spotify_import_title">Iompórtáil ó Spotify</string>
-    <string name="spotify_import_desc">Ceangail Spotify, roghnaigh seinnliostaí agus cóipeáil iad chuig seinnliostaí áitiúla Echo Music.</string>
+    <string name="spotify_import_desc">Ceangail Spotify, roghnaigh seinnliostaí agus cóipeáil iad chuig seinnliostaí áitiúla Spinn.</string>
     <string name="spotify_connect">Ceangail Spotify</string>
     <string name="spotify_refresh">Athnuaigh leabharlann Spotify</string>
     <string name="spotify_select_sources">Roghnaigh seinnliostaí Spotify</string>
@@ -421,10 +421,10 @@
     <string name="recognition_notification_processing">Á aithint…</string>
     <string name="recognition_notification_no_match">Níor aimsíodh aon mheaitseáil</string>
     <string name="recognition_notification_failed">Theip ar an aithint</string>
-    <string name="listen_on_echo_music">Éist ar Echo Music</string>
+    <string name="listen_on_echo_music">Éist ar Spinn</string>
     <string name="qs_tile_music_recognizer">Aithin ceol</string>
-    <string name="echo_brain_beta">Echo Brain (Béite)</string>
-    <string name="echo_brain_enable">Cumasaigh Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Béite)</string>
+    <string name="echo_brain_enable">Cumasaigh Spinn Brain</string>
     <string name="echo_brain_enable_desc">Cuir moltaí AI isteach go huathoibríoch bunaithe ar do nósanna éisteachta</string>
     <string name="echo_brain_profile_statistics">Staitisticí próifíle</string>
     <string name="echo_brain_learning_level">Leibhéal foghlama</string>
@@ -452,9 +452,9 @@
     <string name="listenbrainz_scrobbling_description">Seol do rianta éisteachta chuig ListenBrainz go huathoibríoch</string>
     <string name="export_directory_unavailable">Ní féidir rochtain a fháil ar eolaire easpórtála ar an ngléas seo. Socraigh eolaire de láimh le do thoil.</string>
     <string name="set_listenbrainz_token">Socraigh comhartha ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Cumraigh socruithe an eastóra</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Baineann sé cumraíochtaí seinm YouTube amach go huathoibríoch. Faoi ghlas ar ghníomhach.</string>
     <string name="force_update_cipher">Cuir cumraíochtaí nuashonraithe i bhfeidhm</string>
     <string name="force_update_cipher_desc">Íoslódáil na mapálacha sáraithe is déanaí don eastóir. Teoranta do 3 nuashonrú in aghaidh an lae.</string>

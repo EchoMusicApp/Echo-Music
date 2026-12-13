@@ -332,7 +332,7 @@
     <string name="listen_together_smart_resync">스마트 네트워크 재동기화</string>
     <string name="listen_together_smart_resync_desc">연결이 끊긴 후 호스트의 재생 위치에 자동으로 맞춥니다</string>
     <string name="spotify_import_title">Spotify에서 가져오기</string>
-    <string name="spotify_import_desc">Spotify를 연결하고 재생목록을 선택하여 로컬 Echo Music 재생목록으로 동기화합니다.</string>
+    <string name="spotify_import_desc">Spotify를 연결하고 재생목록을 선택하여 로컬 Spinn 재생목록으로 동기화합니다.</string>
     <string name="spotify_connect">Spotify 연결</string>
     <string name="spotify_refresh">Spotify 보관함 새로고침</string>
     <string name="spotify_select_sources">Spotify 재생목록 선택</string>
@@ -392,10 +392,10 @@
     <string name="recognition_notification_processing">식별 중…</string>
     <string name="recognition_notification_no_match">일치하는 결과를 찾을 수 없습니다</string>
     <string name="recognition_notification_failed">음악 인식 실패</string>
-    <string name="listen_on_echo_music">Echo Music에서 듣기</string>
+    <string name="listen_on_echo_music">Spinn에서 듣기</string>
     <string name="qs_tile_music_recognizer">음악 인식</string>
-    <string name="echo_brain_beta">Echo Brain(베타)</string>
-    <string name="echo_brain_enable">Echo Brain 사용</string>
+    <string name="echo_brain_beta">Spinn Brain(베타)</string>
+    <string name="echo_brain_enable">Spinn Brain 사용</string>
     <string name="echo_brain_enable_desc">감상 습관을 기반으로 AI 추천을 자동으로 제공합니다</string>
     <string name="echo_brain_profile_statistics">프로필 통계</string>
     <string name="echo_brain_learning_level">학습 수준</string>
@@ -422,9 +422,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz 스크로블링</string>
     <string name="listenbrainz_scrobbling_description">감상한 트랙을 ListenBrainz에 자동으로 전송합니다</string>
     <string name="set_listenbrainz_token">ListenBrainz 토큰 설정</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">추출기 설정을 구성합니다</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube 재생 구성을 자동으로 추출합니다. 활성 상태로 고정됩니다.</string>
     <string name="force_update_cipher">구성 강제 업데이트</string>
     <string name="force_update_cipher_desc">최신 추출기 재정의 매핑을 다운로드합니다. 하루에 3회로 제한됩니다.</string>

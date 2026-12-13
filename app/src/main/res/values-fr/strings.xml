@@ -492,7 +492,7 @@
     <string name="listen_together_smart_resync">Resynchronisation réseau intelligente</string>
     <string name="listen_together_smart_resync_desc">Rattraper automatiquement l\'hôte après une coupure de connexion</string>
     <string name="spotify_import_title">Importer depuis Spotify</string>
-    <string name="spotify_import_desc">Connectez Spotify, choisissez des playlists et reproduisez-les dans des playlists locales d\'Echo Music.</string>
+    <string name="spotify_import_desc">Connectez Spotify, choisissez des playlists et reproduisez-les dans des playlists locales d\'Spinn.</string>
     <string name="spotify_connect">Connecter Spotify</string>
     <string name="spotify_refresh">Actualiser la bibliothèque Spotify</string>
     <string name="spotify_select_sources">Sélectionner des playlists Spotify</string>
@@ -551,7 +551,7 @@
     <string name="recognition_notification_processing">Identification en cours…</string>
     <string name="recognition_notification_no_match">Aucune correspondance trouvée</string>
     <string name="recognition_notification_failed">Échec de la reconnaissance</string>
-    <string name="listen_on_echo_music">Écouter sur Echo Music</string>
+    <string name="listen_on_echo_music">Écouter sur Spinn</string>
     <string name="qs_tile_music_recognizer">Reconnaître la musique</string>
     <string name="listenbrainz_scrobbling">Scrobbling ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Envoyer automatiquement vos titres écoutés vers ListenBrainz</string>
@@ -559,9 +559,9 @@
     <string name="set_listenbrainz_token">Définir le jeton ListenBrainz</string>
 
     <!-- Echo Extractor Settings -->
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Configurer les paramètres de l\'extracteur</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Extrait automatiquement les configurations de lecture YouTube. Verrouillé sur Actif.</string>
     <string name="force_update_cipher">Forcer la mise à jour des configurations</string>
     <string name="force_update_cipher_desc">Télécharger les dernières correspondances de remplacement de l\'extracteur. Limité à 3 mises à jour par jour.</string>
@@ -889,7 +889,7 @@
     <string name="scrobble_delay_minutes_desc">Gérer les paramètres Minutes de délai de scrobbling</string>
     <string name="ai_recommendations_refresh_desc">Configurer les paramètres IA pour Actualiser les recommandations</string>
     <string name="last_updated_desc">Gérer les paramètres Dernière mise à jour</string>
-    <string name="youtube_decryption_settings_desc">Gérer les paramètres Echo Extractor</string>
+    <string name="youtube_decryption_settings_desc">Gérer les paramètres Spinn Extractor</string>
     <string name="refresh_desc">Gérer les paramètres d\'actualisation</string>
     <string name="activity_status_desc">Gérer les paramètres activity_status</string>
     <string name="platform_status_desc">Gérer les paramètres platform_status</string>
@@ -915,14 +915,14 @@
         <item quantity="one">%1$d artiste cartographié</item>
         <item quantity="other">%1$d artistes cartographiés</item>
     </plurals>
-    <string name="echo_brain_beta">Echo Brain (Bêta)</string>
+    <string name="echo_brain_beta">Spinn Brain (Bêta)</string>
     <string name="echo_brain_data_management">Gestion des données</string>
     <string name="echo_brain_discovered_genres">Genres découverts</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d genre distinct identifié</item>
         <item quantity="other">%1$d genres distincts identifiés</item>
     </plurals>
-    <string name="echo_brain_enable">Activer Echo Brain</string>
+    <string name="echo_brain_enable">Activer Spinn Brain</string>
     <string name="echo_brain_enable_desc">Ajouter automatiquement des recommandations IA selon vos habitudes d\'écoute</string>
     <string name="echo_brain_export_failed">Échec de l\'exportation</string>
     <string name="echo_brain_export_profile">Exporter le profil</string>

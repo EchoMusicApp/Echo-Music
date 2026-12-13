@@ -596,7 +596,7 @@ fun PlayerMenu(
             )
             add(
               Material3MenuItemData(
-                title = { Text(text = "Echo Connect") },
+                title = { Text(text = "Spinn Connect") },
                 icon = {
                   Icon(
                     painter = painterResource(R.drawable.ic_echo_connect),
@@ -905,35 +905,6 @@ fun PlayerMenu(
       Material3MenuGroup(
         items =
           buildList {
-            add(
-              Material3MenuItemData(
-                title = { Text(text = stringResource(R.string.listen_together)) },
-                icon = {
-                  Box {
-                    Icon(
-                      painter = painterResource(R.drawable.group),
-                      contentDescription = null,
-                      modifier = Modifier.size(24.dp),
-                    )
-                    if (pendingSuggestions.isNotEmpty()) {
-                      Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.offset(x = 8.dp, y = (-6).dp).align(Alignment.TopEnd),
-                      ) {
-                        Text(
-                          text = pendingSuggestions.size.toString(),
-                          color = MaterialTheme.colorScheme.onPrimary,
-                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                          style = MaterialTheme.typography.labelSmall,
-                        )
-                      }
-                    }
-                  }
-                },
-                onClick = { showListenTogetherDialog = true },
-              ),
-            )
             if (isListenTogetherGuest) {
               add(
                 Material3MenuItemData(

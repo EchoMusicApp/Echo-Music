@@ -349,7 +349,7 @@
     <string name="listen_together_smart_resync">Sareko birsinkronizazio adimenduna</string>
     <string name="listen_together_smart_resync_desc">Sinkronizatu automatikoki ostalariarekin konexioa eten ondoren</string>
     <string name="spotify_import_title">Inportatu Spotify-tik</string>
-    <string name="spotify_import_desc">Konektatu Spotify, aukeratu erreprodukzio-zerrendak eta kopiatu Echo Music-eko tokiko erreprodukzio-zerrendetara.</string>
+    <string name="spotify_import_desc">Konektatu Spotify, aukeratu erreprodukzio-zerrendak eta kopiatu Spinn-eko tokiko erreprodukzio-zerrendetara.</string>
     <string name="spotify_connect">Konektatu Spotify</string>
     <string name="spotify_refresh">Freskatu Spotify liburutegia</string>
     <string name="spotify_select_sources">Hautatu Spotify erreprodukzio-zerrendak</string>
@@ -393,10 +393,10 @@
     <string name="recognition_notification_processing">Identifikatzen…</string>
     <string name="recognition_notification_no_match">Ez da bat datorrenik aurkitu</string>
     <string name="recognition_notification_failed">Ezin izan da ezagutu</string>
-    <string name="listen_on_echo_music">Entzun Echo Music-en</string>
+    <string name="listen_on_echo_music">Entzun Spinn-en</string>
     <string name="qs_tile_music_recognizer">Ezagutu musika</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Gaitu Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Gaitu Spinn Brain</string>
     <string name="echo_brain_enable_desc">Txertatu automatikoki AAren gomendioak zure entzute-ohituretan oinarrituta</string>
     <string name="echo_brain_profile_statistics">Profilaren estatistikak</string>
     <string name="echo_brain_learning_level">Ikaskuntza-maila</string>
@@ -423,9 +423,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz scrobbling-a</string>
     <string name="listenbrainz_scrobbling_description">Bidali automatikoki entzundako pistak ListenBrainz-era</string>
     <string name="set_listenbrainz_token">Ezarri ListenBrainz tokena</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Konfiguratu erauzlearen ezarpenak</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Automatikoki erauzten ditu YouTube-ko erreprodukzio-konfigurazioak. Aktibo egoeran blokeatuta.</string>
     <string name="force_update_cipher">Behartu konfigurazioen eguneratzea</string>
     <string name="force_update_cipher_desc">Deskargatu erauzlearen ordezkapen-mapatze berrienak. Egunean 3 eguneratzera mugatuta.</string>

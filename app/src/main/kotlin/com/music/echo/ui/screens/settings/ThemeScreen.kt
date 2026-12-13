@@ -203,32 +203,6 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               },
             )
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            ThemeModeCard(
-              modifier = Modifier.weight(1f),
-              title = stringResource(R.string.theme_mode_monochrome),
-              painter = painterResource(R.drawable.ic_monochrome_mode),
-              isSelected = isMonochrome && !pureBlack,
-              onClick = {
-                onMonochromeChange(true)
-                onPureBlackChange(false)
-              },
-            )
-            ThemeModeCard(
-              modifier = Modifier.weight(1f),
-              title = "Monochrome OLED",
-              painter = painterResource(R.drawable.ic_monochrome_mode),
-              isSelected = isMonochrome && pureBlack,
-              onClick = {
-                onDarkModeChange(DarkMode.ON)
-                onMonochromeChange(true)
-                onPureBlackChange(true)
-              },
-            )
-          }
         }
       }
 
@@ -297,7 +271,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                   )
                 }
                 Text(
-                  text = stringResource(R.string.palette_dynamic),
+                  text = "Apple Music Red",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Medium,
                   color = MaterialTheme.colorScheme.onSurface,

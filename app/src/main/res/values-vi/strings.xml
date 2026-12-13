@@ -326,7 +326,7 @@
     <string name="listen_together_smart_resync">Đồng bộ lại mạng thông minh</string>
     <string name="listen_together_smart_resync_desc">Tự động bắt kịp máy chủ sau khi mất kết nối</string>
     <string name="spotify_import_title">Nhập từ Spotify</string>
-    <string name="spotify_import_desc">Kết nối Spotify, chọn danh sách phát và phản chiếu chúng vào danh sách phát Echo Music cục bộ.</string>
+    <string name="spotify_import_desc">Kết nối Spotify, chọn danh sách phát và phản chiếu chúng vào danh sách phát Spinn cục bộ.</string>
     <string name="spotify_connect">Kết nối Spotify</string>
     <string name="spotify_refresh">Làm mới thư viện Spotify</string>
     <string name="spotify_select_sources">Chọn danh sách phát Spotify</string>
@@ -389,10 +389,10 @@
     <string name="recognition_notification_processing">Đang nhận diện…</string>
     <string name="recognition_notification_no_match">Không tìm thấy kết quả phù hợp</string>
     <string name="recognition_notification_failed">Nhận diện thất bại</string>
-    <string name="listen_on_echo_music">Nghe trên Echo Music</string>
+    <string name="listen_on_echo_music">Nghe trên Spinn</string>
     <string name="qs_tile_music_recognizer">Nhận diện nhạc</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Bật Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Bật Spinn Brain</string>
     <string name="echo_brain_enable_desc">Tự động thêm các đề xuất của AI dựa trên thói quen nghe nhạc của bạn</string>
     <string name="echo_brain_profile_statistics">Thống kê hồ sơ</string>
     <string name="echo_brain_learning_level">Mức độ học hỏi</string>
@@ -419,9 +419,9 @@
     <string name="listenbrainz_scrobbling">Scrobble với ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Tự động gửi các bản nhạc bạn đã nghe tới ListenBrainz</string>
     <string name="set_listenbrainz_token">Đặt mã thông báo ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Định cấu hình trình trích xuất</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Tự động trích xuất cấu hình phát của YouTube. Luôn được đặt ở trạng thái Hoạt động.</string>
     <string name="force_update_cipher">Buộc cập nhật cấu hình</string>
     <string name="force_update_cipher_desc">Tải xuống các ánh xạ ghi đè mới nhất của trình trích xuất. Giới hạn 3 lần cập nhật mỗi ngày.</string>

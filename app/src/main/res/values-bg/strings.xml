@@ -342,7 +342,7 @@
     <string name="listen_together_smart_resync">Умна мрежова повторна синхронизация</string>
     <string name="listen_together_smart_resync_desc">Автоматично наваксване на водещия след прекъсване на връзката</string>
     <string name="spotify_import_title">Импортиране от Spotify</string>
-    <string name="spotify_import_desc">Свържете Spotify, изберете плейлисти и ги огледайте в локални плейлисти на Echo Music.</string>
+    <string name="spotify_import_desc">Свържете Spotify, изберете плейлисти и ги огледайте в локални плейлисти на Spinn.</string>
     <string name="spotify_connect">Свързване със Spotify</string>
     <string name="spotify_refresh">Обновяване на библиотеката на Spotify</string>
     <string name="spotify_select_sources">Избор на плейлисти от Spotify</string>
@@ -402,10 +402,10 @@
     <string name="recognition_notification_processing">Разпознаване…</string>
     <string name="recognition_notification_no_match">Не е намерено съвпадение</string>
     <string name="recognition_notification_failed">Разпознаването е неуспешно</string>
-    <string name="listen_on_echo_music">Слушане в Echo Music</string>
+    <string name="listen_on_echo_music">Слушане в Spinn</string>
     <string name="qs_tile_music_recognizer">Разпознаване на музика</string>
-    <string name="echo_brain_beta">Echo Brain (бета)</string>
-    <string name="echo_brain_enable">Активиране на Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (бета)</string>
+    <string name="echo_brain_enable">Активиране на Spinn Brain</string>
     <string name="echo_brain_enable_desc">Автоматично добавяне на препоръки от ИИ въз основа на навиците ви за слушане</string>
     <string name="echo_brain_profile_statistics">Статистика на профила</string>
     <string name="echo_brain_learning_level">Ниво на обучение</string>
@@ -432,9 +432,9 @@
     <string name="listenbrainz_scrobbling">Скроблинг в ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Автоматично изпращане на слушаните песни към ListenBrainz</string>
     <string name="set_listenbrainz_token">Задаване на токен за ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Конфигуриране на настройките на екстрактора</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Автоматично извлича конфигурациите за възпроизвеждане от YouTube. Заключено в активно състояние.</string>
     <string name="force_update_cipher">Принудително обновяване на конфигурациите</string>
     <string name="force_update_cipher_desc">Изтегляне на най-новите заместващи съпоставяния за екстрактора. Ограничено до 3 обновявания на ден.</string>

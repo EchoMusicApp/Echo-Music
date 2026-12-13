@@ -349,7 +349,7 @@
     <string name="listen_together_smart_resync">Smart nätverkssynkronisering</string>
     <string name="listen_together_smart_resync_desc">Synkronisera automatiskt med värden efter ett anslutningsavbrott</string>
     <string name="spotify_import_title">Importera från Spotify</string>
-    <string name="spotify_import_desc">Anslut Spotify, välj spellistor och spegla dem till lokala spellistor i Echo Music.</string>
+    <string name="spotify_import_desc">Anslut Spotify, välj spellistor och spegla dem till lokala spellistor i Spinn.</string>
     <string name="spotify_connect">Anslut Spotify</string>
     <string name="spotify_refresh">Uppdatera Spotify-biblioteket</string>
     <string name="spotify_select_sources">Välj Spotify-spellistor</string>
@@ -393,10 +393,10 @@
     <string name="recognition_notification_processing">Identifierar…</string>
     <string name="recognition_notification_no_match">Ingen matchning hittades</string>
     <string name="recognition_notification_failed">Igenkänningen misslyckades</string>
-    <string name="listen_on_echo_music">Lyssna i Echo Music</string>
+    <string name="listen_on_echo_music">Lyssna i Spinn</string>
     <string name="qs_tile_music_recognizer">Identifiera musik</string>
-    <string name="echo_brain_beta">Echo Brain (beta)</string>
-    <string name="echo_brain_enable">Aktivera Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (beta)</string>
+    <string name="echo_brain_enable">Aktivera Spinn Brain</string>
     <string name="echo_brain_enable_desc">Lägg automatiskt till AI-rekommendationer utifrån dina lyssningsvanor</string>
     <string name="echo_brain_profile_statistics">Profilstatistik</string>
     <string name="echo_brain_learning_level">Inlärningsnivå</string>
@@ -423,9 +423,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz-skrobbling</string>
     <string name="listenbrainz_scrobbling_description">Skicka automatiskt dina lyssnade låtar till ListenBrainz</string>
     <string name="set_listenbrainz_token">Ange ListenBrainz-token</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Konfigurera extraktorinställningar</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Extraherar automatiskt konfigurationer för YouTube-uppspelning. Låst till aktivt läge.</string>
     <string name="force_update_cipher">Tvinga uppdatering av konfigurationer</string>
     <string name="force_update_cipher_desc">Ladda ned de senaste åsidosättningsmappningarna för extraktorn. Begränsat till 3 uppdateringar per dag.</string>

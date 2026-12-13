@@ -406,8 +406,6 @@ class MainActivity : ComponentActivity() {
     window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
     WindowCompat.setDecorFitsSystemWindows(window, false)
 
-    listenTogetherManager.initialize()
-
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
       val locale =
         dataStore[AppLanguageKey]
@@ -451,56 +449,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    lifecycleScope.launch(Dispatchers.IO) {
-      val aiRecommendationsEnabled =
-        dataStore.data.map { it[AiRecommendationsKey] ?: false }.first()
-      if (aiRecommendationsEnabled) {
-        val lastUpdate = dataStore.data.map { it[LastAiRecommendationUpdateDayKey] ?: 0L }.first()
-        val currentDay = System.currentTimeMillis() / (1000 * 60 * 60 * 24)
-        if (lastUpdate != currentDay) {
-          dataStore.edit { it[LastAiRecommendationUpdateDayKey] = currentDay }
-          AiRecommendationHelper.generateRecommendations(this@MainActivity)
-        }
-      }
-
-      dataStore.data
-        .map {
-          (try {
-            it[AiRecommendationsKey]
-          } catch (e: Exception) {
-            null
-          }) ?: false
-        }
-        .distinctUntilChanged()
-        .collectLatest { enabled ->
-          try {
-            val workManager = androidx.work.WorkManager.getInstance(this@MainActivity)
-            if (enabled) {
-              val request =
-                androidx.work
-                  .PeriodicWorkRequestBuilder<echo.music.iad1tya.ai.AiRecommendationWorker>(
-                    1,
-                    java.util.concurrent.TimeUnit.DAYS,
-                  )
-                  .setConstraints(
-                    androidx.work.Constraints.Builder()
-                      .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                      .build(),
-                  )
-                  .build()
-              workManager.enqueueUniquePeriodicWork(
-                "AiRecommendationWorker",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                request,
-              )
-            } else {
-              workManager.cancelUniqueWork("AiRecommendationWorker")
-            }
-          } catch (e: Exception) {
-            Timber.e(e, "Failed to update AiRecommendationWorker schedule")
-          }
-        }
-    }
 
     setContent {
       echomusicApp(
@@ -559,112 +507,12 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      if (lastSeenVersion.isEmpty()) {
-        // Fresh install, not an update — nothing "new" to show, so mark this
-        // version seen right away rather than waiting on a dialog dismissal.
+      if (lastSeenVersion != currentVersion) {
         echo.music.iad1tya.echomusic.updater.saveLastSeenChangelogVersion(context, currentVersion)
-      } else if (lastSeenVersion != currentVersion) {
-        // Only mark the version seen once its changelog is actually shown (see
-        // onDismiss below) — if the fetch fails here, retry on the next launch
-        // instead of losing that version's release notes forever.
-        whatsNewInfo = echo.music.iad1tya.echomusic.updater.fetchChangelogForVersion(currentVersion)
       }
     }
 
-    LaunchedEffect(Unit) {
-      val prefs = context.dataStore.data.first()
 
-      if (getAutoUpdateCheckSetting(context)) {
-
-        delay(2000L)
-        checkForUpdate(
-          context = context,
-          onSuccess = { latestVersion, isAvailable, changelog, _, _, description, _, _ ->
-            val currentVersion = BuildConfig.VERSION_NAME
-            Log.d(
-              "UpdateCheck",
-              "Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable",
-            )
-            saveUpdateAvailableState(context, isAvailable)
-
-            if (isAvailable) {
-              availableUpdateVersion = latestVersion
-              availableUpdateChangelog = changelog
-              availableUpdateDescription = description
-              showUpdateDialog = true
-            }
-
-            if (isAvailable && getUpdateNotificationsSetting(context)) {
-              Log.d("UpdateCheck", "Posting update notification for $latestVersion")
-              UpdateNotificationHelper.showUpdateNotification(context, latestVersion)
-            }
-          },
-          onError = { Log.e("UpdateCheck", "Startup check failed") },
-        )
-      }
-    }
-
-    val HasShownBirthdayNotificationKey = remember {
-      androidx.datastore.preferences.core.booleanPreferencesKey("has_shown_birthday_notification")
-    }
-    LaunchedEffect(Unit) {
-      val today = java.time.LocalDate.now()
-      if (today.month == java.time.Month.OCTOBER && today.dayOfMonth == 14) {
-        val prefs = context.dataStore.data.first()
-        val hasShown = prefs[HasShownBirthdayNotificationKey] ?: false
-        if (!hasShown) {
-          if (
-            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
-              androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-              ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-          ) {
-
-            val channelId = "birthday_channel"
-            val notificationManager =
-              context.getSystemService(android.app.NotificationManager::class.java)
-
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-              val channel =
-                android.app.NotificationChannel(
-                  channelId,
-                  "Birthday",
-                  android.app.NotificationManager.IMPORTANCE_HIGH,
-                )
-              notificationManager.createNotificationChannel(channel)
-            }
-
-            val bitmap =
-              android.graphics.BitmapFactory.decodeResource(
-                context.resources,
-                R.drawable.birthday_image,
-              )
-
-            val notification =
-              androidx.core.app.NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.drawable.echomusicnotification) // Use correct transparent echo icon
-                .setContentTitle("Happy Birthday Aditya!")
-                .setContentText("Today is the developer's birthday!")
-                .setLargeIcon(bitmap)
-                .setStyle(
-                  androidx.core.app.NotificationCompat.BigPictureStyle()
-                    .bigPicture(bitmap)
-                    .bigLargeIcon(null as android.graphics.Bitmap?),
-                )
-                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .build()
-
-            notificationManager.notify(1014, notification)
-
-            context.dataStore.edit { preferences ->
-              preferences[HasShownBirthdayNotificationKey] = true
-            }
-          }
-        }
-      }
-    }
 
     LaunchedEffect(enableHighRefreshRate) {
       val window = this@MainActivity.window
@@ -705,7 +553,7 @@ class MainActivity : ComponentActivity() {
 
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme }
-    val isMonochrome by rememberPreference(IsMonochromeThemeKey, defaultValue = false)
+    val isMonochrome = false
 
     val (selectedThemeColorInt) =
       rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
@@ -930,7 +778,7 @@ class MainActivity : ComponentActivity() {
             label = "navBarHeight",
           )
 
-        val (useFloatingNavBar) = rememberPreference(UseFloatingNavBarKey, defaultValue = false)
+        val useFloatingNavBar = true
         val (collapseNavBarOnScroll) =
           rememberPreference(CollapseNavBarOnScrollKey, defaultValue = true)
         val floatingNavBarScrollConnection =
@@ -1194,7 +1042,7 @@ class MainActivity : ComponentActivity() {
 
         val currentTitle =
           when (navBackStackEntry?.destination?.route) {
-            Screens.Home.route -> "Echo Music"
+            Screens.Home.route -> "Spinn"
             Screens.Search.route -> stringResource(R.string.search)
             Screens.Library.route -> stringResource(R.string.filter_library)
             Screens.ListenTogether.route -> stringResource(R.string.together)
@@ -1301,16 +1149,8 @@ class MainActivity : ComponentActivity() {
 
         val expandPlayer =
           remember(playerBottomSheetState) { { playerBottomSheetState.expandSoft() } }
-        val (lanSyncEnabled) =
-          rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
         val lanSyncManager =
           remember(context) { echo.music.iad1tya.lansync.LanSyncManager.getInstance(context) }
-        LaunchedEffect(playerConnection) {
-          lanSyncManager.attachPlayerConnection(playerConnection)
-        }
-        LaunchedEffect(lanSyncEnabled) {
-          if (lanSyncEnabled) lanSyncManager.start() else lanSyncManager.stop()
-        }
 
         CompositionLocalProvider(
           LocalHapticFeedback provides customHapticFeedback,
@@ -1362,16 +1202,6 @@ class MainActivity : ComponentActivity() {
                           painter = painterResource(R.drawable.stats),
                           contentDescription = stringResource(R.string.stats),
                         )
-                      }
-                      if (listenTogetherInTopBar) {
-                        IconButton(
-                          onClick = { navController.navigate("listen_together_from_topbar") },
-                        ) {
-                          Icon(
-                            painter = painterResource(R.drawable.group_outlined),
-                            contentDescription = stringResource(R.string.together),
-                          )
-                        }
                       }
                       IconButton(onClick = { showSettingDialoge = true }) {
                         val profileRingTransition =
@@ -1612,11 +1442,6 @@ class MainActivity : ComponentActivity() {
                         shuffleContentDescription = stringResource(R.string.shuffle),
                         onMusicRecognitionClick = onMusicRecognitionClick,
                         musicRecognitionContentDescription = stringResource(R.string.recognition),
-                        onAiHubClick = {
-                          navController.navigate("settings/ai") { launchSingleTop = true }
-                        },
-                        aiHubIconRes = R.drawable.ai_pfp,
-                        aiHubContentDescription = stringResource(R.string.ai_lyrics_translation),
                         onWrappedClick = {
                           navController.navigate("wrapped") { launchSingleTop = true }
                         },
@@ -1770,11 +1595,6 @@ class MainActivity : ComponentActivity() {
                   shuffleEnabled = shuffleEnabled,
                   shuffleIconRes = R.drawable.shuffle,
                   shuffleContentDescription = stringResource(R.string.shuffle),
-                  onAiHubClick = {
-                    navController.navigate("settings/ai") { launchSingleTop = true }
-                  },
-                  aiHubIconRes = R.drawable.ai_pfp,
-                  aiHubContentDescription = stringResource(R.string.ai_lyrics_translation),
                 )
               }
               Box(Modifier.weight(1f)) {
@@ -1905,7 +1725,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                 ) {
                   Text(
-                    "Enter the 6-digit Echo Connect code shown on ${pairReq.peer.name} to bind devices and sync.",
+                    "Enter the 6-digit Spinn Connect code shown on ${pairReq.peer.name} to bind devices and sync.",
                   )
                   androidx.compose.material3.OutlinedTextField(
                     value = codeInput,
@@ -2097,19 +1917,6 @@ class MainActivity : ComponentActivity() {
     intent.data = null
     intent.removeExtra(Intent.EXTRA_TEXT)
     val coroutineScope = lifecycle.coroutineScope
-
-    val listenCode =
-      uri.getQueryParameter("code")
-        ?: uri.getQueryParameter("room")
-        ?: uri.pathSegments.getOrNull(1)
-    val isListenLink =
-      uri.pathSegments.firstOrNull() == "listen" ||
-        uri.host?.equals("listen", ignoreCase = true) == true
-    if (!listenCode.isNullOrBlank() && isListenLink) {
-      val username = dataStore.get(ListenTogetherUsernameKey, "").ifBlank { "Guest" }
-      listenTogetherManager.joinRoom(listenCode, username)
-      return
-    }
 
     when (val path = uri.pathSegments.firstOrNull()) {
       "playlist" -> {

@@ -390,7 +390,7 @@
     <string name="listen_together_smart_resync">स्मार्ट नेटवर्क रीसिंक</string>
     <string name="listen_together_smart_resync_desc">कनेक्शन टूटने के बाद स्वचालित रूप से होस्ट के साथ तालमेल बिठाएँ</string>
     <string name="spotify_import_title">Spotify से आयात करें</string>
-    <string name="spotify_import_desc">Spotify कनेक्ट करें, प्लेलिस्ट चुनें, और उन्हें स्थानीय Echo Music प्लेलिस्ट में मिरर करें।</string>
+    <string name="spotify_import_desc">Spotify कनेक्ट करें, प्लेलिस्ट चुनें, और उन्हें स्थानीय Spinn प्लेलिस्ट में मिरर करें।</string>
     <string name="spotify_connect">Spotify कनेक्ट करें</string>
     <string name="spotify_refresh">Spotify लाइब्रेरी रीफ़्रेश करें</string>
     <string name="spotify_select_sources">Spotify प्लेलिस्ट चुनें</string>
@@ -434,15 +434,15 @@
     <string name="recognition_notification_processing">पहचान हो रही है…</string>
     <string name="recognition_notification_no_match">कोई मिलान नहीं मिला</string>
     <string name="recognition_notification_failed">पहचान विफल</string>
-    <string name="listen_on_echo_music">Echo Music पर सुनें</string>
+    <string name="listen_on_echo_music">Spinn पर सुनें</string>
     <string name="qs_tile_music_recognizer">संगीत पहचानें</string>
     <string name="listenbrainz_scrobbling">ListenBrainz स्क्रोब्लिंग</string>
     <string name="listenbrainz_scrobbling_description">अपने सुने गए ट्रैक स्वचालित रूप से ListenBrainz पर सबमिट करें</string>
     <string name="export_directory_unavailable">इस डिवाइस पर निर्यात निर्देशिका तक पहुँचने में असमर्थ। कृपया मैन्युअल रूप से एक सेट करें।</string>
     <string name="set_listenbrainz_token">ListenBrainz टोकन सेट करें</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">एक्सट्रैक्टर सेटिंग्स कॉन्फ़िगर करें</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">YouTube प्लेबैक कॉन्फ़िगरेशन स्वचालित रूप से निकालता है। सक्रिय पर लॉक।</string>
     <string name="force_update_cipher">कॉन्फ़िगरेशन अपडेट करने के लिए बाध्य करें</string>
     <string name="force_update_cipher_desc">नवीनतम एक्सट्रैक्टर ओवरराइड मैपिंग डाउनलोड करें। प्रति दिन 3 अपडेट तक सीमित।</string>

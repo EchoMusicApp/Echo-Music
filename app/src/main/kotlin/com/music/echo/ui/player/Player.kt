@@ -314,8 +314,7 @@ fun BottomSheetPlayer(
   val bottomSheetPageState = LocalBottomSheetPageState.current
   val playerConnection = LocalPlayerConnection.current ?: return
 
-  val (useNewPlayerDesign, onUseNewPlayerDesignChange) =
-    rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
+  val useNewPlayerDesign = false
   val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
   val showCodecOnPlayer by
     rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, false)
@@ -346,11 +345,7 @@ fun BottomSheetPlayer(
     } == true
   val isLocalMedia = mediaMetadata?.id?.isLocalMediaId() == true
 
-  val playerBackgroundPref by
-    rememberEnumPreference(
-      key = PlayerBackgroundStyleKey,
-      defaultValue = PlayerBackgroundStyle.GRADIENT,
-    )
+  val playerBackgroundPref = PlayerBackgroundStyle.APPLE_MUSIC
   val playerBackground = playerBackgroundPref
   val playerButtonsStyle by
     rememberEnumPreference(key = PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.DEFAULT)

@@ -89,24 +89,6 @@ fun LocalPlaylistMenu(
       ),
     )
 
-    if (playlist.playlist.isEditable) {
-      add(
-        Material3MenuItemData(
-          title = { Text(stringResource(R.string.modify_with_ai)) },
-          description = { Text(stringResource(R.string.modify_with_ai_desc)) },
-          icon = {
-            Icon(
-              painter = painterResource(R.drawable.edit), // Or another icon
-              contentDescription = null,
-            )
-          },
-          onClick = {
-            onModifyWithAi()
-            onDismiss()
-          },
-        ),
-      )
-    }
 
     add(
       Material3MenuItemData(

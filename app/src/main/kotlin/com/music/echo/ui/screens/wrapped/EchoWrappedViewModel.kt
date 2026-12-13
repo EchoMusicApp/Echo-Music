@@ -704,7 +704,7 @@ internal constructor(
             else "$pct% shift vs ${timeMachineYears.dropLast(1).last().year}"
           }
           timeMachineYears.size <= 1 -> "Year One · Origin Chapter"
-          else -> "${timeMachineYears.size} years on Echo"
+          else -> "${timeMachineYears.size} years on Spinn"
         }
       val timeMachine =
         TimeMachineSummary(
@@ -766,7 +766,7 @@ internal constructor(
             if (topArtist != null) {
               "Thank you for spinning ${topArtist.title} for ${topArtistEntry?.minutesListened ?: 0} minutes this year — every late-night queue and full-volume chorus meant everything."
             } else {
-              "Thank you for pressing play on Echo Music every day this year."
+              "Thank you for pressing play on Spinn every day this year."
             },
           runnerUpArtistNames = topArtists.drop(1).take(3).map { it.title },
           topPodcastShowName = topPod?.showName,
@@ -776,7 +776,7 @@ internal constructor(
             if (topPod != null) {
               "\"Thanks for tuning into ${topPod.showName} (${totalPodcastMinutes}m tracked episode progress) — see you on the next episode.\""
             } else {
-              "Ready for deeper stories next year? Explore podcast shows inside Echo Music whenever you want a break between tracks."
+              "Ready for deeper stories next year? Explore podcast shows inside Spinn whenever you want a break between tracks."
             },
         )
 

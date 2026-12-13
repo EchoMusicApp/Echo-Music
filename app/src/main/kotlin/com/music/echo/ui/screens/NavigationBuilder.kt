@@ -634,6 +634,10 @@ fun NavGraphBuilder.navigationBuilder(
   composable("settings/changelog") { ChangelogScreen(navController, scrollBehavior) }
   composable("settings/commits") { CommitScreen(navController, scrollBehavior) }
   composable("generate") { GenerateScreen(navController) }
+  composable("spinn/study") { echo.music.iad1tya.spinn.StudyScreen(navController) }
+  composable("spinn/alarm") { echo.music.iad1tya.spinn.AlarmScreen(navController) }
+  composable("spinn/drive") { echo.music.iad1tya.spinn.DriveScreen(navController) }
+  composable("spinn/shake") { echo.music.iad1tya.spinn.ShakeScreen(navController) }
 
   composable("settings/navidrome_login") {
     val context = androidx.compose.ui.platform.LocalContext.current

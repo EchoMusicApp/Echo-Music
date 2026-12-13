@@ -352,7 +352,7 @@
     <string name="listen_together_smart_resync">סנכרון מחדש חכם של הרשת</string>
     <string name="listen_together_smart_resync_desc">התעדכן אוטומטית עם המארח לאחר ניתוק חיבור</string>
     <string name="spotify_import_title">ייבא מספוטיפיי</string>
-    <string name="spotify_import_desc">חבר את Spotify, בחר פלייליסטים ושקף אותם לפלייליסטים מקומיים של Echo Music.</string>
+    <string name="spotify_import_desc">חבר את Spotify, בחר פלייליסטים ושקף אותם לפלייליסטים מקומיים של Spinn.</string>
     <string name="spotify_connect">חבר את Spotify</string>
     <string name="spotify_refresh">רענן את ספריית Spotify</string>
     <string name="spotify_select_sources">בחר פלייליסטים של Spotify</string>
@@ -412,10 +412,10 @@
     <string name="recognition_notification_processing">מתבצע זיהוי…</string>
     <string name="recognition_notification_no_match">לא נמצאה התאמה</string>
     <string name="recognition_notification_failed">הזיהוי נכשל</string>
-    <string name="listen_on_echo_music">האזנה ב-Echo Music</string>
+    <string name="listen_on_echo_music">האזנה ב-Spinn</string>
     <string name="qs_tile_music_recognizer">זיהוי מוזיקה</string>
-    <string name="echo_brain_beta">Echo Brain (בטא)</string>
-    <string name="echo_brain_enable">הפעלת Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (בטא)</string>
+    <string name="echo_brain_enable">הפעלת Spinn Brain</string>
     <string name="echo_brain_enable_desc">הוספה אוטומטית של המלצות בינה מלאכותית לפי הרגלי ההאזנה שלך</string>
     <string name="echo_brain_profile_statistics">סטטיסטיקות הפרופיל</string>
     <string name="echo_brain_learning_level">רמת הלמידה</string>
@@ -442,9 +442,9 @@
     <string name="listenbrainz_scrobbling">סקרובלינג של ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">שליחה אוטומטית של הרצועות שהאזנת להן אל ListenBrainz</string>
     <string name="set_listenbrainz_token">הגדרת אסימון ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">הגדרת אפשרויות המחלץ</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">חילוץ אוטומטי של תצורות ההפעלה של YouTube. האפשרות נעולה במצב פעיל.</string>
     <string name="force_update_cipher">אילוץ עדכון התצורות</string>
     <string name="force_update_cipher_desc">הורדת מיפויי העקיפה העדכניים ביותר של המחלץ. מוגבל ל-3 עדכונים ביום.</string>

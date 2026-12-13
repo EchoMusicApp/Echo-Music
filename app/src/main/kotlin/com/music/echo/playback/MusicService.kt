@@ -880,18 +880,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     scrobbleManager = ScrobbleManager(scope)
 
-    scope.launch {
-      dataStore.data
-        .map {
-          (try {
-            it[EnableLastFMScrobblingKey]
-          } catch (e: Exception) {
-            null
-          }) ?: false
+    shakeToSkip =
+      echo.music.iad1tya.spinn.ShakeToSkip(this) {
+          if (playerInitialized.value && player.isPlaying) player.seekToNext()
         }
-        .distinctUntilChanged()
-        .collect { scrobbleManager?.enableScrobbling = it }
-    }
+        .also { it.start() }
+
     scope.launch {
       dataStore.data
         .map {
@@ -1107,16 +1101,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
 
-    scope.launch {
-      dataStore.data
-        .map {
-          val listenBrainz = it[echo.music.iad1tya.constants.ListenBrainzEnabledKey] ?: false
-          val dataSaver = it[echo.music.iad1tya.constants.DataSaverEnabledKey] ?: false
-          if (dataSaver) false else listenBrainz
-        }
-        .distinctUntilChanged()
-        .collect { listenBrainzEnabled = it }
-    }
 
     scope.launch {
       dataStore.data
@@ -4818,57 +4802,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return runBlocking(Dispatchers.IO) { database.song(mediaId).firstOrNull() }
   }
 
-  private fun ensurePresenceManager() {
-    if (DiscordPresenceManager.lastRpcStartTime != null && lastPresenceToken != null) {
-      if (
-        dataStore.get(EnableDiscordRPCKey, true) && dataStore.get(DiscordTokenKey, "").isNotBlank()
-      ) {
-        DiscordPresenceManager.restart()
-      }
-      return
-    }
-
-    scope.launch {
-      if (!dataStore.get(EnableDiscordRPCKey, true)) {
-        if (DiscordPresenceManager.lastRpcStartTime != null) {
-          try {
-            DiscordPresenceManager.stop()
-          } catch (_: Exception) {}
-          lastPresenceToken = null
-        }
-        return@launch
-      }
-
-      val key = dataStore.get(DiscordTokenKey, "")
-      if (key.isBlank()) {
-        if (DiscordPresenceManager.lastRpcStartTime != null) {
-          try {
-            DiscordPresenceManager.stop()
-          } catch (_: Exception) {}
-          lastPresenceToken = null
-        }
-        return@launch
-      }
-
-      if (DiscordPresenceManager.lastRpcStartTime != null && lastPresenceToken == key) {
-        return@launch
-      }
-
-      try {
-        DiscordPresenceManager.stop()
-        DiscordPresenceManager.start(
-          context = this@MusicService,
-          token = key,
-          songProvider = { currentPresenceSong() },
-          positionProvider = { player.currentPosition },
-          isPausedProvider = { !player.isPlaying },
-        )
-        lastPresenceToken = key
-      } catch (ex: Exception) {
-        Timber.tag(TAG).e(ex, "Failed to start presence manager")
-      }
-    }
-  }
+  // Discord presence is not part of Spinn.
+  private fun ensurePresenceManager() = Unit
 
   private fun createDataSourceFactory(): DataSource.Factory {
     return ResolvingDataSource.Factory(DefaultDataSource.Factory(this, createCacheDataSource())) {
@@ -5607,7 +5542,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  private var shakeToSkip: echo.music.iad1tya.spinn.ShakeToSkip? = null
+
   override fun onDestroy() {
+    shakeToSkip?.release()
     isRunning = false
     instanceRef = null
     savePodcastPosition()

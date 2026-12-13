@@ -363,7 +363,7 @@
     <string name="listen_together_smart_resync">Умная повторная синхронизация сети</string>
     <string name="listen_together_smart_resync_desc">Автоматически подстраиваться под ведущего после обрыва соединения</string>
     <string name="spotify_import_title">Импорт из Spotify</string>
-    <string name="spotify_import_desc">Подключите Spotify, выберите плейлисты и зеркально отразите их в локальных плейлистах Echo Music.</string>
+    <string name="spotify_import_desc">Подключите Spotify, выберите плейлисты и зеркально отразите их в локальных плейлистах Spinn.</string>
     <string name="spotify_connect">Подключить Spotify</string>
     <string name="spotify_refresh">Обновить библиотеку Spotify</string>
     <string name="spotify_select_sources">Выбрать плейлисты Spotify</string>
@@ -423,10 +423,10 @@
     <string name="recognition_notification_processing">Определяю…</string>
     <string name="recognition_notification_no_match">Нет совпадений</string>
     <string name="recognition_notification_failed">Ошибка распознавания</string>
-    <string name="listen_on_echo_music">Слушать в Echo Music</string>
+    <string name="listen_on_echo_music">Слушать в Spinn</string>
     <string name="qs_tile_music_recognizer">Распознать музыку</string>
-    <string name="echo_brain_beta">Echo Brain (Бета)</string>
-    <string name="echo_brain_enable">Включить Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Бета)</string>
+    <string name="echo_brain_enable">Включить Spinn Brain</string>
     <string name="echo_brain_enable_desc">Автоматически добавлять рекомендации ИИ на основе ваших привычек прослушивания</string>
     <string name="echo_brain_profile_statistics">Статистика профиля</string>
     <string name="echo_brain_learning_level">Уровень обучения</string>
@@ -453,9 +453,9 @@
     <string name="listenbrainz_scrobbling">Скробблинг через ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Автоматическая отправка прослушанных треков в ListenBrainz</string>
     <string name="set_listenbrainz_token">Установить токен ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Настройка параметров извлекателя</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Автоматически извлекает конфигурации воспроизведения YouTube. Заблокировано для активного состояния.</string>
     <string name="force_update_cipher">Принудительное обновление конфигураций</string>
     <string name="force_update_cipher_desc">Загрузить последние сопоставления переопределений извлекателя. Ограничение: 3 обновления в день.</string>

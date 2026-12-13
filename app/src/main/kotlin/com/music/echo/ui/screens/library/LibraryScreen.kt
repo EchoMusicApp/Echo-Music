@@ -77,21 +77,15 @@ private enum class LibrarySourceTab {
 @Composable
 fun LibraryScreen(navController: NavController) {
   var filterType by rememberEnumPreference(ChipSortTypeKey, LibraryFilter.LIBRARY)
-  var selectedSourceTab by rememberSaveable {
-    mutableStateOf(
-      if (filterType == LibraryFilter.SPOTIFY) LibrarySourceTab.SPOTIFY
-      else LibrarySourceTab.IN_APP,
-    )
-  }
+  var selectedSourceTab by rememberSaveable { mutableStateOf(LibrarySourceTab.IN_APP) }
   val coroutineScope = rememberCoroutineScope()
   val pagerState =
-    rememberPagerState(initialPage = selectedSourceTab.ordinal) { LibrarySourceTab.entries.size }
+    rememberPagerState(initialPage = 0) { 1 }
   val effectiveFilter =
     if (filterType == LibraryFilter.SPOTIFY) LibraryFilter.LIBRARY else filterType
 
   LaunchedEffect(filterType) {
-    if (filterType == LibraryFilter.SPOTIFY) {
-      selectedSourceTab = LibrarySourceTab.SPOTIFY
+    if (filterType == LibraryFilter.SPOTIFY || filterType == LibraryFilter.PODCASTS) {
       filterType = LibraryFilter.LIBRARY
     }
   }
@@ -146,7 +140,6 @@ fun LibraryScreen(navController: NavController) {
               LibraryFilter.SONGS to stringResource(R.string.filter_songs),
               LibraryFilter.ALBUMS to stringResource(R.string.filter_albums),
               LibraryFilter.ARTISTS to stringResource(R.string.filter_artists),
-              LibraryFilter.PODCASTS to stringResource(R.string.filter_podcasts),
               LibraryFilter.LOCAL to stringResource(R.string.filter_local),
             ),
           currentValue =
@@ -180,16 +173,6 @@ fun LibraryScreen(navController: NavController) {
       Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         filterContent()
 
-        LibrarySourceTabs(
-          selectedTab = selectedSourceTab,
-          indicatorFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction,
-          onSelectTab = { tab ->
-            selectedSourceTab = tab
-            if (pagerState.currentPage != tab.ordinal) {
-              coroutineScope.launch { pagerState.animateScrollToPage(tab.ordinal) }
-            }
-          },
-        )
       }
     }
 
@@ -345,14 +328,6 @@ fun LibraryScreen(navController: NavController) {
     ) {
       Column(modifier = Modifier.padding(bottom = 24.dp)) {
         androidx.compose.material3.ListItem(
-          headlineContent = { Text(stringResource(R.string.import_from_spotify)) },
-          modifier =
-            Modifier.clickable {
-              showImportMenu = false
-              navController.navigate("settings/spotify_import")
-            },
-        )
-        androidx.compose.material3.ListItem(
           headlineContent = { Text(stringResource(R.string.import_from_youtube_music)) },
           modifier =
             Modifier.clickable {
@@ -437,27 +412,6 @@ fun LibraryScreen(navController: NavController) {
           )
         }
 
-        androidx.compose.material3.Surface(
-          shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHighest,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          echo.music.iad1tya.ui.component.PreferenceEntry(
-            icon = {
-              androidx.compose.foundation.Image(
-                painter = painterResource(R.drawable.ai_pfp),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape),
-              )
-            },
-            title = { Text(stringResource(R.string.create_playlist_with_ai)) },
-            description = "AI-powered playlist generation",
-            onClick = {
-              showCreatePlaylistOptionsDialog = false
-              showAiPlaylistDialog = true
-            },
-          )
-        }
       }
     }
   }

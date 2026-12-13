@@ -382,7 +382,7 @@
     <string name="listen_together_smart_resync">إعادة مزامنة الشبكة الذكية</string>
     <string name="listen_together_smart_resync_desc">مزامنة التشغيل تلقائيًا مع المضيف بعد انقطاع الاتصال</string>
     <string name="spotify_import_title">الاستيراد من Spotify</string>
-    <string name="spotify_import_desc">اربط Spotify واختر قوائم التشغيل، ثم انسخها إلى قوائم تشغيل Echo Music المحلية.</string>
+    <string name="spotify_import_desc">اربط Spotify واختر قوائم التشغيل، ثم انسخها إلى قوائم تشغيل Spinn المحلية.</string>
     <string name="spotify_connect">ربط Spotify</string>
     <string name="spotify_refresh">تحديث مكتبة Spotify</string>
     <string name="spotify_select_sources">اختيار قوائم تشغيل Spotify</string>
@@ -442,10 +442,10 @@
     <string name="recognition_notification_processing">جارٍ التعرف…</string>
     <string name="recognition_notification_no_match">لم يتم العثور على تطابق</string>
     <string name="recognition_notification_failed">فشل التعرف</string>
-    <string name="listen_on_echo_music">الاستماع على Echo Music</string>
+    <string name="listen_on_echo_music">الاستماع على Spinn</string>
     <string name="qs_tile_music_recognizer">التعرف على الموسيقى</string>
-    <string name="echo_brain_beta">Echo Brain (تجريبي)</string>
-    <string name="echo_brain_enable">تفعيل Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (تجريبي)</string>
+    <string name="echo_brain_enable">تفعيل Spinn Brain</string>
     <string name="echo_brain_enable_desc">إضافة توصيات الذكاء الاصطناعي تلقائيًا استنادًا إلى عادات استماعك</string>
     <string name="echo_brain_profile_statistics">إحصائيات الملف الشخصي</string>
     <string name="echo_brain_learning_level">مستوى التعلم</string>
@@ -472,9 +472,9 @@
     <string name="listenbrainz_scrobbling">تسجيل الاستماع في ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">إرسال المقاطع التي استمعت إليها تلقائيًا إلى ListenBrainz</string>
     <string name="set_listenbrainz_token">تعيين رمز ListenBrainz</string>
-    <string name="youtube_decryption_settings">مستخرج Echo</string>
+    <string name="youtube_decryption_settings">مستخرج Spinn</string>
     <string name="youtube_decryption_desc">تهيئة إعدادات المستخرج</string>
-    <string name="youtube_decryption_support">مستخرج Echo</string>
+    <string name="youtube_decryption_support">مستخرج Spinn</string>
     <string name="youtube_decryption_support_desc">يستخرج إعدادات تشغيل YouTube تلقائيًا. هذا الخيار مثبت على وضع التفعيل.</string>
     <string name="force_update_cipher">فرض تحديث الإعدادات</string>
     <string name="force_update_cipher_desc">تنزيل أحدث تعيينات التجاوز للمستخرج. يقتصر على ثلاثة تحديثات يوميًا.</string>

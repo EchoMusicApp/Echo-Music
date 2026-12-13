@@ -332,7 +332,7 @@
     <string name="listen_together_smart_resync">智能网络重新同步</string>
     <string name="listen_together_smart_resync_desc">连接断开后自动与主机同步</string>
     <string name="spotify_import_title">从 Spotify 导入</string>
-    <string name="spotify_import_desc">连接 Spotify，选择播放列表，并将其镜像到本地 Echo Music 播放列表。</string>
+    <string name="spotify_import_desc">连接 Spotify，选择播放列表，并将其镜像到本地 Spinn 播放列表。</string>
     <string name="spotify_connect">连接 Spotify</string>
     <string name="spotify_refresh">刷新 Spotify 媒体库</string>
     <string name="spotify_select_sources">选择 Spotify 播放列表</string>
@@ -392,10 +392,10 @@
     <string name="recognition_notification_processing">正在识别…</string>
     <string name="recognition_notification_no_match">未找到匹配项</string>
     <string name="recognition_notification_failed">识别失败</string>
-    <string name="listen_on_echo_music">在 Echo Music 中收听</string>
+    <string name="listen_on_echo_music">在 Spinn 中收听</string>
     <string name="qs_tile_music_recognizer">识别音乐</string>
-    <string name="echo_brain_beta">Echo Brain（测试版）</string>
-    <string name="echo_brain_enable">启用 Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain（测试版）</string>
+    <string name="echo_brain_enable">启用 Spinn Brain</string>
     <string name="echo_brain_enable_desc">根据你的收听习惯自动加入 AI 推荐</string>
     <string name="echo_brain_profile_statistics">配置文件统计</string>
     <string name="echo_brain_learning_level">学习等级</string>
@@ -422,9 +422,9 @@
     <string name="listenbrainz_scrobbling">ListenBrainz 收听记录同步</string>
     <string name="listenbrainz_scrobbling_description">自动将你收听过的曲目提交到 ListenBrainz</string>
     <string name="set_listenbrainz_token">设置 ListenBrainz 令牌</string>
-    <string name="youtube_decryption_settings">Echo 提取器</string>
+    <string name="youtube_decryption_settings">Spinn 提取器</string>
     <string name="youtube_decryption_desc">配置提取器设置</string>
-    <string name="youtube_decryption_support">Echo 提取器</string>
+    <string name="youtube_decryption_support">Spinn 提取器</string>
     <string name="youtube_decryption_support_desc">自动提取 YouTube 播放配置。固定为启用状态。</string>
     <string name="force_update_cipher">强制更新配置</string>
     <string name="force_update_cipher_desc">下载最新的提取器覆盖映射。每天最多更新 3 次。</string>

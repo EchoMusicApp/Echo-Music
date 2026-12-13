@@ -1,12 +1,9 @@
 package echo.music.iad1tya.ui.theme
 
 import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -15,7 +12,6 @@ import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
@@ -27,7 +23,7 @@ import echo.music.iad1tya.constants.AppFont
 import echo.music.iad1tya.constants.SelectedFontKey
 import echo.music.iad1tya.utils.rememberPreference
 
-val DefaultThemeColor = Color(0xFFED5564)
+val DefaultThemeColor = Color(0xFFFA2D48) // Apple Music red
 
 @Composable
 fun echomusicTheme(
@@ -37,60 +33,26 @@ fun echomusicTheme(
   themeColor: Color = DefaultThemeColor,
   content: @Composable () -> Unit,
 ) {
-  val context = LocalContext.current
   val selectedFontValue by rememberPreference(SelectedFontKey, AppFont.SYSTEM.value)
-  val customFontPathValue by rememberPreference(echo.music.iad1tya.constants.CustomFontPathKey, "")
 
   val brandFont =
-    remember(selectedFontValue, customFontPathValue) {
+    remember(selectedFontValue) {
       when (AppFont.fromValue(selectedFontValue)) {
         AppFont.SYSTEM -> FontFamily.Default
-        AppFont.GOOGLE_SANS -> GoogleSansFontFamily
-        AppFont.SANS_FLEX -> SansFlexFontFamily
-        AppFont.OUTFIT -> OutfitFontFamily
-        AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
-        AppFont.CUSTOM -> {
-          try {
-            if (customFontPathValue.isNotEmpty() && java.io.File(customFontPathValue).exists()) {
-              val typeface = android.graphics.Typeface.createFromFile(customFontPathValue)
-              FontFamily(androidx.compose.ui.text.font.Typeface(typeface))
-            } else {
-              FontFamily.Default
-            }
-          } catch (e: Exception) {
-            FontFamily.Default
-          }
-        }
+        AppFont.SERIF -> FontFamily.Serif
       }
     }
 
-  val useSystemDynamicColor =
-    !isMonochrome &&
-      (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-
   val baseColorScheme =
-    if (isMonochrome) {
-      val dynamicMono =
-        rememberDynamicColorScheme(
-          seedColor = Color(0xFF808080),
-          isDark = darkTheme,
-          specVersion = ColorSpec.SpecVersion.SPEC_2025,
-          style = PaletteStyle.Monochrome,
-        )
-      remember(dynamicMono) { dynamicMono.toGrayscaleColorScheme() }
-    } else if (useSystemDynamicColor) {
-      if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-      rememberDynamicColorScheme(
-        seedColor = themeColor,
-        isDark = darkTheme,
-        specVersion = ColorSpec.SpecVersion.SPEC_2025,
-        style = PaletteStyle.TonalSpot,
-      )
-    }
+    rememberDynamicColorScheme(
+      seedColor = themeColor,
+      isDark = darkTheme,
+      specVersion = ColorSpec.SpecVersion.SPEC_2025,
+      style = PaletteStyle.Vibrant,
+    )
 
   val colorScheme =
-    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome) {
+    remember(baseColorScheme, pureBlack, darkTheme) {
       if (darkTheme && pureBlack) {
         baseColorScheme.pureBlack(true)
       } else {

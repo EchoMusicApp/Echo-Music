@@ -1,8 +1,6 @@
 /** vivimusic Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
 package com.music.echo.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,15 +17,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -38,22 +33,11 @@ import com.music.echo.ui.components.AnimatedRadioButton
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AppFont
-import echo.music.iad1tya.constants.CustomFontPathKey
 import echo.music.iad1tya.constants.SelectedFontKey
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
-import echo.music.iad1tya.ui.theme.GoogleSansFontFamily
-import echo.music.iad1tya.ui.theme.OutfitFontFamily
-import echo.music.iad1tya.ui.theme.PlusJakartaSansFontFamily
-import echo.music.iad1tya.ui.theme.SansFlexFontFamily
-import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.rememberPreference
-import java.io.File
-import java.io.FileOutputStream
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,55 +48,11 @@ fun FontSelectionScreen(
   val selectedFontState = rememberPreference(SelectedFontKey, defaultValue = AppFont.SYSTEM.value)
   val selectedFont = selectedFontState.value
   val onSelectedFontChange: (String) -> Unit = { selectedFontState.value = it }
-  val context = LocalContext.current
-  val coroutineScope = rememberCoroutineScope()
-  val customFontPathState = rememberPreference(CustomFontPathKey, defaultValue = "")
-  val customFontPath = customFontPathState.value
-  val onCustomFontPathChange: (String) -> Unit = { customFontPathState.value = it }
-
-  val fontPickerLauncher =
-    rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri ->
-      uri?.let {
-        coroutineScope.launch {
-          withContext(Dispatchers.IO) {
-            try {
-              val inputStream = context.contentResolver.openInputStream(it)
-              val file = File(context.filesDir, "custom_font.ttf")
-              val outputStream = FileOutputStream(file)
-              inputStream?.copyTo(outputStream)
-              inputStream?.close()
-              outputStream.close()
-
-              onCustomFontPathChange(file.absolutePath)
-              onSelectedFontChange(AppFont.CUSTOM.value)
-            } catch (e: Exception) {
-              e.printStackTrace()
-            }
-          }
-        }
-      }
-    }
-
   val activeFontFamily =
-    remember(selectedFont, customFontPath) {
+    remember(selectedFont) {
       when (AppFont.fromValue(selectedFont)) {
         AppFont.SYSTEM -> FontFamily.Default
-        AppFont.GOOGLE_SANS -> GoogleSansFontFamily
-        AppFont.SANS_FLEX -> SansFlexFontFamily
-        AppFont.OUTFIT -> OutfitFontFamily
-        AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
-        AppFont.CUSTOM -> {
-          try {
-            if (customFontPath.isNotEmpty() && File(customFontPath).exists()) {
-              val typeface = android.graphics.Typeface.createFromFile(customFontPath)
-              FontFamily(androidx.compose.ui.text.font.Typeface(typeface))
-            } else {
-              FontFamily.Default
-            }
-          } catch (e: Exception) {
-            FontFamily.Default
-          }
-        }
+        AppFont.SERIF -> FontFamily.Serif
       }
     }
 
@@ -163,7 +103,7 @@ fun FontSelectionScreen(
 
         Text(
           text =
-            "Expressive typeface is applied to display, headlines, and titles. Body copy and labels remain in the system font for maximum readability.",
+            "The selected typeface is applied to display text, headlines and titles.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
         )
@@ -195,111 +135,13 @@ fun FontSelectionScreen(
             ),
             Material3SettingsItem(
               customIcon = {
-                AnimatedRadioButton(
-                  selected = selectedFont == AppFont.GOOGLE_SANS.value,
-                  onClick = null,
-                )
+                AnimatedRadioButton(selected = selectedFont == AppFont.SERIF.value, onClick = null)
               },
-              title = {
-                Text(
-                  text = stringResource(R.string.font_google_sans),
-                  fontFamily = GoogleSansFontFamily,
-                )
-              },
+              title = { Text(text = "Serif", fontFamily = FontFamily.Serif) },
               description = {
-                Text(
-                  text = stringResource(R.string.font_google_sans_desc),
-                  fontFamily = GoogleSansFontFamily,
-                )
+                Text(text = "Classic serif typeface", fontFamily = FontFamily.Serif)
               },
-              onClick = { onSelectedFontChange(AppFont.GOOGLE_SANS.value) },
-            ),
-            Material3SettingsItem(
-              customIcon = {
-                AnimatedRadioButton(
-                  selected = selectedFont == AppFont.SANS_FLEX.value,
-                  onClick = null,
-                )
-              },
-              title = {
-                Text(
-                  text = stringResource(R.string.font_sans_flex),
-                  fontFamily = SansFlexFontFamily,
-                )
-              },
-              description = {
-                Text(
-                  text = stringResource(R.string.font_sans_flex_desc),
-                  fontFamily = SansFlexFontFamily,
-                )
-              },
-              onClick = { onSelectedFontChange(AppFont.SANS_FLEX.value) },
-            ),
-            Material3SettingsItem(
-              customIcon = {
-                AnimatedRadioButton(selected = selectedFont == AppFont.OUTFIT.value, onClick = null)
-              },
-              title = {
-                Text(text = stringResource(R.string.font_outfit), fontFamily = OutfitFontFamily)
-              },
-              description = {
-                Text(
-                  text = stringResource(R.string.font_outfit_desc),
-                  fontFamily = OutfitFontFamily,
-                )
-              },
-              onClick = { onSelectedFontChange(AppFont.OUTFIT.value) },
-            ),
-            Material3SettingsItem(
-              customIcon = {
-                AnimatedRadioButton(
-                  selected = selectedFont == AppFont.PLUS_JAKARTA_SANS.value,
-                  onClick = null,
-                )
-              },
-              title = {
-                Text(
-                  text = stringResource(R.string.font_plus_jakarta_sans),
-                  fontFamily = PlusJakartaSansFontFamily,
-                )
-              },
-              description = {
-                Text(
-                  text = stringResource(R.string.font_plus_jakarta_sans_desc),
-                  fontFamily = PlusJakartaSansFontFamily,
-                )
-              },
-              onClick = { onSelectedFontChange(AppFont.PLUS_JAKARTA_SANS.value) },
-            ),
-            Material3SettingsItem(
-              customIcon = {
-                AnimatedRadioButton(selected = selectedFont == AppFont.CUSTOM.value, onClick = null)
-              },
-              title = {
-                Text(text = stringResource(R.string.font_custom), fontFamily = FontFamily.Default)
-              },
-              description = {
-                Text(
-                  text = stringResource(R.string.font_custom_desc),
-                  fontFamily = FontFamily.Default,
-                )
-              },
-              trailingContent = {
-                TextButton(onClick = { fontPickerLauncher.launchSafely("*/*", context) }) {
-                  Text(stringResource(R.string.import_custom_font))
-                }
-              },
-              onClick = {
-                if (selectedFont != AppFont.CUSTOM.value) {
-                  if (customFontPath.isNotEmpty() && File(customFontPath).exists()) {
-                    onSelectedFontChange(AppFont.CUSTOM.value)
-                  } else {
-                    fontPickerLauncher.launchSafely("*/*", context)
-                  }
-                } else {
-                  fontPickerLauncher.launchSafely("*/*", context)
-                }
-              },
+              onClick = { onSelectedFontChange(AppFont.SERIF.value) },
             ),
           ),
       )

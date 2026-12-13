@@ -353,7 +353,7 @@
     <string name="listen_together_smart_resync">Resincronizare inteligentă a rețelei</string>
     <string name="listen_together_smart_resync_desc">Prinde din urmă automat gazda după o cădere a conexiunii</string>
     <string name="spotify_import_title">Importă din Spotify</string>
-    <string name="spotify_import_desc">Conectează Spotify, alege playlisturile și oglindește-le în playlisturi locale Echo Music.</string>
+    <string name="spotify_import_desc">Conectează Spotify, alege playlisturile și oglindește-le în playlisturi locale Spinn.</string>
     <string name="spotify_connect">Conectează Spotify</string>
     <string name="spotify_refresh">Reîmprospătează biblioteca Spotify</string>
     <string name="spotify_select_sources">Selectează playlisturile Spotify</string>
@@ -413,10 +413,10 @@
     <string name="recognition_notification_processing">Se identifică…</string>
     <string name="recognition_notification_no_match">Nu s-a găsit nicio potrivire</string>
     <string name="recognition_notification_failed">Recunoașterea a eșuat</string>
-    <string name="listen_on_echo_music">Ascultă în Echo Music</string>
+    <string name="listen_on_echo_music">Ascultă în Spinn</string>
     <string name="qs_tile_music_recognizer">Recunoaște muzica</string>
-    <string name="echo_brain_beta">Echo Brain (Beta)</string>
-    <string name="echo_brain_enable">Activează Echo Brain</string>
+    <string name="echo_brain_beta">Spinn Brain (Beta)</string>
+    <string name="echo_brain_enable">Activează Spinn Brain</string>
     <string name="echo_brain_enable_desc">Inserează automat recomandări generate de IA pe baza obiceiurilor tale de ascultare</string>
     <string name="echo_brain_profile_statistics">Statisticile profilului</string>
     <string name="echo_brain_learning_level">Nivel de învățare</string>
@@ -443,9 +443,9 @@
     <string name="listenbrainz_scrobbling">Scrobbling ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">Trimite automat către ListenBrainz piesele pe care le-ai ascultat</string>
     <string name="set_listenbrainz_token">Setează tokenul ListenBrainz</string>
-    <string name="youtube_decryption_settings">Echo Extractor</string>
+    <string name="youtube_decryption_settings">Spinn Extractor</string>
     <string name="youtube_decryption_desc">Configurează setările extractorului</string>
-    <string name="youtube_decryption_support">Echo Extractor</string>
+    <string name="youtube_decryption_support">Spinn Extractor</string>
     <string name="youtube_decryption_support_desc">Extrage automat configurațiile de redare YouTube. Opțiunea este blocată în starea Activ.</string>
     <string name="force_update_cipher">Forțează actualizarea configurațiilor</string>
     <string name="force_update_cipher_desc">Descarcă cele mai recente mapări de suprascriere ale extractorului. Limitat la 3 actualizări pe zi.</string>
