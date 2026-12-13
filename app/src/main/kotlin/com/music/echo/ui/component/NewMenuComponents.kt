@@ -2,6 +2,7 @@ package echo.music.iad1tya.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 @Composable
 fun NewActionButton(
@@ -53,16 +57,21 @@ fun NewActionButton(
   backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
   contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  val resolvedBg = if (isNothing) tokens.surface2 else backgroundColor
+  val resolvedContent = if (isNothing) tokens.textPrimary else contentColor
+
   val animatedBackground by
     animateColorAsState(
-      targetValue = if (enabled) backgroundColor else backgroundColor.copy(alpha = 0.5f),
+      targetValue = if (enabled) resolvedBg else resolvedBg.copy(alpha = 0.5f),
       animationSpec = tween(200),
       label = "background",
     )
 
   val animatedContent by
     animateColorAsState(
-      targetValue = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
+      targetValue = if (enabled) resolvedContent else resolvedContent.copy(alpha = 0.5f),
       animationSpec = tween(200),
       label = "content",
     )
@@ -77,8 +86,9 @@ fun NewActionButton(
   Card(
     modifier = modifier.clickable(enabled = enabled) { performAction = true },
     colors = CardDefaults.cardColors(containerColor = animatedBackground),
-    shape = RoundedCornerShape(16.dp),
-    elevation = CardDefaults.cardElevation(),
+    shape = RoundedCornerShape(if (isNothing) 20.dp else 16.dp),
+    border = if (isNothing) BorderStroke(1.dp, tokens.border) else null,
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -125,13 +135,20 @@ fun NewMenuItem(
 
 @Composable
 fun NewMenuSectionHeader(text: String, modifier: Modifier = Modifier) {
-  Text(
-    text = text,
-    style =
-      MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-    color = MaterialTheme.colorScheme.primary,
-    modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-  )
+  if (MaterialTheme.isNothingTheme) {
+    NothingSectionHeader(
+      title = text,
+      modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+  } else {
+    Text(
+      text = text,
+      style =
+        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+      color = MaterialTheme.colorScheme.primary,
+      modifier = modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+  }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)

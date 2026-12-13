@@ -31,8 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import echo.music.dsp.core.models.SavedEQProfile
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import kotlin.math.abs
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
@@ -43,10 +47,33 @@ fun AxionEqScreen(onBackClick: () -> Unit, viewModel: AxionEqViewModel = hiltVie
   val bandGains by viewModel.bandGains.collectAsState()
   val mode by viewModel.mode.collectAsState()
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   Scaffold(
+    containerColor =
+      if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.background,
     topBar = {
       TopAppBar(
-        title = { Text(stringResource(R.string.echo_equalizer)) },
+        colors =
+          if (isNothing) {
+            TopAppBarDefaults.topAppBarColors(
+              containerColor = nothingTokens.canvas,
+              titleContentColor = nothingTokens.textPrimary,
+              navigationIconContentColor = nothingTokens.textPrimary,
+            )
+          } else {
+            TopAppBarDefaults.topAppBarColors()
+          },
+        title = {
+          Text(
+            text =
+              if (isNothing) stringResource(R.string.echo_equalizer).uppercase()
+              else stringResource(R.string.echo_equalizer),
+            style =
+              if (isNothing) NothingTextStyles.screenTitle
+              else androidx.compose.material3.LocalTextStyle.current,
+          )
+        },
         navigationIcon = {
           echo.music.iad1tya.ui.component.IconButton(onClick = onBackClick, onLongClick = {}) {
             Icon(
@@ -74,7 +101,7 @@ fun AxionEqScreen(onBackClick: () -> Unit, viewModel: AxionEqViewModel = hiltVie
               title = { Text(stringResource(R.string.eq_enable_title)) },
               description = { Text(stringResource(R.string.eq_enable_summary)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enabled,
                   onCheckedChange = { viewModel.setEnabled(it) },
                   thumbContent = {

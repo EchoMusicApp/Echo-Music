@@ -53,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.EnableLastFMScrobblingKey
 import echo.music.iad1tya.constants.LastFMSessionKey
 import echo.music.iad1tya.constants.LastFMUseNowPlaying
@@ -351,7 +352,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.enable_scrobbling)) },
               description = { Text(stringResource(R.string.enable_scrobbling_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = lastfmScrobbling,
                   onCheckedChange = onlastfmScrobblingChange,
                   enabled = isLoggedIn,
@@ -374,7 +375,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.lastfm_now_playing)) },
               description = { Text(stringResource(R.string.lastfm_now_playing_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = useNowPlaying,
                   onCheckedChange = onUseNowPlayingChange,
                   enabled = isLoggedIn && lastfmScrobbling,
@@ -397,7 +398,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.last_fm_send_likes)) },
               description = { stringResource(R.string.last_fm_send_likes_description) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = useSendLikes,
                   onCheckedChange = onUseSendLikes,
                   enabled = isLoggedIn,

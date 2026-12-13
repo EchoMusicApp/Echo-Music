@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.isNothingTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -188,25 +189,33 @@ fun SwitchPreference(
     description = description,
     icon = icon,
     trailingContent = {
-      Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = isEnabled,
-        thumbContent = {
-          Icon(
-            painter = painterResource(id = if (checked) R.drawable.check else R.drawable.close),
-            contentDescription = null,
-            modifier = Modifier.size(SwitchDefaults.IconSize),
-          )
-        },
-        colors =
-          SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.surface,
-            checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-          ),
-      )
+      if (MaterialTheme.isNothingTheme) {
+        NothingSwitch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+        )
+      } else {
+        Switch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+          thumbContent = {
+            Icon(
+              painter = painterResource(id = if (checked) R.drawable.check else R.drawable.close),
+              contentDescription = null,
+              modifier = Modifier.size(SwitchDefaults.IconSize),
+            )
+          },
+          colors =
+            SwitchDefaults.colors(
+              checkedThumbColor = MaterialTheme.colorScheme.surface,
+              checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+              uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+              uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
+        )
+      }
     },
     onClick = { onCheckedChange(!checked) },
     isEnabled = isEnabled,

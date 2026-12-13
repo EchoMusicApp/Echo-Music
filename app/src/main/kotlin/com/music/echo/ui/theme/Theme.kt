@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -34,6 +35,7 @@ fun echomusicTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
   pureBlack: Boolean = false,
   isMonochrome: Boolean = false,
+  isNothingTheme: Boolean = false,
   themeColor: Color = DefaultThemeColor,
   content: @Composable () -> Unit,
 ) {
@@ -65,11 +67,14 @@ fun echomusicTheme(
     }
 
   val useSystemDynamicColor =
-    !isMonochrome &&
+    !isNothingTheme &&
+      !isMonochrome &&
       (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
   val baseColorScheme =
-    if (isMonochrome) {
+    if (isNothingTheme) {
+      remember(darkTheme) { nothingColorScheme(darkTheme) }
+    } else if (isMonochrome) {
       val dynamicMono =
         rememberDynamicColorScheme(
           seedColor = Color(0xFF808080),
@@ -90,23 +95,44 @@ fun echomusicTheme(
     }
 
   val colorScheme =
-    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome) {
-      if (darkTheme && pureBlack) {
+    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome, isNothingTheme) {
+      if (!isNothingTheme && darkTheme && pureBlack) {
         baseColorScheme.pureBlack(true)
       } else {
         baseColorScheme
       }
     }
 
-  MaterialTheme(
-    colorScheme = colorScheme,
-    typography = getTypography(brandFont),
-    shapes =
-      androidx.compose.material3.MaterialTheme.shapes.copy(
+  val nothingTokens =
+    remember(darkTheme) {
+      if (darkTheme) NothingDarkTokens else NothingLightTokens
+    }
+
+  val activeTypography =
+    remember(isNothingTheme, brandFont) {
+      if (isNothingTheme) nothingTypography() else getTypography(brandFont)
+    }
+
+  val activeShapes =
+    if (isNothingTheme) {
+      remember { nothingShapes() }
+    } else {
+      MaterialTheme.shapes.copy(
         extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-      ),
-    content = content,
-  )
+      )
+    }
+
+  CompositionLocalProvider(
+    LocalIsNothingTheme provides isNothingTheme,
+    LocalNothingTokens provides nothingTokens,
+  ) {
+    MaterialTheme(
+      colorScheme = colorScheme,
+      typography = activeTypography,
+      shapes = activeShapes,
+      content = content,
+    )
+  }
 }
 
 fun Bitmap.extractThemeColor(): Color {

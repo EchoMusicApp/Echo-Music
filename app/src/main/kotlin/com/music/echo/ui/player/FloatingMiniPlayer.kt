@@ -16,16 +16,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -44,10 +47,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import echo.music.iad1tya.LocalListenTogetherManager
@@ -56,10 +61,16 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.SwipeSensitivityKey
 import echo.music.iad1tya.constants.SwipeThumbnailKey
 import echo.music.iad1tya.extensions.togglePlayPause
+import echo.music.iad1tya.ui.component.NothingCircularProgressArtwork
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -76,6 +87,7 @@ fun FloatingMiniPlayer(
   contentColor: Color,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  progress: Float? = null,
 ) {
   val playerConnection = LocalPlayerConnection.current ?: return
   val localMediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -231,29 +243,53 @@ fun FloatingMiniPlayer(
             onClick = onClick,
           )
           .padding(
-            horizontal = if (isInline) 8.dp else 12.dp,
-            vertical = if (isInline) 4.dp else 8.dp,
+            horizontal = if (isInline) 8.dp else if (MaterialTheme.isNothingTheme) 8.dp else 12.dp,
+            vertical = if (isInline) 4.dp else if (MaterialTheme.isNothingTheme) 6.dp else 8.dp,
           ),
     ) {
-      AsyncImage(
-        model = resolvedArtwork,
-        placeholder = painterResource(R.drawable.music_note),
-        error = painterResource(R.drawable.music_note),
-        fallback = painterResource(R.drawable.music_note),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier =
-          Modifier.size(artSize)
-            .clip(RoundedCornerShape(artCornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-      )
+      val isNothing = MaterialTheme.isNothingTheme
+      val tokens = MaterialTheme.nothing
+      if (isNothing && !isInline) {
+        var polledProgress by remember(mediaMetadata?.id) { mutableFloatStateOf(0f) }
+        LaunchedEffect(progress, isPlaying, mediaMetadata?.id) {
+          if (progress != null) return@LaunchedEffect
+          while (isActive) {
+            val dur = playerConnection.player.duration
+            val pos = playerConnection.player.currentPosition
+            polledProgress = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+            delay(if (isPlaying) 300L else 1000L)
+          }
+        }
+        val ringProgress = (progress ?: polledProgress).coerceIn(0f, 1f)
+        NothingCircularProgressArtwork(
+          progress = ringProgress,
+          thumbnailUrl = resolvedArtwork,
+          outerSize = 48.dp,
+          artworkSize = 36.dp,
+        )
+      } else {
+        AsyncImage(
+          model = resolvedArtwork,
+          placeholder = painterResource(R.drawable.music_note),
+          error = painterResource(R.drawable.music_note),
+          fallback = painterResource(R.drawable.music_note),
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier =
+            Modifier.size(artSize)
+              .clip(if (isNothing) CircleShape else RoundedCornerShape(artCornerRadius))
+              .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        )
+      }
 
-      Spacer(Modifier.width(if (isInline) 8.dp else 12.dp))
+      Spacer(Modifier.width(if (isInline) 8.dp else if (isNothing) 14.dp else 12.dp))
 
       if (isInline) {
         Text(
           text = resolvedTitle,
-          style = MaterialTheme.typography.bodySmall,
+          style =
+            if (isNothing) NothingTextStyles.trackTitle.copy(fontSize = 13.sp)
+            else MaterialTheme.typography.bodySmall,
           color = effectiveContentColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -266,16 +302,32 @@ fun FloatingMiniPlayer(
         ) {
           Text(
             text = resolvedTitle,
-            style = MaterialTheme.typography.bodyMedium,
+            style =
+              if (isNothing) {
+                NothingTextStyles.trackTitle.copy(
+                  fontSize = 15.5.sp,
+                  lineHeight = 19.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+              } else {
+                MaterialTheme.typography.bodyMedium
+              },
             color = effectiveContentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           if (resolvedArtist.isNotBlank()) {
+            if (isNothing) {
+              Spacer(Modifier.height(3.dp))
+            }
             Text(
               text = resolvedArtist,
-              style = MaterialTheme.typography.bodySmall,
-              color = effectiveContentColor.copy(alpha = 0.7f),
+              style =
+                if (isNothing) NothingTextStyles.meta.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
+                else MaterialTheme.typography.bodySmall,
+              color =
+                if (isNothing) tokens.textSecondary
+                else effectiveContentColor.copy(alpha = 0.7f),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -283,27 +335,73 @@ fun FloatingMiniPlayer(
         }
       }
 
-      IconButton(
-        onClick = { playerConnection.togglePlayPause() },
-        modifier = Modifier.size(controlSize),
-      ) {
-        Icon(
-          painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-          contentDescription = null,
-          tint = effectiveContentColor,
-        )
-      }
-
-      if (!isInline) {
+      if (isNothing) {
+        if (!isInline) {
+          IconButton(
+            onClick = { playerConnection.seekToPrevious() },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.skip_previous),
+              contentDescription = null,
+              tint = effectiveContentColor,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+          Spacer(Modifier.width(6.dp))
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier =
+            Modifier.size(if (isInline) controlSize else 44.dp)
+              .clip(CircleShape)
+              .background(tokens.textPrimary)
+              .clickable { playerConnection.togglePlayPause() },
+        ) {
+          Icon(
+            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+            contentDescription = null,
+            tint = tokens.canvas,
+            modifier = Modifier.size(if (isInline) 18.dp else 22.dp),
+          )
+        }
+        if (!isInline) {
+          Spacer(Modifier.width(6.dp))
+          IconButton(
+            onClick = { playerConnection.seekToNext() },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.skip_next),
+              contentDescription = null,
+              tint = effectiveContentColor,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+      } else {
         IconButton(
-          onClick = { playerConnection.seekToNext() },
+          onClick = { playerConnection.togglePlayPause() },
           modifier = Modifier.size(controlSize),
         ) {
           Icon(
-            painter = painterResource(R.drawable.skip_next),
+            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
             contentDescription = null,
             tint = effectiveContentColor,
           )
+        }
+
+        if (!isInline) {
+          IconButton(
+            onClick = { playerConnection.seekToNext() },
+            modifier = Modifier.size(controlSize),
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.skip_next),
+              contentDescription = null,
+              tint = effectiveContentColor,
+            )
+          }
         }
       }
     }

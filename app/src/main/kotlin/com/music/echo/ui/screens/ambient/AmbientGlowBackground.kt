@@ -10,8 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,15 +33,19 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import echo.music.iad1tya.models.MediaMetadata
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
 fun AmbientGlowBackground(mediaMetadata: MediaMetadata?, modifier: Modifier = Modifier) {
+  val isNothing = MaterialTheme.isNothingTheme
   var gradientColors by remember { mutableStateOf<List<Color>>(emptyList()) }
   val context = LocalContext.current
 
-  LaunchedEffect(mediaMetadata?.id) {
+  LaunchedEffect(mediaMetadata?.id, isNothing) {
+    if (isNothing) return@LaunchedEffect
     val currentMetadata = mediaMetadata ?: return@LaunchedEffect
     val url = currentMetadata.thumbnailUrl ?: return@LaunchedEffect
 
@@ -70,6 +76,11 @@ fun AmbientGlowBackground(mediaMetadata: MediaMetadata?, modifier: Modifier = Mo
         }
       }
     }
+  }
+
+  if (isNothing) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.nothing.canvas))
+    return
   }
 
   AnimatedContent(

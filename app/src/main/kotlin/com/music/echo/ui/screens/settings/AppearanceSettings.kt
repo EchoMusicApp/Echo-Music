@@ -70,6 +70,10 @@ import echo.music.iad1tya.constants.AppleMusicLyricsBlurKey
 import echo.music.iad1tya.constants.CanvasThumbnailAnimationKey
 import echo.music.iad1tya.constants.ChipSortTypeKey
 import echo.music.iad1tya.constants.CropAlbumArtKey
+import echo.music.iad1tya.constants.DarkModeKey
+import echo.music.iad1tya.constants.IsMonochromeThemeKey
+import echo.music.iad1tya.constants.IsNothingThemeKey
+import echo.music.iad1tya.constants.PureBlackKey
 import echo.music.iad1tya.constants.DefaultOpenTabKey
 import echo.music.iad1tya.constants.DensityScale
 import echo.music.iad1tya.constants.DensityScaleKey
@@ -117,6 +121,7 @@ import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
 import echo.music.iad1tya.constants.UseNewPlayerDesignKey
 import echo.music.iad1tya.constants.WavyPlayPauseKey
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
@@ -130,10 +135,13 @@ import echo.music.iad1tya.ui.component.ThumbnailCornerRadiusModal
 import echo.music.iad1tya.ui.component.WavySlider
 import echo.music.iad1tya.ui.theme.DefaultThemeColor
 import echo.music.iad1tya.ui.theme.GoogleSansFontFamily
+import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.OutfitFontFamily
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
 import echo.music.iad1tya.ui.theme.PlusJakartaSansFontFamily
 import echo.music.iad1tya.ui.theme.SansFlexFontFamily
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.AppIconType
 import echo.music.iad1tya.utils.IconUtils
@@ -197,6 +205,10 @@ fun AppearanceSettings(
     rememberPreference(echo.music.iad1tya.constants.LiveBlurDensityKey, defaultValue = 50f)
   val (selectedThemeColorInt) =
     rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
+  val (isNothingTheme) = rememberPreference(IsNothingThemeKey, defaultValue = false)
+  val (isMonochromeTheme) = rememberPreference(IsMonochromeThemeKey, defaultValue = false)
+  val (pureBlackTheme) = rememberPreference(PureBlackKey, defaultValue = false)
+  val (darkModeTheme) = rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
 
   val isUsingCustomColor = selectedThemeColorInt != DefaultThemeColor.toArgb()
   val coroutineScope = rememberCoroutineScope()
@@ -614,7 +626,7 @@ fun AppearanceSettings(
         PlayerSliderColors.getSliderColors(
           MaterialTheme.colorScheme.primary,
           PlayerBackgroundStyle.DEFAULT,
-          isSystemInDarkTheme(),
+          if (MaterialTheme.isNothingTheme) MaterialTheme.nothing.isDark else isSystemInDarkTheme(),
         )
 
       val barItem: @Composable (Modifier) -> Unit = { modifier ->
@@ -1029,7 +1041,21 @@ fun AppearanceSettings(
               isHighlighted = (highlightKey == stringResource(R.string.theme)),
               icon = painterResource(R.drawable.palette),
               title = { Text(stringResource(R.string.theme)) },
-              description = { Text(stringResource(R.string.theme_desc)) },
+              description = {
+                val activeThemeSummary =
+                  when {
+                    isNothingTheme && darkModeTheme == DarkMode.OFF ->
+                      stringResource(R.string.theme_mode_nothing_light)
+                    isNothingTheme -> stringResource(R.string.theme_mode_nothing)
+                    isMonochromeTheme && pureBlackTheme -> "Monochrome OLED"
+                    isMonochromeTheme -> stringResource(R.string.theme_mode_monochrome)
+                    pureBlackTheme -> "AMOLED"
+                    darkModeTheme == DarkMode.ON -> "Dark"
+                    darkModeTheme == DarkMode.OFF -> "Light"
+                    else -> stringResource(R.string.theme_desc)
+                  }
+                Text(activeThemeSummary)
+              },
               onClick = { navController.navigate("settings/appearance/theme") },
             ),
           )
@@ -1041,7 +1067,7 @@ fun AppearanceSettings(
               title = { Text(stringResource(R.string.album_art_theme_recoloring)) },
               description = { Text(stringResource(R.string.album_art_theme_recoloring_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = albumArtThemeRecoloring,
                   onCheckedChange = onAlbumArtThemeRecoloringChange,
                   thumbContent = {
@@ -1077,7 +1103,7 @@ fun AppearanceSettings(
               title = { Text(stringResource(R.string.enable_high_refresh_rate)) },
               description = { Text(stringResource(R.string.enable_high_refresh_rate_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enableHighRefreshRate,
                   onCheckedChange = onEnableHighRefreshRateChange,
                   thumbContent = {
@@ -1143,7 +1169,7 @@ fun AppearanceSettings(
             icon = painterResource(R.drawable.apple_music_me),
             title = { Text("Apple Music Inspired") },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = !useNewPlayerDesign,
                 onCheckedChange = { isChecked ->
                   onUseNewPlayerDesignChange(!isChecked)
@@ -1178,7 +1204,7 @@ fun AppearanceSettings(
               title = { Text("Hide volume slider") },
               description = { Text("Hide the volume slider on the Apple Music player") },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = hidePlayerSlider,
                   onCheckedChange = onHidePlayerSliderChange,
                   thumbContent = {
@@ -1223,7 +1249,7 @@ fun AppearanceSettings(
               title = { Text(stringResource(R.string.hide_player_thumbnail)) },
               description = { Text(stringResource(R.string.hide_player_thumbnail_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = hidePlayerThumbnail,
                   onCheckedChange = onHidePlayerThumbnailChange,
                   thumbContent = {
@@ -1264,7 +1290,7 @@ fun AppearanceSettings(
               title = { Text(stringResource(R.string.crop_album_art)) },
               description = { Text(stringResource(R.string.crop_album_art_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = cropAlbumArt,
                   onCheckedChange = onCropAlbumArtChange,
                   thumbContent = {
@@ -1320,7 +1346,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.wavy_play_pause)) },
             description = { Text(stringResource(R.string.wavy_play_pause_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = wavyPlayPause,
                 onCheckedChange = onWavyPlayPauseChange,
                 thumbContent = {
@@ -1341,7 +1367,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.enable_swipe_thumbnail)) },
             description = { Text(stringResource(R.string.enable_swipe_thumbnail_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = swipeThumbnail,
                 onCheckedChange = onSwipeThumbnailChange,
                 thumbContent = {
@@ -1364,7 +1390,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.echomusic_canvas)) },
             description = { Text(stringResource(R.string.echomusic_canvas_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = canvasThumbnailAnimation,
                 onCheckedChange = onCanvasThumbnailAnimationChange,
                 thumbContent = {
@@ -1387,7 +1413,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.rotating_thumbnail)) },
             description = { Text(stringResource(R.string.rotating_thumbnail_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = rotatingThumbnail,
                 onCheckedChange = onRotatingThumbnailChange,
                 thumbContent = {
@@ -1411,7 +1437,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_comment_button)) },
             description = { Text(stringResource(R.string.show_comment_button_description)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showCommentButton,
                 onCheckedChange = onShowCommentButtonChange,
                 thumbContent = {
@@ -1434,7 +1460,7 @@ fun AppearanceSettings(
             title = { Text("Show codec on player") },
             description = { Text("Display audio codec information below the timeline") },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showCodecOnPlayer,
                 onCheckedChange = onShowCodecOnPlayerChange,
                 thumbContent = {
@@ -1590,7 +1616,7 @@ fun AppearanceSettings(
               title = { Text(stringResource(R.string.apple_music_lyrics_blur)) },
               description = { Text(stringResource(R.string.apple_music_lyrics_blur_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = appleMusicLyricsBlur,
                   onCheckedChange = onAppleMusicLyricsBlurChange,
                   thumbContent = {
@@ -1614,7 +1640,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.standard_lyrics_blur)) },
             description = { Text(stringResource(R.string.apple_music_lyrics_blur_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = lyricsStandardBlur,
                 onCheckedChange = onLyricsStandardBlurChange,
                 thumbContent = {
@@ -1637,7 +1663,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.lyrics_click_change)) },
             description = { Text(stringResource(R.string.lyrics_click_change_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = lyricsClick,
                 onCheckedChange = onLyricsClickChange,
                 thumbContent = {
@@ -1658,7 +1684,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.lyrics_auto_scroll)) },
             description = { Text(stringResource(R.string.lyrics_auto_scroll_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = lyricsScroll,
                 onCheckedChange = onLyricsScrollChange,
                 thumbContent = {
@@ -1681,7 +1707,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.lyrics_swipe_to_change_song)) },
             description = { Text(stringResource(R.string.lyrics_swipe_to_change_song_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = swipeLyrics,
                 onCheckedChange = onSwipeLyricsChange,
                 thumbContent = {
@@ -1702,7 +1728,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.lyrics_thumbnail_play_pause)) },
             description = { Text(stringResource(R.string.lyrics_thumbnail_play_pause_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = enableLyricsThumbnailPlayPause,
                 onCheckedChange = onEnableLyricsThumbnailPlayPauseChange,
                 thumbContent = {
@@ -1728,7 +1754,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.hide_status_bar_on_fullscreen)) },
             description = { Text(stringResource(R.string.hide_status_bar_on_fullscreen_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = hideStatusBarOnFullscreen,
                 onCheckedChange = onHideStatusBarOnFullscreenChange,
                 thumbContent = {
@@ -1796,7 +1822,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.swipe_song_to_add)) },
             description = { Text(stringResource(R.string.swipe_song_to_add_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = swipeToSong,
                 onCheckedChange = onSwipeToSongChange,
                 thumbContent = {
@@ -1824,7 +1850,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.swipe_song_to_remove)) },
             description = { Text(stringResource(R.string.swipe_song_to_remove_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = swipeToRemoveSong,
                 onCheckedChange = onSwipeToRemoveSongChange,
                 thumbContent = {
@@ -1847,7 +1873,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.listen_together_in_top_bar)) },
             description = { Text(stringResource(R.string.listen_together_in_top_bar_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = listenTogetherInTopBar,
                 onCheckedChange = onListenTogetherInTopBarChange,
                 thumbContent = {
@@ -1901,7 +1927,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_liked_playlist)) },
             description = { Text(stringResource(R.string.show_liked_playlist_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showLikedPlaylist,
                 onCheckedChange = onShowLikedPlaylistChange,
                 thumbContent = {
@@ -1924,7 +1950,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_downloaded_playlist)) },
             description = { Text(stringResource(R.string.show_downloaded_playlist_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showDownloadedPlaylist,
                 onCheckedChange = onShowDownloadedPlaylistChange,
                 thumbContent = {
@@ -1947,7 +1973,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.action_exported)) },
             description = { Text(stringResource(R.string.action_exported_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showExportedPlaylist,
                 onCheckedChange = onShowExportedPlaylistChange,
                 thumbContent = {
@@ -1970,7 +1996,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_top_playlist)) },
             description = { Text(stringResource(R.string.show_top_playlist_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showTopPlaylist,
                 onCheckedChange = onShowTopPlaylistChange,
                 thumbContent = {
@@ -1993,7 +2019,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_bottom_playlist)) },
             description = { Text(stringResource(R.string.show_bottom_playlist_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showBottomPlaylist,
                 onCheckedChange = onShowBottomPlaylistChange,
                 thumbContent = {
@@ -2016,7 +2042,7 @@ fun AppearanceSettings(
             title = { Text(stringResource(R.string.show_cached_playlist)) },
             description = { Text(stringResource(R.string.show_cached_playlist_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showCachedPlaylist,
                 onCheckedChange = onShowCachedPlaylistChange,
                 thumbContent = {
@@ -2045,7 +2071,16 @@ fun AppearanceSettings(
   }
 
   TopAppBar(
-    title = { Text(stringResource(R.string.appearance)) },
+    title = {
+      val isNothing = MaterialTheme.isNothingTheme
+      Text(
+        text =
+          if (isNothing) stringResource(R.string.appearance).uppercase()
+          else stringResource(R.string.appearance),
+        style =
+          if (isNothing) NothingTextStyles.screenTitle else MaterialTheme.typography.titleLarge,
+      )
+    },
     navigationIcon = {
       IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)

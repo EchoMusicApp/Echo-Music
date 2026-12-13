@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.constants.LiquidGlassBlurRadiusKey
 import echo.music.iad1tya.constants.LiquidGlassChromaticAberrationKey
@@ -151,7 +152,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_global_enabled)) },
             description = { Text(stringResource(R.string.liquid_glass_performance_warning)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = globalEnabled,
                 onCheckedChange = onGlobalEnabledChange,
                 enabled = true,
@@ -183,7 +184,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.floating_nav_bar)) },
             description = { Text(stringResource(R.string.floating_nav_bar_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = useFloatingNavBar,
                 onCheckedChange = onUseFloatingNavBarChange,
                 thumbContent = {
@@ -206,7 +207,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.collapse_nav_bar_on_scroll)) },
             description = { Text(stringResource(R.string.collapse_nav_bar_on_scroll_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = collapseNavBarOnScroll,
                 onCheckedChange = onCollapseNavBarOnScrollChange,
                 enabled = !useFloatingNavBar,
@@ -264,7 +265,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_chromatic_aberration)) },
             description = { Text(stringResource(R.string.liquid_glass_chromatic_aberration_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = chromaticAberration,
                 onCheckedChange = onChromaticAberrationChange,
                 thumbContent = {
@@ -286,7 +287,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_depth_effect)) },
             description = { Text(stringResource(R.string.liquid_glass_depth_effect_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = depthEffect,
                 onCheckedChange = onDepthEffectChange,
                 thumbContent = {
@@ -342,7 +343,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_player)) },
             description = { Text(stringResource(R.string.liquid_glass_player_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = playerEnabled,
                 onCheckedChange = onPlayerEnabledChange,
                 thumbContent = {
@@ -364,7 +365,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_mini_player)) },
             description = { Text(stringResource(R.string.liquid_glass_mini_player_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = miniPlayerEnabled,
                 onCheckedChange = onMiniPlayerEnabledChange,
                 thumbContent = {
@@ -386,7 +387,7 @@ fun GlassEffectSettings(
             title = { Text(stringResource(R.string.liquid_glass_nav_bar)) },
             description = { Text(stringResource(R.string.liquid_glass_nav_bar_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = navBarEnabled,
                 onCheckedChange = onNavBarEnabledChange,
                 thumbContent = {

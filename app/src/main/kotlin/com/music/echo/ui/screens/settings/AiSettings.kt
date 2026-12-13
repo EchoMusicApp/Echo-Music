@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.api.AimlApiPreset
 import echo.music.iad1tya.api.DeepLService
 import echo.music.iad1tya.api.OpenRouterService
@@ -787,7 +788,7 @@ fun AiSettings(
               title = { Text(stringResource(R.string.ai_recommendations)) },
               description = { Text(stringResource(R.string.ai_recommendations_desc)) },
               trailingContent = {
-                Switch(checked = aiRecommendations, onCheckedChange = { aiRecommendations = it })
+                EchoSwitch(checked = aiRecommendations, onCheckedChange = { aiRecommendations = it })
               },
               onClick = { aiRecommendations = !aiRecommendations },
             ),
@@ -800,7 +801,7 @@ fun AiSettings(
               title = { Text("Create from Taste") },
               description = { Text("Daily update of a playlist from your taste history") },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = createFromTasteDaily,
                   onCheckedChange = { createFromTasteDaily = it },
                 )

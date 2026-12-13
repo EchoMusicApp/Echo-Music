@@ -6,7 +6,9 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +88,10 @@ import echo.music.iad1tya.constants.SearchSource
 import echo.music.iad1tya.constants.SearchSourceKey
 import echo.music.iad1tya.db.entities.SearchHistory
 import echo.music.iad1tya.playback.queues.YouTubeQueue
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.HomeViewModel
@@ -415,6 +421,8 @@ fun SearchScreen(
     }
   }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
   val bottomPadding =
     LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
@@ -423,7 +431,13 @@ fun SearchScreen(
       Column(
         modifier =
           Modifier.fillMaxWidth()
-            .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+            .background(
+              when {
+                isNothing -> tokens.canvas
+                pureBlack -> Color.Black
+                else -> MaterialTheme.colorScheme.background
+              },
+            )
             .windowInsetsPadding(WindowInsets.statusBars),
       ) {
         // Top Header: Title "Search"
@@ -434,19 +448,28 @@ fun SearchScreen(
                 .padding(horizontal = 20.dp)
                 .padding(top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            if (isNothing) {
+              Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(NothingRed))
+            }
             Text(
-              text = stringResource(R.string.search),
+              text =
+                if (isNothing) stringResource(R.string.search).uppercase()
+                else stringResource(R.string.search),
               style =
-                MaterialTheme.typography.titleLarge.copy(
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 24.sp,
-                ),
+                if (isNothing) NothingTextStyles.screenTitle
+                else
+                  MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                  ),
+              color = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onBackground,
             )
           }
         }
 
-        // Material You Stadium-Pill SearchBar
+        // Stadium-Pill SearchBar
         Box(
           modifier =
             Modifier.fillMaxWidth()
@@ -455,8 +478,14 @@ fun SearchScreen(
               .height(56.dp)
               .clip(CircleShape)
               .background(
-                if (pureBlack) Color.White.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                when {
+                  isNothing -> tokens.surface2
+                  pureBlack -> Color.White.copy(alpha = 0.12f)
+                  else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+              )
+              .then(
+                if (isNothing) Modifier.border(1.dp, tokens.border, CircleShape) else Modifier,
               )
               .clickable {
                 if (!searchActive) {
@@ -491,7 +520,9 @@ fun SearchScreen(
                     if (searchActive) R.drawable.arrow_back else R.drawable.search,
                   ),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint =
+                  if (isNothing) tokens.textPrimary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
               )
             }
@@ -502,13 +533,20 @@ fun SearchScreen(
               if (query.text.isEmpty()) {
                 Text(
                   text =
-                    if (searchSource == SearchSource.ONLINE) "Artists, Songs, Lyrics & More"
-                    else stringResource(R.string.search_library),
+                    when {
+                      isNothing && searchSource == SearchSource.ONLINE ->
+                        "SEARCH ARTISTS, SONGS, LYRICS..."
+                      isNothing -> "SEARCH LIBRARY..."
+                      searchSource == SearchSource.ONLINE -> "Artists, Songs, Lyrics & More"
+                      else -> stringResource(R.string.search_library)
+                    },
                   style =
-                    TextStyle(
-                      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                      fontSize = 16.sp,
-                    ),
+                    if (isNothing) NothingTextStyles.monoTimer.copy(color = tokens.textSecondary)
+                    else
+                      TextStyle(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontSize = 16.sp,
+                      ),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -533,10 +571,14 @@ fun SearchScreen(
                   ),
                 textStyle =
                   TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+                    fontFamily =
+                      if (isNothing) echo.music.iad1tya.ui.theme.NothingFonts.Sans
+                      else androidx.compose.ui.text.font.FontFamily.Default,
                     fontSize = 16.sp,
                   ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorBrush =
+                  SolidColor(if (isNothing) NothingRed else MaterialTheme.colorScheme.primary),
               )
             }
 
@@ -599,7 +641,7 @@ fun SearchScreen(
                       },
                     ),
                   contentDescription = "Search Source",
-                  tint = MaterialTheme.colorScheme.primary,
+                  tint = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(21.dp),
                 )
               }
@@ -608,7 +650,12 @@ fun SearchScreen(
         }
       }
     },
-    containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background,
+    containerColor =
+      when {
+        isNothing -> tokens.canvas
+        pureBlack -> Color.Black
+        else -> MaterialTheme.colorScheme.background
+      },
   ) { paddingValues ->
     Box(
       modifier = Modifier.fillMaxSize().padding(top = paddingValues.calculateTopPadding()),
@@ -704,6 +751,39 @@ fun AppleMusicCategoryCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  if (isNothing) {
+    Box(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .height(92.dp)
+          .clip(RoundedCornerShape(20.dp))
+          .background(tokens.surface1)
+          .border(1.dp, tokens.border, RoundedCornerShape(20.dp))
+          .clickable(onClick = onClick)
+          .padding(14.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopEnd)
+            .size(6.dp)
+            .clip(CircleShape)
+            .background(tokens.textMuted),
+      )
+      Text(
+        text = category.title.uppercase(),
+        style = NothingTextStyles.sectionHeader.copy(fontSize = 14.sp),
+        color = tokens.textPrimary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.BottomStart),
+      )
+    }
+    return
+  }
+
   Box(
     modifier =
       modifier

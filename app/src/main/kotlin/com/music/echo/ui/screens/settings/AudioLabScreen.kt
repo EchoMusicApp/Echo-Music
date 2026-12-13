@@ -57,6 +57,7 @@ import echo.music.dsp.audio.ReverbPreset
 import echo.music.dsp.controller.DspController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.DspReverbPresetKey
 import echo.music.iad1tya.constants.DspReverbRoomSizeKey
 import echo.music.iad1tya.constants.DspReverbWetKey
@@ -345,7 +346,7 @@ fun AudioLabScreen(
                 }
               }
 
-              Switch(
+              EchoSwitch(
                 checked = spatial8d,
                 onCheckedChange = {
                   save8d(it)
@@ -408,7 +409,7 @@ fun AudioLabScreen(
                 title = { Text("Stereo Widener") },
                 description = { Text("Widen stereo separation before reverb & 8D") },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = spatialWidener,
                     onCheckedChange = {
                       onSpatialWidenerChange(it)

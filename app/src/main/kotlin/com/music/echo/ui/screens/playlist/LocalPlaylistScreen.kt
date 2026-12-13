@@ -10,8 +10,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +100,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastForEachReversed
@@ -152,6 +155,9 @@ import echo.music.iad1tya.ui.menu.LocalPlaylistMenu
 import echo.music.iad1tya.ui.menu.SelectionSongMenu
 import echo.music.iad1tya.ui.menu.SongMenu
 import echo.music.iad1tya.ui.screens.settings.DarkMode
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.listItemShape
@@ -184,6 +190,8 @@ fun LocalPlaylistScreen(
   val menuState = LocalMenuState.current
   val database = LocalDatabase.current
   val haptic = LocalHapticFeedback.current
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val playerConnection = LocalPlayerConnection.current ?: return
   val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -602,8 +610,10 @@ fun LocalPlaylistScreen(
           }
 
           val content: @Composable () -> Unit = {
+            val isNothing = MaterialTheme.isNothingTheme
             SongListItem(
               song = song.song,
+              albumIndex = if (isNothing && !isSearching) index + 1 else null,
               isActive = song.song.id == mediaMetadata?.id,
               isPlaying = isPlaying,
               showInLibraryIcon = true,
@@ -737,7 +747,15 @@ fun LocalPlaylistScreen(
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
           )
         } else if (showTopBarTitle) {
-          Text(playlist?.playlist?.name.orEmpty())
+          val isNothing = MaterialTheme.isNothingTheme
+          Text(
+            text =
+              if (isNothing) playlist?.playlist?.name.orEmpty().uppercase()
+              else playlist?.playlist?.name.orEmpty(),
+            style =
+              if (isNothing) NothingTextStyles.screenTitle
+              else androidx.compose.material3.LocalTextStyle.current,
+          )
         }
       },
       navigationIcon = {
@@ -882,6 +900,8 @@ fun LocalPlaylistHeader(
   snackbarHostState: SnackbarHostState,
   modifier: Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val playerConnection = LocalPlayerConnection.current ?: return
   val context = LocalContext.current
   val database = LocalDatabase.current
@@ -1040,26 +1060,35 @@ fun LocalPlaylistHeader(
       modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
       contentAlignment = Alignment.Center,
     ) {
+      val coverShape = RoundedCornerShape(if (isNothing) 20.dp else 8.dp)
       Box(
         modifier =
           Modifier.then(
               if (LocalConfiguration.current.screenWidthDp > 600) Modifier.size(300.dp)
               else Modifier.fillMaxWidth().padding(horizontal = 48.dp).aspectRatio(1f),
             )
-            .clip(RoundedCornerShape(8.dp)),
+            .clip(coverShape)
+            .then(
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
+              else Modifier,
+            ),
       ) {
         when (playlist.thumbnails.size) {
           0 ->
             Surface(
               modifier = Modifier.fillMaxSize(),
-              color = MaterialTheme.colorScheme.surfaceVariant,
+              color =
+                if (isNothing) nothingTokens.surface1
+                else MaterialTheme.colorScheme.surfaceVariant,
             ) {
               Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
                   painter = painterResource(R.drawable.queue_music),
                   contentDescription = null,
                   modifier = Modifier.size(80.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  tint =
+                    if (isNothing) nothingTokens.textMuted
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
             }
@@ -1208,8 +1237,15 @@ fun LocalPlaylistHeader(
     }
 
     Text(
-      text = playlist.playlist.name,
-      style = MaterialTheme.typography.headlineSmall,
+      text =
+        if (isNothing) playlist.playlist.name.uppercase()
+        else playlist.playlist.name,
+      style =
+        if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
+        else MaterialTheme.typography.headlineSmall,
+      color =
+        if (isNothing) nothingTokens.textPrimary
+        else MaterialTheme.colorScheme.onSurface,
       fontWeight = FontWeight.Bold,
       textAlign = TextAlign.Center,
       maxLines = 2,
@@ -1225,17 +1261,22 @@ fun LocalPlaylistHeader(
       } else {
         playlist.songCount
       }
+    val statsText =
+      buildString {
+        append(pluralStringResource(R.plurals.n_song, songCount, songCount))
+        if (playlistLength > 0) {
+          append(" • ")
+          append(makeTimeString(playlistLength * 1000L))
+        }
+      }
     Text(
-      text =
-        buildString {
-          append(pluralStringResource(R.plurals.n_song, songCount, songCount))
-          if (playlistLength > 0) {
-            append(" • ")
-            append(makeTimeString(playlistLength * 1000L))
-          }
-        },
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+      text = if (isNothing) statsText.uppercase() else statsText,
+      style =
+        if (isNothing) NothingTextStyles.monoIndex
+        else MaterialTheme.typography.bodyMedium,
+      color =
+        if (isNothing) nothingTokens.textSecondary
+        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
     )
 
     Spacer(modifier = Modifier.height(24.dp))
@@ -1258,8 +1299,10 @@ fun LocalPlaylistHeader(
         shape = CircleShape,
         colors =
           androidx.compose.material3.ButtonDefaults.textButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor =
+              if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+            contentColor =
+              if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
           ),
       ) {
         Icon(
@@ -1269,8 +1312,12 @@ fun LocalPlaylistHeader(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-          text = stringResource(R.string.play),
-          style = MaterialTheme.typography.labelLarge,
+          text =
+            if (isNothing) stringResource(R.string.play).uppercase()
+            else stringResource(R.string.play),
+          style =
+            if (isNothing) NothingTextStyles.monoBadge
+            else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
         )
       }
@@ -1286,10 +1333,15 @@ fun LocalPlaylistHeader(
         },
         modifier = Modifier.weight(1f).height(48.dp),
         shape = CircleShape,
+        border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         colors =
           androidx.compose.material3.ButtonDefaults.textButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            containerColor =
+              if (isNothing) nothingTokens.surface2
+              else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           ),
       ) {
         Icon(
@@ -1299,8 +1351,12 @@ fun LocalPlaylistHeader(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-          text = stringResource(R.string.shuffle),
-          style = MaterialTheme.typography.labelLarge,
+          text =
+            if (isNothing) stringResource(R.string.shuffle).uppercase()
+            else stringResource(R.string.shuffle),
+          style =
+            if (isNothing) NothingTextStyles.monoBadge
+            else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -1382,7 +1438,10 @@ fun LocalPlaylistHeader(
           }
         },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color =
+          if (isNothing) nothingTokens.surface1
+          else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.size(48.dp),
       ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1390,7 +1449,9 @@ fun LocalPlaylistHeader(
             painter = painterResource(R.drawable.more_vert),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
@@ -1410,14 +1471,27 @@ fun LocalPlaylistHeader(
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
       Text(
-        text = stringResource(R.string.about_playlist),
-        style = MaterialTheme.typography.titleMedium,
+        text =
+          if (isNothing) stringResource(R.string.about_playlist).uppercase()
+          else stringResource(R.string.about_playlist),
+        style =
+          if (isNothing) NothingTextStyles.sectionHeader
+          else MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
+        color =
+          if (isNothing) nothingTokens.textPrimary
+          else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(bottom = 8.dp),
       )
 
       ExpandableText(text = staticDescription, runs = null, collapsedMaxLines = 3)
+    }
+
+    if (isNothing) {
+      Spacer(Modifier.height(16.dp))
+      echo.music.iad1tya.ui.component.NothingDottedDivider(
+        modifier = Modifier.padding(horizontal = 24.dp),
+      )
     }
   }
 

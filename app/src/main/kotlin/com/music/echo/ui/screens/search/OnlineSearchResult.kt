@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,6 +93,10 @@ import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.OnlineSearchViewModel
@@ -267,20 +272,37 @@ fun OnlineSearchResult(
       )
     }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   Column(
     modifier =
       Modifier.fillMaxSize()
-        .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+        .background(
+          when {
+            isNothing -> nothingTokens.canvas
+            pureBlack -> Color.Black
+            else -> MaterialTheme.colorScheme.background
+          },
+        )
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
   ) {
     OutlinedTextField(
       value = query,
       onValueChange = { newQuery -> query = newQuery },
+      textStyle =
+        if (isNothing) NothingTextStyles.body.copy(color = nothingTokens.textPrimary)
+        else androidx.compose.material3.LocalTextStyle.current,
       placeholder = {
         Text(
-          text = stringResource(R.string.search_yt_music),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          text =
+            if (isNothing) stringResource(R.string.search_yt_music).uppercase()
+            else stringResource(R.string.search_yt_music),
+          style =
+            if (isNothing) NothingTextStyles.monoTimer
+            else MaterialTheme.typography.bodyLarge,
+          color =
+            if (isNothing) nothingTokens.textSecondary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       leadingIcon = {
@@ -288,7 +310,9 @@ fun OnlineSearchResult(
           Icon(
             painter = painterResource(R.drawable.arrow_back),
             contentDescription = stringResource(R.string.dismiss),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       },
@@ -298,7 +322,9 @@ fun OnlineSearchResult(
             Icon(
               painter = painterResource(R.drawable.close),
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textSecondary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
@@ -306,18 +332,30 @@ fun OnlineSearchResult(
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
       keyboardActions = KeyboardActions(onSearch = { onSearch(query.text) }),
       singleLine = true,
-      shape = RoundedCornerShape(28.dp),
+      shape = if (isNothing) CircleShape else RoundedCornerShape(28.dp),
       colors =
-        OutlinedTextFieldDefaults.colors(
-          focusedContainerColor =
-            if (pureBlack) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
-          unfocusedContainerColor =
-            if (pureBlack) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
-          focusedBorderColor = Color.Transparent,
-          unfocusedBorderColor = Color.Transparent,
-        ),
+        if (isNothing) {
+          OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = nothingTokens.surface2,
+            unfocusedContainerColor = nothingTokens.surface1,
+            focusedBorderColor = nothingTokens.textPrimary,
+            unfocusedBorderColor = nothingTokens.border,
+            cursorColor = NothingRed,
+            focusedTextColor = nothingTokens.textPrimary,
+            unfocusedTextColor = nothingTokens.textPrimary,
+          )
+        } else {
+          OutlinedTextFieldDefaults.colors(
+            focusedContainerColor =
+              if (pureBlack) MaterialTheme.colorScheme.surface
+              else MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor =
+              if (pureBlack) MaterialTheme.colorScheme.surface
+              else MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
+          )
+        },
       modifier =
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).onFocusChanged {
           focusState ->

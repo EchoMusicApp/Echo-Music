@@ -18,6 +18,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isNothingTheme
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -29,6 +31,12 @@ fun HeartBurstIcon(
   likedColor: Color = Color(0xFFFF4081), // Pink color
   unlikedColor: Color = LocalContentColor.current,
 ) {
+  val effectiveLikedColor =
+    if (androidx.compose.material3.MaterialTheme.isNothingTheme && likedColor == Color(0xFFFF4081)) {
+      NothingRed
+    } else {
+      likedColor
+    }
   val burstAnim = remember { Animatable(0f) }
   var wasLiked by remember { mutableStateOf(isLiked) }
 
@@ -77,7 +85,7 @@ fun HeartBurstIcon(
               draw(
                 size = Size(particleSize, particleSize),
                 alpha = alpha,
-                colorFilter = ColorFilter.tint(likedColor),
+                colorFilter = ColorFilter.tint(effectiveLikedColor),
               )
             }
           }
@@ -90,7 +98,7 @@ fun HeartBurstIcon(
       painter =
         painterResource(id = if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
       contentDescription = null,
-      tint = if (isLiked) likedColor else unlikedColor,
+      tint = if (isLiked) effectiveLikedColor else unlikedColor,
       modifier = Modifier.size(iconSize * actualScale),
     )
   }

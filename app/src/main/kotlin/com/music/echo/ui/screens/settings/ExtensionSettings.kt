@@ -21,6 +21,7 @@ import com.music.echo.extensions.AddonEndpoint
 import com.music.echo.extensions.ExtensionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.JioSaavnSourceEnabledKey
 import echo.music.iad1tya.constants.MonochromeSourceEnabledKey
 import echo.music.iad1tya.constants.PreferExtensionAudioKey
@@ -125,7 +126,7 @@ fun ExtensionSettingsScreen(
             description = { Text("Search extensions before YouTube Music") },
             icon = painterResource(R.drawable.extension),
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = preferExtensionAudio,
                 onCheckedChange = onPreferExtensionAudioChange,
                 modifier = Modifier.scale(0.8f),
@@ -165,7 +166,7 @@ fun ExtensionSettingsScreen(
             description = { Text("Fallback stream source for Indian & international tracks, no account needed") },
             icon = painterResource(R.drawable.music_note),
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = jioSaavnEnabled,
                 onCheckedChange = onJioSaavnEnabledChange,
                 modifier = Modifier.scale(0.8f),
@@ -178,7 +179,7 @@ fun ExtensionSettingsScreen(
             description = { Text("Lossless FLAC fallback via Monochrome track servers") },
             icon = painterResource(R.drawable.graphic_eq),
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = monochromeEnabled,
                 onCheckedChange = onMonochromeEnabledChange,
                 modifier = Modifier.scale(0.8f),
@@ -310,7 +311,7 @@ fun ExtensionSettingsScreen(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  Switch(
+                  EchoSwitch(
                     checked = addon.enabled,
                     onCheckedChange = { viewModel.toggleAddon(addon.id, it) },
                     modifier = Modifier.scale(0.8f),

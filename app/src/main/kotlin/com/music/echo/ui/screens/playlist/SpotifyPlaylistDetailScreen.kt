@@ -9,7 +9,9 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -99,6 +102,9 @@ import echo.music.iad1tya.ui.component.EmptyPlaceholder
 import echo.music.iad1tya.ui.component.ListItem
 import echo.music.iad1tya.ui.component.OnlineBlur
 import echo.music.iad1tya.ui.component.PlayingIndicator
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.joinByBullet
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.makeTimeString
@@ -578,6 +584,9 @@ private fun SpotifyPlaylistHeader(
     ) {
       Spacer(Modifier.height(16.dp))
 
+      val isNothing = MaterialTheme.isNothingTheme
+      val nothingTokens = MaterialTheme.nothing
+      val coverShape = RoundedCornerShape(if (isNothing) 22.dp else 8.dp)
       // Hero Artwork
       Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
@@ -591,7 +600,11 @@ private fun SpotifyPlaylistHeader(
                 if (LocalConfiguration.current.screenWidthDp > 600) Modifier.size(300.dp)
                 else Modifier.fillMaxWidth().aspectRatio(1f),
               )
-              .clip(RoundedCornerShape(8.dp)),
+              .clip(coverShape)
+              .then(
+                if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
+                else Modifier,
+              ),
           contentScale = ContentScale.Crop,
         )
       }
@@ -605,11 +618,14 @@ private fun SpotifyPlaylistHeader(
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
         Text(
-          text = title,
-          style = MaterialTheme.typography.headlineMedium,
+          text = if (isNothing) title.uppercase() else title,
+          style =
+            if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
+            else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center,
-          color = MaterialTheme.colorScheme.onSurface,
+          color =
+            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         )
       }
 
@@ -617,10 +633,11 @@ private fun SpotifyPlaylistHeader(
 
       // Subtitle / Source
       Text(
-        text = "Spotify Playlist",
-        style = MaterialTheme.typography.bodyMedium,
+        text = if (isNothing) "SPOTIFY PLAYLIST" else "Spotify Playlist",
+        style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        color =
+          if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
         textAlign = TextAlign.Center,
         modifier = Modifier.padding(horizontal = 32.dp),
       )
@@ -629,30 +646,35 @@ private fun SpotifyPlaylistHeader(
 
       // Metadata Badge
       val totalDurationMs = remember(tracks) { tracks.sumOf { it.durationMs.toLong() } }
+      val spotifyMeta = buildString {
+        append(pluralStringResource(R.plurals.n_song, totalCount, totalCount))
+        if (totalDurationMs > 0) {
+          append(" • ")
+          val totalSec = totalDurationMs / 1000
+          val hours = totalSec / 3600
+          val minutes = (totalSec % 3600) / 60
+          if (hours > 0) {
+            append("${hours}h ${minutes}m")
+          } else {
+            append("${minutes}m")
+          }
+        }
+      }
       Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = if (isNothing) CircleShape else RoundedCornerShape(6.dp),
+        color =
+          if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
         Text(
-          text =
-            buildString {
-              append(pluralStringResource(R.plurals.n_song, totalCount, totalCount))
-              if (totalDurationMs > 0) {
-                append(" • ")
-                val totalSec = totalDurationMs / 1000
-                val hours = totalSec / 3600
-                val minutes = (totalSec % 3600) / 60
-                if (hours > 0) {
-                  append("${hours}h ${minutes}m")
-                } else {
-                  append("${minutes}m")
-                }
-              }
-            },
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          text = if (isNothing) spotifyMeta.uppercase() else spotifyMeta,
+          style =
+            if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
+          color =
+            if (isNothing) nothingTokens.textSecondary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
         )
       }
 
@@ -667,11 +689,13 @@ private fun SpotifyPlaylistHeader(
         // Play Button (Uses primary color and toggles play/pause icon)
         Button(
           onClick = onPlayClick,
-          shape = ButtonDefaults.shape,
+          shape = if (isNothing) CircleShape else ButtonDefaults.shape,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
+              containerColor =
+                if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+              contentColor =
+                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             ),
           contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -687,14 +711,18 @@ private fun SpotifyPlaylistHeader(
                 ),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onPrimary,
+              tint =
+                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
               text =
-                if (isPlaylistPlaying) stringResource(R.string.pause)
-                else stringResource(R.string.play),
-              style = MaterialTheme.typography.labelLarge,
+                (if (isPlaylistPlaying) stringResource(R.string.pause)
+                  else stringResource(R.string.play))
+                  .let { if (isNothing) it.uppercase() else it },
+              style =
+                if (isNothing) NothingTextStyles.monoBadge
+                else MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -703,11 +731,15 @@ private fun SpotifyPlaylistHeader(
         // Shuffle Button
         Button(
           onClick = onShuffle,
-          shape = ButtonDefaults.shape,
+          shape = if (isNothing) CircleShape else ButtonDefaults.shape,
+          border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.surfaceVariant,
-              contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              containerColor =
+                if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
+              contentColor =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
           contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -720,12 +752,18 @@ private fun SpotifyPlaylistHeader(
               painter = painterResource(R.drawable.shuffle),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
             Text(
-              text = stringResource(R.string.shuffle),
-              style = MaterialTheme.typography.labelLarge,
+              text =
+                if (isNothing) stringResource(R.string.shuffle).uppercase()
+                else stringResource(R.string.shuffle),
+              style =
+                if (isNothing) NothingTextStyles.monoBadge
+                else MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -735,7 +773,9 @@ private fun SpotifyPlaylistHeader(
         Surface(
           onClick = onShare,
           shape = CircleShape,
-          color = MaterialTheme.colorScheme.surfaceVariant,
+          color =
+            if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+          border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
           modifier = Modifier.size(48.dp),
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -743,7 +783,9 @@ private fun SpotifyPlaylistHeader(
               painter = painterResource(R.drawable.share),
               contentDescription = stringResource(R.string.share),
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }

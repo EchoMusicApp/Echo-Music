@@ -62,6 +62,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.ListenTogetherAutoApprovalKey
 import echo.music.iad1tya.constants.ListenTogetherServerUrlKey
 import echo.music.iad1tya.constants.ListenTogetherSmartResyncKey
@@ -382,7 +383,7 @@ fun ListenTogetherSettings(
               title = { Text(stringResource(R.string.listen_together_auto_approval)) },
               description = { Text(stringResource(R.string.listen_together_auto_approval_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = autoApproval,
                   onCheckedChange = { autoApproval = it },
                   enabled = roomState == null || role != RoomRole.GUEST,

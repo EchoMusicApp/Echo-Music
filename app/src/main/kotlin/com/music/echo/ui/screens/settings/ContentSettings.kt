@@ -62,6 +62,7 @@ import androidx.navigation.NavController
 import com.music.innertube.models.IpVersion
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.AlbumCanvasEnabledKey
 import echo.music.iad1tya.constants.AppLanguageKey
 import echo.music.iad1tya.constants.ContentCountryKey
@@ -337,7 +338,7 @@ fun ContentSettings(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Text(stringResource(R.string.enable_authentication))
-            Switch(
+            EchoSwitch(
               checked = authEnabled,
               onCheckedChange = {
                 authEnabled = it
@@ -718,7 +719,7 @@ fun ContentSettings(
               )
             },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = forceOpus,
                 onCheckedChange = onForceOpusChange,
                 thumbContent = {
@@ -741,7 +742,7 @@ fun ContentSettings(
               Text("Use QUIC over UDP for zero-latency streaming (Restart required)")
             },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = enableCronet,
                 onCheckedChange = onEnableCronetChange,
                 thumbContent = {
@@ -799,7 +800,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.hide_explicit)) },
             description = { Text(stringResource(R.string.hide_explicit_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = hideExplicit,
                 onCheckedChange = onHideExplicitChange,
                 thumbContent = {
@@ -822,7 +823,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.hide_video_songs)) },
             description = { Text(stringResource(R.string.hide_video_songs_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = hideVideoSongs,
                 onCheckedChange = onHideVideoSongsChange,
                 thumbContent = {
@@ -845,7 +846,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.hide_youtube_shorts)) },
             description = { Text(stringResource(R.string.hide_youtube_shorts_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = hideYoutubeShorts,
                 onCheckedChange = onHideYoutubeShortsChange,
                 thumbContent = {
@@ -868,7 +869,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.content_sponsor_block)) },
             description = { Text(stringResource(R.string.content_sponsor_block_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = sponsorBlockEnabled,
                 onCheckedChange = onSponsorBlockEnabledChange,
                 thumbContent = {
@@ -901,7 +902,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.show_album_canvas)) },
             description = { Text(stringResource(R.string.show_album_canvas_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = albumCanvasEnabled,
                 onCheckedChange = onAlbumCanvasEnabledChange,
                 thumbContent = {
@@ -992,7 +993,7 @@ fun ContentSettings(
               title = { Text(stringResource(R.string.enable_proxy)) },
               description = { Text(stringResource(R.string.enable_proxy_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = proxyEnabled,
                   onCheckedChange = onProxyEnabledChange,
                   thumbContent = {
@@ -1037,7 +1038,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.lyrics_romanization)) },
             description = { Text(stringResource(R.string.lyrics_romanization_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked =
                   lyricsRomanizeJapanese &&
                     lyricsRomanizeKorean &&
@@ -1097,7 +1098,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.lyrics_romanize_as_main)) },
             description = { Text(stringResource(R.string.lyrics_romanize_as_main_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = lyricsRomanizeAsMain,
                 onCheckedChange = onLyricsRomanizeAsMainChange,
                 thumbContent = {
@@ -1171,7 +1172,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.randomize_home_order)) },
             description = { Text(stringResource(R.string.randomize_home_order_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = randomizeHomeOrder,
                 onCheckedChange = onRandomizeHomeOrderChange,
                 thumbContent = {
@@ -1215,7 +1216,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.home_featured_carousel)) },
             description = { Text(stringResource(R.string.home_featured_carousel_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showHomeHeroCarousel,
                 onCheckedChange = { onShowHomeHeroCarouselChange(it) },
                 colors =
@@ -1233,7 +1234,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.from_the_community)) },
             description = { Text(stringResource(R.string.home_community_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showHomeCommunity,
                 onCheckedChange = { onShowHomeCommunityChange(it) },
                 colors =
@@ -1251,7 +1252,7 @@ fun ContentSettings(
             title = { Text(stringResource(R.string.mood_and_genres)) },
             description = { Text(stringResource(R.string.home_mood_and_genres_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = showHomeMoodAndGenres,
                 onCheckedChange = { onShowHomeMoodAndGenresChange(it) },
                 colors =

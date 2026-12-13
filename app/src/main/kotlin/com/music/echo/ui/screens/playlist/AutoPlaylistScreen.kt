@@ -1,7 +1,9 @@
 package echo.music.iad1tya.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,6 +105,9 @@ import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.DraggableScrollbar
 import echo.music.iad1tya.ui.component.EmptyPlaceholder
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.component.ExpandableText
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.LocalMenuState
@@ -128,6 +133,8 @@ fun AutoPlaylistScreen(
   scrollBehavior: TopAppBarScrollBehavior,
   viewModel: AutoPlaylistViewModel = hiltViewModel(),
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val context = LocalContext.current
   val downloadUtil = LocalDownloadUtil.current
   val menuState = LocalMenuState.current
@@ -589,6 +596,8 @@ private fun AutoPlaylistHeader(
   playerConnection: PlayerConnection?,
   modifier: Modifier = Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val context = LocalContext.current
   val downloadUtil = LocalDownloadUtil.current
 
@@ -613,6 +622,7 @@ private fun AutoPlaylistHeader(
     ) {
       Spacer(Modifier.height(50.dp))
 
+      val coverShape = RoundedCornerShape(if (isNothing) 22.dp else 8.dp)
       Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
         contentAlignment = Alignment.Center,
@@ -625,7 +635,11 @@ private fun AutoPlaylistHeader(
                 if (LocalConfiguration.current.screenWidthDp > 600) Modifier.size(300.dp)
                 else Modifier.fillMaxWidth().aspectRatio(1f),
               )
-              .clip(RoundedCornerShape(8.dp)),
+              .clip(coverShape)
+              .then(
+                if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape)
+                else Modifier,
+              ),
           contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         )
       }
@@ -637,10 +651,13 @@ private fun AutoPlaylistHeader(
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
         Text(
-          text = name,
-          style = MaterialTheme.typography.headlineMedium,
+          text = if (isNothing) name.uppercase() else name,
+          style =
+            if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp))
+            else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
+          color =
+            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -662,11 +679,18 @@ private fun AutoPlaylistHeader(
               ),
             )
           },
-          shape = androidx.compose.material3.ButtonDefaults.shape,
+          shape =
+            if (isNothing) androidx.compose.foundation.shape.CircleShape
+            else androidx.compose.material3.ButtonDefaults.shape,
+          border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
           colors =
             androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.surfaceVariant,
-              contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              containerColor =
+                if (isNothing) nothingTokens.surface2
+                else MaterialTheme.colorScheme.surfaceVariant,
+              contentColor =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
           contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -679,12 +703,18 @@ private fun AutoPlaylistHeader(
               painter = painterResource(R.drawable.shuffle),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
             Text(
-              text = stringResource(R.string.shuffle),
-              style = MaterialTheme.typography.labelLarge,
+              text =
+                if (isNothing) stringResource(R.string.shuffle).uppercase()
+                else stringResource(R.string.shuffle),
+              style =
+                if (isNothing) NothingTextStyles.monoBadge
+                else MaterialTheme.typography.labelLarge,
               maxLines = 1,
               overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -700,11 +730,15 @@ private fun AutoPlaylistHeader(
               ),
             )
           },
-          shape = androidx.compose.material3.ButtonDefaults.shape,
+          shape =
+            if (isNothing) androidx.compose.foundation.shape.CircleShape
+            else androidx.compose.material3.ButtonDefaults.shape,
           colors =
             androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
+              containerColor =
+                if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+              contentColor =
+                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             ),
           contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -717,10 +751,18 @@ private fun AutoPlaylistHeader(
               painter = painterResource(R.drawable.play),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onPrimary,
+              tint =
+                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
-            Text(text = stringResource(R.string.play), style = MaterialTheme.typography.labelLarge)
+            Text(
+              text =
+                if (isNothing) stringResource(R.string.play).uppercase()
+                else stringResource(R.string.play),
+              style =
+                if (isNothing) NothingTextStyles.monoBadge
+                else MaterialTheme.typography.labelLarge,
+            )
           }
         }
 
@@ -767,7 +809,9 @@ private fun AutoPlaylistHeader(
             }
           },
           shape = androidx.compose.foundation.shape.CircleShape,
-          color = MaterialTheme.colorScheme.surfaceVariant,
+          color =
+            if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+          border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
           modifier = Modifier.size(48.dp),
         ) {
           Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -775,7 +819,9 @@ private fun AutoPlaylistHeader(
               painter = painterResource(R.drawable.more_vert),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }

@@ -70,6 +70,7 @@ import echo.music.iad1tya.db.entities.SongEntity
 import echo.music.iad1tya.lyrics.LyricsTranslationHelper
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.ListDialog
 import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
@@ -431,7 +432,7 @@ fun LyricsMenu(
                     }
                   },
                   trailingContent = {
-                    Switch(
+                    EchoSwitch(
                       checked = autoTranslate,
                       onCheckedChange = { newCheckedState ->
                         autoTranslate = newCheckedState
@@ -488,7 +489,7 @@ fun LyricsMenu(
                   }
                 },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = isChecked,
                     onCheckedChange = { newCheckedState ->
                       isChecked = newCheckedState

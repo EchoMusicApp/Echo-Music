@@ -23,6 +23,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 @Composable
 fun AutoPlaylistButton(
@@ -32,10 +36,17 @@ fun AutoPlaylistButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
   Surface(
     shape = CircleShape,
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    color = if (isNothing) tokens.surface1 else MaterialTheme.colorScheme.surfaceContainer,
+    border =
+      BorderStroke(
+        1.dp,
+        if (isNothing) tokens.border
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+      ),
     modifier =
       modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).clickable(onClick = onClick),
   ) {
@@ -51,10 +62,10 @@ fun AutoPlaylistButton(
       )
       Spacer(modifier = Modifier.width(8.dp))
       Text(
-        text = title,
-        style = MaterialTheme.typography.bodyMedium,
+        text = if (isNothing) title.uppercase() else title,
+        style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),

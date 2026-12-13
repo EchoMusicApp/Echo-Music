@@ -68,6 +68,9 @@ import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.getGroupedShape
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.viewmodels.OnlineSearchSuggestionViewModel
@@ -121,21 +124,33 @@ fun OnlineSearchScreen(
     }
   }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  val canvasBg =
+    when {
+      isNothing -> nothingTokens.canvas
+      pureBlack -> Color.Black
+      else -> MaterialTheme.colorScheme.background
+    }
+
   LazyColumn(
     state = lazyListState,
     contentPadding =
       LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
-    modifier =
-      Modifier.fillMaxSize()
-        .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background),
+    modifier = Modifier.fillMaxSize().background(canvasBg),
   ) {
     if (viewState.history.isNotEmpty()) {
       item(key = "history_header") {
         Text(
-          text = stringResource(R.string.search_history),
-          style = MaterialTheme.typography.titleMedium,
+          text =
+            if (isNothing) stringResource(R.string.search_history).uppercase()
+            else stringResource(R.string.search_history),
+          style =
+            if (isNothing) NothingTextStyles.sectionHeader
+            else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+          color =
+            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
           modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).animateItem(),
         )
       }
@@ -168,10 +183,15 @@ fun OnlineSearchScreen(
     if (viewState.suggestions.isNotEmpty()) {
       item(key = "suggestions_header") {
         Text(
-          text = stringResource(R.string.suggestions),
-          style = MaterialTheme.typography.titleMedium,
+          text =
+            if (isNothing) stringResource(R.string.suggestions).uppercase()
+            else stringResource(R.string.suggestions),
+          style =
+            if (isNothing) NothingTextStyles.sectionHeader
+            else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+          color =
+            if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
           modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).animateItem(),
         )
       }
@@ -341,7 +361,13 @@ fun OnlineSearchScreen(
                 }
               },
             )
-            .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
+            .background(
+              when {
+                isNothing -> nothingTokens.surface1
+                pureBlack -> Color.Black
+                else -> MaterialTheme.colorScheme.surface
+              },
+            )
             .animateItem(),
       )
     }

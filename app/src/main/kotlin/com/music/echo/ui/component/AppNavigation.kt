@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.screens.Screens
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -247,7 +249,7 @@ fun AppNavigationRail(
                     title = { Text(shuffleContentDescription) },
                     icon = painterResource(shuffleIconRes),
                     trailingContent = {
-                      Switch(checked = shuffleEnabled, onCheckedChange = { onShuffleClick() })
+                      EchoSwitch(checked = shuffleEnabled, onCheckedChange = { onShuffleClick() })
                     },
                     onClick = onShuffleClick,
                   ),

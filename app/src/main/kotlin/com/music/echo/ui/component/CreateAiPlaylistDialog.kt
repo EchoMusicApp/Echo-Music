@@ -171,7 +171,7 @@ fun CreateAiPlaylistDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            Switch(
+            EchoSwitch(
               checked = weatherEnabled,
               onCheckedChange = { checked ->
                 if (checked) {

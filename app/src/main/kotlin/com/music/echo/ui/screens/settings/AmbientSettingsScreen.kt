@@ -42,7 +42,7 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
             description = { Text("Display the album artwork") },
             icon = painterResource(R.drawable.image),
             trailingContent = {
-              Switch(checked = showArt, onCheckedChange = { showArt = it })
+              EchoSwitch(checked = showArt, onCheckedChange = { showArt = it })
             },
             onClick = { showArt = !showArt },
           ),
@@ -85,7 +85,7 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
               description = { Text("Display the current song title") },
               icon = painterResource(R.drawable.music_note),
               trailingContent = {
-                Switch(checked = showTitle, onCheckedChange = { showTitle = it })
+                EchoSwitch(checked = showTitle, onCheckedChange = { showTitle = it })
               },
               onClick = { showTitle = !showTitle },
             ),
@@ -94,7 +94,7 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
               description = { Text("Display the current artist name") },
               icon = painterResource(R.drawable.person),
               trailingContent = {
-                Switch(checked = showArtist, onCheckedChange = { showArtist = it })
+                EchoSwitch(checked = showArtist, onCheckedChange = { showArtist = it })
               },
               onClick = { showArtist = !showArtist },
             ),
@@ -103,7 +103,7 @@ fun AmbientSettingsContent(modifier: Modifier = Modifier) {
               description = { Text("Display synchronized lyrics if available") },
               icon = painterResource(R.drawable.lyrics),
               trailingContent = {
-                Switch(checked = showLyrics, onCheckedChange = { showLyrics = it })
+                EchoSwitch(checked = showLyrics, onCheckedChange = { showLyrics = it })
               },
               onClick = { showLyrics = !showLyrics },
             ),

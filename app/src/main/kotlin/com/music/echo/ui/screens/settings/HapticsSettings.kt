@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.EnableClickHapticsKey
 import echo.music.iad1tya.constants.EnableLongPressHapticsKey
 import echo.music.iad1tya.constants.EnableScrollEdgeHapticsKey
@@ -119,7 +120,7 @@ fun HapticsSettings(
             title = { Text(stringResource(R.string.enable_haptics)) },
             description = { Text(stringResource(R.string.enable_haptics_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = enableHaptics,
                 onCheckedChange = onEnableHapticsChange,
                 thumbContent = {
@@ -164,7 +165,7 @@ fun HapticsSettings(
               title = { Text(stringResource(R.string.haptic_click_feedback)) },
               description = { Text(stringResource(R.string.haptic_click_feedback_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enableClickHaptics,
                   onCheckedChange = onEnableClickHapticsChange,
                   thumbContent = {
@@ -189,7 +190,7 @@ fun HapticsSettings(
               title = { Text(stringResource(R.string.haptic_long_press_feedback)) },
               description = { Text(stringResource(R.string.haptic_long_press_feedback_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enableLongPressHaptics,
                   onCheckedChange = onEnableLongPressHapticsChange,
                   thumbContent = {
@@ -215,7 +216,7 @@ fun HapticsSettings(
               title = { Text(stringResource(R.string.haptic_scroll_edge_feedback)) },
               description = { Text(stringResource(R.string.haptic_scroll_edge_feedback_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enableScrollEdgeHaptics,
                   onCheckedChange = onEnableScrollEdgeHapticsChange,
                   thumbContent = {
@@ -240,7 +241,7 @@ fun HapticsSettings(
               title = { Text(stringResource(R.string.haptic_slider_feedback)) },
               description = { Text(stringResource(R.string.haptic_slider_feedback_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = enableSliderHaptics,
                   onCheckedChange = onEnableSliderHapticsChange,
                   thumbContent = {

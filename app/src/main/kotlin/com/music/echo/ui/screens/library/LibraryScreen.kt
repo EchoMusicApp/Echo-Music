@@ -1,7 +1,9 @@
 package echo.music.iad1tya.ui.screens.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,9 @@ import echo.music.iad1tya.ui.component.ChipsRow
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.onlinePlaylistIdFromUrl
 import echo.music.iad1tya.utils.onlinePlaylistRoute
 import echo.music.iad1tya.utils.rememberEnumPreference
@@ -227,8 +232,15 @@ fun LibraryScreen(navController: NavController) {
       }
     }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   CompositionLocalProvider(LocalPlayerAwareWindowInsets provides newInsets) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier =
+        Modifier.fillMaxSize().then(
+          if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
+        ),
+    ) {
       when (effectiveFilter) {
         LibraryFilter.LIBRARY -> {
           val topPadding = with(density) { newInsets.getTop(density).toDp() }
@@ -279,9 +291,11 @@ fun LibraryScreen(navController: NavController) {
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
           androidx.compose.material3.FloatingActionButton(
             onClick = { showFabMenu = true },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.onSurface,
-            contentColor = MaterialTheme.colorScheme.surface,
+            shape = if (isNothing) CircleShape else RoundedCornerShape(16.dp),
+            containerColor =
+              if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+            contentColor =
+              if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.surface,
           ) {
             Icon(painter = painterResource(R.drawable.add), contentDescription = "Add")
           }
@@ -294,6 +308,9 @@ fun LibraryScreen(navController: NavController) {
     @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     androidx.compose.material3.ModalBottomSheet(
       onDismissRequest = { showFabMenu = false },
+      containerColor =
+        if (isNothing) nothingTokens.surface1
+        else androidx.compose.material3.BottomSheetDefaults.ContainerColor,
       sheetState =
         @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
         androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -339,6 +356,9 @@ fun LibraryScreen(navController: NavController) {
     @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     androidx.compose.material3.ModalBottomSheet(
       onDismissRequest = { showImportMenu = false },
+      containerColor =
+        if (isNothing) nothingTokens.surface1
+        else androidx.compose.material3.BottomSheetDefaults.ContainerColor,
       sheetState =
         @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
         androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -492,6 +512,8 @@ private fun LibrarySourceTabs(
 ) {
   val clampedFraction = indicatorFraction.coerceIn(0f, 1f)
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   Box(
     modifier =
       modifier
@@ -501,13 +523,14 @@ private fun LibrarySourceTabs(
   ) {
     androidx.compose.material3.Surface(
       shape = CircleShape,
-      color = MaterialTheme.colorScheme.surfaceContainer,
+      color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceContainer,
       border =
-        androidx.compose.foundation.BorderStroke(
+        BorderStroke(
           1.dp,
-          MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+          if (isNothing) nothingTokens.border
+          else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         ),
-      tonalElevation = 1.dp,
+      tonalElevation = if (isNothing) 0.dp else 1.dp,
       modifier = Modifier.fillMaxWidth().height(44.dp),
     ) {
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -522,7 +545,10 @@ private fun LibrarySourceTabs(
               .fillMaxHeight()
               .padding(3.dp)
               .clip(CircleShape)
-              .background(MaterialTheme.colorScheme.primaryContainer),
+              .background(
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.primaryContainer,
+              ),
         )
 
         Row(
@@ -557,9 +583,13 @@ private fun LibrarySourceTabItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val clamped = selectionFraction.coerceIn(0f, 1f)
-  val activeColor = MaterialTheme.colorScheme.onPrimaryContainer
-  val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+  val activeColor =
+    if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimaryContainer
+  val inactiveColor =
+    if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant
   val contentColor = lerp(inactiveColor, activeColor, clamped)
   val isSelected = clamped > 0.5f
 
@@ -579,8 +609,8 @@ private fun LibrarySourceTabItem(
       )
       androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
+        text = if (isNothing) label.uppercase() else label,
+        style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
         color = contentColor,
         maxLines = 1,

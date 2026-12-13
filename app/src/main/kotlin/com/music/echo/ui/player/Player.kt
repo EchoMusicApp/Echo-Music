@@ -229,6 +229,9 @@ import echo.music.iad1tya.ui.component.Icon as MIcon
 import echo.music.iad1tya.ui.component.LocalBottomSheetPageState
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.Lyrics
+import echo.music.iad1tya.ui.component.NothingCircleTransportButton
+import echo.music.iad1tya.ui.component.NothingDottedSeekbar
+import echo.music.iad1tya.ui.component.NothingStatusPill
 import echo.music.iad1tya.ui.component.PlayerSliderTrack
 import echo.music.iad1tya.ui.component.ResizableIconButton
 import echo.music.iad1tya.ui.component.SquigglySlider
@@ -237,8 +240,13 @@ import echo.music.iad1tya.ui.component.rememberBottomSheetState
 import echo.music.iad1tya.ui.menu.OldPlayerMenu
 import echo.music.iad1tya.ui.menu.PlayerMenu
 import echo.music.iad1tya.ui.screens.settings.DarkMode
+import echo.music.iad1tya.ui.theme.NothingFonts
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
 import echo.music.iad1tya.ui.utils.ShowOffsetDialog
 import echo.music.iad1tya.utils.PodcastProgress
@@ -346,37 +354,47 @@ fun BottomSheetPlayer(
     } == true
   val isLocalMedia = mediaMetadata?.id?.isLocalMediaId() == true
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val playerBackgroundPref by
     rememberEnumPreference(
       key = PlayerBackgroundStyleKey,
       defaultValue = PlayerBackgroundStyle.GRADIENT,
     )
-  val playerBackground = playerBackgroundPref
+  val playerBackground = if (isNothing) PlayerBackgroundStyle.DEFAULT else playerBackgroundPref
   val playerButtonsStyle by
     rememberEnumPreference(key = PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.DEFAULT)
 
   val isSystemInDarkTheme = isSystemInDarkTheme()
   val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
   val useDarkTheme =
-    remember(darkTheme, isSystemInDarkTheme) {
-      if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
+    remember(darkTheme, isSystemInDarkTheme, isNothing, nothingTokens.isDark) {
+      when {
+        isNothing -> nothingTokens.isDark
+        darkTheme == DarkMode.AUTO -> isSystemInDarkTheme
+        else -> darkTheme == DarkMode.ON
+      }
     }
 
   val dataSaverEnabled by
     rememberPreference(key = echo.music.iad1tya.constants.DataSaverEnabledKey, defaultValue = false)
   val enableCanvasPref by rememberPreference(CanvasThumbnailAnimationKey, defaultValue = false)
-  val enableCanvas = if (dataSaverEnabled || isEpisode) false else enableCanvasPref
+  val enableCanvas = if (dataSaverEnabled || isEpisode || isNothing) false else enableCanvasPref
 
   val shouldUseDarkButtonColors =
-    remember(playerBackground, useDarkTheme) {
-      when (playerBackground) {
-        PlayerBackgroundStyle.BLUR,
-        PlayerBackgroundStyle.GRADIENT,
-        PlayerBackgroundStyle.GLOW_ANIMATED,
-        PlayerBackgroundStyle.APPLE_MUSIC,
-        PlayerBackgroundStyle.LIVE_MESH,
-        PlayerBackgroundStyle.LIQUID_GLASS -> true
-        PlayerBackgroundStyle.DEFAULT -> useDarkTheme
+    remember(playerBackground, useDarkTheme, isNothing, nothingTokens.isDark) {
+      if (isNothing) {
+        nothingTokens.isDark
+      } else {
+        when (playerBackground) {
+          PlayerBackgroundStyle.BLUR,
+          PlayerBackgroundStyle.GRADIENT,
+          PlayerBackgroundStyle.GLOW_ANIMATED,
+          PlayerBackgroundStyle.APPLE_MUSIC,
+          PlayerBackgroundStyle.LIVE_MESH,
+          PlayerBackgroundStyle.LIQUID_GLASS -> true
+          PlayerBackgroundStyle.DEFAULT -> useDarkTheme
+        }
       }
     }
   val isPlaying by playerConnection.isPlaying.collectAsState()
@@ -471,7 +489,9 @@ fun BottomSheetPlayer(
       val insetsController = WindowCompat.getInsetsController(window, window.decorView)
 
       val isLocal = mediaMetadata?.id?.isLocalMediaId() == true
-      if (
+      if (isNothing) {
+        insetsController.isAppearanceLightStatusBars = !nothingTokens.isDark
+      } else if (
         isLocal ||
           playerBackground in
             listOf(
@@ -501,8 +521,9 @@ fun BottomSheetPlayer(
     }
   }
   val onBackgroundColor =
-    when (playerBackground) {
-      PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.secondary
+    when {
+      isNothing -> nothingTokens.textPrimary
+      playerBackground == PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.secondary
       else -> MaterialTheme.colorScheme.onSurface
     }
   val useBlackBackground =
@@ -788,6 +809,7 @@ fun BottomSheetPlayer(
     animateColorAsState(
       targetValue =
         when {
+          isNothing -> nothingTokens.textPrimary
           isLocalMedia -> Color.White
           playerBackground == PlayerBackgroundStyle.DEFAULT ->
             MaterialTheme.colorScheme.onBackground
@@ -800,6 +822,7 @@ fun BottomSheetPlayer(
     animateColorAsState(
       targetValue =
         when {
+          isNothing -> nothingTokens.canvas
           isLocalMedia -> Color.Black
           playerBackground == PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.surface
           else -> Color.Black
@@ -931,6 +954,7 @@ fun BottomSheetPlayer(
 
   val (textButtonColor, iconButtonColor) =
     when {
+      isNothing -> Pair(nothingTokens.textPrimary, nothingTokens.canvas)
       isLocalMedia ||
         playerBackground == PlayerBackgroundStyle.BLUR ||
         playerBackground == PlayerBackgroundStyle.GRADIENT ||
@@ -959,14 +983,15 @@ fun BottomSheetPlayer(
     }
 
   val (sideButtonContainerColor, sideButtonContentColor) =
-    when (playerButtonsStyle) {
-      PlayerButtonsStyle.DEFAULT -> Pair(Color.White.copy(alpha = 0.2f), Color.White)
-      PlayerButtonsStyle.PRIMARY ->
+    when {
+      isNothing -> Pair(nothingTokens.surface1, nothingTokens.textPrimary)
+      playerButtonsStyle == PlayerButtonsStyle.DEFAULT -> Pair(Color.White.copy(alpha = 0.2f), Color.White)
+      playerButtonsStyle == PlayerButtonsStyle.PRIMARY ->
         Pair(
           MaterialTheme.colorScheme.primaryContainer,
           MaterialTheme.colorScheme.onPrimaryContainer,
         )
-      PlayerButtonsStyle.TERTIARY ->
+      else ->
         Pair(
           MaterialTheme.colorScheme.tertiaryContainer,
           MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1200,6 +1225,7 @@ fun BottomSheetPlayer(
 
   val bottomSheetBackgroundColor =
     when {
+      isNothing -> nothingTokens.canvas
       isLocalMedia -> Color.Black
       playerBackground in
         listOf(
@@ -1224,7 +1250,8 @@ fun BottomSheetPlayer(
         mediaMetadata?.thumbnailUrl
           ?: playerConnection.player.currentMediaItem?.mediaMetadata?.artworkUri?.toString()
       Box(modifier = Modifier.fillMaxSize().background(bottomSheetBackgroundColor)) {
-        when (playerBackground) {
+        if (!isNothing) {
+          when (playerBackground) {
           PlayerBackgroundStyle.BLUR -> {
             AnimatedContent(
               targetState = backgroundThumbnailUrl,
@@ -1656,6 +1683,7 @@ fun BottomSheetPlayer(
           }
           PlayerBackgroundStyle.DEFAULT -> {}
         }
+        }
       }
     },
     onDismiss = {
@@ -1866,11 +1894,19 @@ fun BottomSheetPlayer(
           ) { title ->
             Text(
               text = title,
-              style = MaterialTheme.typography.titleLarge,
+              style =
+                if (isNothing) {
+                  NothingTextStyles.trackTitle.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                  )
+                } else {
+                  MaterialTheme.typography.titleLarge
+                },
               fontWeight = FontWeight.Bold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              color = TextBackgroundColor,
+              color = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor,
               modifier =
                 Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
                   .combinedClickable(
@@ -1914,8 +1950,12 @@ fun BottomSheetPlayer(
               Spacer(Modifier.width(4.dp))
               Text(
                 text = "Casting to $castDeviceName",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextBackgroundColor.copy(alpha = 0.7f),
+                style =
+                  if (isNothing) NothingTextStyles.monoBadge
+                  else MaterialTheme.typography.labelMedium,
+                color =
+                  if (isNothing) nothingTokens.textSecondary
+                  else TextBackgroundColor.copy(alpha = 0.7f),
               )
             }
             Spacer(Modifier.height(2.dp))
@@ -1928,11 +1968,19 @@ fun BottomSheetPlayer(
             if (mediaMetadata.explicit) MIcon.Explicit(tint = TextBackgroundColor)
 
             if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
+              val artistTextColor =
+                if (isNothing) nothingTokens.textSecondary else TextBackgroundColor
               val annotatedString = buildAnnotatedString {
                 mediaMetadata.artists.forEachIndexed { index, artist ->
                   val tag = "artist_${artist.id.orEmpty()}"
                   pushStringAnnotation(tag = tag, annotation = artist.id.orEmpty())
-                  withStyle(SpanStyle(color = TextBackgroundColor, fontSize = 16.sp)) {
+                  withStyle(
+                    SpanStyle(
+                      color = artistTextColor,
+                      fontSize = if (isNothing) 15.sp else 16.sp,
+                      fontFamily = if (isNothing) NothingFonts.Sans else null,
+                    ),
+                  ) {
                     append(artist.name)
                   }
                   pop()
@@ -1950,7 +1998,9 @@ fun BottomSheetPlayer(
                 var clickOffset by remember { mutableStateOf<Offset?>(null) }
                 Text(
                   text = annotatedString,
-                  style = MaterialTheme.typography.titleMedium.copy(color = TextBackgroundColor),
+                  style =
+                    if (isNothing) NothingTextStyles.body.copy(color = artistTextColor)
+                    else MaterialTheme.typography.titleMedium.copy(color = artistTextColor),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   onTextLayout = { layoutResult = it },
@@ -2012,25 +2062,37 @@ fun BottomSheetPlayer(
 
         if (useNewPlayerDesign) {
           val shareShape =
-            RoundedCornerShape(
-              topStart = 50.dp,
-              bottomStart = 50.dp,
-              topEnd = 3.dp,
-              bottomEnd = 3.dp,
-            )
+            if (isNothing) {
+              CircleShape
+            } else {
+              RoundedCornerShape(
+                topStart = 50.dp,
+                bottomStart = 50.dp,
+                topEnd = 3.dp,
+                bottomEnd = 3.dp,
+              )
+            }
 
           val favShape =
-            RoundedCornerShape(
-              topStart = 3.dp,
-              bottomStart = 3.dp,
-              topEnd = 50.dp,
-              bottomEnd = 50.dp,
-            )
+            if (isNothing) {
+              CircleShape
+            } else {
+              RoundedCornerShape(
+                topStart = 3.dp,
+                bottomStart = 3.dp,
+                topEnd = 50.dp,
+                bottomEnd = 50.dp,
+              )
+            }
 
-          val middleShape = RoundedCornerShape(3.dp)
+          val middleShape = if (isNothing) CircleShape else RoundedCornerShape(3.dp)
+          val actionButtonBg = if (isNothing) nothingTokens.surface1 else textButtonColor
+          val actionButtonFg = if (isNothing) nothingTokens.textPrimary else iconButtonColor
+          val actionBorderModifier =
+            if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
 
           Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics
@@ -2041,10 +2103,10 @@ fun BottomSheetPlayer(
                   shape = shareShape,
                   colors =
                     IconButtonDefaults.filledIconButtonColors(
-                      containerColor = textButtonColor,
-                      contentColor = iconButtonColor,
+                      containerColor = actionButtonBg,
+                      contentColor = actionButtonFg,
                     ),
-                  modifier = Modifier.size(42.dp),
+                  modifier = Modifier.size(42.dp).then(actionBorderModifier),
                 ) {
                   Icon(
                     painter =
@@ -2093,10 +2155,10 @@ fun BottomSheetPlayer(
                   shape = shareShape,
                   colors =
                     IconButtonDefaults.filledIconButtonColors(
-                      containerColor = textButtonColor,
-                      contentColor = iconButtonColor,
+                      containerColor = actionButtonBg,
+                      contentColor = actionButtonFg,
                     ),
-                  modifier = Modifier.size(42.dp),
+                  modifier = Modifier.size(42.dp).then(actionBorderModifier),
                 ) {
                   when (download?.state) {
                     Download.STATE_COMPLETED -> {
@@ -2144,10 +2206,10 @@ fun BottomSheetPlayer(
                   shape = favShape,
                   colors =
                     IconButtonDefaults.filledIconButtonColors(
-                      containerColor = textButtonColor,
-                      contentColor = iconButtonColor,
+                      containerColor = actionButtonBg,
+                      contentColor = actionButtonFg,
                     ),
-                  modifier = Modifier.size(42.dp),
+                  modifier = Modifier.size(42.dp).then(actionBorderModifier),
                 ) {
                   Icon(
                     painter = painterResource(R.drawable.more_horiz),
@@ -2157,7 +2219,7 @@ fun BottomSheetPlayer(
                 }
               } else {
                 Row(
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   FilledIconButton(
@@ -2167,12 +2229,26 @@ fun BottomSheetPlayer(
                       IconButtonDefaults.filledIconButtonColors(
                         containerColor =
                           if (isDisliked)
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                          else textButtonColor,
+                            if (isNothing) nothingTokens.surface2
+                            else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                          else actionButtonBg,
                         contentColor =
-                          if (isDisliked) MaterialTheme.colorScheme.error else iconButtonColor,
+                          if (isDisliked)
+                            if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                          else actionButtonFg,
                       ),
-                    modifier = Modifier.size(42.dp),
+                    modifier =
+                      Modifier.size(42.dp).then(
+                        if (isNothing) {
+                          Modifier.border(
+                            1.dp,
+                            if (isDisliked) NothingRed else nothingTokens.border,
+                            CircleShape,
+                          )
+                        } else {
+                          Modifier
+                        },
+                      ),
                   ) {
                     Icon(
                       painter =
@@ -2180,7 +2256,10 @@ fun BottomSheetPlayer(
                           if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down,
                         ),
                       contentDescription = "Dislike",
-                      tint = if (isDisliked) MaterialTheme.colorScheme.error else iconButtonColor,
+                      tint =
+                        if (isDisliked)
+                          if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                        else actionButtonFg,
                       modifier = Modifier.size(22.dp),
                     )
                   }
@@ -2190,15 +2269,27 @@ fun BottomSheetPlayer(
                     shape = favShape,
                     colors =
                       IconButtonDefaults.filledIconButtonColors(
-                        containerColor = textButtonColor,
-                        contentColor = iconButtonColor,
+                        containerColor = actionButtonBg,
+                        contentColor = actionButtonFg,
                       ),
-                    modifier = Modifier.size(42.dp),
+                    modifier =
+                      Modifier.size(42.dp).then(
+                        if (isNothing) {
+                          Modifier.border(
+                            1.dp,
+                            if (currentSong?.song?.liked == true) NothingRed
+                            else nothingTokens.border,
+                            CircleShape,
+                          )
+                        } else {
+                          Modifier
+                        },
+                      ),
                   ) {
                     HeartBurstIcon(
                       isLiked = currentSong?.song?.liked == true,
                       iconSize = 24.dp,
-                      unlikedColor = iconButtonColor,
+                      unlikedColor = actionButtonFg,
                     )
                   }
                 }
@@ -2206,13 +2297,21 @@ fun BottomSheetPlayer(
             }
           }
         } else {
+          val legacyBg =
+            if (isNothing) nothingTokens.surface1 else textButtonColor.copy(alpha = 0.2f)
+          val legacyFg = if (isNothing) nothingTokens.textPrimary else textButtonColor
+          val legacyShape = if (isNothing) CircleShape else RoundedCornerShape(24.dp)
+          val legacyBorder =
+            if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
+
           AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics ->
             if (showLyrics) {
               Box(
                 modifier =
                   Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(textButtonColor.copy(alpha = 0.2f))
+                    .clip(legacyShape)
+                    .background(legacyBg)
+                    .then(legacyBorder)
                     .clickable { isFullScreen = !isFullScreen },
               ) {
                 Icon(
@@ -2224,7 +2323,7 @@ fun BottomSheetPlayer(
                     stringResource(
                       if (isFullScreen) R.string.exit_fullscreen else R.string.enter_fullscreen,
                     ),
-                  tint = textButtonColor,
+                  tint = legacyFg,
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
               }
@@ -2232,8 +2331,9 @@ fun BottomSheetPlayer(
               Box(
                 modifier =
                   Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(textButtonColor.copy(alpha = 0.2f))
+                    .clip(legacyShape)
+                    .background(legacyBg)
+                    .then(legacyBorder)
                     .clickable {
                       menuState.show {
                         OldPlayerMenu(
@@ -2251,7 +2351,7 @@ fun BottomSheetPlayer(
                 Icon(
                   painter = painterResource(R.drawable.more_vert),
                   contentDescription = null,
-                  tint = textButtonColor,
+                  tint = legacyFg,
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
               }
@@ -2264,10 +2364,23 @@ fun BottomSheetPlayer(
             Box(
               modifier =
                 Modifier.size(40.dp)
-                  .clip(RoundedCornerShape(24.dp))
+                  .clip(legacyShape)
                   .background(
-                    if (isDisliked) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
-                    else textButtonColor.copy(alpha = 0.2f),
+                    if (isDisliked)
+                      if (isNothing) nothingTokens.surface2
+                      else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                    else legacyBg,
+                  )
+                  .then(
+                    if (isNothing) {
+                      Modifier.border(
+                        1.dp,
+                        if (isDisliked) NothingRed else nothingTokens.border,
+                        CircleShape,
+                      )
+                    } else {
+                      Modifier
+                    },
                   )
                   .clickable(onClick = onToggleDislike),
             ) {
@@ -2277,7 +2390,9 @@ fun BottomSheetPlayer(
                     if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down,
                   ),
                 contentDescription = "Dislike",
-                tint = if (isDisliked) MaterialTheme.colorScheme.error else textButtonColor,
+                tint =
+                  if (isDisliked) if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                  else legacyFg,
                 modifier = Modifier.align(Alignment.Center).size(22.dp),
               )
             }
@@ -2291,8 +2406,9 @@ fun BottomSheetPlayer(
               Box(
                 modifier =
                   Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(textButtonColor.copy(alpha = 0.2f))
+                    .clip(legacyShape)
+                    .background(legacyBg)
+                    .then(legacyBorder)
                     .clickable {
                       menuState.show {
                         echo.music.iad1tya.ui.menu.LyricsMenu(
@@ -2312,7 +2428,7 @@ fun BottomSheetPlayer(
                 Icon(
                   painter = painterResource(R.drawable.more_horiz),
                   contentDescription = null,
-                  tint = textButtonColor,
+                  tint = legacyFg,
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
               }
@@ -2320,8 +2436,20 @@ fun BottomSheetPlayer(
               Box(
                 modifier =
                   Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(textButtonColor.copy(alpha = 0.2f))
+                    .clip(legacyShape)
+                    .background(legacyBg)
+                    .then(
+                      if (isNothing) {
+                        Modifier.border(
+                          1.dp,
+                          if (currentSong?.song?.liked == true) NothingRed
+                          else nothingTokens.border,
+                          CircleShape,
+                        )
+                      } else {
+                        Modifier
+                      },
+                    )
                     .clickable(onClick = playerConnection::toggleLike),
               ) {
                 Icon(
@@ -2331,7 +2459,8 @@ fun BottomSheetPlayer(
                       else R.drawable.favorite_border,
                     ),
                   contentDescription = null,
-                  tint = textButtonColor,
+                  tint =
+                    if (isNothing && currentSong?.song?.liked == true) NothingRed else legacyFg,
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
               }
@@ -2340,9 +2469,39 @@ fun BottomSheetPlayer(
         }
       }
 
-      Spacer(Modifier.height(if (useNewPlayerDesign) 24.dp else 20.dp))
+      Spacer(Modifier.height(if (useNewPlayerDesign || isNothing) 24.dp else 20.dp))
 
-      when (sliderStyle) {
+      if (isNothing) {
+        NothingDottedSeekbar(
+          value = (sliderPosition ?: effectivePosition).toFloat(),
+          valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
+          onValueChange = {
+            if (!isListenTogetherGuest) {
+              sliderPosition = it.toLong()
+            }
+          },
+          onValueChangeFinished = {
+            if (!isListenTogetherGuest) {
+              sliderPosition?.let {
+                if (isCasting) {
+                  castHandler?.seekTo(it)
+                  lastManualSeekTime = System.currentTimeMillis()
+                } else if (isLanRemote) {
+                  lanSync.seekRemote(it)
+                  lastManualSeekTime = System.currentTimeMillis()
+                } else {
+                  playerConnection.player.seekTo(it)
+                }
+                position = it
+              }
+              sliderPosition = null
+            }
+          },
+          enabled = !isListenTogetherGuest,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
+        )
+      } else {
+        when (sliderStyle) {
         SliderStyle.DEFAULT -> {
           Slider(
             value = (sliderPosition ?: effectivePosition).toFloat(),
@@ -2506,6 +2665,7 @@ fun BottomSheetPlayer(
           )
         }
       }
+      }
       Spacer(Modifier.height(4.dp))
 
       Row(
@@ -2514,8 +2674,9 @@ fun BottomSheetPlayer(
       ) {
         Text(
           text = makeTimeString(sliderPosition ?: effectivePosition),
-          style = MaterialTheme.typography.labelMedium,
-          color = TextBackgroundColor,
+          style =
+            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.labelMedium,
+          color = if (isNothing) nothingTokens.textPrimary else TextBackgroundColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
@@ -2647,17 +2808,30 @@ fun BottomSheetPlayer(
           }
 
           if (sleepTimerEnabled || shouldShowCodecBox) {
+            val badgeShape = if (isNothing) CircleShape else RoundedCornerShape(4.dp)
             Box(
               modifier =
-                Modifier.clip(RoundedCornerShape(4.dp))
-                  .background(TextBackgroundColor.copy(alpha = 0.08f))
+                Modifier.clip(badgeShape)
+                  .background(
+                    if (isNothing) nothingTokens.surface1
+                    else TextBackgroundColor.copy(alpha = 0.08f),
+                  )
                   .border(
-                    width = 0.5.dp,
-                    color = TextBackgroundColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(4.dp),
+                    width = if (isNothing) 1.dp else 0.5.dp,
+                    color =
+                      if (isNothing) {
+                        if (isCrossfading || mixCountdownActive) NothingRed.copy(alpha = 0.7f)
+                        else nothingTokens.border
+                      } else {
+                        TextBackgroundColor.copy(alpha = 0.12f)
+                      },
+                    shape = badgeShape,
                   )
                   .clickable(enabled = sleepTimerEnabled) { showSleepTimerDialog = true }
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
+                  .padding(
+                    horizontal = if (isNothing) 10.dp else 6.dp,
+                    vertical = if (isNothing) 3.dp else 2.dp,
+                  ),
             ) {
               val codecBoxState =
                 when {
@@ -2676,6 +2850,17 @@ fun BottomSheetPlayer(
                 },
                 label = "QualityTimerSwitcher",
               ) { state ->
+                val codecTextStyle =
+                  if (isNothing) NothingTextStyles.monoBadge
+                  else
+                    MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      letterSpacing = 1.sp,
+                    )
+                val codecTint =
+                  if (isNothing) nothingTokens.textPrimary
+                  else TextBackgroundColor.copy(alpha = 0.8f)
                 when (state) {
                   0 -> {
                     Row(
@@ -2685,18 +2870,13 @@ fun BottomSheetPlayer(
                       Icon(
                         painter = painterResource(R.drawable.sleep_timer),
                         contentDescription = null,
-                        tint = TextBackgroundColor.copy(alpha = 0.8f),
+                        tint = if (isNothing) NothingRed else codecTint,
                         modifier = Modifier.size(12.dp),
                       )
                       Text(
                         text = makeTimeString(sleepTimerTimeLeft.coerceAtLeast(0)),
-                        style =
-                          MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                          ),
-                        color = TextBackgroundColor.copy(alpha = 0.8f),
+                        style = codecTextStyle,
+                        color = codecTint,
                         maxLines = 1,
                       )
                     }
@@ -2727,21 +2907,16 @@ fun BottomSheetPlayer(
                             if (isAutomixing) R.drawable.graphic_eq else R.drawable.sync,
                           ),
                         contentDescription = if (isAutomixing) "Automixing" else "Crossfading",
-                        tint = TextBackgroundColor.copy(alpha = alpha),
+                        tint = (if (isNothing) NothingRed else TextBackgroundColor).copy(alpha = alpha),
                         modifier = Modifier.size(12.dp),
                       )
                       Text(
                         text =
                           stringResource(
                             if (isAutomixing) R.string.automixing else R.string.crossfading,
-                          ),
-                        style =
-                          MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                          ),
-                        color = TextBackgroundColor.copy(alpha = alpha),
+                          ).let { if (isNothing) it.uppercase() else it },
+                        style = codecTextStyle,
+                        color = codecTint.copy(alpha = alpha),
                         maxLines = 1,
                       )
                     }
@@ -2753,18 +2928,16 @@ fun BottomSheetPlayer(
                     ) {
                       androidx.compose.material3.CircularProgressIndicator(
                         modifier = Modifier.size(10.dp),
-                        color = TextBackgroundColor.copy(alpha = 0.8f),
+                        color = codecTint,
                         strokeWidth = 1.5.dp,
                       )
                       Text(
-                        text = stringResource(R.string.loading),
-                        style =
-                          MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                          ),
-                        color = TextBackgroundColor.copy(alpha = 0.8f),
+                        text =
+                          stringResource(R.string.loading).let {
+                            if (isNothing) it.uppercase() else it
+                          },
+                        style = codecTextStyle,
+                        color = codecTint,
                         maxLines = 1,
                       )
                     }
@@ -2772,26 +2945,16 @@ fun BottomSheetPlayer(
                   3 -> {
                     Text(
                       text = formatText,
-                      style =
-                        MaterialTheme.typography.labelSmall.copy(
-                          fontWeight = FontWeight.Bold,
-                          letterSpacing = 1.sp,
-                          fontSize = 10.sp,
-                        ),
-                      color = TextBackgroundColor.copy(alpha = 0.8f),
+                      style = codecTextStyle,
+                      color = codecTint,
                       maxLines = 1,
                     )
                   }
                   5 -> {
                     Text(
                       text = "PLAYING ON ${lanActivePeer?.name?.uppercase() ?: "DEVICE"}",
-                      style =
-                        MaterialTheme.typography.labelSmall.copy(
-                          fontWeight = FontWeight.Bold,
-                          letterSpacing = 1.sp,
-                          fontSize = 10.sp,
-                        ),
-                      color = TextBackgroundColor.copy(alpha = 0.85f),
+                      style = codecTextStyle,
+                      color = codecTint,
                       maxLines = 1,
                     )
                   }
@@ -2819,18 +2982,16 @@ fun BottomSheetPlayer(
                       Icon(
                         painter = painterResource(R.drawable.graphic_eq),
                         contentDescription = null,
-                        tint = TextBackgroundColor.copy(alpha = beatAlpha),
+                        tint = (if (isNothing) NothingRed else TextBackgroundColor).copy(alpha = beatAlpha),
                         modifier = Modifier.size(12.dp),
                       )
                       Text(
-                        text = stringResource(R.string.automix_mix_in, mixBeatsLeft ?: 0),
-                        style =
-                          MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                          ),
-                        color = TextBackgroundColor.copy(alpha = beatAlpha),
+                        text =
+                          stringResource(R.string.automix_mix_in, mixBeatsLeft ?: 0).let {
+                            if (isNothing) it.uppercase() else it
+                          },
+                        style = codecTextStyle,
+                        color = codecTint.copy(alpha = beatAlpha),
                         maxLines = 1,
                       )
                     }
@@ -2843,8 +3004,9 @@ fun BottomSheetPlayer(
 
         Text(
           text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
-          style = MaterialTheme.typography.labelMedium,
-          color = TextBackgroundColor,
+          style =
+            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.labelMedium,
+          color = if (isNothing) nothingTokens.textSecondary else TextBackgroundColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           textAlign = TextAlign.End,
@@ -2990,9 +3152,24 @@ fun BottomSheetPlayer(
                 label = "seekForwardScale",
               )
 
-            val mainButtonSize = if (showSeekButtons) 58.dp else 88.dp
-            val mainButtonSquircle = RoundedCornerShape(if (showSeekButtons) 18.dp else 26.dp)
-            val seekButtonSquircle = RoundedCornerShape(15.dp)
+            val mainButtonSize =
+              when {
+                isNothing && showSeekButtons -> 56.dp
+                isNothing -> 82.dp
+                showSeekButtons -> 58.dp
+                else -> 88.dp
+              }
+            val sideTransportSize =
+              when {
+                isNothing && showSeekButtons -> 50.dp
+                isNothing -> 64.dp
+                else -> mainButtonSize
+              }
+            val mainButtonSquircle =
+              if (isNothing) CircleShape else RoundedCornerShape(if (showSeekButtons) 18.dp else 26.dp)
+            val seekButtonSquircle = if (isNothing) CircleShape else RoundedCornerShape(15.dp)
+            val nothingSideBorder =
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
 
             Row(
               horizontalArrangement =
@@ -3016,15 +3193,17 @@ fun BottomSheetPlayer(
                     contentColor = sideButtonContentColor,
                   ),
                 modifier =
-                  Modifier.size(mainButtonSize).graphicsLayer {
-                    scaleX = backButtonScale
-                    scaleY = backButtonScale
-                  },
+                  Modifier.size(sideTransportSize)
+                    .then(nothingSideBorder)
+                    .graphicsLayer {
+                      scaleX = backButtonScale
+                      scaleY = backButtonScale
+                    },
               ) {
                 Icon(
                   painter = painterResource(R.drawable.skip_previous),
                   contentDescription = null,
-                  modifier = Modifier.size(if (showSeekButtons) 28.dp else 36.dp),
+                  modifier = Modifier.size(if (showSeekButtons) 26.dp else 32.dp),
                 )
               }
 
@@ -3040,10 +3219,12 @@ fun BottomSheetPlayer(
                       contentColor = sideButtonContentColor,
                     ),
                   modifier =
-                    Modifier.size(48.dp).graphicsLayer {
-                      scaleX = seekBackScale
-                      scaleY = seekBackScale
-                    },
+                    Modifier.size(48.dp)
+                      .then(nothingSideBorder)
+                      .graphicsLayer {
+                        scaleX = seekBackScale
+                        scaleY = seekBackScale
+                      },
                 ) {
                   Icon(
                     painter = painterResource(R.drawable.ic_replay_10),
@@ -3052,12 +3233,12 @@ fun BottomSheetPlayer(
                   )
                 }
               } else {
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(if (isNothing) 20.dp else 16.dp))
               }
 
               val cookieIndent by
                 animateFloatAsState(
-                  targetValue = if (effectiveIsPlaying) 0.08f else 0f,
+                  targetValue = if (effectiveIsPlaying && !isNothing) 0.08f else 0f,
                   animationSpec = tween(durationMillis = 300, easing = LinearEasing),
                   label = "cookieIndent",
                 )
@@ -3095,7 +3276,8 @@ fun BottomSheetPlayer(
                   }
                 },
                 shape =
-                  if (wavyPlayPause && cookieIndent > 0f) WavyShape(9, cookieIndent, rotation)
+                  if (!isNothing && wavyPlayPause && cookieIndent > 0f)
+                    WavyShape(9, cookieIndent, rotation)
                   else mainButtonSquircle,
                 interactionSource = playPauseInteractionSource,
                 colors =
@@ -3104,10 +3286,18 @@ fun BottomSheetPlayer(
                     contentColor = iconButtonColor,
                   ),
                 modifier =
-                  Modifier.size(mainButtonSize).graphicsLayer {
-                    scaleX = playPauseScale
-                    scaleY = playPauseScale
-                  },
+                  Modifier.size(mainButtonSize)
+                    .then(
+                      if (isNothing && effectiveIsPlaying) {
+                        Modifier.border(2.dp, NothingRed, CircleShape).padding(3.dp)
+                      } else {
+                        Modifier
+                      },
+                    )
+                    .graphicsLayer {
+                      scaleX = playPauseScale
+                      scaleY = playPauseScale
+                    },
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
@@ -3130,7 +3320,7 @@ fun BottomSheetPlayer(
                         if (effectiveIsPlaying) stringResource(R.string.pause)
                         else stringResource(R.string.play)
                       },
-                    modifier = Modifier.size(if (showSeekButtons) 30.dp else 38.dp),
+                    modifier = Modifier.size(if (showSeekButtons) 30.dp else 36.dp),
                   )
                 }
               }
@@ -3147,10 +3337,12 @@ fun BottomSheetPlayer(
                       contentColor = sideButtonContentColor,
                     ),
                   modifier =
-                    Modifier.size(48.dp).graphicsLayer {
-                      scaleX = seekForwardScale
-                      scaleY = seekForwardScale
-                    },
+                    Modifier.size(48.dp)
+                      .then(nothingSideBorder)
+                      .graphicsLayer {
+                        scaleX = seekForwardScale
+                        scaleY = seekForwardScale
+                      },
                 ) {
                   Icon(
                     painter = painterResource(R.drawable.ic_forward_10),
@@ -3159,7 +3351,7 @@ fun BottomSheetPlayer(
                   )
                 }
               } else {
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(if (isNothing) 20.dp else 16.dp))
               }
 
               FilledIconButton(
@@ -3173,19 +3365,87 @@ fun BottomSheetPlayer(
                     contentColor = sideButtonContentColor,
                   ),
                 modifier =
-                  Modifier.size(mainButtonSize).graphicsLayer {
-                    scaleX = nextButtonScale
-                    scaleY = nextButtonScale
-                  },
+                  Modifier.size(sideTransportSize)
+                    .then(nothingSideBorder)
+                    .graphicsLayer {
+                      scaleX = nextButtonScale
+                      scaleY = nextButtonScale
+                    },
               ) {
                 Icon(
                   painter = painterResource(R.drawable.skip_next),
                   contentDescription = null,
-                  modifier = Modifier.size(if (showSeekButtons) 28.dp else 36.dp),
+                  modifier = Modifier.size(if (showSeekButtons) 26.dp else 32.dp),
                 )
               }
             }
           } else {
+            if (isNothing) {
+              Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
+              ) {
+                NothingCircleTransportButton(
+                  onClick = playerConnection::seekToPrevious,
+                  enabled = (canSkipPrevious || isLanRemote) && !isListenTogetherGuest,
+                  size = 60.dp,
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.skip_previous),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                  )
+                }
+                Spacer(Modifier.width(20.dp))
+                NothingCircleTransportButton(
+                  onClick = {
+                    if (isListenTogetherGuest) {
+                      playerConnection.toggleMute()
+                    } else if (isCasting) {
+                      if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                    } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                      playerConnection.player.seekTo(0, 0)
+                      playerConnection.player.playWhenReady = true
+                    } else {
+                      playerConnection.togglePlayPause()
+                    }
+                  },
+                  isPrimary = true,
+                  isActiveRing = effectiveIsPlaying,
+                  size = 78.dp,
+                ) {
+                  Icon(
+                    painter =
+                      painterResource(
+                        if (isListenTogetherGuest) {
+                          if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                        } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                          R.drawable.replay
+                        } else if (effectiveIsPlaying) {
+                          R.drawable.pause
+                        } else {
+                          R.drawable.play
+                        },
+                      ),
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp),
+                  )
+                }
+                Spacer(Modifier.width(20.dp))
+                NothingCircleTransportButton(
+                  onClick = playerConnection::seekToNext,
+                  enabled = (canSkipNext || isLanRemote) && !isListenTogetherGuest,
+                  size = 60.dp,
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.skip_next),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                  )
+                }
+              }
+            } else {
             Row(
               verticalAlignment = Alignment.CenterVertically,
               modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
@@ -3263,6 +3523,7 @@ fun BottomSheetPlayer(
                 )
               }
             }
+            }
 
             if (!hidePlayerSlider) {
               Spacer(modifier = Modifier.height(8.dp))
@@ -3320,34 +3581,63 @@ fun BottomSheetPlayer(
 
                 Spacer(Modifier.width(12.dp))
 
-                Slider(
-                  value = volume,
-                  onValueChange = { newVolume ->
-                    dragVolume = newVolume
-                    if (isCasting) {
-                      castHandler?.setVolume(newVolume)
-                    } else {
-                      scope.launch(Dispatchers.Default) {
-                        val newStep = (newVolume * maxSystemVolume).roundToInt()
-                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newStep, 0)
+                if (isNothing) {
+                  NothingDottedSeekbar(
+                    value = volume,
+                    valueRange = 0f..1f,
+                    onValueChange = { newVolume ->
+                      dragVolume = newVolume
+                      if (isCasting) {
+                        castHandler?.setVolume(newVolume)
+                      } else {
+                        scope.launch(Dispatchers.Default) {
+                          val newStep = (newVolume * maxSystemVolume).roundToInt()
+                          audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newStep, 0)
+                        }
                       }
-                    }
-                  },
-                  modifier = Modifier.weight(1f),
-                  interactionSource = volumeInteractionSource,
-                  thumb = {},
-                  track = { sliderState ->
-                    PlayerSliderTrack(
-                      sliderState = sliderState,
-                      colors =
-                        SliderDefaults.colors(
-                          activeTrackColor = textButtonColor.copy(alpha = 0.7f),
-                          inactiveTrackColor = textButtonColor.copy(alpha = 0.15f),
-                        ),
-                      trackHeight = volumeTrackHeight,
-                    )
-                  },
-                )
+                    },
+                    interactionSource = volumeInteractionSource,
+                    dotCount = 42,
+                    trackHeight = 24.dp,
+                    lineStrokeWidth = 2.2.dp,
+                    dotRadius = 1.25.dp,
+                    restThumbRadius = 4.5.dp,
+                    dragThumbRadius = 6.dp,
+                    activeColor = nothingTokens.textPrimary,
+                    inactiveColor = nothingTokens.textMuted,
+                    thumbColor = NothingRed,
+                    modifier = Modifier.weight(1f),
+                  )
+                } else {
+                  Slider(
+                    value = volume,
+                    onValueChange = { newVolume ->
+                      dragVolume = newVolume
+                      if (isCasting) {
+                        castHandler?.setVolume(newVolume)
+                      } else {
+                        scope.launch(Dispatchers.Default) {
+                          val newStep = (newVolume * maxSystemVolume).roundToInt()
+                          audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newStep, 0)
+                        }
+                      }
+                    },
+                    modifier = Modifier.weight(1f),
+                    interactionSource = volumeInteractionSource,
+                    thumb = {},
+                    track = { sliderState ->
+                      PlayerSliderTrack(
+                        sliderState = sliderState,
+                        colors =
+                          SliderDefaults.colors(
+                            activeTrackColor = textButtonColor.copy(alpha = 0.7f),
+                            inactiveTrackColor = textButtonColor.copy(alpha = 0.15f),
+                          ),
+                        trackHeight = volumeTrackHeight,
+                      )
+                    },
+                  )
+                }
 
                 Spacer(Modifier.width(12.dp))
 
@@ -3888,15 +4178,19 @@ fun PlayerTopPill(
       label = "playerPillChevronRotation",
     )
 
-  val pillContainerColor = Color.Transparent
-  val pillBorderColor = contentColor.copy(alpha = 0.28f)
-  val selectedBgColor = Color.Transparent
-  val unselectedContentColor = contentColor.copy(alpha = 0.65f)
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  val pillContainerColor = if (isNothing) tokens.surface1 else Color.Transparent
+  val pillBorderColor = if (isNothing) tokens.border else contentColor.copy(alpha = 0.28f)
+  val selectedBgColor = if (isNothing) tokens.surface2 else Color.Transparent
+  val effectiveContentColor = if (isNothing) tokens.textPrimary else contentColor
+  val unselectedContentColor =
+    if (isNothing) tokens.textSecondary else contentColor.copy(alpha = 0.65f)
 
   Surface(
     shape = CircleShape,
     color = pillContainerColor,
-    contentColor = contentColor,
+    contentColor = effectiveContentColor,
     border = BorderStroke(1.dp, pillBorderColor),
     modifier = modifier,
   ) {
@@ -3908,7 +4202,7 @@ fun PlayerTopPill(
         title = firstTabTitle,
         icon = firstTabIcon,
         isSelected = selectedOption == PlayerPillOption.SONG,
-        contentColor = contentColor,
+        contentColor = effectiveContentColor,
         selectedBgColor = selectedBgColor,
         unselectedContentColor = unselectedContentColor,
         trailingChevronRotation = chevronRotation,
@@ -3941,7 +4235,7 @@ fun PlayerTopPill(
             title = "Video",
             icon = R.drawable.ic_smart_display,
             isSelected = selectedOption == PlayerPillOption.VIDEO,
-            contentColor = contentColor,
+            contentColor = effectiveContentColor,
             selectedBgColor = selectedBgColor,
             unselectedContentColor = unselectedContentColor,
             onClick = {
@@ -3956,7 +4250,7 @@ fun PlayerTopPill(
               title = stringResource(R.string.music_flow),
               icon = R.drawable.swipe_vertical,
               isSelected = selectedOption == PlayerPillOption.MUSIC_FLOW,
-              contentColor = contentColor,
+              contentColor = effectiveContentColor,
               selectedBgColor = selectedBgColor,
               unselectedContentColor = unselectedContentColor,
               onClick = {
@@ -3982,6 +4276,7 @@ private fun PillTabItem(
   trailingChevronRotation: Float? = null,
   onClick: () -> Unit,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
   val backgroundModifier =
     if (isSelected) {
       Modifier.background(
@@ -4000,6 +4295,12 @@ private fun PillTabItem(
         .clickable(role = Role.Tab, onClick = onClick)
         .padding(horizontal = 11.dp, vertical = 6.dp),
   ) {
+    if (isNothing && isSelected) {
+      Box(
+        modifier = Modifier.size(5.dp).clip(CircleShape).background(NothingRed),
+      )
+      Spacer(Modifier.width(5.dp))
+    }
     Icon(
       painter = painterResource(icon),
       contentDescription = null,
@@ -4008,14 +4309,18 @@ private fun PillTabItem(
     )
     Spacer(Modifier.width(5.dp))
     Text(
-      text = title,
+      text = if (isNothing) title.uppercase() else title,
       maxLines = 1,
       style =
-        MaterialTheme.typography.labelMedium.copy(
-          fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-          fontSize = 12.sp,
-          letterSpacing = 0.15.sp,
-        ),
+        if (isNothing) {
+          NothingTextStyles.monoBadge
+        } else {
+          MaterialTheme.typography.labelMedium.copy(
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 12.sp,
+            letterSpacing = 0.15.sp,
+          )
+        },
       color = if (isSelected) contentColor else unselectedContentColor,
     )
     if (trailingChevronRotation != null) {

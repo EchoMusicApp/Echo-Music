@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -54,6 +55,9 @@ import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.extensions.togglePlayPause
 import echo.music.iad1tya.ui.player.InlineLyricsView
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
 import kotlin.math.abs
 
@@ -150,7 +154,9 @@ fun AmbientModeScreen(navController: NavController) {
         )
       },
   ) {
-    AmbientGlowBackground(mediaMetadata = mediaMetadata, modifier = Modifier.fillMaxSize())
+    val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  AmbientGlowBackground(mediaMetadata = mediaMetadata, modifier = Modifier.fillMaxSize())
     Row(
       modifier = Modifier.fillMaxSize().safeDrawingPadding(),
       verticalAlignment = Alignment.CenterVertically,
@@ -170,11 +176,16 @@ fun AmbientModeScreen(navController: NavController) {
           contentAlignment = if (showLyrics) Alignment.CenterEnd else Alignment.Center,
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val artShape = RoundedCornerShape(if (isNothing) 20.dp else 16.dp)
             Box(
               modifier =
                 Modifier.fillMaxHeight(artScale)
                   .aspectRatio(1f)
-                  .clip(RoundedCornerShape(16.dp))
+                  .clip(artShape)
+                  .then(
+                    if (isNothing) Modifier.border(1.dp, nothingTokens.border, artShape)
+                    else Modifier,
+                  )
                   .pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = { playerConnection.togglePlayPause() })
                   },
@@ -193,9 +204,11 @@ fun AmbientModeScreen(navController: NavController) {
               if (showTitle) {
                 Text(
                   text = mediaMetadata?.title ?: "",
-                  style = MaterialTheme.typography.titleLarge,
+                  style =
+                    if (isNothing) NothingTextStyles.trackTitle
+                    else MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.Bold,
-                  color = Color.White,
+                  color = if (isNothing) nothingTokens.textPrimary else Color.White,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -203,8 +216,12 @@ fun AmbientModeScreen(navController: NavController) {
               if (showArtist) {
                 Text(
                   text = mediaMetadata?.artists?.joinToString { it.name } ?: "",
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = Color.White.copy(alpha = 0.7f),
+                  style =
+                    if (isNothing) NothingTextStyles.meta
+                    else MaterialTheme.typography.bodyLarge,
+                  color =
+                    if (isNothing) nothingTokens.textSecondary
+                    else Color.White.copy(alpha = 0.7f),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )

@@ -83,6 +83,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import echo.music.iad1tya.LocalListenTogetherManager
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.constants.AppBarHeight
 import echo.music.iad1tya.constants.ListenTogetherInTopBarKey
 import echo.music.iad1tya.constants.ListenTogetherUsernameKey
@@ -1297,7 +1298,7 @@ private fun ParticipantControlCard(
             Text(stringResource(R.string.listen_together_allow_participant_control_desc))
           },
           trailingContent = {
-            Switch(
+            EchoSwitch(
               checked = allowParticipantControl,
               onCheckedChange = onAllowParticipantControlChange,
             )

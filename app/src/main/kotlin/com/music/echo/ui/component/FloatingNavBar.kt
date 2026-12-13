@@ -6,25 +6,38 @@ package echo.music.iad1tya.ui.component
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBar
 import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBarDefaults
 import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBarScrollConnection
 import echo.music.iad1tya.ui.player.FloatingMiniPlayer
 import echo.music.iad1tya.ui.screens.Screens
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 /**
  * The iOS 26 style floating navigation bar, an alternative to [AppNavigationBar].
@@ -52,11 +65,14 @@ fun AppFloatingNavBar(
   onSearchLongClick: (() -> Unit)? = null,
 ) {
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
   val glassConfig = LocalGlassEffectConfig.current
-  val useGlass = glassConfig.isEnabledFor(GlassComponent.NAV_BAR)
+  val useGlass = !isNothing && glassConfig.isEnabledFor(GlassComponent.NAV_BAR)
 
   val backgroundColor =
     when {
+      isNothing -> tokens.surface1
       useGlass -> Color.Transparent
       pureBlack -> Color.Black
       else -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -73,6 +89,7 @@ fun AppFloatingNavBar(
 
   val selectedContentColor =
     when {
+      isNothing -> tokens.textPrimary
       useGlass -> adaptiveTextColor
       pureBlack -> Color.White
       else -> MaterialTheme.colorScheme.primary
@@ -80,19 +97,22 @@ fun AppFloatingNavBar(
 
   val unselectedContentColor =
     when {
+      isNothing -> tokens.textSecondary
       useGlass -> adaptiveTextColor.copy(alpha = 0.65f)
       pureBlack -> Color.White.copy(alpha = 0.65f)
       else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
   val tabBarContentModifier =
-    if (useGlass) {
-      Modifier.liquidGlass(
-        config = glassConfig,
-        shape = RoundedCornerShape(percent = 50),
-      )
-    } else {
-      Modifier
+    when {
+      isNothing ->
+        Modifier.border(1.dp, tokens.border, RoundedCornerShape(percent = 50))
+      useGlass ->
+        Modifier.liquidGlass(
+          config = glassConfig,
+          shape = RoundedCornerShape(percent = 50),
+        )
+      else -> Modifier
     }
 
   val selectedTabKey =
@@ -105,6 +125,7 @@ fun AppFloatingNavBar(
 
   val accessoryContentColor =
     when {
+      isNothing -> tokens.textPrimary
       useGlass -> adaptiveTextColor
       pureBlack -> Color.White
       else -> MaterialTheme.colorScheme.onSurface
@@ -150,8 +171,16 @@ fun AppFloatingNavBar(
     colors =
       FloatingTabBarDefaults.colors(
         backgroundColor = backgroundColor,
-        accessoryBackgroundColor = backgroundColor,
+        accessoryBackgroundColor =
+          if (isNothing) {
+            if (tokens.isDark) tokens.canvas else tokens.surface1
+          } else {
+            backgroundColor
+          },
       ),
+    elevations =
+      if (isNothing) FloatingTabBarDefaults.elevations(0.dp, 0.dp)
+      else FloatingTabBarDefaults.elevations(),
     // The tab content lambdas are captured once per contentKey, so anything they
     // close over (selection, colors, recognition callback/label) must be part of the
     // key to avoid stale UI.
@@ -163,6 +192,7 @@ fun AppFloatingNavBar(
         unselectedContentColor,
         onMusicRecognitionClick,
         musicRecognitionContentDescription,
+        isNothing,
       ),
   ) {
     tabScreens.forEach { screen ->
@@ -193,19 +223,29 @@ fun AppFloatingNavBar(
         key = screen.route,
         title = {
           Text(
-            text = stringResource(screen.titleId),
+            text =
+              if (isNothing) stringResource(screen.titleId).uppercase()
+              else stringResource(screen.titleId),
             color = if (isSelected) selectedContentColor else unselectedContentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         },
         icon = {
-          Icon(
-            painter =
-              painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
-            contentDescription = stringResource(screen.titleId),
-            tint = if (isSelected) selectedContentColor else unselectedContentColor,
-          )
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Icon(
+              painter =
+                painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
+              contentDescription = stringResource(screen.titleId),
+              tint = if (isSelected) selectedContentColor else unselectedContentColor,
+            )
+            if (isNothing && isSelected) {
+              Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(NothingRed))
+            }
+          }
         },
         onClick = { onItemClick(screen, isSelected) },
       )
@@ -216,12 +256,20 @@ fun AppFloatingNavBar(
       standaloneTab(
         key = screen.route,
         icon = {
-          Icon(
-            painter =
-              painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
-            contentDescription = stringResource(screen.titleId),
-            tint = if (isSelected) selectedContentColor else unselectedContentColor,
-          )
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Icon(
+              painter =
+                painterResource(if (isSelected) screen.iconIdActive else screen.iconIdInactive),
+              contentDescription = stringResource(screen.titleId),
+              tint = if (isSelected) selectedContentColor else unselectedContentColor,
+            )
+            if (isNothing && isSelected) {
+              Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(NothingRed))
+            }
+          }
         },
         onClick = { onItemClick(screen, isSelected) },
         onLongClick = onSearchLongClick,
