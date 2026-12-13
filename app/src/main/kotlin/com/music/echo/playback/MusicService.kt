@@ -3794,10 +3794,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * the next song at its own level against it) until the player's own audio is heard: changed at
    * the player's switch, a second of output earlier, it was a jump in volume at every mix's end.
    */
-  @Volatile private var mixHoldsNormalization = false
+  private class NormalizationHold(val outgoingId: String)
+
+  /** Held by the mix that is armed or playing; each mix lets go only of its own hold. */
+  @Volatile private var normalizationHold: NormalizationHold? = null
+
+  /** The latest [setupLoudnessEnhancer] call: an earlier one still reading its gain must not win. */
+  private val loudnessSetup = java.util.concurrent.atomic.AtomicInteger()
+
+  private fun releaseNormalizationHold(hold: NormalizationHold) {
+    if (normalizationHold !== hold) return
+    normalizationHold = null
+    setupLoudnessEnhancer()
+  }
 
   private fun setupLoudnessEnhancer() {
-    if (mixHoldsNormalization) return
+    val setup = loudnessSetup.incrementAndGet()
     val audioSessionId = player.audioSessionId
 
     if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId <= 0) {
@@ -3810,7 +3822,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     scope.launch {
       try {
-        val currentMediaId = withContext(Dispatchers.Main) { player.currentMediaItem?.mediaId }
+        // With a mix armed this still runs, for the outgoing song: a pause releases the effect, and
+        // skipped here the song came back without normalization, then dropped when it was set again.
+        val currentMediaId =
+          withContext(Dispatchers.Main) {
+            normalizationHold?.outgoingId ?: player.currentMediaItem?.mediaId
+          }
 
         val normalizeAudio =
           withContext(Dispatchers.IO) {
@@ -3854,6 +3871,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
 
           withContext(Dispatchers.Main) {
+            if (setup != loudnessSetup.get()) return@withContext
             // Normalization gain (0 when off or no metadata) plus the user's flat
             // preset offset — Quiet/Loud/Aggressive apply even without metadata.
             val normalizationGain = loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0
@@ -3890,6 +3908,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           }
         } else {
           withContext(Dispatchers.Main) {
+            if (setup != loudnessSetup.get()) return@withContext
             Timber.tag(TAG)
               .d("setupLoudnessEnhancer: mediaId unavailable, releasing LoudnessEnhancer")
             releaseLoudnessEnhancer()
@@ -6874,7 +6893,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mixDecoder?.stop()
     mixDecoder = null
     sink.clearJoin()
-    mixHoldsNormalization = true
+    val hold = NormalizationHold(plan.currentId)
+    normalizationHold = hold
+    var handedOver = false
     synchronized(engine) {
       engine.armRendered(plan.currentId, plan.nextId, t, blend)
       engine.setLevels(1f, 1f)
@@ -6966,14 +6987,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         (frame * 1000 / echo.music.iad1tya.playback.mix.MixAudioSink.MIX_RATE) + leadMs
       automixLog("mix: the player moves to the next song at $targetMs ms (engine frame $frame, lead $leadMs ms)")
       sink.expectHandover()
+      handedOver = true
       player.seekTo(nextIndex, targetMs)
       // The rest of the blend runs in the output; wait for it, for the log and the tempo.
       val until = android.os.SystemClock.elapsedRealtime() + plan.overlapMs + 10_000
       while (android.os.SystemClock.elapsedRealtime() < until) {
-        if (mixHoldsNormalization && sink.joinHeard()) {
-          mixHoldsNormalization = false
-          setupLoudnessEnhancer()
-        }
+        if (sink.joinHeard()) releaseNormalizationHold(hold)
         publishBlend()
         val state = synchronized(engine) { engine.state }
         if (state == echo.music.iad1tya.playback.mix.MixEngine.State.DONE) {
@@ -7006,15 +7025,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       mixStatus.value = null
       activeAutomixPlan = null
       isAutomixing.value = false
-      if (mixHoldsNormalization) {
+      if (!handedOver) {
+        // Cancelled before the hand-over (a seek, a skip): there is no join to wait for.
+        releaseNormalizationHold(hold)
+      } else if (normalizationHold === hold) {
         // The engine is done when the player's audio is written, a second before it is heard.
         scope.launch {
           val until = android.os.SystemClock.elapsedRealtime() + 3_000
-          while (!sink.joinHeard() && android.os.SystemClock.elapsedRealtime() < until) delay(10)
-          if (mixHoldsNormalization) {
-            mixHoldsNormalization = false
-            setupLoudnessEnhancer()
-          }
+          while (
+            normalizationHold === hold &&
+              !sink.joinHeard() &&
+              android.os.SystemClock.elapsedRealtime() < until
+          ) delay(10)
+          releaseNormalizationHold(hold)
         }
       }
       // How far apart the beats really were in the blend just mixed: the one measure of the result.
