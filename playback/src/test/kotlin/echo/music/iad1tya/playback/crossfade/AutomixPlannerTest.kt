@@ -462,4 +462,12 @@ class AutomixPlannerTest {
     assertEquals(Style.CUT, plan.style)
     assertEquals(14_250.0, plan.incomingStartMs.toDouble(), 2_000.0)
   }
+
+  @Test
+  fun aNextSongNotAnalyzedGetsAFadeThatIsHeard() {
+    val plan = AutomixPlanner.plan(track(), null, 60_000, 5_000)!!
+    assertEquals(Style.SMOOTH, plan.style)
+    assertEquals(AutomixPlanner.UNKNOWN_NEXT_FADE_MS.toDouble(), plan.overlapMs.toDouble(), 1.0)
+    assertTrue(plan.filters)
+  }
 }

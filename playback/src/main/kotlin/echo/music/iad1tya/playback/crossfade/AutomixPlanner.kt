@@ -54,6 +54,8 @@ object AutomixPlanner {
   /** Room kept before the outgoing stream's real end. */
   private const val END_MARGIN_MS = 300L
   private const val MIN_SMOOTH_MS = 1_500L
+  /** The filtered fade into a next song not analyzed yet. */
+  internal const val UNKNOWN_NEXT_FADE_MS = 8_000L
   /**
    * How much of the outgoing song must be left before a blend may start: a blend dropped within a
    * bar of the position the listener is at is a blend dropped on top of a seek (they land in the
@@ -1708,10 +1710,10 @@ object AutomixPlanner {
       }
     val unknown = incoming == null
     // A next song that is not analysed at all: nothing is known about its voices, so the fade is
-    // short and filtered. A plain six-second fade of two songs with a verse each laid the two vocals
-    // right over each other — the user heard exactly that on a rap pair.
+    // filtered, the two songs thinned in turn: a plain one laid two verses right over each other on
+    // a rap pair. At 4 s it went by as if nothing had been mixed.
     var fade =
-      (if (bothBeat) maxOf(fadeMs, filtered) else if (unknown) minOf(fadeMs, 4_000L) else fadeMs)
+      (if (bothBeat) maxOf(fadeMs, filtered) else if (unknown) UNKNOWN_NEXT_FADE_MS else fadeMs)
         .coerceIn(2_000L, FILTERED_BLEND_MS)
         .toDouble()
     val hardEnd = (out.durationMs - END_MARGIN_MS - tailRoomMs).toDouble()

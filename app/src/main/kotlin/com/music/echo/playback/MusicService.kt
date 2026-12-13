@@ -7267,6 +7267,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           automixLog("mix: this song started before the mix was on, plain crossfade this time")
           fallbackFade = fallbackFadeFor(mixPlan.triggerTimeMs, trackDuration)
         }
+      } else if (mixPlan == null && automixEnabled && !crossfadeEnabled) {
+        // No plan, e.g. this song is not analyzed yet: with the crossfade off nothing was played
+        // and the songs changed with a cut. Its analysis landing later schedules the mix again.
+        fallbackFade = fallbackFadeFor(trackDuration, trackDuration, MIX_UNPLANNED_FADE_MS)
       }
       if (!crossfadeEnabled && fallbackFade == null) return@launch
       fallbackFade?.let { (at, fade) -> automixLog("mix: a ${fade / 1000} s fade instead, at $at ms") }
@@ -7311,12 +7315,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   /**
    * Where and how long a mix that could not run fades instead: at its planned point, over up to
-   * [MIX_FALLBACK_FADE_MS], ending a second before the song does; later when the point has passed.
+   * [maxFadeMs], ending a second before the song does; later when the point has passed.
    */
-  private fun fallbackFadeFor(mixAtMs: Long, durationMs: Long): Pair<Long, Long>? {
+  private fun fallbackFadeFor(
+    mixAtMs: Long,
+    durationMs: Long,
+    maxFadeMs: Long = MIX_FALLBACK_FADE_MS,
+  ): Pair<Long, Long>? {
     if (durationMs <= 0) return null
     val pos = player.currentPosition
-    val fade = minOf(MIX_FALLBACK_FADE_MS, durationMs - 1_000 - pos - 1_000)
+    val fade = minOf(maxFadeMs, durationMs - 1_000 - pos - 1_000)
     if (fade < 4_000) return null
     val latest = durationMs - 1_000 - fade
     val at = if (mixAtMs in (pos + 1_000)..latest) mixAtMs else latest
@@ -8572,6 +8580,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private const val MIX_QUIET_LEAD_MS = 75_000L
   /** The fade when a mix could not be rendered: long, not the quick crossfade at the very end. */
   private const val MIX_FALLBACK_FADE_MS = 16_000L
+  /** The fade at the end of a song that could not be planned: nothing is known about its voices. */
+  private const val MIX_UNPLANNED_FADE_MS = 8_000L
   /** With less than this before the blend, lining the beats up is skipped (it takes seconds). */
   private const val MIX_ALIGN_MIN_LEAD_MS = 3_000L
 
