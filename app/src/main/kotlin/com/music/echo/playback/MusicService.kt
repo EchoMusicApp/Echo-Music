@@ -402,6 +402,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private data class BeatAnalysisHandle(
     val priority: BeatAnalysisPriority,
     val job: Job,
+    /** The line it waits in, kept when [priority] is raised in place. */
+    val startedAs: BeatAnalysisPriority = priority,
   )
 
   // Single generous budget for both priorities: a lookahead fetch can be promoted to
@@ -6587,6 +6589,28 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (pair.nextId != pair.currentId) {
       maybeAnalyzeBeat(pair.nextId, BeatAnalysisPriority.IMMEDIATE)
     }
+    dropStaleAnalyses(pair)
+  }
+
+  /**
+   * Takes the songs that are no longer the current or the next one out of the immediate line, when
+   * one of those two waits in it. After a skip the song playing waited for long songs left behind:
+   * its own analysis started when it was about to end. The look-ahead analyzes them later if they
+   * are still in the queue.
+   */
+  private fun dropStaleAnalyses(pair: AutomixPair) {
+    synchronized(beatAnalysisJobs) {
+      val wanted = setOf(pair.currentId, pair.nextId)
+      val line =
+        beatAnalysisJobs.filterValues { it.startedAs == BeatAnalysisPriority.IMMEDIATE }.toMap()
+      if (line.keys.none { it in wanted }) return
+      for ((id, handle) in line) {
+        if (id in wanted) continue
+        beatAnalysisJobs.remove(id)
+        handle.job.cancel()
+        automixLog("analysis $id: dropped, the song playing comes first")
+      }
+    }
   }
 
   private fun isAutomixPlanCurrent(plan: AutomixPlan): Boolean {
@@ -7315,6 +7339,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (outBeat == null) maybeAnalyzeBeat(currentId, BeatAnalysisPriority.IMMEDIATE)
     if (inBeat == null && nextId != currentId)
       maybeAnalyzeBeat(nextId, BeatAnalysisPriority.IMMEDIATE)
+    dropStaleAnalyses(pair)
     val partialDebug =
       AutomixDebugInfo(
         status = "",
@@ -7968,6 +7993,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       result = fetched.result
       dataComplete = fetched.complete
     }
+    // Dropped meanwhile: what it got so far is neither a failure nor a song cut short.
+    if (!analysisContext.isActive) throw kotlinx.coroutines.CancellationException("dropped")
     automixLog(
       "analysis $mediaId: " +
         (result?.let {
