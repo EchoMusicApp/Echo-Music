@@ -1,0 +1,138 @@
+package echo.music.iad1tya.playback.crossfade
+
+import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Length
+import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Style
+import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Track
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The underwater hand-over: long, both songs heard, the switch as the next one starts to sing. */
+class UnderwaterMixTest {
+  private fun song(bpm: Float, firstVocal: Long?, lastVocal: Long?, durationMs: Long = 200_000) =
+    Track(
+      bpm = bpm, confidence = 0.9f, firstBeatOffsetMs = 250, durationMs = durationMs, downbeatOffsetMs = 250,
+      headAnchorMs = 250, tailAnchorMs = 250, firstSoundMs = 0, lastSoundMs = durationMs - 500,
+      firstVocalMs = firstVocal, lastVocalMs = lastVocal,
+    )
+
+  private fun plan(out: Track, next: Track, length: Length = Length.MEDIUM, tailRoomMs: Long = 7_000) =
+    AutomixPlanner.plan(out, next, positionMs = 60_000, fadeMs = 8_000, tailRoomMs = tailRoomMs, length = length)!!
+      .also { assertTrue("${next.firstVocalMs} ${next.bpm}: ${it.reason} ${it.triggerMs}", it.underwater) }
+
+  private val out = song(90f, 10_000, 182_000)
+  private val near = song(92f, 24_000, 190_000)
+  private val far = song(120f, 24_000, 190_000)
+
+  private fun landIn(p: AutomixPlanner.Plan) = p.incomingStartMs + p.bassSwapAt * p.overlapMs * p.incomingSpeed
+
+  @Test
+  fun theSwitchIsOnTheBarOfTheNextSongsFirstLineAndAfterTheOutgoingVoice() {
+    for (next in listOf(near, far)) {
+      val p = plan(out, next)
+      val off = 24_000 - landIn(p)
+      assertTrue("${p.reason}: $off ms from the line", off in -next.periodMs - 30..4 * next.periodMs)
+      assertTrue(p.reason, p.triggerMs + p.bassSwapAt * p.overlapMs >= 182_000 - 200)
+    }
+  }
+
+  @Test
+  fun theOverlapFollowsTheLengthPresetInTimeOrNot() {
+    for (next in listOf(near, far)) {
+      val before = Length.entries.map { l -> plan(out, next, l).let { it.bassSwapAt * it.overlapMs / 1000 } }
+      assertTrue("$before", before[0] in 8f..10.1f && before[1] in 15f..18.1f && before[2] in 20f..28.1f)
+    }
+  }
+
+  @Test
+  fun anEarlyLineShortensItAndTheOutgoingSongStaysLongerUnder() {
+    val p = plan(out, song(92f, 5_200, 190_000))
+    assertTrue(p.reason, p.bassSwapAt * p.overlapMs <= 5_500)
+    assertTrue(p.reason, p.overlapMs >= 8_000)
+  }
+
+  /** 64 bpm counted at half time, with the room the phone asked to ease the next song back: no bar fitted. */
+  @Test
+  fun aSlowCountedSongStillGetsItsLongHandOver() {
+    val p = plan(song(63.63f, 5_000, 126_390, 139_861), song(124.99f, 21_200, 60_000, 171_301), tailRoomMs = 9_044)
+    assertTrue(p.reason, p.bassSwapAt * p.overlapMs >= 14_000)
+  }
+
+  /** "it makes the transition in the middle of the verses": wherever the last line ends, the switch waits for it. */
+  @Test
+  fun theSwitchIsNeverInTheMiddleOfAVerse() {
+    for (line in 165_000L..193_000L step 1_700) for (next in listOf(near, far, song(92f, 1_000, 190_000))) for (l in Length.entries) {
+      val p = plan(song(90f, 10_000, line), next, l)
+      assertTrue("line to $line: ${p.reason}", p.triggerMs + p.bassSwapAt * p.overlapMs >= line - 210 || line > 190_000)
+      // Still singing: heard nearly as it is.
+      if (p.lineEndsAt > 0.1f) {
+        val m = AutomixPlanner.underwaterMix(p, minOf(p.lineEndsAt, p.bassSwapAt * 0.66f) * 0.95f)
+        assertTrue("line to $line: $m", m.outGain > 0.95f && m.outLowPass < 0.05f && m.inGain <= 0.55f)
+      }
+    }
+  }
+
+  /** The verse starts with its part (17 s), though the voice is only sure later (21.2 s). */
+  @Test
+  fun theNextSongTakesOverWhereItsVerseStarts() {
+    val next = song(125f, 21_200, 160_000, 171_000).copy(
+      parts = listOf(0L to 17_000L, 17_000L to 32_000L, 32_000L to 171_000L).map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) },
+    )
+    val p = plan(song(63.63f, 5_000, 126_390, 139_861), next)
+    assertEquals(p.reason, 17_000f, landIn(p), 1_100f)
+  }
+
+  /** Sings to its very end: left on the last change of part that fits, not inside the part. */
+  @Test
+  fun aSongThatSingsToItsEndIsLeftOnAChangeOfPart() {
+    val chorus = 250L + 70 * 2_667
+    val parts = listOf(0L to 160_000L, 160_000L to chorus, chorus to 200_000L).map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 80) }
+    for (next in listOf(near, far)) {
+      val p = plan(song(90f, 10_000, 199_000).copy(parts = parts), next)
+      assertEquals(p.reason, chorus.toFloat(), p.triggerMs + p.bassSwapAt * p.overlapMs, 900f)
+    }
+  }
+
+  /** A switch on a change of part, not on a round bar inside the verse. */
+  @Test
+  fun aChangeOfPartWinsOverAnyOtherBar() {
+    val verseEnd = 250L + 69 * 2_667
+    val parts = listOf(
+      echo.music.iad1tya.playback.audio.SongStructure.Part(0, 160_000, 80),
+      echo.music.iad1tya.playback.audio.SongStructure.Part(160_000, verseEnd, 80),
+      echo.music.iad1tya.playback.audio.SongStructure.Part(verseEnd, 200_000, 40),
+    )
+    val p = plan(song(90f, 10_000, 172_000).copy(parts = parts), far)
+    assertEquals(p.reason, verseEnd.toDouble(), p.triggerMs + p.bassSwapAt * p.overlapMs.toDouble(), 900.0)
+  }
+
+  @Test
+  fun neverTwoBassesAndNoStepInTheLevels() {
+    for (p in listOf(plan(out, near), plan(out, far), plan(out, song(92f, 1_000, 190_000)))) {
+      var last = AutomixPlanner.underwaterMix(p, 0f)
+      val n = 2_000
+      for (i in 0..n) {
+        val m = AutomixPlanner.underwaterMix(p, i / n.toFloat())
+        assertTrue("$i", (1 - m.outBassCut) + (1 - m.inBassCut) <= 1.001f)
+        assertTrue("$i ${p.reason}", kotlin.math.abs(m.outGain - last.outGain) < 0.03f && kotlin.math.abs(m.outLowPass - last.outLowPass) < 0.03f)
+        last = m
+      }
+      val end = AutomixPlanner.underwaterMix(p, 1f)
+      assertEquals(0f, end.outGain, 1e-3f)
+      assertEquals(1f, end.inGain, 1e-3f)
+      assertEquals(0f, end.inHighPass + end.inMidCut + end.inBassCut, 1e-3f)
+    }
+  }
+
+  @Test
+  fun bothSongsAreHeardForMostOfTheOverlapAndApartTheOutgoingBeatGivesWay() {
+    for (next in listOf(near, far)) {
+      val p = plan(out, next)
+      val heard = (0..1_000).count { AutomixPlanner.underwaterMix(p, it / 1_000f).let { m -> m.outGain > 0.3f && m.inGain > 0.3f } } / 1_000f
+      assertTrue("${p.reason}: $heard", heard * p.overlapMs >= 13_000)
+      // In time it keeps its bass to the switch; at another tempo its beat is gone just before.
+      if (p.style == Style.SMOOTH) assertEquals(1f, AutomixPlanner.underwaterMix(p, p.bassSwapAt * 0.985f).outBassCut, 1e-3f)
+      else assertEquals(0f, AutomixPlanner.underwaterMix(p, p.bassSwapAt * 0.8f).outBassCut, 1e-3f)
+    }
+  }
+}

@@ -665,6 +665,7 @@ fun LocalPlaylistScreen(
                         playerConnection.playQueue(
                           ListQueue(
                             title = playlist!!.playlist.name,
+                            sourceKey = "local-playlist:${playlist!!.playlist.id}",
                             items = songs.map { it.song.toMediaItem() },
                             startIndex = songs.indexOfFirst { it.map.id == song.map.id },
                           ),
@@ -1238,7 +1239,25 @@ fun LocalPlaylistHeader(
       color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
     )
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(12.dp))
+
+    // DJ mix for this playlist, from a song picked at random: started from the first one every
+    // time, the mix came out the same evening after evening.
+    echo.music.iad1tya.ui.component.MixPlayButton {
+      playerConnection.playQueue(
+        ListQueue(
+          title = playlist.playlist.name,
+          sourceKey = "local-playlist:${playlist.playlist.id}",
+          // Turned round at that song, so every song still plays once.
+          items = songs.map { it.song.toMediaItem() }.let { all ->
+            val at = if (all.isEmpty()) 0 else kotlin.random.Random.nextInt(all.size)
+            all.drop(at) + all.take(at)
+          },
+        ),
+      )
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
 
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -1250,6 +1269,7 @@ fun LocalPlaylistHeader(
           playerConnection.playQueue(
             ListQueue(
               title = playlist.playlist.name,
+              sourceKey = "local-playlist:${playlist.playlist.id}",
               items = songs.map { it.song.toMediaItem() },
             ),
           )
@@ -1280,6 +1300,7 @@ fun LocalPlaylistHeader(
           playerConnection.playQueue(
             ListQueue(
               title = playlist.playlist.name,
+              sourceKey = "local-playlist:${playlist.playlist.id}",
               items = songs.shuffled().map { it.song.toMediaItem() },
             ),
           )

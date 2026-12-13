@@ -1722,8 +1722,27 @@ interface DatabaseDao {
 
   @Upsert fun upsert(beatInfo: BeatInfoEntity)
 
+  @Upsert fun upsert(mixSource: echo.music.iad1tya.db.entities.MixSourceEntity)
+
+  @Query("SELECT * FROM mix_source WHERE sourceKey = :sourceKey")
+  fun mixSource(sourceKey: String): kotlinx.coroutines.flow.Flow<echo.music.iad1tya.db.entities.MixSourceEntity?>
+
+  @Query("SELECT * FROM mix_source WHERE sourceKey = :sourceKey")
+  fun mixSourceNow(sourceKey: String): echo.music.iad1tya.db.entities.MixSourceEntity?
+
   @Query("SELECT * FROM beat_info WHERE songId = :songId")
   fun beatInfo(songId: String): BeatInfoEntity?
+
+  /** The stored analyses of many songs at once: choosing the next song looks further than the next. */
+  @Query("SELECT * FROM beat_info WHERE songId IN (:songIds)")
+  fun beatInfos(songIds: List<String>): List<BeatInfoEntity>
+
+  /**
+   * Drops the grids measured by an older analysis (the onset statistics, before Beat This! was
+   * there): the mix must not work on two different grids, so those songs are measured again.
+   */
+  @Query("DELETE FROM beat_info WHERE analysisVersion < :version")
+  fun deleteBeatInfoBelow(version: Int): Int
 
   @Upsert fun upsert(song: SongEntity)
 

@@ -969,6 +969,9 @@ fun Queue(
           }
         }
 
+        // The DJ mix for the source playing now (playlist, album, radio).
+        echo.music.iad1tya.ui.component.MixQueueSwitches()
+
         Row(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
