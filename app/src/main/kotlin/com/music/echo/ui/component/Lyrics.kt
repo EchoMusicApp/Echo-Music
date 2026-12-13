@@ -219,8 +219,8 @@ fun Lyrics(
   val lyricsGlowEffect by rememberPreference(LyricsGlowEffectKey, false)
   val lyricsAnimationStyle by
     rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.echomusic_1)
-  val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 24f)
-  val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
+  val lyricsTextSize = 34f
+  val lyricsLineSpacing = 1.21f
   val lyricsStandardBlur by rememberPreference(LyricsStandardBlurKey, false)
 
   val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
@@ -927,8 +927,13 @@ fun Lyrics(
             val isActiveByTime = isLineAtSameTime && displayedCurrentLineIndex >= 0
             val isActiveLine = isActiveByIndex || isActiveByTime
             val linePosition =
-              if (isActiveLine) 0L
-              else if (index < displayedCurrentLineIndex) Long.MAX_VALUE else 0L
+              if (isActiveLine) {
+                sliderPositionProvider() ?: playerConnection.player.currentPosition
+              } else if (index < displayedCurrentLineIndex) {
+                Long.MAX_VALUE
+              } else {
+                0L
+              }
             val isSelected = selectedIndices.contains(index)
 
             MetroLyricsLine(
@@ -1194,6 +1199,14 @@ fun Lyrics(
       val paletteColors = remember { mutableStateListOf<Color>() }
 
       var previewBackgroundStyle by remember { mutableStateOf(LyricsBackgroundStyle.SOLID) }
+      var previewAspectRatio by remember { mutableStateOf(LyricsImageAspectRatio.SQUARE) }
+      var previewAlignment by remember { mutableStateOf(lyricsTextPosition) }
+      var previewFontScale by remember { mutableStateOf(1f) }
+      var previewExtraBold by remember { mutableStateOf(true) }
+      var previewShowCoverArt by remember { mutableStateOf(true) }
+      var previewShowBranding by remember { mutableStateOf(true) }
+      var previewRoundedCorners by remember { mutableStateOf(true) }
+      val previewCornerRadius = if (previewRoundedCorners) 20f else 0f
 
       val previewCardWidth = configuration.containerDpSize.width * 0.90f
       val previewPadding = 20.dp * 2
@@ -1204,7 +1217,7 @@ fun Lyrics(
       val previewAvailableHeight = previewBoxHeight - headerFooterEstimate
 
       val lyricsTextAlign =
-        when (lyricsTextPosition) {
+        when (previewAlignment) {
           LyricsPosition.LEFT -> TextAlign.Left
           LyricsPosition.CENTER -> TextAlign.Center
           LyricsPosition.RIGHT -> TextAlign.Right
@@ -1326,24 +1339,131 @@ fun Lyrics(
               }
 
               Box(
+                contentAlignment = Alignment.Center,
                 modifier =
                   Modifier.fillMaxWidth()
-                    .aspectRatio(1f)
-                    .padding(8.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .heightIn(max = 310.dp)
+                    .padding(vertical = 8.dp),
               ) {
-                LyricsImageCard(
-                  lyricText = lyricsText,
-                  mediaMetadata = mediaMetadata ?: return@Box,
-                  backgroundColor = previewBackgroundColor,
-                  backgroundStyle = previewBackgroundStyle,
-                  textColor = previewTextColor,
-                  secondaryTextColor = previewSecondaryTextColor,
-                  textAlign = lyricsTextAlign,
+                Box(
+                  modifier =
+                    Modifier.aspectRatio(previewAspectRatio.ratio)
+                      .clip(RoundedCornerShape(previewCornerRadius.dp)),
+                ) {
+                  LyricsImageCard(
+                    lyricText = lyricsText,
+                    mediaMetadata = mediaMetadata ?: return@Box,
+                    backgroundColor = previewBackgroundColor,
+                    backgroundStyle = previewBackgroundStyle,
+                    textColor = previewTextColor,
+                    secondaryTextColor = previewSecondaryTextColor,
+                    textAlign = lyricsTextAlign,
+                    fontScale = previewFontScale,
+                    isExtraBold = previewExtraBold,
+                    showCoverArt = previewShowCoverArt,
+                    showBranding = previewShowBranding,
+                    cornerRadiusDp = previewCornerRadius,
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(14.dp))
+
+              Text(
+                text = "Aspect Ratio",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                textAlign = TextAlign.Start,
+              )
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+              ) {
+                LyricsImageAspectRatio.entries.forEach { ratio ->
+                  androidx.compose.material3.FilterChip(
+                    selected = previewAspectRatio == ratio,
+                    onClick = { previewAspectRatio = ratio },
+                    label = { Text(ratio.label) },
+                  )
+                }
+              }
+
+              Text(
+                text = "Alignment & Text",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                textAlign = TextAlign.Start,
+              )
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp),
+              ) {
+                listOf(
+                  LyricsPosition.LEFT to "Left",
+                  LyricsPosition.CENTER to "Center",
+                  LyricsPosition.RIGHT to "Right",
+                ).forEach { (pos, label) ->
+                  androidx.compose.material3.FilterChip(
+                    selected = previewAlignment == pos,
+                    onClick = { previewAlignment = pos },
+                    label = { Text(label) },
+                  )
+                }
+                listOf(
+                  0.82f to "Small",
+                  1.0f to "Medium",
+                  1.22f to "Large",
+                ).forEach { (scale, label) ->
+                  androidx.compose.material3.FilterChip(
+                    selected = previewFontScale == scale,
+                    onClick = { previewFontScale = scale },
+                    label = { Text(label) },
+                  )
+                }
+                androidx.compose.material3.FilterChip(
+                  selected = previewExtraBold,
+                  onClick = { previewExtraBold = !previewExtraBold },
+                  label = { Text("ExtraBold") },
                 )
               }
 
-              Spacer(modifier = Modifier.height(24.dp))
+              Text(
+                text = "Card Elements",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                textAlign = TextAlign.Start,
+              )
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp),
+              ) {
+                androidx.compose.material3.FilterChip(
+                  selected = previewShowCoverArt,
+                  onClick = { previewShowCoverArt = !previewShowCoverArt },
+                  label = { Text("Album Art") },
+                )
+                androidx.compose.material3.FilterChip(
+                  selected = previewShowBranding,
+                  onClick = { previewShowBranding = !previewShowBranding },
+                  label = { Text("Branding") },
+                )
+                androidx.compose.material3.FilterChip(
+                  selected = previewRoundedCorners,
+                  onClick = { previewRoundedCorners = !previewRoundedCorners },
+                  label = { Text("Rounded") },
+                )
+              }
+
+              Spacer(modifier = Modifier.height(6.dp))
 
               Text(
                 text = stringResource(id = R.string.background_color),
@@ -1481,62 +1601,127 @@ fun Lyrics(
 
               Spacer(modifier = Modifier.height(12.dp))
 
-              Button(
-                onClick = {
-                  showColorPickerDialog = false
-                  showProgressDialog = true
-                  scope.launch {
-                    try {
-                      val screenWidth = configuration.containerSize.width
-                      val screenHeight = configuration.containerSize.height
-
-                      val image =
-                        ComposeToImage.createLyricsImage(
-                          context = context,
-                          coverArtUrl = coverUrl,
-                          songTitle = songTitle,
-                          artistName = artists,
-                          lyrics = lyricsText,
-                          width = (screenWidth * density.density).toInt(),
-                          height = (screenHeight * density.density).toInt(),
-                          backgroundColor = previewBackgroundColor.toArgb(),
-                          backgroundStyle = previewBackgroundStyle,
-                          textColor = previewTextColor.toArgb(),
-                          secondaryTextColor = previewSecondaryTextColor.toArgb(),
-                          lyricsAlignment =
-                            when (lyricsTextPosition) {
-                              LyricsPosition.LEFT -> Layout.Alignment.ALIGN_NORMAL
-                              LyricsPosition.CENTER -> Layout.Alignment.ALIGN_CENTER
-                              LyricsPosition.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
-                            },
-                        )
-                      val timestamp = System.currentTimeMillis()
-                      val filename = "lyrics_$timestamp"
-                      val uri = ComposeToImage.saveBitmapAsFile(context, image, filename)
-                      val shareIntent =
-                        Intent(Intent.ACTION_SEND).apply {
-                          type = "image/png"
-                          putExtra(Intent.EXTRA_STREAM, uri)
-                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                      context.startActivity(
-                        Intent.createChooser(shareIntent, context.getString(R.string.share_lyrics)),
-                      )
-                    } catch (e: Exception) {
-                      Toast.makeText(
-                          context,
-                          context.getString(R.string.failed_to_create_image, e.message),
-                          Toast.LENGTH_SHORT,
-                        )
-                        .show()
-                    } finally {
-                      showProgressDialog = false
-                    }
-                  }
-                },
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
               ) {
-                Text(stringResource(id = R.string.share))
+                androidx.compose.material3.OutlinedButton(
+                  onClick = {
+                    showColorPickerDialog = false
+                    showProgressDialog = true
+                    scope.launch {
+                      try {
+                        val image =
+                          ComposeToImage.createLyricsImage(
+                            context = context,
+                            coverArtUrl = coverUrl,
+                            songTitle = songTitle,
+                            artistName = artists,
+                            lyrics = lyricsText,
+                            width = previewAspectRatio.exportWidth,
+                            height = previewAspectRatio.exportHeight,
+                            backgroundColor = previewBackgroundColor.toArgb(),
+                            backgroundStyle = previewBackgroundStyle,
+                            textColor = previewTextColor.toArgb(),
+                            secondaryTextColor = previewSecondaryTextColor.toArgb(),
+                            lyricsAlignment =
+                              when (previewAlignment) {
+                                LyricsPosition.LEFT -> Layout.Alignment.ALIGN_NORMAL
+                                LyricsPosition.CENTER -> Layout.Alignment.ALIGN_CENTER
+                                LyricsPosition.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+                              },
+                            aspectRatio = previewAspectRatio,
+                            fontScale = previewFontScale,
+                            isExtraBold = previewExtraBold,
+                            showCoverArt = previewShowCoverArt,
+                            showBranding = previewShowBranding,
+                            cornerRadiusDp = previewCornerRadius,
+                          )
+                        val filename = "lyrics_${System.currentTimeMillis()}"
+                        ComposeToImage.saveBitmapAsFile(context, image, filename)
+                        Toast.makeText(
+                            context,
+                            "Saved to Pictures/echomusic",
+                            Toast.LENGTH_SHORT,
+                          )
+                          .show()
+                      } catch (e: Exception) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.failed_to_create_image, e.message),
+                            Toast.LENGTH_SHORT,
+                          )
+                          .show()
+                      } finally {
+                        showProgressDialog = false
+                      }
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Text(stringResource(id = R.string.save))
+                }
+
+                Button(
+                  onClick = {
+                    showColorPickerDialog = false
+                    showProgressDialog = true
+                    scope.launch {
+                      try {
+                        val image =
+                          ComposeToImage.createLyricsImage(
+                            context = context,
+                            coverArtUrl = coverUrl,
+                            songTitle = songTitle,
+                            artistName = artists,
+                            lyrics = lyricsText,
+                            width = previewAspectRatio.exportWidth,
+                            height = previewAspectRatio.exportHeight,
+                            backgroundColor = previewBackgroundColor.toArgb(),
+                            backgroundStyle = previewBackgroundStyle,
+                            textColor = previewTextColor.toArgb(),
+                            secondaryTextColor = previewSecondaryTextColor.toArgb(),
+                            lyricsAlignment =
+                              when (previewAlignment) {
+                                LyricsPosition.LEFT -> Layout.Alignment.ALIGN_NORMAL
+                                LyricsPosition.CENTER -> Layout.Alignment.ALIGN_CENTER
+                                LyricsPosition.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+                              },
+                            aspectRatio = previewAspectRatio,
+                            fontScale = previewFontScale,
+                            isExtraBold = previewExtraBold,
+                            showCoverArt = previewShowCoverArt,
+                            showBranding = previewShowBranding,
+                            cornerRadiusDp = previewCornerRadius,
+                          )
+                        val timestamp = System.currentTimeMillis()
+                        val filename = "lyrics_$timestamp"
+                        val uri = ComposeToImage.saveBitmapAsFile(context, image, filename)
+                        val shareIntent =
+                          Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                          }
+                        context.startActivity(
+                          Intent.createChooser(shareIntent, context.getString(R.string.share_lyrics)),
+                        )
+                      } catch (e: Exception) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.failed_to_create_image, e.message),
+                            Toast.LENGTH_SHORT,
+                          )
+                          .show()
+                      } finally {
+                        showProgressDialog = false
+                      }
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Text(stringResource(id = R.string.share))
+                }
               }
 
               Spacer(

@@ -206,4 +206,19 @@ class AddonMatchingTest {
   fun builtInSource_searchesTheTitleWithoutCredits() {
     assertEquals("Immortale Guè", manager.searchQueryFor("Immortale (feat. Sfera Ebbasta)", "Guè"))
   }
+
+  @Test
+  fun sameTitleByAnotherArtist_isRefused() {
+    val tracks = listOf(track("Follow You", "Noizy", 164), track("Follow You", "Imagine Dragons", 176))
+    assertNull(manager.selectBestMatch(tracks, "Follow You", "Nozi", 180_000L))
+  }
+
+  @Test
+  fun remix_isServedOnlyWhenAskedFor() {
+    val original = track("Follow You", "Nozi", 180)
+    val remix = track("Follow You (Remix)", "Nozi", 200)
+    assertEquals(remix, manager.selectBestMatch(listOf(original, remix), "Follow You (Remix)", "Nozi", 200_000L))
+    assertNull(manager.selectBestMatch(listOf(original), "Follow You (Remix)", "Nozi", 200_000L))
+    assertEquals(original, manager.selectBestMatch(listOf(remix, original), "Follow You", "Nozi", 180_000L))
+  }
 }

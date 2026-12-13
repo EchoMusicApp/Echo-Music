@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -28,6 +29,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -587,7 +590,7 @@ fun BottomSheetPlayer(
             Modifier.padding(horizontal = PlayerHorizontalPadding, vertical = 4.dp)
               .clip(RoundedCornerShape(6.dp))
               .background(Color.Black.copy(alpha = 0.45f))
-              .padding(6.dp)
+              .padding(6.dp),
         ) {
           Text("AUTOMIX  ${dbg.status}", style = mono, color = Color.White)
           Text(
@@ -662,13 +665,13 @@ fun BottomSheetPlayer(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
           object : android.media.AudioDeviceCallback() {
             override fun onAudioDevicesAdded(
-              addedDevices: Array<out android.media.AudioDeviceInfo>?
+              addedDevices: Array<out android.media.AudioDeviceInfo>?,
             ) {
               value = getConnectedBluetoothDeviceName(context)
             }
 
             override fun onAudioDevicesRemoved(
-              removedDevices: Array<out android.media.AudioDeviceInfo>?
+              removedDevices: Array<out android.media.AudioDeviceInfo>?,
             ) {
               value = getConnectedBluetoothDeviceName(context)
             }
@@ -704,7 +707,7 @@ fun BottomSheetPlayer(
   val systemVolume by
     produceState(
       initialValue =
-        audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxSystemVolume
+        audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxSystemVolume,
     ) {
       val receiver =
         object : BroadcastReceiver() {
@@ -1011,7 +1014,7 @@ fun BottomSheetPlayer(
           onClick = {
             showSleepTimerDialog = false
             playerConnection.service.sleepTimer.start(sleepTimerValue.roundToInt())
-          }
+          },
         ) {
           Text(stringResource(android.R.string.ok))
         }
@@ -1044,7 +1047,7 @@ fun BottomSheetPlayer(
             onClick = {
               showSleepTimerDialog = false
               playerConnection.service.sleepTimer.start(-1)
-            }
+            },
           ) {
             Text(stringResource(R.string.end_of_song))
           }
@@ -1267,7 +1270,7 @@ fun BottomSheetPlayer(
                   Modifier.fillMaxSize()
                     .graphicsLayer { alpha = backgroundAlphaProvider() }
                     .background(Brush.verticalGradient(colorStops = gradientColorStops))
-                    .background(Color.Black.copy(alpha = 0.2f))
+                    .background(Color.Black.copy(alpha = 0.2f)),
                 )
               }
             }
@@ -1428,7 +1431,7 @@ fun BottomSheetPlayer(
                           drawRect(brush = brush5)
                           drawRect(brush = brush6)
                         }
-                      }
+                      },
                 )
               }
             }
@@ -1442,7 +1445,7 @@ fun BottomSheetPlayer(
               if (thumbnailUrl != null) {
                 Box(
                   modifier =
-                    Modifier.fillMaxSize().graphicsLayer { alpha = backgroundAlphaProvider() }
+                    Modifier.fillMaxSize().graphicsLayer { alpha = backgroundAlphaProvider() },
                 ) {
                   AsyncImage(
                     model =
@@ -1481,11 +1484,11 @@ fun BottomSheetPlayer(
                                     0.70f to Color.Black,
                                     0.88f to Color.Black.copy(alpha = 0.4f),
                                     1.00f to Color.Transparent,
-                                  )
+                                  ),
                               ),
                             blendMode = BlendMode.DstIn,
                           )
-                        }
+                        },
                   ) {
                     AsyncImage(
                       model =
@@ -1515,9 +1518,9 @@ fun BottomSheetPlayer(
                       Modifier.fillMaxSize()
                         .background(
                           Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.4f))
-                          )
-                        )
+                            listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.4f)),
+                          ),
+                        ),
                   )
                 }
               }
@@ -1576,7 +1579,7 @@ fun BottomSheetPlayer(
                       .graphicsLayer {
                         scaleX = 1.7f
                         scaleY = 1.7f
-                      }
+                      },
                 ) {
                   val matrix = remember {
                     val m = ColorMatrix()
@@ -1643,9 +1646,9 @@ fun BottomSheetPlayer(
                       Modifier.fillMaxSize()
                         .background(
                           Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))
-                          )
-                        )
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f)),
+                          ),
+                        ),
                   )
                 }
               }
@@ -1739,6 +1742,41 @@ fun BottomSheetPlayer(
           label = "playPauseRoundness",
         )
 
+      if (!showInlineLyrics) {
+        PlayerTopPill(
+          modifier =
+            Modifier.align(Alignment.Start)
+              .padding(horizontal = PlayerHorizontalPadding)
+              .padding(bottom = 10.dp),
+          selectedOption = PlayerPillOption.SONG,
+          onOptionSelected = { option ->
+            when (option) {
+              PlayerPillOption.SONG -> {}
+              PlayerPillOption.VIDEO -> {
+                if (isLocalMedia) {
+                  Toast.makeText(
+                      context,
+                      "Video unavailable for local tracks",
+                      Toast.LENGTH_SHORT,
+                    )
+                    .show()
+                } else {
+                  navController.navigate("podcast_video") { launchSingleTop = true }
+                }
+              }
+              PlayerPillOption.MUSIC_FLOW -> {
+                navController.navigate("music_flow") { launchSingleTop = true }
+                state.collapseSoft()
+              }
+            }
+          },
+          contentColor = TextBackgroundColor,
+          musicFlowEnabled = musicFlowEnabled && !isEpisode,
+          firstTabTitle = if (isEpisode) "Episode" else "Song",
+          firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
+        )
+      }
+
       Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -1768,7 +1806,7 @@ fun BottomSheetPlayer(
                   contentAlignment = Alignment.Center,
                   modifier =
                     Modifier.size(56.dp).clip(RoundedCornerShape(ThumbnailCornerRadius)).clickable(
-                      enabled = isFullScreen && enableLyricsThumbnailPlayPause
+                      enabled = isFullScreen && enableLyricsThumbnailPlayPause,
                     ) {
                       playerConnection.togglePlayPause()
                     },
@@ -1784,7 +1822,7 @@ fun BottomSheetPlayer(
                     Box(
                       modifier =
                         Modifier.fillMaxSize()
-                          .background(Color.Black.copy(alpha = if (isPlaying) 0f else 0.4f))
+                          .background(Color.Black.copy(alpha = if (isPlaying) 0f else 0.4f)),
                     )
 
                     androidx.compose.animation.AnimatedVisibility(
@@ -1796,7 +1834,7 @@ fun BottomSheetPlayer(
                         painter =
                           painterResource(
                             if (playbackState == Player.STATE_ENDED) R.drawable.replay
-                            else R.drawable.play
+                            else R.drawable.play,
                           ),
                         contentDescription = null,
                         tint = Color.White,
@@ -1819,7 +1857,7 @@ fun BottomSheetPlayer(
                 enabled = isFullScreen && swipeLyrics,
                 onSwipeRight = { playerConnection.seekToPrevious() },
                 onSwipeLeft = { playerConnection.seekToNext() },
-              )
+              ),
         ) {
           AnimatedContent(
             targetState = mediaMetadata.title,
@@ -1906,7 +1944,7 @@ fun BottomSheetPlayer(
                 modifier =
                   Modifier.fillMaxWidth()
                     .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
-                    .padding(end = 12.dp)
+                    .padding(end = 12.dp),
               ) {
                 var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
                 var clickOffset by remember { mutableStateOf<Offset?>(null) }
@@ -2011,11 +2049,11 @@ fun BottomSheetPlayer(
                   Icon(
                     painter =
                       painterResource(
-                        if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen
+                        if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen,
                       ),
                     contentDescription =
                       stringResource(
-                        if (isFullScreen) R.string.exit_fullscreen else R.string.enter_fullscreen
+                        if (isFullScreen) R.string.exit_fullscreen else R.string.enter_fullscreen,
                       ),
                     modifier = Modifier.size(24.dp),
                   )
@@ -2139,7 +2177,7 @@ fun BottomSheetPlayer(
                     Icon(
                       painter =
                         painterResource(
-                          if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down
+                          if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down,
                         ),
                       contentDescription = "Dislike",
                       tint = if (isDisliked) MaterialTheme.colorScheme.error else iconButtonColor,
@@ -2175,16 +2213,16 @@ fun BottomSheetPlayer(
                   Modifier.size(40.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(textButtonColor.copy(alpha = 0.2f))
-                    .clickable { isFullScreen = !isFullScreen }
+                    .clickable { isFullScreen = !isFullScreen },
               ) {
                 Icon(
                   painter =
                     painterResource(
-                      if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen
+                      if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen,
                     ),
                   contentDescription =
                     stringResource(
-                      if (isFullScreen) R.string.exit_fullscreen else R.string.enter_fullscreen
+                      if (isFullScreen) R.string.exit_fullscreen else R.string.enter_fullscreen,
                     ),
                   tint = textButtonColor,
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
@@ -2208,7 +2246,7 @@ fun BottomSheetPlayer(
                           onDismiss = menuState::dismiss,
                         )
                       }
-                    }
+                    },
               ) {
                 Icon(
                   painter = painterResource(R.drawable.more_vert),
@@ -2229,14 +2267,14 @@ fun BottomSheetPlayer(
                   .clip(RoundedCornerShape(24.dp))
                   .background(
                     if (isDisliked) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
-                    else textButtonColor.copy(alpha = 0.2f)
+                    else textButtonColor.copy(alpha = 0.2f),
                   )
-                  .clickable(onClick = onToggleDislike)
+                  .clickable(onClick = onToggleDislike),
             ) {
               Icon(
                 painter =
                   painterResource(
-                    if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down
+                    if (isDisliked) R.drawable.thumb_down_filled else R.drawable.thumb_down,
                   ),
                 contentDescription = "Dislike",
                 tint = if (isDisliked) MaterialTheme.colorScheme.error else textButtonColor,
@@ -2269,7 +2307,7 @@ fun BottomSheetPlayer(
                           },
                         )
                       }
-                    }
+                    },
               ) {
                 Icon(
                   painter = painterResource(R.drawable.more_horiz),
@@ -2284,13 +2322,13 @@ fun BottomSheetPlayer(
                   Modifier.size(40.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(textButtonColor.copy(alpha = 0.2f))
-                    .clickable(onClick = playerConnection::toggleLike)
+                    .clickable(onClick = playerConnection::toggleLike),
               ) {
                 Icon(
                   painter =
                     painterResource(
                       if (currentSong?.song?.liked == true) R.drawable.favorite
-                      else R.drawable.favorite_border
+                      else R.drawable.favorite_border,
                     ),
                   contentDescription = null,
                   tint = textButtonColor,
@@ -2520,43 +2558,42 @@ fun BottomSheetPlayer(
                   else -> ""
                 }
 
-              // Lossless is labelled by its sample rate and lossy by its bitrate, always: the
-              // bitrate of a FLAC is only known for some songs (and 1411 kbps when it is, a
-              // figure for CD audio, not the file), so the label switched between the two.
-              val lossless = codecStr == "FLAC" || codecStr == "ALAC"
-              val bitrateStr =
-                if (lossless) {
-                  val sampleRate =
-                    localAudioFormat?.sampleRate?.takeIf { it > 0 }
-                      ?: localFormatEntity
-                        ?.takeIf { it.codecs.contains("flac") || it.codecs.contains("alac") }
-                        ?.sampleRate
-                        ?.takeIf { it > 0 }
-                  sampleRate?.let {
-                    "%.1f kHz".format(java.util.Locale.ROOT, it / 1000f).replace(".0 kHz", " kHz")
-                  } ?: ""
-                } else {
-                  val rawBitrate =
-                    when {
-                      localAudioFormat != null && localAudioFormat.bitrate > 0 ->
-                        localAudioFormat.bitrate
-                      localAudioFormat != null && localAudioFormat.averageBitrate > 0 ->
-                        localAudioFormat.averageBitrate
-                      localFormatEntity != null && localFormatEntity.bitrate > 0 -> {
-                        // Guard against stale poisoned bitrate (e.g. 1411200 saved for an opus/aac
-                        // stream)
-                        if (
-                          (codecStr == "OPUS" || codecStr == "AAC") &&
-                            localFormatEntity.bitrate > 400000
-                        ) {
-                          if (codecStr == "OPUS") 160000 else 256000
-                        } else {
-                          localFormatEntity.bitrate
-                        }
-                      }
-                      else -> 0
+              val rawBitrate =
+                when {
+                  localAudioFormat != null && localAudioFormat.bitrate > 0 ->
+                    localAudioFormat.bitrate
+                  localAudioFormat != null && localAudioFormat.averageBitrate > 0 ->
+                    localAudioFormat.averageBitrate
+                  // The saved format of a lossless song can be one of a past YouTube play: a song
+                  // preloaded from the addon starts without saving its own. FLAC never runs at
+                  // a YouTube bitrate, so that figure is not shown.
+                  (codecStr == "FLAC" || codecStr == "ALAC") &&
+                    !(entityCodecs.contains("flac") || entityCodecs.contains("alac")) -> 0
+                  localFormatEntity != null && localFormatEntity.bitrate > 0 -> {
+                    // Guard against stale poisoned bitrate (e.g. 1411200 saved for an opus/aac
+                    // stream)
+                    if (
+                      (codecStr == "OPUS" || codecStr == "AAC") &&
+                        localFormatEntity.bitrate > 400000
+                    ) {
+                      if (codecStr == "OPUS") 160000 else 256000
+                    } else {
+                      localFormatEntity.bitrate
                     }
-                  if (rawBitrate > 0) "${rawBitrate / 1000} kbps" else ""
+                  }
+                  else -> 0
+                }
+
+              val bitrateStr =
+                when {
+                  rawBitrate > 0 -> "${rawBitrate / 1000} kbps"
+                  // Lossless without a known bitrate: its sample rate says more.
+                  (codecStr == "FLAC" || codecStr == "ALAC") &&
+                    (localAudioFormat?.sampleRate ?: 0) > 0 ->
+                    "%.1f kHz"
+                      .format(java.util.Locale.ROOT, localAudioFormat!!.sampleRate / 1000f)
+                      .replace(".0 kHz", " kHz")
+                  else -> ""
                 }
               listOf(codecStr, bitrateStr).filter { it.isNotEmpty() }.joinToString(" • ")
             }
@@ -2620,7 +2657,7 @@ fun BottomSheetPlayer(
                     shape = RoundedCornerShape(4.dp),
                   )
                   .clickable(enabled = sleepTimerEnabled) { showSleepTimerDialog = true }
-                  .padding(horizontal = 6.dp, vertical = 2.dp)
+                  .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
               val codecBoxState =
                 when {
@@ -2667,7 +2704,7 @@ fun BottomSheetPlayer(
                   1 -> {
                     val infiniteTransition =
                       androidx.compose.animation.core.rememberInfiniteTransition(
-                        label = "ShiningCrossfade"
+                        label = "ShiningCrossfade",
                       )
                     val alpha by
                       infiniteTransition.animateFloat(
@@ -2687,7 +2724,7 @@ fun BottomSheetPlayer(
                       Icon(
                         painter =
                           painterResource(
-                            if (isAutomixing) R.drawable.graphic_eq else R.drawable.sync
+                            if (isAutomixing) R.drawable.graphic_eq else R.drawable.sync,
                           ),
                         contentDescription = if (isAutomixing) "Automixing" else "Crossfading",
                         tint = TextBackgroundColor.copy(alpha = alpha),
@@ -2696,7 +2733,7 @@ fun BottomSheetPlayer(
                       Text(
                         text =
                           stringResource(
-                            if (isAutomixing) R.string.automixing else R.string.crossfading
+                            if (isAutomixing) R.string.automixing else R.string.crossfading,
                           ),
                         style =
                           MaterialTheme.typography.labelSmall.copy(
@@ -2761,7 +2798,7 @@ fun BottomSheetPlayer(
                   4 -> {
                     val beatTransition =
                       androidx.compose.animation.core.rememberInfiniteTransition(
-                        label = "MixCountdownBeat"
+                        label = "MixCountdownBeat",
                       )
                     val beatAlpha by
                       beatTransition.animateFloat(
@@ -2845,7 +2882,7 @@ fun BottomSheetPlayer(
                     if (isCasting) castDuration
                     else if (isLanRemote) lanRemoteDuration else playerConnection.player.duration,
                     offsetMs,
-                  )
+                  ),
                 )
               },
             )
@@ -2870,7 +2907,7 @@ fun BottomSheetPlayer(
                     currentPosition,
                     currentDuration,
                     offsetMs,
-                  )
+                  ),
                 )
               },
             )
@@ -2893,7 +2930,7 @@ fun BottomSheetPlayer(
                   currentPosition,
                   currentDuration,
                   offsetMs,
-                )
+                ),
               )
             }
 
@@ -3083,7 +3120,7 @@ fun BottomSheetPlayer(
                           if (isMuted) R.drawable.volume_off else R.drawable.volume_up
                         } else {
                           if (effectiveIsPlaying) R.drawable.pause else R.drawable.play
-                        }
+                        },
                       ),
                     contentDescription =
                       if (isListenTogetherGuest) {
@@ -3190,7 +3227,7 @@ fun BottomSheetPlayer(
                     } else {
                       playerConnection.togglePlayPause()
                     }
-                  }
+                  },
               ) {
                 Image(
                   painter =
@@ -3203,7 +3240,7 @@ fun BottomSheetPlayer(
                         R.drawable.pause_applemusic
                       } else {
                         R.drawable.play_applemusic
-                      }
+                      },
                     ),
                   contentDescription = null,
                   colorFilter = ColorFilter.tint(TextBackgroundColor),
@@ -3371,7 +3408,7 @@ fun BottomSheetPlayer(
                           isSpeaker(nameToShow) -> R.drawable.speaker_applemusic
                           isBuds(nameToShow) -> R.drawable.apple_airpods
                           else -> R.drawable.apple_headset
-                        }
+                        },
                       ),
                     contentDescription = null,
                     tint =
@@ -3383,7 +3420,7 @@ fun BottomSheetPlayer(
                           isSpeaker(nameToShow) -> 18.dp
                           isBuds(nameToShow) -> 20.dp
                           else -> 16.dp
-                        }
+                        },
                       ),
                   )
                   Spacer(Modifier.width(6.dp))
@@ -3422,10 +3459,12 @@ fun BottomSheetPlayer(
         Row(
           modifier =
             Modifier.windowInsetsPadding(
-                WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).add(verticalWindowInsets)
+                WindowInsets.systemBars
+                  .only(WindowInsetsSides.Horizontal)
+                  .add(verticalWindowInsets),
               )
               .padding(bottom = 24.dp)
-              .fillMaxSize()
+              .fillMaxSize(),
         ) {
           Box(
             contentAlignment = Alignment.Center,
@@ -3455,43 +3494,6 @@ fun BottomSheetPlayer(
                   isListenTogetherGuest = isListenTogetherGuest,
                 )
               }
-            }
-
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !showInlineLyrics,
-              enter = fadeIn(),
-              exit = fadeOut(),
-              modifier = Modifier.align(Alignment.TopCenter).zIndex(10f),
-            ) {
-              PlayerTopPill(
-                modifier = Modifier.padding(top = 8.dp),
-                selectedOption = PlayerPillOption.SONG,
-                onOptionSelected = { option ->
-                  when (option) {
-                    PlayerPillOption.SONG -> {}
-                    PlayerPillOption.VIDEO -> {
-                      if (isLocalMedia) {
-                        Toast.makeText(
-                            context,
-                            "Video unavailable for local tracks",
-                            Toast.LENGTH_SHORT,
-                          )
-                          .show()
-                      } else {
-                        navController.navigate("podcast_video") { launchSingleTop = true }
-                      }
-                    }
-                    PlayerPillOption.MUSIC_FLOW -> {
-                      navController.navigate("music_flow") { launchSingleTop = true }
-                      state.collapseSoft()
-                    }
-                  }
-                },
-                isLightBackground = isTopLight,
-                musicFlowEnabled = musicFlowEnabled && !isEpisode,
-                firstTabTitle = if (isEpisode) "Episode" else "Song",
-                firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
-              )
             }
           }
 
@@ -3559,45 +3561,6 @@ fun BottomSheetPlayer(
                   isListenTogetherGuest = isListenTogetherGuest,
                 )
               }
-            }
-
-            androidx.compose.animation.AnimatedVisibility(
-              visible = !showInlineLyrics,
-              enter = fadeIn(),
-              exit = fadeOut(),
-              modifier = Modifier.align(Alignment.TopCenter).zIndex(10f),
-            ) {
-              PlayerTopPill(
-                modifier =
-                  Modifier.statusBarsPadding()
-                    .padding(top = 10.dp),
-                selectedOption = PlayerPillOption.SONG,
-                onOptionSelected = { option ->
-                  when (option) {
-                    PlayerPillOption.SONG -> {}
-                    PlayerPillOption.VIDEO -> {
-                      if (isLocalMedia) {
-                        Toast.makeText(
-                            context,
-                            "Video unavailable for local tracks",
-                            Toast.LENGTH_SHORT,
-                          )
-                          .show()
-                      } else {
-                        navController.navigate("podcast_video") { launchSingleTop = true }
-                      }
-                    }
-                    PlayerPillOption.MUSIC_FLOW -> {
-                      navController.navigate("music_flow") { launchSingleTop = true }
-                      state.collapseSoft()
-                    }
-                  }
-                },
-                isLightBackground = isTopLight,
-                musicFlowEnabled = musicFlowEnabled && !isEpisode,
-                firstTabTitle = if (isEpisode) "Episode" else "Song",
-                firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
-              )
             }
           }
 
@@ -3683,7 +3646,7 @@ fun InlineLyricsView(
                 mediaMetadata.id,
                 fetchedLyricsWithProvider.lyrics ?: "",
                 fetchedLyricsWithProvider.providerName,
-              )
+              ),
             )
           }
         } catch (e: Exception) {}
@@ -3717,7 +3680,10 @@ fun InlineLyricsView(
         }
         ProvideTextStyle(
           value =
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, textAlign = TextAlign.Center)
+            MaterialTheme.typography.bodyMedium.copy(
+              fontSize = 14.sp,
+              textAlign = TextAlign.Center,
+            ),
         ) {
           lyricsContent()
         }
@@ -3751,7 +3717,7 @@ fun MoreActionsButton(
             onDismiss = menuState::dismiss,
           )
         }
-      }
+      },
   ) {
     Image(
       painter = painterResource(R.drawable.more_vert),
@@ -3859,7 +3825,7 @@ private fun BackgroundVideoView(
       MediaItem.Builder()
         .setUri(videoUrl)
         .setMimeType(
-          if (videoUrl.contains("m3u8")) MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4
+          if (videoUrl.contains("m3u8")) MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4,
         )
         .build()
     exoPlayer.setMediaItem(mediaItem)
@@ -3908,61 +3874,98 @@ enum class PlayerPillOption {
 fun PlayerTopPill(
   selectedOption: PlayerPillOption,
   onOptionSelected: (PlayerPillOption) -> Unit,
-  isLightBackground: Boolean,
+  contentColor: Color,
   modifier: Modifier = Modifier,
   musicFlowEnabled: Boolean = true,
   firstTabTitle: String = "Song",
   firstTabIcon: Int = R.drawable.music_note,
 ) {
-  // Frosted translucent glass styling: optimal blend with background media and maximum readability
-  val pillContentColor = Color.White
-  val pillContainerColor =
-    Color.Black.copy(alpha = if (isLightBackground) 0.38f else 0.34f)
-  val pillBorderColor = Color.White.copy(alpha = 0.18f)
-  val selectedBgColor = Color.White.copy(alpha = 0.22f)
-  val unselectedContentColor = Color.White.copy(alpha = 0.72f)
+  var isExpanded by remember { mutableStateOf(false) }
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (isExpanded) 180f else 0f,
+      animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+      label = "playerPillChevronRotation",
+    )
+
+  val pillContainerColor = Color.Transparent
+  val pillBorderColor = contentColor.copy(alpha = 0.28f)
+  val selectedBgColor = Color.Transparent
+  val unselectedContentColor = contentColor.copy(alpha = 0.65f)
 
   Surface(
     shape = CircleShape,
     color = pillContainerColor,
-    contentColor = pillContentColor,
+    contentColor = contentColor,
     border = BorderStroke(1.dp, pillBorderColor),
     modifier = modifier,
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = 3.dp, vertical = 3.dp),
     ) {
       PillTabItem(
         title = firstTabTitle,
         icon = firstTabIcon,
         isSelected = selectedOption == PlayerPillOption.SONG,
-        contentColor = pillContentColor,
+        contentColor = contentColor,
         selectedBgColor = selectedBgColor,
         unselectedContentColor = unselectedContentColor,
-        onClick = { onOptionSelected(PlayerPillOption.SONG) },
+        trailingChevronRotation = chevronRotation,
+        onClick = {
+          if (selectedOption == PlayerPillOption.SONG) {
+            isExpanded = !isExpanded
+          } else {
+            isExpanded = false
+            onOptionSelected(PlayerPillOption.SONG)
+          }
+        },
       )
 
-      PillTabItem(
-        title = "Video",
-        icon = R.drawable.ic_smart_display,
-        isSelected = selectedOption == PlayerPillOption.VIDEO,
-        contentColor = pillContentColor,
-        selectedBgColor = selectedBgColor,
-        unselectedContentColor = unselectedContentColor,
-        onClick = { onOptionSelected(PlayerPillOption.VIDEO) },
-      )
+      androidx.compose.animation.AnimatedVisibility(
+        visible = isExpanded || selectedOption != PlayerPillOption.SONG,
+        enter =
+          androidx.compose.animation.expandHorizontally(
+            expandFrom = Alignment.Start,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+          ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+        exit =
+          androidx.compose.animation.shrinkHorizontally(
+            shrinkTowards = Alignment.Start,
+            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+          ) + fadeOut(animationSpec = tween(durationMillis = 100)),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Spacer(Modifier.width(2.dp))
+          PillTabItem(
+            title = "Video",
+            icon = R.drawable.ic_smart_display,
+            isSelected = selectedOption == PlayerPillOption.VIDEO,
+            contentColor = contentColor,
+            selectedBgColor = selectedBgColor,
+            unselectedContentColor = unselectedContentColor,
+            onClick = {
+              isExpanded = false
+              onOptionSelected(PlayerPillOption.VIDEO)
+            },
+          )
 
-      if (musicFlowEnabled) {
-        PillTabItem(
-          title = stringResource(R.string.music_flow),
-          icon = R.drawable.swipe_vertical,
-          isSelected = selectedOption == PlayerPillOption.MUSIC_FLOW,
-          contentColor = pillContentColor,
-          selectedBgColor = selectedBgColor,
-          unselectedContentColor = unselectedContentColor,
-          onClick = { onOptionSelected(PlayerPillOption.MUSIC_FLOW) },
-        )
+          if (musicFlowEnabled) {
+            Spacer(Modifier.width(2.dp))
+            PillTabItem(
+              title = stringResource(R.string.music_flow),
+              icon = R.drawable.swipe_vertical,
+              isSelected = selectedOption == PlayerPillOption.MUSIC_FLOW,
+              contentColor = contentColor,
+              selectedBgColor = selectedBgColor,
+              unselectedContentColor = unselectedContentColor,
+              onClick = {
+                isExpanded = false
+                onOptionSelected(PlayerPillOption.MUSIC_FLOW)
+              },
+            )
+          }
+        }
       }
     }
   }
@@ -3976,6 +3979,7 @@ private fun PillTabItem(
   contentColor: Color,
   selectedBgColor: Color,
   unselectedContentColor: Color,
+  trailingChevronRotation: Float? = null,
   onClick: () -> Unit,
 ) {
   val backgroundModifier =
@@ -3994,25 +3998,35 @@ private fun PillTabItem(
       Modifier.clip(CircleShape)
         .then(backgroundModifier)
         .clickable(role = Role.Tab, onClick = onClick)
-        .padding(horizontal = 13.dp, vertical = 7.dp),
+        .padding(horizontal = 11.dp, vertical = 6.dp),
   ) {
     Icon(
       painter = painterResource(icon),
       contentDescription = null,
       tint = if (isSelected) contentColor else unselectedContentColor,
-      modifier = Modifier.size(15.dp),
+      modifier = Modifier.size(14.dp),
     )
     Spacer(Modifier.width(5.dp))
     Text(
       text = title,
+      maxLines = 1,
       style =
-        MaterialTheme.typography.labelSmall.copy(
-          fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+        MaterialTheme.typography.labelMedium.copy(
+          fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
           fontSize = 12.sp,
-          letterSpacing = 0.2.sp,
+          letterSpacing = 0.15.sp,
         ),
       color = if (isSelected) contentColor else unselectedContentColor,
     )
+    if (trailingChevronRotation != null) {
+      Spacer(Modifier.width(2.dp))
+      Icon(
+        imageVector = Icons.Rounded.ChevronRight,
+        contentDescription = null,
+        tint = if (isSelected) contentColor.copy(alpha = 0.8f) else unselectedContentColor,
+        modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = trailingChevronRotation },
+      )
+    }
   }
 }
 

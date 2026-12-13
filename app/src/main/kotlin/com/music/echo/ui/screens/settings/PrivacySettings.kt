@@ -24,10 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.music.echo.ui.screens.wrapped.WrappedHistoryStore
 import echo.music.iad1tya.LocalDatabase
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
@@ -51,6 +53,7 @@ fun PrivacySettings(
   val scrollState = androidx.compose.foundation.rememberScrollState()
 
   val database = LocalDatabase.current
+  val context = LocalContext.current
   val (pauseListenHistory, onPauseListenHistoryChange) =
     rememberPreference(key = PauseListenHistoryKey, defaultValue = false)
   val (pauseSearchHistory, onPauseSearchHistoryChange) =
@@ -80,6 +83,7 @@ fun PrivacySettings(
         TextButton(
           onClick = {
             showClearListenHistoryDialog = false
+            WrappedHistoryStore.clearAll(context)
             database.query { clearListenHistory() }
           },
         ) {

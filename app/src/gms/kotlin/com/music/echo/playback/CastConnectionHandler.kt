@@ -229,6 +229,8 @@ class CastConnectionHandler(
 
       override fun onSessionStarted(session: CastSession, sessionId: String) {
         Timber.d("Cast session started: $sessionId")
+        // A Next still fading out happens now, so the song handed to Cast is the one it chose.
+        musicService.settlePendingSkip()
         _isCasting.value = true
         _isConnecting.value = false
         _autoReconnecting.value = false

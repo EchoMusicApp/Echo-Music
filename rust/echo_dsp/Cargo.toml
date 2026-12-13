@@ -1,0 +1,11 @@
+[package]
+name = "echo_dsp"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "echo_dsp"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
