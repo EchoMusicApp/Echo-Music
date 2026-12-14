@@ -885,6 +885,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         .also { it.start() }
 
+    echo.music.iad1tya.spinn.EarCare.watch(this, scope) {
+      playerInitialized.value && player.isPlaying
+    }
+
     scope.launch {
       dataStore.data
         .map {

@@ -210,7 +210,6 @@ import echo.music.iad1tya.ui.component.shimmer.getShimmerTheme
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
 import echo.music.iad1tya.ui.player.BottomSheetPlayer
 import echo.music.iad1tya.ui.screens.Screens
-import echo.music.iad1tya.ui.screens.SettingDialoge
 import echo.music.iad1tya.ui.screens.WelcomeDialog
 import echo.music.iad1tya.ui.screens.navigationBuilder
 import echo.music.iad1tya.ui.screens.settings.DarkMode
@@ -770,17 +769,12 @@ class MainActivity : ComponentActivity() {
             label = "navBarHeight",
           )
 
-        val useFloatingNavBar = true
+        val useFloatingNavBar = false
         val (collapseNavBarOnScroll) =
           rememberPreference(CollapseNavBarOnScrollKey, defaultValue = true)
         val floatingNavBarScrollConnection =
           rememberFloatingTabBarScrollConnection(scrollThreshold = 40.dp)
-        val isDefaultNavCollapsed =
-          collapseNavBarOnScroll &&
-            !useFloatingNavBar &&
-            !showRail &&
-            shouldShowNavigationBar &&
-            floatingNavBarScrollConnection.isInline
+        val isDefaultNavCollapsed = false
 
         val playerBottomSheetState =
           rememberBottomSheetState(
@@ -966,7 +960,6 @@ class MainActivity : ComponentActivity() {
         val coroutineScope = rememberCoroutineScope()
         var sharedSong: SongItem? by remember { mutableStateOf(null) }
         val snackbarHostState = remember { SnackbarHostState() }
-        var showSettingDialoge by remember { mutableStateOf(false) }
 
         var showWelcomeDialog by remember { mutableStateOf(false) }
 
@@ -1159,114 +1152,26 @@ class MainActivity : ComponentActivity() {
                 Row {
                   TopAppBar(
                     title = {
-                      Text(
-                        text = currentTitle,
-                        style =
-                          MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                          ),
+                      echo.music.iad1tya.spinn.SpinnSearchPill(
+                        onSearch = { navController.navigate(Screens.Search.route) },
+                        onHistory =
+                          if (showHistoryButton) {
+                            { navController.navigate("history") }
+                          } else null,
+                        onProfile = { navController.navigate(Screens.Settings.route) },
+                        modifier = Modifier.padding(end = 16.dp),
                       )
-                    },
-                    actions = {
-                      if (showHistoryButton) {
-                        IconButton(onClick = { navController.navigate("history") }) {
-                          Icon(
-                            painter = painterResource(R.drawable.music_history),
-                            contentDescription = stringResource(R.string.history),
-                          )
-                        }
-                      }
-                      IconButton(onClick = { navController.navigate("stats") }) {
-                        Icon(
-                          painter = painterResource(R.drawable.stats),
-                          contentDescription = stringResource(R.string.stats),
-                        )
-                      }
-                      IconButton(onClick = { showSettingDialoge = true }) {
-                        val profileRingTransition =
-                          rememberInfiniteTransition(label = "TopBarProfileRing")
-                        val profileRingAngle by
-                          profileRingTransition.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec =
-                              infiniteRepeatable(
-                                animation = tween(12000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart,
-                              ),
-                            label = "profileRingAngle",
-                          )
-                        val profileRingAlpha by
-                          profileRingTransition.animateFloat(
-                            initialValue = 0.65f,
-                            targetValue = 1f,
-                            animationSpec =
-                              infiniteRepeatable(
-                                animation = tween(2400, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse,
-                              ),
-                            label = "profileRingAlpha",
-                          )
-                        Box(
-                          modifier = Modifier.size(34.dp),
-                          contentAlignment = Alignment.Center,
-                        ) {
-                          // Light Red Story / Wrapped Ring with slight gentle animation
-                          Box(
-                            modifier =
-                              Modifier.fillMaxSize()
-                                .rotate(profileRingAngle)
-                                .border(
-                                  width = 2.dp,
-                                  brush =
-                                    Brush.sweepGradient(
-                                      listOf(
-                                        Color(0xFFFF5252).copy(alpha = profileRingAlpha),
-                                        Color(0xFFFF7A8A).copy(alpha = profileRingAlpha * 0.85f),
-                                        Color(0xFFFF8E9E).copy(alpha = profileRingAlpha),
-                                        Color(0xFFFF6B6B).copy(alpha = profileRingAlpha * 0.9f),
-                                        Color(0xFFFF5252).copy(alpha = profileRingAlpha),
-                                      ),
-                                    ),
-                                  shape = CircleShape,
-                                ),
-                          )
-                          if (accountImageUrl != null) {
-                            AsyncImage(
-                              model = accountImageUrl,
-                              contentDescription = stringResource(R.string.account),
-                              modifier = Modifier.size(24.dp).clip(CircleShape),
-                            )
-                          } else {
-                            Icon(
-                              painter = painterResource(R.drawable.settings),
-                              contentDescription = stringResource(R.string.account),
-                              modifier = Modifier.size(18.dp),
-                              tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                          }
-                        }
-                      }
                     },
                     scrollBehavior = topAppBarScrollBehavior,
                     colors =
                       TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
                       ),
                     windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top),
                     modifier =
                       Modifier.windowInsetsPadding(
-                        if (showRail) {
-                          WindowInsets(left = NavigationBarHeight)
-                            .add(cutoutInsets.only(WindowInsetsSides.Start))
-                        } else {
-                          cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End)
-                        },
+                        cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End),
                       ),
                   )
                 }
@@ -1312,7 +1217,7 @@ class MainActivity : ComponentActivity() {
                   currentRoute != "podcast_video" &&
                   currentRoute != "uptime" &&
                   currentRoute != "wrapped" &&
-                  currentRoute?.startsWith("settings") != true
+                  (currentRoute == Screens.Settings.route || currentRoute?.startsWith("settings") != true)
               ) {
                 Box {
                   BottomSheetPlayer(
@@ -1331,142 +1236,30 @@ class MainActivity : ComponentActivity() {
                   val navSlideDistance =
                     bottomInset + FloatingToolbarBottomPadding + NavigationBarHeight
 
-                  val navOffsetY =
-                    if (navigationBarHeight == 0.dp) {
-                      navSlideDistance
-                    } else {
-                      val slideOffset =
-                        navSlideDistance * playerBottomSheetState.progress.coerceIn(0f, 1f)
-                      val hideOffset =
-                        navSlideDistance *
-                          (1 -
-                            navigationBarHeight.coerceAtMost(NavigationBarHeight) /
-                              NavigationBarHeight)
-                      slideOffset + hideOffset
-                    }
-
-                  if (useFloatingNavBar) {
-                    AppFloatingNavBar(
-                      navigationItems = navigationItems,
-                      currentRoute = currentRoute,
-                      onItemClick = onNavItemClick,
-                      scrollConnection = floatingNavBarScrollConnection,
-                      pureBlack = pureBlack,
-                      showPlayerAccessory = hasDockedPlayerAccessory,
-                      onAccessoryClick = { playerBottomSheetState.expandSoft() },
-                      onMusicRecognitionClick = onMusicRecognitionClick,
-                      musicRecognitionContentDescription = stringResource(R.string.recognition),
-                      onSearchLongClick = onRailSearchLongClick,
-                      modifier =
-                        Modifier.align(Alignment.BottomCenter)
-                          .padding(horizontal = 16.dp)
-                          .padding(bottom = bottomInset + 8.dp)
-                          .graphicsLayer {
-                            val hiddenOffset = size.height + (bottomInset + 8.dp).toPx()
-                            val navBarHeightPx = navigationBarHeight.toPx()
-                            translationY =
-                              if (navBarHeightPx == 0f) {
-                                hiddenOffset
-                              } else {
-                                val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                val slideOffset = hiddenOffset * progress
-                                val hideOffset =
-                                  hiddenOffset * (1 - navBarHeightPx / NavigationBarHeight.toPx())
-                                slideOffset + hideOffset
-                              }
-                          },
-                    )
-                  } else {
-                    Box(
-                      modifier =
-                        Modifier.align(Alignment.BottomCenter)
-                          .zIndex(
-                            if (
-                              isDefaultNavCollapsed &&
-                                !playerBottomSheetState.isExpanded &&
-                                playerBottomSheetState.progress < 0.05f
-                            ) {
-                              2f
+                  echo.music.iad1tya.spinn.SpinnNavBar(
+                    items = navigationItems,
+                    currentRoute = currentRoute,
+                    onItemClick = onNavItemClick,
+                    pureBlack = pureBlack,
+                    bottomPadding = bottomInset,
+                    modifier =
+                      Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(navSlideDistance)
+                        // Read animation state while drawing, so dragging the player does not recompose.
+                        .graphicsLayer {
+                          val hidden = navSlideDistance.toPx()
+                          val barHeight = navigationBarHeight.toPx()
+                          translationY =
+                            if (barHeight == 0f) {
+                              hidden
                             } else {
-                              0f
-                            },
-                          )
-                          .height(navSlideDistance)
-                          .graphicsLayer {
-                            val slidePx = navSlideDistance.toPx()
-                            val navBarHeightPx = navigationBarHeight.toPx()
-                            translationY =
-                              if (navBarHeightPx == 0f) {
-                                slidePx
-                              } else {
-                                val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                val slideOffset = slidePx * progress
-                                val hideOffset =
-                                  slidePx * (1f - navBarHeightPx / NavigationBarHeight.toPx())
-                                slideOffset + hideOffset
-                              }
-                          },
-                    ) {
-                      FloatingNavigationToolbar(
-                        items = navigationItems,
-                        pureBlack = pureBlack,
-                        onMusicFlowClick =
-                          if (musicFlowEnabled) {
-                            { navController.navigate("music_flow") { launchSingleTop = true } }
-                          } else null,
-                        musicFlowIconRes = R.drawable.swipe_vertical,
-                        musicFlowContentDescription = stringResource(R.string.music_flow),
-                        onShuffleClick = onShuffleClick,
-                        shuffleEnabled = shuffleEnabled,
-                        shuffleIconRes = R.drawable.shuffle,
-                        shuffleContentDescription = stringResource(R.string.shuffle),
-                        onMusicRecognitionClick = onMusicRecognitionClick,
-                        musicRecognitionContentDescription = stringResource(R.string.recognition),
-                        onWrappedClick = {
-                          navController.navigate("wrapped") { launchSingleTop = true }
+                              val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
+                              val shown = (barHeight / NavigationBarHeight.toPx()).coerceAtMost(1f)
+                              hidden * progress + hidden * (1f - shown)
+                            }
                         },
-                        onSearchLongClick = onRailSearchLongClick,
-                        isCollapsed =
-                          isDefaultNavCollapsed &&
-                            !playerBottomSheetState.isExpanded &&
-                            playerBottomSheetState.progress < 0.05f,
-                        onExpandClick = { floatingNavBarScrollConnection.expand() },
-                        isSelected = { screen ->
-                          currentRoute == screen.route ||
-                            currentRoute?.startsWith("${screen.route}/") == true
-                        },
-                        onItemClick = onNavItemClick,
-                        modifier =
-                          Modifier.align(Alignment.BottomCenter)
-                            .padding(
-                              start = FloatingToolbarHorizontalPadding,
-                              end = FloatingToolbarHorizontalPadding,
-                              bottom = bottomInset + FloatingToolbarBottomPadding,
-                            )
-                            .height(NavigationBarHeight),
-                      )
-                    }
-
-                    Box(
-                      modifier =
-                        Modifier.fillMaxWidth()
-                          .align(Alignment.BottomCenter)
-                          .height(bottomInsetDp)
-                          .graphicsLayer {
-                            val progress = playerBottomSheetState.progress
-                            alpha =
-                              if (
-                                progress > 0f ||
-                                  useFloatingNavBar ||
-                                  !shouldShowNavigationBar ||
-                                  (useNewMiniPlayerDesign && !shouldShowNavigationBar)
-                              )
-                                0f
-                              else 1f
-                          }
-                          .background(baseBg),
-                    )
-                  }
+                  )
                 }
               } else {
                 if (
@@ -1477,7 +1270,7 @@ class MainActivity : ComponentActivity() {
                     currentRoute != "podcast_video" &&
                     currentRoute != "uptime" &&
                     currentRoute != "wrapped" &&
-                    currentRoute?.startsWith("settings") != true
+                    (currentRoute == Screens.Settings.route || currentRoute?.startsWith("settings") != true)
                 ) {
                   BottomSheetPlayer(
                     state = playerBottomSheetState,
@@ -1794,17 +1587,6 @@ class MainActivity : ComponentActivity() {
               isSuccess = ringtoneUiState.isSuccess,
               onDismiss = { ringtoneViewModel.dismissProgress() },
               onOpenSettings = { ringtoneViewModel.openRingtoneSettings(this@MainActivity) },
-            )
-          }
-
-          if (showSettingDialoge) {
-            SettingDialoge(
-              onDismissRequest = { showSettingDialoge = false },
-              onNavigate = { route ->
-                showSettingDialoge = false
-                navController.navigate(route)
-              },
-              homeViewModel = homeViewModel,
             )
           }
 

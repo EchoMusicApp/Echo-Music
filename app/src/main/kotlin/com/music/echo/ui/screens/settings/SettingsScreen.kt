@@ -1,13 +1,11 @@
 package echo.music.iad1tya.ui.screens.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,293 +14,160 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import echo.music.iad1tya.LocalDatabase
+import echo.music.iad1tya.LocalDownloadUtil
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
-import echo.music.iad1tya.R
-import echo.music.iad1tya.echomusic.updater.getUpdateAvailableState
-import echo.music.iad1tya.ui.component.IconButton
-import echo.music.iad1tya.ui.component.Material3SettingsGroup
-import echo.music.iad1tya.ui.component.Material3SettingsItem
-import echo.music.iad1tya.ui.screens.Screens
-import echo.music.iad1tya.ui.utils.backToMain
+import echo.music.iad1tya.LocalPlayerConnection
+import echo.music.iad1tya.constants.SongSortType
+import echo.music.iad1tya.constants.SpinnUserNameKey
+import echo.music.iad1tya.extensions.toMediaItem
+import echo.music.iad1tya.playback.queues.ListQueue
+import echo.music.iad1tya.spinn.EarCare
+import echo.music.iad1tya.spinn.SpinnTool
+import echo.music.iad1tya.utils.rememberPreference
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-private enum class SettingsCategory(val label: String) {
-  ALL("All"),
-  AUDIO("Audio & DSP"),
-  ACCOUNT("Account & Sync"),
-  PERSONALIZE("Personalize"),
-  LIBRARY("Library"),
-  SYSTEM("System"),
-}
+private class Entry(
+  val icon: ImageVector,
+  val tint: Color,
+  val title: String,
+  val subtitle: String,
+  val toggle: Boolean? = null,
+  val onClick: () -> Unit,
+)
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val Orange = Color(0xFFFF9F43)
+private val Pink = Color(0xFFFF5C8A)
+private val Purple = Color(0xFFA66CFF)
+private val Blue = Color(0xFF4D96FF)
+private val Green = Color(0xFF3DDC97)
+private val Yellow = Color(0xFFFFD166)
+
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun SettingsScreen(
   navController: NavController,
   scrollBehavior: TopAppBarScrollBehavior,
   highlightKey: String? = null,
 ) {
   val context = LocalContext.current
-  val isUpdateAvailable =
-    getUpdateAvailableState(context) &&
-      echo.music.iad1tya.echomusic.updater.getAutoUpdateCheckSetting(context)
+  val database = LocalDatabase.current
+  val playerConnection = LocalPlayerConnection.current
+  val downloads by LocalDownloadUtil.current.downloads.collectAsState()
+  val likedCount by database.likedSongsCount().collectAsState(initial = 0)
+  val playTime by
+    remember { database.getTotalPlayTimeInRange(0L, System.currentTimeMillis() + 86_400_000L) }
+      .collectAsState(initial = 0L)
+  val offlineCount =
+    downloads.values.count {
+      it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
+    }
+  val (userName, onUserNameChange) = rememberPreference(SpinnUserNameKey, defaultValue = "")
+  var editingName by rememberSaveable { mutableStateOf(false) }
+  var earCare by remember { mutableStateOf(EarCare.isEnabled(context)) }
+  val scope = rememberCoroutineScope()
 
-  var searchQuery by rememberSaveable { mutableStateOf("") }
-  var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
-  val searchLower = searchQuery.lowercase()
+  fun open(route: String): () -> Unit = { navController.navigate(route) }
 
-  val accountText = stringResource(R.string.account)
-  val appearanceText = stringResource(R.string.appearance)
-  val playerText = stringResource(R.string.player_and_audio)
-  val eqText = stringResource(R.string.echo_equalizer)
-  val eqDesc = stringResource(R.string.echo_equalizer_desc)
-  val musicFlowText = stringResource(R.string.music_flow)
-  val musicFlowDesc = stringResource(R.string.music_flow_settings_description)
-  val listenTogetherText = stringResource(R.string.listen_together)
-  val contentText = stringResource(R.string.content)
-  val aiLyricsText = stringResource(R.string.ai_lyrics_translation)
-  val privacyText = stringResource(R.string.privacy)
-  val storageText = stringResource(R.string.storage)
-  val backupText = stringResource(R.string.backup_restore)
-  val systemUpdateText = stringResource(R.string.system_update)
-  val aboutText = stringResource(R.string.about)
-
-  val accountDesc = stringResource(R.string.setting_desc_account)
-  val appearanceDesc = stringResource(R.string.setting_desc_appearance)
-  val playerDesc = stringResource(R.string.setting_desc_player)
-  val listenTogetherDesc = stringResource(R.string.setting_desc_listen_together)
-  val contentDesc = stringResource(R.string.setting_desc_content)
-  val aiLyricsDesc = stringResource(R.string.setting_desc_ai)
-  val privacyDesc = stringResource(R.string.setting_desc_privacy)
-  val storageDesc = stringResource(R.string.setting_desc_storage)
-  val backupDesc = stringResource(R.string.setting_desc_backup)
-  val systemUpdateDesc = stringResource(R.string.setting_desc_update)
-  val aboutDesc = stringResource(R.string.setting_desc_about)
-
-  fun matches(vararg terms: String): Boolean =
-    searchLower.isBlank() || terms.any { it.lowercase().contains(searchLower) }
-
-  val accountItems = buildList {
-    if (matches(accountText, accountDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == accountText),
-          icon = painterResource(R.drawable.account),
-          title = { Text(accountText) },
-          description = { Text(accountDesc) },
-          onClick = { navController.navigate("settings/account") },
-        ),
-      )
-    }
-    if (matches("listening summary", "history", "stats")) {
-      add(
-        Material3SettingsItem(
-          icon = painterResource(R.drawable.history),
-          title = { Text(stringResource(R.string.listening_summary)) },
-          description = { Text(stringResource(R.string.listening_summary_desc)) },
-          onClick = { navController.navigate("settings/listening_summary") },
-        ),
-      )
-    }
-    if (matches("echo wrapped", "wrapped", "replay")) {
-      add(
-        Material3SettingsItem(
-          icon = painterResource(R.drawable.ic_echo_wrapped),
-          title = { Text("Spinn Wrapped") },
-          description = { Text("Your year in sound & personal music recap") },
-          onClick = { navController.navigate("wrapped") },
-        ),
-      )
-    }
-  }
-
-  val audioItems = buildList {
-    if (matches(playerText, playerDesc, "crossfade", "crossmix", "automix", "quality")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == playerText),
-          icon = painterResource(R.drawable.play),
-          title = { Text(playerText) },
-          description = { Text(playerDesc) },
-          onClick = { navController.navigate("settings/player") },
-        ),
-      )
-    }
-    if (matches(eqText, eqDesc, "equalizer", "eq", "autoeq")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == eqText),
-          icon = painterResource(R.drawable.echoequlizer),
-          title = { Text(eqText) },
-          description = { Text(eqDesc) },
-          onClick = { navController.navigate("settings/equalizer") },
-        ),
-      )
-    }
-    if (matches("audio lab", "signal path", "reverb", "8d", "spatial", "dsp")) {
-      add(
-        Material3SettingsItem(
-          icon = painterResource(R.drawable.graphic_eq),
-          title = { Text("Audio Lab & Signal Path") },
-          description = { Text("Progenitor studio reverb, Spatial 8D orbit & live DSP chain") },
-          onClick = { navController.navigate("settings/audio_lab") },
-        ),
-      )
-    }
-    if (matches("extensions", "audio sources", "monochrome", "jiosaavn", "flac", "lossless")) {
-    }
-    if (matches(musicFlowText, musicFlowDesc)) {
-    }
-  }
-
-  val personalizeItems = buildList {
-    if (matches(appearanceText, appearanceDesc, "theme", "liquid glass", "font")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == appearanceText),
-          icon = painterResource(R.drawable.palette),
-          title = { Text(appearanceText) },
-          description = { Text(appearanceDesc) },
-          onClick = { navController.navigate("settings/appearance") },
-        ),
-      )
-    }
-  }
-
-  val spinnToolItems =
-    echo.music.iad1tya.spinn.SpinnTool.entries
-      .filter { matches(it.title, it.description) }
-      .map { tool ->
-        Material3SettingsItem(
-          icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(tool.icon),
-          title = { Text(tool.title) },
-          description = { Text(tool.description) },
-          onClick = { navController.navigate(tool.route) },
+  fun shuffleOffline() {
+    scope.launch {
+      val songs = database.downloadedSongs(SongSortType.CREATE_DATE, true).first()
+      if (songs.isEmpty()) {
+        Toast.makeText(context, "Download some songs first", Toast.LENGTH_SHORT).show()
+      } else {
+        playerConnection?.playQueue(
+          ListQueue(title = "Offline shuffle", items = songs.shuffled().map { it.toMediaItem() }),
         )
       }
-
-  val libraryItems = buildList {
-    if (matches(contentText, contentDesc, "language", "country", "lyrics")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == contentText),
-          icon = painterResource(R.drawable.language),
-          title = { Text(contentText) },
-          description = { Text(contentDesc) },
-          onClick = { navController.navigate("settings/content") },
-        ),
-      )
-    }
-    if (matches(storageText, storageDesc, "cache", "downloads")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == storageText),
-          icon = painterResource(R.drawable.storage),
-          title = { Text(storageText) },
-          description = { Text(storageDesc) },
-          onClick = { navController.navigate("settings/storage") },
-        ),
-      )
-    }
-    if (matches(backupText, backupDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == backupText),
-          icon = painterResource(R.drawable.restore),
-          title = { Text(backupText) },
-          description = { Text(backupDesc) },
-          onClick = { navController.navigate("settings/backup_restore") },
-        ),
-      )
-    }
-    if (matches(privacyText, privacyDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == privacyText),
-          icon = painterResource(R.drawable.security),
-          title = { Text(privacyText) },
-          description = { Text(privacyDesc) },
-          onClick = { navController.navigate("settings/privacy") },
-        ),
-      )
     }
   }
 
-  val systemItems = buildList {
-    if (matches(systemUpdateText, systemUpdateDesc)) {
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && matches("supported links", "app linking")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == "supported links"),
-          icon = painterResource(R.drawable.link),
-          title = { Text("Supported Links") },
-          description = { Text("App linking settings") },
+  if (editingName) {
+    var draft by remember { mutableStateOf(userName) }
+    AlertDialog(
+      onDismissRequest = { editingName = false },
+      title = { Text("Your name") },
+      text = {
+        OutlinedTextField(
+          value = draft,
+          onValueChange = { draft = it.take(30) },
+          singleLine = true,
+          placeholder = { Text("Type your name") },
+        )
+      },
+      confirmButton = {
+        TextButton(
           onClick = {
-            try {
-              val intent =
-                Intent(
-                  Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                  Uri.parse("package:${context.packageName}"),
-                )
-              intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-              context.startActivity(intent)
-            } catch (e: Exception) {
-              when (e) {
-                is ActivityNotFoundException,
-                is SecurityException -> {
-                  Toast.makeText(context, "Cannot open settings", Toast.LENGTH_SHORT).show()
-                }
-                else -> {
-                  Toast.makeText(context, "An error occurred", Toast.LENGTH_SHORT).show()
-                }
-              }
-            }
+            onUserNameChange(draft.trim())
+            editingName = false
           },
-        ),
-      )
-    }
-    if (matches(aboutText, aboutDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == aboutText),
-          icon = painterResource(R.drawable.info),
-          title = { Text(aboutText) },
-          description = { Text(aboutDesc) },
-          onClick = { navController.navigate("settings/about") },
-        ),
-      )
-    }
+        ) {
+          Text("Save")
+        }
+      },
+      dismissButton = { TextButton(onClick = { editingName = false }) { Text("Cancel") } },
+    )
   }
 
-  val allTopLevelItems = accountItems + audioItems + spinnToolItems + personalizeItems + libraryItems + systemItems
-
-  val scrollState = rememberScrollState()
   Column(
     Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
       )
-      .verticalScroll(scrollState)
+      .verticalScroll(rememberScrollState())
       .padding(horizontal = 16.dp),
   ) {
     Spacer(
@@ -311,196 +176,221 @@ fun SettingsScreen(
       ),
     )
     Text(
-      text = stringResource(R.string.settings),
-      style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-      color = MaterialTheme.colorScheme.onBackground,
-      modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 16.dp),
+      text = "Settings",
+      style = MaterialTheme.typography.headlineMedium,
+      fontFamily = FontFamily.Serif,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 16.dp),
     )
 
-    TextField(
-      value = searchQuery,
-      onValueChange = { searchQuery = it },
-      placeholder = { Text(stringResource(R.string.search)) },
-      leadingIcon = {
-        Icon(
-          imageVector = Icons.Rounded.Search,
-          contentDescription = stringResource(R.string.search),
-        )
-      },
-      trailingIcon = {
-        if (searchQuery.isNotEmpty()) {
-          IconButton(onClick = { searchQuery = "" }) {
-            Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Clear")
-          }
-        }
-      },
-      shape = RoundedCornerShape(28.dp),
-      colors =
-        TextFieldDefaults.colors(
-          focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-          unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-          disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+    ProfileCard(
+      name = userName,
+      summary =
+        "$likedCount liked • $offlineCount offline • ${(playTime ?: 0L) / 3_600_000L} h listened",
+      onEditName = { editingName = true },
+      onShuffle = { shuffleOffline() },
+      onStats = open("stats"),
+    )
+
+    Section(
+      title = "Music",
+      entries =
+        listOf(
+          Entry(Icons.Rounded.Person, Orange, "Account", "Sign in to sync your library", onClick = open("settings/account")),
+          Entry(Icons.Rounded.Palette, Pink, "Appearance", "Theme, font and player look", onClick = open("settings/appearance")),
+          Entry(Icons.Rounded.PlayArrow, Purple, "Player and audio", "Quality, queue and playback", onClick = open("settings/player")),
+          Entry(Icons.Rounded.GraphicEq, Blue, "Equalizer", "Tune the sound", onClick = open("settings/equalizer")),
+          Entry(Icons.Rounded.Language, Green, "Content", "Music country, language and lyrics", onClick = open("settings/content")),
         ),
-      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
     )
 
-    if (searchQuery.isEmpty()) {
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        SettingsCategory.entries.forEach { category ->
-          FilterChip(
-            selected = selectedCategory == category,
-            onClick = { selectedCategory = category },
-            label = { Text(category.label) },
+    Section(
+      title = "Track",
+      entries =
+        listOf(
+          Entry(Icons.Rounded.History, Yellow, "History", "Recently played songs", onClick = open("history")),
+          Entry(Icons.Rounded.BarChart, Orange, "Listening stats", "Top songs and artists", onClick = open("stats")),
+          Entry(Icons.Rounded.Shuffle, Pink, "Shuffle offline", "Play downloads without internet") { shuffleOffline() },
+        ),
+    )
+
+    Section(
+      title = "Tools",
+      entries =
+        SpinnTool.entries.map { tool ->
+          Entry(
+            tool.icon,
+            when (tool) {
+              SpinnTool.STUDY -> Blue
+              SpinnTool.ALARM -> Yellow
+              SpinnTool.SHAKE -> Purple
+            },
+            tool.title,
+            tool.description,
+            onClick = open(tool.route),
           )
-        }
-      }
-      Spacer(modifier = Modifier.height(12.dp))
-    }
+        } +
+          Entry(Icons.Rounded.Hearing, Green, "Ear break reminder", "A nudge after an hour of listening", toggle = earCare) {
+            earCare = !earCare
+            EarCare.setEnabled(context, earCare)
+          },
+    )
 
-    if (searchQuery.isNotEmpty()) {
-      val matchedSubSettings =
-        getAllSearchableSettings()
-          .filter {
-            it.title.lowercase().contains(searchLower) ||
-              (it.description?.lowercase()?.contains(searchLower) == true)
-          }
-          .map { setting ->
-            Material3SettingsItem(
-              icon = painterResource(R.drawable.search),
-              title = { Text(setting.title) },
-              description = {
-                if (setting.description != null) {
-                  Text("${setting.category} • ${setting.description}")
-                } else {
-                  Text(setting.category)
-                }
-              },
-              onClick = {
-                val encodedTitle = Uri.encode(setting.title)
-                val finalRoute =
-                  if (setting.route.contains("?")) "${setting.route}&highlightKey=$encodedTitle"
-                  else "${setting.route}?highlightKey=$encodedTitle"
-                navController.navigate(finalRoute)
-              },
-            )
-          }
-      val searchResults = allTopLevelItems + matchedSubSettings
-      if (searchResults.isEmpty()) {
-        Spacer(modifier = Modifier.height(32.dp))
-        Text(
-          text = "No settings found for \"$searchQuery\"",
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
-      } else {
-        Spacer(modifier = Modifier.height(8.dp))
-        Material3SettingsGroup(
-          title = "Search Results (${searchResults.size})",
-          scrollState = scrollState,
-          items = searchResults,
-        )
-      }
-    } else {
-      if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.AUDIO) &&
-          audioItems.isNotEmpty()
-      ) {
-        Material3SettingsGroup(
-          title = "Audio & Playback",
-          scrollState = scrollState,
-          items = audioItems,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-      }
+    Section(
+      title = "App",
+      entries =
+        listOf(
+          Entry(Icons.Rounded.Storage, Blue, "Storage", "Downloads and cache", onClick = open("settings/storage")),
+          Entry(Icons.Rounded.Restore, Green, "Backup and restore", "Keep your library safe", onClick = open("settings/backup_restore")),
+          Entry(Icons.Rounded.Security, Purple, "Privacy", "History and screenshots", onClick = open("settings/privacy")),
+          Entry(Icons.Rounded.Info, Pink, "About", "ΣTΣЯПITY", onClick = open("settings/about")),
+        ),
+    )
 
-      if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.ACCOUNT) &&
-          accountItems.isNotEmpty()
-      ) {
-        Material3SettingsGroup(
-          title = "Account & Sync",
-          scrollState = scrollState,
-          items = accountItems,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-      }
-
-      if (selectedCategory == SettingsCategory.ALL && spinnToolItems.isNotEmpty()) {
-        Material3SettingsGroup(
-          title = "Spinn Tools",
-          scrollState = scrollState,
-          items = spinnToolItems,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-      }
-
-      if (
-        (selectedCategory == SettingsCategory.ALL ||
-          selectedCategory == SettingsCategory.PERSONALIZE) && personalizeItems.isNotEmpty()
-      ) {
-        Material3SettingsGroup(
-          title = "Personalization",
-          scrollState = scrollState,
-          items = personalizeItems,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-      }
-
-      if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.LIBRARY) &&
-          libraryItems.isNotEmpty()
-      ) {
-        Material3SettingsGroup(
-          title = "Library & Data",
-          scrollState = scrollState,
-          items = libraryItems,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-      }
-
-      if (
-        (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.SYSTEM) &&
-          systemItems.isNotEmpty()
-      ) {
-        Material3SettingsGroup(
-          title = "System & About",
-          scrollState = scrollState,
-          items = systemItems,
-        )
-      }
-    }
-
-    Spacer(modifier = Modifier.height(50.dp))
+    Spacer(Modifier.height(24.dp))
     Spacer(
       Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom),
       ),
     )
   }
+}
 
-  TopAppBar(
-    title = {
-      androidx.compose.animation.AnimatedVisibility(
-        visible = scrollState.value > 100,
-        enter = androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.fadeOut(),
+@Composable
+private fun ProfileCard(
+  name: String,
+  summary: String,
+  onEditName: () -> Unit,
+  onShuffle: () -> Unit,
+  onStats: () -> Unit,
+) {
+  Box(
+    Modifier.fillMaxWidth()
+      .clip(RoundedCornerShape(32.dp))
+      .background(Brush.linearGradient(listOf(Orange, Pink, Purple))),
+  ) {
+    Canvas(Modifier.matchParentSize()) {
+      val soft = Color.White.copy(alpha = 0.14f)
+      drawCircle(soft, radius = size.height * 0.55f, center = Offset(size.width * 0.92f, 0f))
+      drawCircle(soft, radius = size.height * 0.35f, center = Offset(size.width * 0.72f, size.height))
+    }
+    Column(Modifier.padding(24.dp)) {
+      Text(
+        "Hello,",
+        style = MaterialTheme.typography.titleLarge,
+        fontFamily = FontFamily.Serif,
+        color = Color.White.copy(alpha = 0.9f),
+      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable(onClick = onEditName),
       ) {
-        Text(text = stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
+        Text(
+          text = name.ifBlank { "Add your name" },
+          style = MaterialTheme.typography.headlineLarge,
+          fontFamily = FontFamily.Serif,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+          Icons.Rounded.Edit,
+          contentDescription = "Edit name",
+          tint = Color.White.copy(alpha = 0.9f),
+          modifier = Modifier.padding(start = 10.dp).size(20.dp),
+        )
       }
-    },
-    navigationIcon = {
-      IconButton(onClick = { navController.navigateUp() }, onLongClick = navController::backToMain) {
-        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+      Text(
+        summary,
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color.White.copy(alpha = 0.9f),
+        modifier = Modifier.padding(top = 4.dp),
+      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(top = 18.dp),
+      ) {
+        Chip("Shuffle offline", onShuffle)
+        Chip("My stats", onStats)
       }
-    },
-    scrollBehavior = scrollBehavior,
+    }
+  }
+}
+
+@Composable
+private fun Chip(label: String, onClick: () -> Unit) {
+  Text(
+    text = label,
+    style = MaterialTheme.typography.labelLarge,
+    color = Color.White,
+    modifier =
+      Modifier.clip(CircleShape)
+        .background(Color.White.copy(alpha = 0.22f))
+        .clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 9.dp),
   )
+}
+
+@Composable
+private fun Section(title: String, entries: List<Entry>) {
+  Text(
+    text = title,
+    style = MaterialTheme.typography.titleMedium,
+    fontFamily = FontFamily.Serif,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 10.dp),
+  )
+  Column(
+    Modifier.fillMaxWidth()
+      .clip(RoundedCornerShape(28.dp))
+      .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+  ) {
+    entries.forEachIndexed { index, entry ->
+      if (index > 0) {
+        HorizontalDivider(
+          modifier = Modifier.padding(start = 76.dp, end = 20.dp),
+          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
+      }
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+          Modifier.fillMaxWidth()
+            .clickable(onClick = entry.onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier =
+            Modifier.size(44.dp).clip(CircleShape).background(entry.tint.copy(alpha = 0.18f)),
+        ) {
+          Icon(entry.icon, contentDescription = null, tint = entry.tint)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+          Text(
+            entry.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            entry.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        if (entry.toggle != null) {
+          Switch(checked = entry.toggle, onCheckedChange = { entry.onClick() })
+        } else {
+          Icon(
+            Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
 }
