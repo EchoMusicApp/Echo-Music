@@ -226,8 +226,9 @@ object YouTube {
     val ranked = SearchRanking.bestFirst(query, tracksBeforeVideos(inOrder))
 
     // By kind, the kind the search is about first: looking for a playlist, its section is not the
-    // last one.
-    val shelved = shelfSummaries.flatMap { it.items }.map { it.id }.toSet()
+    // last one. A shelf YouTube gives no name is not a section either.
+    val namedShelves = shelfSummaries.filter { it.title != YouTubeConstants.DEFAULT_OTHER_RESULTS }
+    val shelved = namedShelves.flatMap { it.items }.map { it.id }.toSet()
     val byKind =
       ranked
         .filter { it.id !in shelved }
@@ -242,7 +243,7 @@ object YouTube {
         }
         .map { (title, items) -> SearchSummary(title = title, items = items) }
 
-    SearchSummaryPage(summaries = shelfSummaries + byKind, ranked = ranked)
+    SearchSummaryPage(summaries = namedShelves + byKind, ranked = ranked)
       .filterBlockedArtists()
       .filterDislikedSongs()
   }
