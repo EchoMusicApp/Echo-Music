@@ -104,7 +104,8 @@ fun LyricsMenu(
   val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
 
   val hasApiKey =
-    if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank()
+    !echo.music.iad1tya.api.KiloPreset.requiresApiKey(aiProvider) ||
+      (if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank())
 
   val hasTranslations by LyricsTranslationHelper.hasActiveTranslations.collectAsState()
 

@@ -110,6 +110,7 @@ import echo.music.iad1tya.LocalDatabase
 import echo.music.iad1tya.LocalListenTogetherManager
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
+import echo.music.iad1tya.api.KiloPreset
 import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.AutoTranslateKey
 import echo.music.iad1tya.constants.DarkModeKey
@@ -471,9 +472,10 @@ fun Lyrics(
       kotlinx.coroutines.delay(100)
 
       val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
+      val hasRequiredKey = !KiloPreset.requiresApiKey(aiProvider) || effectiveApiKey.isNotBlank()
       if (
         autoTranslate &&
-          effectiveApiKey.isNotBlank() &&
+          hasRequiredKey &&
           !LyricsTranslationHelper.hasTranslations(lyricsEntity) &&
           LyricsTranslationHelper.status.value !is
             LyricsTranslationHelper.TranslationStatus.Translating &&
@@ -487,7 +489,8 @@ fun Lyrics(
   LaunchedEffect(showLyrics, lines.size) {
     LyricsTranslationHelper.manualTrigger.collect {
       val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
-      if (showLyrics && lines.isNotEmpty() && effectiveApiKey.isNotBlank()) {
+      val hasRequiredKey = !KiloPreset.requiresApiKey(aiProvider) || effectiveApiKey.isNotBlank()
+      if (showLyrics && lines.isNotEmpty() && hasRequiredKey) {
         LyricsTranslationHelper.translateLyrics(
           lyrics = lines,
           targetLanguage = translateLanguage,
@@ -504,7 +507,7 @@ fun Lyrics(
           songId = currentSong?.id ?: "",
           database = database,
         )
-      } else if (effectiveApiKey.isBlank()) {
+      } else if (!hasRequiredKey) {
         Toast.makeText(context, context.getString(R.string.ai_api_key_required), Toast.LENGTH_SHORT)
           .show()
       }

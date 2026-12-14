@@ -139,6 +139,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -203,6 +205,7 @@ import echo.music.iad1tya.constants.PlayerButtonsStyle
 import echo.music.iad1tya.constants.PlayerButtonsStyleKey
 import echo.music.iad1tya.constants.PlayerHorizontalPadding
 import echo.music.iad1tya.constants.QueuePeekHeight
+import echo.music.iad1tya.constants.ShowBestPartKey
 import echo.music.iad1tya.constants.ShowLyricsOnPlayerKey
 import echo.music.iad1tya.constants.SliderStyle
 import echo.music.iad1tya.constants.SliderStyleKey
@@ -218,6 +221,7 @@ import echo.music.iad1tya.echomusic.isSpeaker
 import echo.music.iad1tya.extensions.SwipeGesture
 import echo.music.iad1tya.extensions.togglePlayPause
 import echo.music.iad1tya.models.MediaMetadata
+import echo.music.iad1tya.playback.BestParts
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.audio.bluetooth.BluetoothAudioTracker
 import echo.music.iad1tya.spotify.Spotify
@@ -332,6 +336,7 @@ fun BottomSheetPlayer(
   val showSeekButtons by rememberPreference(echo.music.iad1tya.constants.ShowSeekButtonsKey, false)
   val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
   val showLyricsOnPlayer by rememberPreference(ShowLyricsOnPlayerKey, false)
+  val showBestPart by rememberPreference(ShowBestPartKey, true)
   val localMediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val lanSync = playerConnection.lanSync
   val isLanRemote by lanSync.isRemoteControlling.collectAsState()
@@ -3807,13 +3812,36 @@ fun BottomSheetPlayer(
                   positionProvider = { effectivePosition },
                 )
               } else {
-                Thumbnail(
-                  sliderPositionProvider = sliderPositionProvider,
-                  modifier = Modifier.fillMaxSize().animateContentSize(),
-                  isPlayerExpanded = isExpandedProvider,
-                  isLandscape = true,
-                  isListenTogetherGuest = isListenTogetherGuest,
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                  Thumbnail(
+                    sliderPositionProvider = sliderPositionProvider,
+                    modifier = Modifier.fillMaxSize().animateContentSize(),
+                    isPlayerExpanded = isExpandedProvider,
+                    isLandscape = true,
+                    isListenTogetherGuest = isListenTogetherGuest,
+                  )
+                  mediaMetadata?.let { metadata ->
+                    BestPartPill(
+                      songId = metadata.id,
+                      durationMs = maxOf(playerConnection.displayDuration, metadata.duration * 1000L),
+                      isLocal = isLocalMedia,
+                      enabled =
+                        showBestPart &&
+                          !isEpisode &&
+                          !hidePlayerThumbnail &&
+                          mixStatus?.blending != true,
+                      positionProvider = { effectivePosition },
+                      onSeek = { targetMs ->
+                        if (isCasting && castHandler != null) {
+                          castHandler.seekTo(targetMs)
+                        } else {
+                          playerConnection.player.seekTo(targetMs)
+                        }
+                      },
+                      modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    )
+                  }
+                }
               }
             }
           }
@@ -3879,18 +3907,41 @@ fun BottomSheetPlayer(
                     active = mixStatus?.blending == true,
                     bpm = mixStatus?.bpm ?: automixDebug?.outBpm,
                   )
-                Thumbnail(
-                  sliderPositionProvider = sliderPositionProvider,
-                  modifier =
-                    Modifier.fillMaxSize()
-                      .graphicsLayer {
-                        scaleX = mixPulse.value
-                        scaleY = mixPulse.value
-                      }
-                      .nestedScroll(state.preUpPostDownNestedScrollConnection),
-                  isPlayerExpanded = isExpandedProvider,
-                  isListenTogetherGuest = isListenTogetherGuest,
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                  Thumbnail(
+                    sliderPositionProvider = sliderPositionProvider,
+                    modifier =
+                      Modifier.fillMaxSize()
+                        .graphicsLayer {
+                          scaleX = mixPulse.value
+                          scaleY = mixPulse.value
+                        }
+                        .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                    isPlayerExpanded = isExpandedProvider,
+                    isListenTogetherGuest = isListenTogetherGuest,
+                  )
+                  mediaMetadata?.let { metadata ->
+                    BestPartPill(
+                      songId = metadata.id,
+                      durationMs = maxOf(playerConnection.displayDuration, metadata.duration * 1000L),
+                      isLocal = isLocalMedia,
+                      enabled =
+                        showBestPart &&
+                          !isEpisode &&
+                          !hidePlayerThumbnail &&
+                          mixStatus?.blending != true,
+                      positionProvider = { effectivePosition },
+                      onSeek = { targetMs ->
+                        if (isCasting && castHandler != null) {
+                          castHandler.seekTo(targetMs)
+                        } else {
+                          playerConnection.player.seekTo(targetMs)
+                        }
+                      },
+                      modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    )
+                  }
+                }
               }
             }
           }
@@ -4372,6 +4423,121 @@ private fun PillTabItem(
         tint = if (isSelected) contentColor.copy(alpha = 0.8f) else unselectedContentColor,
         modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = trailingChevronRotation },
       )
+    }
+  }
+}
+
+private const val BEST_PART_AHEAD_SLACK_MS = 400L
+private const val BEST_PART_HEARD_WINDOW_MS = 20_000L
+private const val BEST_PART_FADE_MS = 280
+
+@Composable
+private fun BestPartPill(
+  songId: String,
+  durationMs: Long,
+  isLocal: Boolean,
+  enabled: Boolean,
+  positionProvider: () -> Long,
+  onSeek: (Long) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  if (!enabled || songId.isBlank()) return
+
+  val context = LocalContext.current
+  val database = LocalDatabase.current
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+
+  var bestPartMs by remember(songId) { mutableStateOf<Long?>(null) }
+  LaunchedEffect(songId, durationMs, isLocal) {
+    bestPartMs =
+      runCatching {
+          BestParts.startMsFor(
+            context = context.applicationContext,
+            database = database,
+            songId = songId,
+            durationMs = durationMs,
+            isLocal = isLocal,
+          )
+        }
+        .getOrNull()
+  }
+
+  var heard by remember(songId) { mutableStateOf(false) }
+  val at = bestPartMs
+  val ahead by
+    remember(at, positionProvider) {
+      derivedStateOf { at != null && positionProvider() < at - BEST_PART_AHEAD_SLACK_MS }
+    }
+  val reaching by
+    remember(at, positionProvider) {
+      derivedStateOf {
+        at != null &&
+          positionProvider() in (at - BEST_PART_AHEAD_SLACK_MS)..(at + BEST_PART_HEARD_WINDOW_MS)
+      }
+    }
+  LaunchedEffect(reaching) {
+    if (reaching) heard = true
+  }
+
+  AnimatedVisibility(
+    visible = at != null && ahead && !heard,
+    enter =
+      androidx.compose.animation.expandVertically(tween(BEST_PART_FADE_MS)) +
+        fadeIn(tween(BEST_PART_FADE_MS, delayMillis = BEST_PART_FADE_MS / 2)),
+    exit =
+      fadeOut(tween(BEST_PART_FADE_MS)) +
+        androidx.compose.animation.shrinkVertically(
+          tween(BEST_PART_FADE_MS, delayMillis = BEST_PART_FADE_MS / 2),
+        ),
+    modifier = modifier,
+  ) {
+    val label = stringResource(R.string.best_part)
+    val description = stringResource(R.string.best_part_description)
+    Surface(
+      shape = CircleShape,
+      color = if (isNothing) tokens.surface1 else Color.Black.copy(alpha = 0.54f),
+      contentColor = if (isNothing) tokens.textPrimary else Color.White,
+      border =
+        BorderStroke(
+          1.dp,
+          if (isNothing) tokens.border else Color.White.copy(alpha = 0.24f),
+        ),
+      modifier =
+        Modifier.clip(CircleShape)
+          .clickable(
+            role = androidx.compose.ui.semantics.Role.Button,
+            onClick = {
+              val target = at ?: return@clickable
+              haptics.performHapticFeedback(
+                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+              )
+              heard = true
+              onSeek(target)
+            },
+          )
+          .semantics { contentDescription = description },
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(start = 12.dp, end = 15.dp, top = 7.dp, bottom = 7.dp),
+      ) {
+        Icon(
+          painter = painterResource(R.drawable.music_note),
+          contentDescription = null,
+          tint = if (isNothing) tokens.textPrimary else Color.White,
+          modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.W700,
+          color = if (isNothing) tokens.textPrimary else Color.White,
+          maxLines = 1,
+        )
+      }
     }
   }
 }
