@@ -79,6 +79,9 @@ constructor(
           } else {
             val parsedUrl = YouTubeUrlParser.parse(query)
             if (parsedUrl != null) {
+              // What was asked for before the link must not replace what it points to.
+              shown = ++asked
+              preload?.cancel()
               flowOf(
                 SearchSuggestionViewState(
                   items = listOfNotNull(fetchParsedUrlItem(parsedUrl)),
@@ -106,14 +109,7 @@ constructor(
     while (running.size >= MAX_RUNNING) running.removeFirst().cancel()
     running +=
       viewModelScope.launch {
-        val items =
-          SearchPreloader.suggested(query)
-            ?: YouTube.searchSuggestions(query)
-              .getOrNull()
-              ?.recommendedItems
-              ?.distinctBy { it.id }
-              ?.also { SearchPreloader.keepSuggested(query, it) }
-            ?: return@launch
+        val items = SearchPreloader.suggestions(query) ?: return@launch
         // Nothing for these letters: what was found for the ones before stays.
         if (number < shown || newest.isEmpty() || (items.isEmpty() && query != newest)) return@launch
         shown = number

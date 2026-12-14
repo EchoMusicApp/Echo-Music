@@ -405,8 +405,9 @@ fun OnlineSearchResult(
               }
             }
 
-            searchSummary?.summaries?.forEach { summary ->
-              item(key = "title/${summary.title}") {
+            // Keyed by position: two sections can have the same title, and a repeated key crashes the list.
+            searchSummary?.summaries?.forEachIndexed { section, summary ->
+              item(key = "title/$section") {
                 NavigationTitle(
                   when (summary.title) {
                     "Songs" -> stringResource(R.string.filter_songs)
@@ -422,7 +423,7 @@ fun OnlineSearchResult(
 
               itemsIndexed(
                 items = summary.items,
-                key = { index, item -> "${summary.title}/${item.id}/$index" },
+                key = { index, item -> "section$section/${item.id}/$index" },
               ) { index, item ->
                 ytItemContent(item, index, summary.items.size)
               }

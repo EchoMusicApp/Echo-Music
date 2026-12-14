@@ -46,13 +46,15 @@ constructor(
   var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
   /** The page shown is only what was suggested while typing, the results are still coming. */
   var summaryLoading by mutableStateOf(false)
+  /** Whether [summaryPage] holds the results: after a failure, coming back to All asks again. */
+  private var summaryComplete = false
   val viewStateMap = mutableStateMapOf<String, ItemsPage?>()
 
   init {
     viewModelScope.launch {
       filter.collect { filter ->
         if (filter == null) {
-          if (summaryPage == null || summaryLoading) {
+          if (!summaryComplete) {
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
             val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -74,7 +76,10 @@ constructor(
             }
             results
               .await()
-              .onSuccess { summaryPage = it.allowed() }
+              .onSuccess {
+                summaryPage = it.allowed()
+                summaryComplete = true
+              }
               .onFailure { reportException(it) }
             summaryLoading = false
           }
