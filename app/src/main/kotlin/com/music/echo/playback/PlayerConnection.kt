@@ -467,6 +467,9 @@ class PlayerConnection(
         castHandler.seekTo(position)
       } else if (lanSync.isRemoteControlling.value) {
         lanSync.seekRemote(position)
+      } else if (mixShownItem() != null) {
+        // The bar is the next song's, shown during a mix before the player is on it.
+        player.seekTo(player.nextMediaItemIndex, position)
       } else {
         player.seekTo(position)
       }

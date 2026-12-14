@@ -368,8 +368,21 @@ object AutomixPlanner {
     beatSync: Boolean = true,
     tailRoomMs: Long = 0L,
   ): Plan? {
-    val auto = plan(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs) ?: return null
-    if (flavour == Flavour.NONE) return auto
+    val planned = plan(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs) ?: return null
+    if (flavour == Flavour.NONE) return planned
+    // Its placement only: the automatic kinds bring curves of their own, which were played instead
+    // of the style chosen.
+    val auto =
+      planned.copy(
+        underwater = false,
+        fade = false,
+        club = false,
+        crossmix = null,
+        crossmixBeats = 0,
+        sweep = 0,
+        midSwap = false,
+        fx = Fx.NONE,
+      )
     val beatMs = if (auto.style != Style.SMOOTH) auto.overlapMs * auto.beatFraction.toDouble() else 0.0
     if (beatMs <= 0.0 || incoming == null) {
       // No beat in common: the style over the planner's fade (its length is the user's crossfade
