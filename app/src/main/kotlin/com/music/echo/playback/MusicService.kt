@@ -3990,8 +3990,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
-    // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
-    if (!inOwnSkip) {
+    // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves. The mix's move to
+    // the song already heard is no skip: faded as one, the volume went to 0 and back up over half a
+    // second right at the end of every blend.
+    if (!inOwnSkip && !mixHandingOver) {
       val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
       when (reason) {
         Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
@@ -6591,10 +6593,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       readySinceJump = false
       // The mix's own move to the next song: it goes on to the join. Cancelled here, the analysis
       // and the plan of the next transition started on the very moment the player took over.
-      if (mixHandingOver) {
-        mixHandingOver = false
-        return
-      }
+      if (mixHandingOver) return
       // A blend lined up for where the song was is not where it is now: plan it again from here.
       // (The engine cancels an armed mix on the seek's flush; this covers the one still waiting,
       // which otherwise armed at a blend point the song had already passed.)
@@ -7111,9 +7110,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       automixLog("mix: the player moves to the next song at $targetMs ms (engine frame $frame, lead $leadMs ms)")
       sink.expectHandover()
       handedOver = true
+      // The player tells its listeners of the seek before it returns.
       mixHandingOver = true
-      player.seekTo(handoverIndex, targetMs)
-      mixHandingOver = false
+      try {
+        player.seekTo(handoverIndex, targetMs)
+      } finally {
+        mixHandingOver = false
+      }
       // The rest of the blend runs in the output; wait for it, for the log and the tempo.
       val until = android.os.SystemClock.elapsedRealtime() + plan.overlapMs + 10_000
       while (android.os.SystemClock.elapsedRealtime() < until) {
