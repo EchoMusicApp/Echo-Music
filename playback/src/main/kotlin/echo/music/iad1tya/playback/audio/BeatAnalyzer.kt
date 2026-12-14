@@ -505,7 +505,12 @@ object BeatAnalyzer {
           Timber.tag(TAG).w(e, "Beat tracker failed, onset statistics instead")
           null
         }
-      if (grid != null) return finish(windows, grid, tracked = true)
+      // A probe measures where the bars of a known grid fall on another file: bars counted at
+      // another tempo would be stepped at the known one, and drift off it.
+      val sameTempo =
+        windows.middle != null || knownBpm == null || grid == null ||
+          abs(60_000.0 / grid.periodMs / knownBpm - 1) <= MAX_PROBE_TEMPO_OFF
+      if (grid != null && sameTempo) return finish(windows, grid, tracked = true)
     }
     val midSpectrum = windows.middle?.let { BeatDsp.spectrum(it) }
 
@@ -672,6 +677,8 @@ object BeatAnalyzer {
   }
 
   /** What a beat grid gives, from either way of finding it. */
+  private const val MAX_PROBE_TEMPO_OFF = 0.02
+
   private class Grid(
     val periodMs: Double,
     val confidence: Float,

@@ -320,6 +320,8 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
   val pickBest by playerConnection.service.mixPickBest.collectAsState()
   val analysis by playerConnection.analysisProgress.collectAsState()
   var confirming by remember { mutableStateOf(false) }
+  // A Listen Together guest follows the host's queue: a mix would reorder and time its own.
+  val allowed = playerConnection.shouldBlockPlaybackChanges?.invoke() != true
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
@@ -385,6 +387,7 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(8.dp))
         EchoSwitch(
           checked = on,
+          enabled = allowed,
           onCheckedChange = { wanted ->
             if (wanted) confirming = true else playerConnection.service.setMixForCurrentQueue(false)
           },
@@ -445,6 +448,7 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(8.dp))
             EchoSwitch(
               checked = pickBest,
+              enabled = allowed,
               onCheckedChange = { playerConnection.service.setPickBestForCurrentQueue(it) },
               thumbContent = {
                 Icon(

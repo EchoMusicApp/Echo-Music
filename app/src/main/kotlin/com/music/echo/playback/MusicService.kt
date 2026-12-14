@@ -6793,7 +6793,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // From here the audio path has the phone to itself until the blend is over: the analysis (a
     // neural beat tracker, megabytes of decodes) starves it, and an underrun is heard as a glitch in
     // the blend. Not before: the wait above can last most of the song, and the look-ahead must run.
-    analysisQueue.suspended = true
+    quietAnalysis()
     val nextIndex = player.nextMediaItemIndex
     if (nextIndex == C.INDEX_UNSET || player.getMediaItemAt(nextIndex).mediaId != plan.nextId) return
     if (plan.triggerTimeMs - player.currentPosition < 1_000) {
@@ -7027,13 +7027,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         if (state == echo.music.iad1tya.playback.mix.MixEngine.State.BLENDING) {
           automixDebugInfo.value = automixDebugInfo.value?.copy(status = "mixing (one clock)")
         }
+        // Another song was put next while the blend waits: it would play the one planned and then
+        // move the player to the other.
+        if (
+          state == echo.music.iad1tya.playback.mix.MixEngine.State.WAITING &&
+            player.currentMediaItem?.mediaId == outgoingId &&
+            !isAutomixPlanCurrent(plan)
+        ) {
+          automixLog("mix: the next song changed, planning again")
+          synchronized(engine) { engine.reset() }
+          return
+        }
         if (!analysisQueue.suspended && plan.triggerTimeMs - player.currentPosition <= MIX_QUIET_LEAD_MS) {
-          analysisQueue.suspended = true
+          quietAnalysis()
         }
         // Halfway through the blend the screen shows the next song (the player moves later).
         if (!shown && synchronized(engine) { engine.blendProgress } >= MIX_SHOW_NEXT_AT) {
           shown = true
-          showMixedNext(nextIndex, sink)
+          plannedIndex(plan)?.let { showMixedNext(it, sink) }
         }
         publishBlend()
         if (synchronized(engine) { engine.handoverDue }) break
@@ -7056,6 +7067,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         delay(10)
       }
       val frame = synchronized(engine) { engine.handoverFrame ?: engine.incomingPositionFrame } ?: return
+      // Where the song being heard is now: the queue may have changed during the blend.
+      val handoverIndex = plannedIndex(plan)
+      if (handoverIndex == null) {
+        automixLog("mix: the next song is no longer in the queue, the mix is dropped")
+        synchronized(engine) { engine.reset() }
+        return
+      }
       // How far ahead the player must land is measured at every hand-over (its seek, the new
       // stream's resolution and its decoder): a fixed lead was a guess, and when the phone took
       // longer the blend ran out of audio right as the real track took over.
@@ -7065,7 +7083,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       automixLog("mix: the player moves to the next song at $targetMs ms (engine frame $frame, lead $leadMs ms)")
       sink.expectHandover()
       handedOver = true
-      player.seekTo(nextIndex, targetMs)
+      player.seekTo(handoverIndex, targetMs)
       // The rest of the blend runs in the output; wait for it, for the log and the tempo.
       val until = android.os.SystemClock.elapsedRealtime() + plan.overlapMs + 10_000
       while (android.os.SystemClock.elapsedRealtime() < until) {
@@ -7134,6 +7152,30 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       mixWaitingUnanalyzed = false
       // Whatever happened (an early return, an abort), the analysis starts again.
       analysisQueue.suspended = false
+    }
+  }
+
+  /** The queue position of the song [plan] mixes into, the nearest to come; null when it is gone. */
+  private fun plannedIndex(plan: AutomixPlan): Int? {
+    if (cachedRepeatMode == REPEAT_MODE_ONE) return player.currentMediaItemIndex
+    val next = player.nextMediaItemIndex
+    if (next != C.INDEX_UNSET && player.getMediaItemAt(next).mediaId == plan.nextId) return next
+    return upcomingIndices(BEST_NEXT_SCAN).firstOrNull { player.getMediaItemAt(it).mediaId == plan.nextId }
+  }
+
+  /** Leaves the phone to the blend: no new song is analyzed, and the one being so is put off. */
+  private fun quietAnalysis() {
+    analysisQueue.suspended = true
+    val pair = currentAutomixPair()
+    synchronized(beatAnalysisJobs) {
+      val ahead =
+        beatAnalysisJobs.filter { (id, handle) ->
+          handle.startedAs == BeatAnalysisPriority.LOOKAHEAD && id != pair?.currentId && id != pair?.nextId
+        }
+      for ((id, handle) in ahead) {
+        beatAnalysisJobs.remove(id)
+        handle.job.cancel()
+      }
     }
   }
 
@@ -7571,16 +7613,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       return false
     }
     if (isCurrentEpisode || isNextItemEpisode()) return false
-    val current = player.currentMediaItemIndex
-    val last = minOf(current + BEST_NEXT_SCAN, player.mediaItemCount - 1)
-    if (last - current < 2) return false
-    val ids = (current + 1..last).map { player.getMediaItemAt(it).mediaId }
+    val toCome = upcomingIndices(BEST_NEXT_SCAN)
+    if (toCome.size < 2) return false
+    val ids = toCome.map { player.getMediaItemAt(it).mediaId }
     val (outBeat, candidates) =
       withContext(Dispatchers.IO) {
         val rows =
           ids.chunked(500).flatMap { database.beatInfos(it) }.associateBy { it.songId }
         database.beatInfo(currentId) to ids.map { rows[it] }
       }
+    // The queue may have changed meanwhile: what was scored is not what is there. Next time.
+    if (
+      player.currentMediaItem?.mediaId != currentId ||
+        upcomingIndices(BEST_NEXT_SCAN).map { player.getMediaItemAt(it).mediaId } != ids
+    ) {
+      return false
+    }
     val decideBy = player.duration.takeIf { it > 0 }?.minus(90_000) ?: 0L
     if (outBeat == null || candidates[0] == null) {
       if (player.currentPosition < decideBy) return false // analysis still coming
@@ -7614,8 +7662,47 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "best next for $currentId (%.0f bpm): ${ids[best]} moved up to play next from #${best + 1} [%s]"
         .format(outTrack.bpm, scores),
     )
-    player.moveMediaItem(current + 1 + best, current + 1)
+    playNext(toCome[best])
     return true
+  }
+
+  /** The queue positions of the next songs, at most [most], in the order they will play. */
+  private fun upcomingIndices(most: Int): List<Int> {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty || player.currentMediaItemIndex == C.INDEX_UNSET) return emptyList()
+    val order = ArrayList<Int>()
+    var index = player.currentMediaItemIndex
+    while (order.size < most) {
+      index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+      if (index == C.INDEX_UNSET) break
+      order += index
+    }
+    return order
+  }
+
+  /** Makes the song at [index] the next one: with shuffle on that is a place in its order. */
+  private fun playNext(index: Int) {
+    val current = player.currentMediaItemIndex
+    if (!player.shuffleModeEnabled) {
+      player.moveMediaItem(index, if (index > current) current + 1 else current)
+      return
+    }
+    val timeline = player.currentTimeline
+    val order = ArrayList<Int>(timeline.windowCount)
+    var i = timeline.getFirstWindowIndex(true)
+    while (i != C.INDEX_UNSET && order.size < timeline.windowCount) {
+      order += i
+      i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+    }
+    if (order.size != timeline.windowCount) return
+    order.remove(index)
+    order.add(order.indexOf(current) + 1, index)
+    player.setShuffleOrder(
+      androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(
+        order.toIntArray(),
+        System.currentTimeMillis(),
+      ),
+    )
   }
 
   /** Whether [mediaId] plays (or will play, its start prefetched) from an addon's lossless file. */
@@ -7841,9 +7928,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun pruneStaleAnalyses() {
     if (staleAnalysesPruned || BeatAnalyzer.tracker == null) return
     staleAnalysesPruned = true
+    // The songs known to be analyzed were, by the old measure.
+    analysisQueue.forgetReady()
     scope.launch(Dispatchers.IO) {
       val removed =
-        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION) }.getOrDefault(0)
+        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION) }
+          .getOrElse {
+            reportException(it)
+            staleAnalysesPruned = false // tried again the next time
+            return@launch
+          }
       if (removed > 0) {
         automixLog(
           "analysis: $removed grids from the onset statistics dropped (they are measured again with Beat This!)",
@@ -8136,10 +8230,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).mediaId else null
       val isCandidate =
         automixPickBestNext &&
-          (1..BEST_NEXT_SCAN).any { offset ->
-            val i = player.currentMediaItemIndex + offset
-            i < player.mediaItemCount && player.getMediaItemAt(i).mediaId == mediaId
-          }
+          upcomingIndices(BEST_NEXT_SCAN).any { player.getMediaItemAt(it).mediaId == mediaId }
       when {
         mediaId == currentId || mediaId == nextId -> {
           // A blend still waiting on a plan made without this analysis: planned again now, or the

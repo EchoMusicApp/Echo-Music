@@ -1318,7 +1318,7 @@ object BlendRenderer {
       outFx.gain *= headroom(outGain, inFx.gain)
       inFx.gain *= headroom(inFx.gain, outGain)
       if (outFx.gain > AUDIBLE && inFx.gain > AUDIBLE && beat < length) both += n
-      val alone = aloneFrom < total || (beat > length + 2 && !outSide.ringing && outSide.peak < 1e-4f)
+      val alone = aloneFrom < total || (beat > length + 2 && !outSide.ringing && !inSide.ringing && outSide.peak < 1e-4f)
       for (i in 0 until n) {
         val idx = k + i
         a[i * 2] = if (idx < tlFrames) tl[idx * 2] else 0f

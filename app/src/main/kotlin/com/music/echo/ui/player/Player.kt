@@ -2541,7 +2541,7 @@ fun BottomSheetPlayer(
                   lanSync.seekRemote(it)
                   lastManualSeekTime = System.currentTimeMillis()
                 } else {
-                  playerConnection.player.seekTo(it)
+                  playerConnection.seekTo(it)
                 }
                 position = it
               }
@@ -2572,7 +2572,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2605,7 +2605,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2636,7 +2636,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2690,7 +2690,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
