@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +35,6 @@ enum class SpinnTool(
 ) {
   STUDY("spinn/study", "Study mode", "Focus and break timer that controls your music", Icons.Rounded.Timer),
   ALARM("spinn/alarm", "Music alarm", "Wake up to your own playlist", Icons.Rounded.Alarm),
-  DRIVE("spinn/drive", "Drive mode", "Big buttons for the road", Icons.Rounded.DirectionsCar),
   SHAKE("spinn/shake", "Shake to skip", "Shake the phone for the next song", Icons.Rounded.Vibration),
 }
 

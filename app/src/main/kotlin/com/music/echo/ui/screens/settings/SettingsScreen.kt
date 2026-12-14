@@ -170,25 +170,8 @@ fun SettingsScreen(
       )
     }
     if (matches("extensions", "audio sources", "monochrome", "jiosaavn", "flac", "lossless")) {
-      add(
-        Material3SettingsItem(
-          icon = painterResource(R.drawable.extension),
-          title = { Text("Extensions & Audio Sources") },
-          description = { Text("Manage audio addons, Monochrome FLAC & JioSaavn") },
-          onClick = { navController.navigate("settings/extensions") },
-        ),
-      )
     }
     if (matches(musicFlowText, musicFlowDesc)) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == musicFlowText),
-          icon = painterResource(R.drawable.swipe_vertical),
-          title = { Text(musicFlowText) },
-          description = { Text(musicFlowDesc) },
-          onClick = { navController.navigate("settings/music_flow") },
-        ),
-      )
     }
   }
 

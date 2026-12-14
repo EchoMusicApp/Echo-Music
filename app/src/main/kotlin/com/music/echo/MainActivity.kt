@@ -869,15 +869,7 @@ class MainActivity : ComponentActivity() {
           playerConnection?.shuffleModeEnabled?.collectAsState()
             ?: remember { mutableStateOf(false) }
 
-        val onMusicRecognitionClick: (() -> Unit) =
-          remember(navController, playerBottomSheetState) {
-            {
-              if (playerBottomSheetState.isExpanded) {
-                playerBottomSheetState.collapseSoft()
-              }
-              navController.navigate("recognition") { launchSingleTop = true }
-            }
-          }
+        val onMusicRecognitionClick: (() -> Unit)? = null
 
         val mediaMetadata by
           playerConnection?.mediaMetadata?.collectAsState() ?: remember { mutableStateOf(null) }
@@ -2021,18 +2013,8 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun handleRecognitionIntent(
-    intent: Intent,
-    navController: NavHostController,
-  ) {
-    if (intent.action != ACTION_RECOGNITION) return
-    val autoStart = intent.getBooleanExtra(EXTRA_AUTO_START_RECOGNITION, false)
-
-    intent.removeExtra(EXTRA_AUTO_START_RECOGNITION)
-    navController.navigate(if (autoStart) "recognition?autoStart=true" else "recognition") {
-      launchSingleTop = true
-    }
-  }
+  @Suppress("UNUSED_PARAMETER")
+  private fun handleRecognitionIntent(intent: Intent, navController: NavHostController) = Unit
 
   private fun handleAssistantSearchIntent(
     intent: Intent,

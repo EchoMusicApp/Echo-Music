@@ -173,7 +173,6 @@ import echo.music.iad1tya.lyrics.LyricsHelper
 import echo.music.iad1tya.models.PersistPlayerState
 import echo.music.iad1tya.models.PersistQueue
 import echo.music.iad1tya.models.toMediaMetadata
-import echo.music.iad1tya.musicflow.MusicFlowQueue
 import echo.music.iad1tya.playback.audio.BeatAnalyzer
 import echo.music.iad1tya.playback.audio.SilenceDetectorAudioProcessor
 import echo.music.iad1tya.playback.queues.EmptyQueue
@@ -3533,11 +3532,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       val completionRatio =
         if (durationMs > 0L) trackedAccumulatedPlayMs.toFloat() / durationMs else 0f
       val wasSkip = !wasAutoTransition && completionRatio < 0.85f
-      val wasFlowBrowse =
-        currentQueue is MusicFlowQueue &&
-          trackedAccumulatedPlayMs < MusicFlowQueue.BROWSE_SKIP_THRESHOLD_MS
 
-      if (wasSkip && !wasFlowBrowse && trackedAccumulatedPlayMs > 0L) {
+      if (wasSkip && trackedAccumulatedPlayMs > 0L) {
         val prevMeta = prevItem.metadata
         val title = prevMeta?.title ?: prevItem.mediaMetadata.title?.toString().orEmpty()
         val artist =

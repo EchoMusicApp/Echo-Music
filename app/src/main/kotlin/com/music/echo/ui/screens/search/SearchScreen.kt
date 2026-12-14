@@ -1,11 +1,7 @@
 package echo.music.iad1tya.ui.screens.search
 
-import android.app.Activity
 import android.content.Intent
-import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -326,29 +322,6 @@ fun SearchScreen(
   var searchActive by rememberSaveable { mutableStateOf(false) }
   var showSearchContent by remember { mutableStateOf(false) }
 
-  val speechRecognizerLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-      if (result.resultCode == Activity.RESULT_OK) {
-        val spokenText =
-          result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spokenText.isNullOrBlank()) {
-          query = TextFieldValue(spokenText)
-          if (spokenText.isNotEmpty()) {
-            focusManager.clearFocus()
-            navController.navigate("search/${URLEncoder.encode(spokenText, "UTF-8")}")
-            if (!pauseSearchHistory) {
-              coroutineScope.launch(Dispatchers.IO) {
-                database.query { insert(SearchHistory(query = spokenText)) }
-              }
-            }
-          }
-          searchActive = false
-        }
-      }
-    }
-
   LaunchedEffect(searchActive) {
     if (searchActive) {
       delay(80)
@@ -555,31 +528,6 @@ fun SearchScreen(
                   )
                 }
               } else {
-                IconButton(
-                  onClick = {
-                    try {
-                      val intent =
-                        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                          putExtra(
-                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                          )
-                          putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search...")
-                        }
-                      speechRecognizerLauncher.launch(intent)
-                    } catch (e: Exception) {
-                      navController.navigate("recognition")
-                    }
-                  },
-                  modifier = Modifier.size(36.dp),
-                ) {
-                  Icon(
-                    painter = painterResource(R.drawable.mic),
-                    contentDescription = "Voice Search",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp),
-                  )
-                }
               }
 
               IconButton(

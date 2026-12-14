@@ -22,8 +22,6 @@ import androidx.navigation.navArgument
 import com.music.innertube.pages.PodcastPage
 import echo.music.iad1tya.constants.DarkModeKey
 import echo.music.iad1tya.constants.PureBlackKey
-import echo.music.iad1tya.echomusic.changelog.ChangelogScreen
-import echo.music.iad1tya.echomusic.commitscreen.CommitScreen
 import echo.music.iad1tya.echomusic.updater.UpdateScreen
 import echo.music.iad1tya.ui.screens.ambient.AmbientModeScreen
 import echo.music.iad1tya.ui.screens.artist.ArtistAlbumsScreen
@@ -35,7 +33,6 @@ import echo.music.iad1tya.ui.screens.equalizer.axion.AxionEqScreen
 import echo.music.iad1tya.ui.screens.generate.GenerateScreen
 import echo.music.iad1tya.ui.screens.library.LibraryScreen
 import echo.music.iad1tya.ui.screens.library.LocalSongScreen
-import echo.music.iad1tya.ui.screens.musicflow.MusicFlowScreen
 import echo.music.iad1tya.ui.screens.playlist.AutoPlaylistScreen
 import echo.music.iad1tya.ui.screens.playlist.BottomPlaylistScreen
 import echo.music.iad1tya.ui.screens.playlist.CachePlaylistScreen
@@ -43,8 +40,6 @@ import echo.music.iad1tya.ui.screens.playlist.LocalPlaylistScreen
 import echo.music.iad1tya.ui.screens.playlist.OnlinePlaylistScreen
 import echo.music.iad1tya.ui.screens.playlist.SpotifyPlaylistDetailScreen
 import echo.music.iad1tya.ui.screens.playlist.TopPlaylistScreen
-import echo.music.iad1tya.ui.screens.recognition.RecognitionHistoryScreen
-import echo.music.iad1tya.ui.screens.recognition.RecognitionScreen
 import echo.music.iad1tya.ui.screens.search.OnlineSearchResult
 import echo.music.iad1tya.ui.screens.search.SearchScreen
 import echo.music.iad1tya.ui.screens.settings.AboutScreen
@@ -58,8 +53,6 @@ import echo.music.iad1tya.ui.screens.settings.ContentSettings
 import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.screens.settings.DislikedSongsScreen
 import echo.music.iad1tya.ui.screens.settings.EchoConnectSettingsScreen
-import echo.music.iad1tya.ui.screens.settings.GlassEffectSettings
-import echo.music.iad1tya.ui.screens.settings.MusicFlowSettings
 import echo.music.iad1tya.ui.screens.settings.PlayerSettings
 import echo.music.iad1tya.ui.screens.settings.PrivacySettings
 import echo.music.iad1tya.ui.screens.settings.SettingsScreen
@@ -67,7 +60,6 @@ import echo.music.iad1tya.ui.screens.settings.StorageSettings
 import echo.music.iad1tya.ui.screens.settings.ThemeScreen
 import echo.music.iad1tya.ui.screens.settings.UpdateSettings
 import echo.music.iad1tya.ui.screens.settings.UptimeScreen
-import echo.music.iad1tya.ui.screens.settings.integrations.ListenTogetherSettings
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 
@@ -100,21 +92,9 @@ fun NavGraphBuilder.navigationBuilder(
 
   composable(Screens.Library.route) { LibraryScreen(navController) }
 
-  composable(Screens.ListenTogether.route) {
-    ListenTogetherScreen(navController, showTopBar = false)
-  }
-
-  composable(route = "listen_together_from_topbar") {
-    ListenTogetherScreen(navController, showTopBar = true)
-  }
-
-  composable("listen_together/chat") { CommentTogetherScreen(navController) }
-
   composable("history") { HistoryScreen(navController) }
 
   composable("ambient_mode") { AmbientModeScreen(navController) }
-
-  composable("music_flow") { MusicFlowScreen(navController) }
 
   composable(
     route = "podcast_video",
@@ -406,26 +386,6 @@ fun NavGraphBuilder.navigationBuilder(
   }
 
   composable("settings/appearance/theme") { ThemeScreen(navController) }
-  composable("settings/music_flow") { MusicFlowSettings(navController, scrollBehavior) }
-  composable(
-    route = "settings/appearance/haptics?highlightKey={highlightKey}",
-    arguments =
-      listOf(
-        navArgument("highlightKey") {
-          type = NavType.StringType
-          nullable = true
-        },
-      ),
-  ) { backStackEntry ->
-    echo.music.iad1tya.ui.screens.settings.HapticsSettings(
-      navController = navController,
-      scrollBehavior = scrollBehavior,
-      activity = activity,
-      snackbarHostState = snackbarHostState,
-      highlightKey = backStackEntry.arguments?.getString("highlightKey"),
-    )
-  }
-
   composable("settings/appearance/app_icon") {
     AppIconSettingsScreen(navController, activity, snackbarHostState)
   }
@@ -443,10 +403,6 @@ fun NavGraphBuilder.navigationBuilder(
     arguments = listOf(navArgument("startTimestamp") { type = NavType.StringType }),
   ) {
     echo.music.iad1tya.ui.screens.DetailedListeningHistoryScreen(navController)
-  }
-
-  composable("settings/appearance/liquidglass") {
-    GlassEffectSettings(navController, scrollBehavior)
   }
 
   composable(
@@ -562,12 +518,6 @@ fun NavGraphBuilder.navigationBuilder(
     )
   }
 
-  composable("settings/extensions") {
-    com.music.echo.ui.screens.settings.ExtensionSettingsScreen(
-      navController = navController,
-      scrollBehavior = scrollBehavior,
-    )
-  }
   composable("settings/discord") {
     echo.music.iad1tya.ui.screens.settings.DiscordSettings(navController, scrollBehavior)
   }
@@ -601,10 +551,6 @@ fun NavGraphBuilder.navigationBuilder(
     )
   }
 
-  composable(route = "settings/integrations/listen_together") {
-    ListenTogetherSettings(navController, scrollBehavior)
-  }
-
   composable(
     route = "settings/about?highlightKey={highlightKey}",
     arguments =
@@ -628,15 +574,9 @@ fun NavGraphBuilder.navigationBuilder(
 
   dialog("equalizer") { EqScreen(navController = navController) }
 
-  composable("recognition") { RecognitionScreen(navController) }
-
-  composable("recognition_history") { RecognitionHistoryScreen(navController) }
-  composable("settings/changelog") { ChangelogScreen(navController, scrollBehavior) }
-  composable("settings/commits") { CommitScreen(navController, scrollBehavior) }
   composable("generate") { GenerateScreen(navController) }
   composable("spinn/study") { echo.music.iad1tya.spinn.StudyScreen(navController) }
   composable("spinn/alarm") { echo.music.iad1tya.spinn.AlarmScreen(navController) }
-  composable("spinn/drive") { echo.music.iad1tya.spinn.DriveScreen(navController) }
   composable("spinn/shake") { echo.music.iad1tya.spinn.ShakeScreen(navController) }
 
   composable("settings/navidrome_login") {

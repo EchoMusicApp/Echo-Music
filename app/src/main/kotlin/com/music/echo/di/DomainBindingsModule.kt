@@ -8,8 +8,6 @@ import echo.music.core.repository.PlaylistRepositoryImpl
 import echo.music.core.repository.SongRepositoryImpl
 import echo.music.domain.repositories.PlaylistRepository
 import echo.music.domain.repositories.SongRepository
-import echo.music.iad1tya.musicflow.MusicFlowFeedSource
-import echo.music.iad1tya.musicflow.MusicFlowRepository
 import javax.inject.Singleton
 
 @Module
@@ -28,9 +26,4 @@ abstract class DomainBindingsModule {
     impl: PlaylistRepositoryImpl,
   ): PlaylistRepository
 
-  @Binds
-  @Singleton
-  abstract fun bindMusicFlowFeedSource(
-    impl: MusicFlowRepository,
-  ): MusicFlowFeedSource
 }
