@@ -8,7 +8,9 @@ the agent full context without re-scanning the whole codebase every session.
 > FFmpeg, ONNX models, QuickJS extensions, Kuromoji, `:shazamkit` and music
 > recognition, Music Flow, Listen Together screens, liquid glass, haptics,
 > proxy and non-English resources. CI ships the R8-minified
-> `assembleArm64FossRelease` APK. Never commit a signing keystore.
+> `assembleArm64FossRelease` APK. Never commit a signing keystore. The
+> `applicationId` is `com.eternity.spinn` so Spinn installs next to Echo Music;
+> the Kotlin namespace stays `echo.music.iad1tya`.
 
 ## Development Rules & Guidelines
 
