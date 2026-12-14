@@ -1970,6 +1970,12 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
       "Appearance",
       "settings/appearance/app_icon",
     ),
+    SearchableSetting(
+      stringResource(R.string.custom_icon_title),
+      stringResource(R.string.custom_icon_desc),
+      "Appearance",
+      "settings/appearance/app_icon",
+    ),
 
     // About Screen - Social & Support Links
     SearchableSetting("Website", "Visit the Echo Music website", "About", "settings/about"),
