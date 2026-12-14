@@ -1742,42 +1742,7 @@ fun BottomSheetPlayer(
           label = "playPauseRoundness",
         )
 
-      if (!showInlineLyrics) {
-        PlayerTopPill(
-          modifier =
-            Modifier.align(Alignment.Start)
-              .padding(horizontal = PlayerHorizontalPadding)
-              .padding(bottom = 10.dp),
-          selectedOption = PlayerPillOption.SONG,
-          onOptionSelected = { option ->
-            when (option) {
-              PlayerPillOption.SONG -> {}
-              PlayerPillOption.VIDEO -> {
-                if (isLocalMedia) {
-                  Toast.makeText(
-                      context,
-                      "Video unavailable for local tracks",
-                      Toast.LENGTH_SHORT,
-                    )
-                    .show()
-                } else {
-                  navController.navigate("podcast_video") { launchSingleTop = true }
-                }
-              }
-              PlayerPillOption.MUSIC_FLOW -> {
-                navController.navigate("music_flow") { launchSingleTop = true }
-                state.collapseSoft()
-              }
-            }
-          },
-          contentColor = TextBackgroundColor,
-          musicFlowEnabled = musicFlowEnabled && !isEpisode,
-          firstTabTitle = if (isEpisode) "Episode" else "Song",
-          firstTabIcon = if (isEpisode) R.drawable.radio else R.drawable.music_note,
-        )
-      }
-
-      Row(
+      
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
