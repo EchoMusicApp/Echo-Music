@@ -138,6 +138,8 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         out.position(out.position() + count * 2)
         out.flip()
         tailPending = false
+        // Ended before the empty start was all dropped: the rest of it is in here.
+        skipEmptyStart()
     }
 
     private fun mixFade(frames: Int) {

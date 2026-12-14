@@ -3843,11 +3843,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       try {
         // With a mix armed this still runs, for the outgoing song: a pause releases the effect, and
         // skipped here the song came back without normalization, then dropped when it was set again.
-        val currentMediaId =
-          withContext(Dispatchers.Main) {
-            normalizationHold?.outgoingId?.takeIf { playerMixSinks[player]?.hasJoined != true }
-              ?: player.currentMediaItem?.mediaId
-          }
+        fun songHeard(): String? =
+          normalizationHold?.outgoingId?.takeIf { playerMixSinks[player]?.hasJoined != true }
+            ?: player.currentMediaItem?.mediaId
+        val currentMediaId = withContext(Dispatchers.Main) { songHeard() }
 
         val normalizeAudio =
           withContext(Dispatchers.IO) {
@@ -3892,6 +3891,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
           withContext(Dispatchers.Main) {
             if (setup != loudnessSetup.get()) return@withContext
+            // A mix handed over while the gain was read: it is the outgoing song's, and the sink
+            // already plays the next one at its own.
+            if (songHeard() != currentMediaId) return@withContext
             // Normalization gain (0 when off or no metadata) plus the user's flat
             // preset offset — Quiet/Loud/Aggressive apply even without metadata.
             val normalizationGain = loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0
@@ -7190,7 +7192,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   /** The queue position of the song [plan] mixes into, the nearest to come; null when it is gone. */
   private fun plannedIndex(plan: AutomixPlan): Int? {
-    if (cachedRepeatMode == REPEAT_MODE_ONE) return player.currentMediaItemIndex
+    // Repeat one mixes a song into itself; turned on during a mix into another, that one still comes.
+    if (cachedRepeatMode == REPEAT_MODE_ONE && player.currentMediaItem?.mediaId == plan.nextId) {
+      return player.currentMediaItemIndex
+    }
     val next = player.nextMediaItemIndex
     if (next != C.INDEX_UNSET && player.getMediaItemAt(next).mediaId == plan.nextId) return next
     return upcomingIndices(BEST_NEXT_SCAN).firstOrNull { player.getMediaItemAt(it).mediaId == plan.nextId }
@@ -7658,9 +7663,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         database.beatInfo(currentId) to ids.map { rows[it] }
       }
     // The queue may have changed meanwhile: what was scored is not what is there. Next time.
+    // The positions are read again: a song removed before this one moves them, not the songs to come.
+    val toComeNow = upcomingIndices(BEST_NEXT_SCAN)
     if (
       player.currentMediaItem?.mediaId != currentId ||
-        upcomingIndices(BEST_NEXT_SCAN).map { player.getMediaItemAt(it).mediaId } != ids
+        toComeNow.map { player.getMediaItemAt(it).mediaId } != ids
     ) {
       return false
     }
@@ -7697,7 +7704,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "best next for $currentId (%.0f bpm): ${ids[best]} moved up to play next from #${best + 1} [%s]"
         .format(outTrack.bpm, scores),
     )
-    playNext(toCome[best])
+    playNext(toComeNow[best])
     return true
   }
 

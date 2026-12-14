@@ -853,7 +853,7 @@ object BlendRenderer {
   private fun unsynced(src: BlendSources, plan: AutomixPlanner.Plan, kT: Int, outSongEndMs: Long, why: String): RenderedBlend? =
     // A song that sings goes underwater, each at its own tempo, whatever was planned: long, filtered,
     // the switch where the next one starts to sing. Never the echo cut ("very fast, odd").
-    if (plan.underwater || (plan.sung && !plan.club)) asPlanned(src, apart(plan), kT, "$why: underwater at their own tempos")
+    if (plan.underwater || (plan.sung && !plan.club && plan.flavour == AutomixPlanner.Flavour.NONE)) asPlanned(src, apart(plan), kT, "$why: underwater at their own tempos")
     else if (plan.ownCurves) asPlanned(src, plan.copy(incomingSpeed = 1f), kT, "$why: fade at their own tempos")
     else if (plan.club) longFade(src, plan, kT, outSongEndMs, "$why: long fade") ?: echoCut(src, plan, outSongEndMs, "$why: echo cut")
     else echoCut(src, plan, outSongEndMs, "$why: echo cut")
