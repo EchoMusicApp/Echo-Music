@@ -59,6 +59,9 @@ import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.PlaylistListItem
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.menu.SongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.viewmodels.LocalFilter
 import echo.music.iad1tya.viewmodels.LocalSearchViewModel
@@ -98,24 +101,29 @@ fun LocalSearchScreen(
   val configuration = LocalWindowInfo.current
   val isLandscape = configuration.containerSize.width > configuration.containerSize.height
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  val searchCanvasBg =
+    when {
+      isNothing -> nothingTokens.canvas
+      pureBlack -> Color.Black
+      else -> MaterialTheme.colorScheme.background
+    }
+
   LazyColumn(
     state = lazyListState,
     contentPadding =
       LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
     modifier =
-      Modifier.fillMaxSize()
-        .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
-        .let { base ->
-          if (isLandscape) {
-            base.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-          } else base
-        },
+      Modifier.fillMaxSize().background(searchCanvasBg).let { base ->
+        if (isLandscape) {
+          base.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+        } else base
+      },
   ) {
     stickyHeader {
       Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxWidth().background(searchCanvasBg),
       ) {
         ChipsRow(
           chips =
@@ -144,24 +152,33 @@ fun LocalSearchScreen(
                 .clickable { viewModel.filter.value = filter }
                 .padding(start = 12.dp, end = 18.dp),
           ) {
+            val sectionTitle =
+              stringResource(
+                when (filter) {
+                  LocalFilter.SONG -> R.string.filter_songs
+                  LocalFilter.ALBUM -> R.string.filter_albums
+                  LocalFilter.ARTIST -> R.string.filter_artists
+                  LocalFilter.PLAYLIST -> R.string.filter_playlists
+                  LocalFilter.ALL -> error("")
+                },
+              )
             Text(
-              text =
-                stringResource(
-                  when (filter) {
-                    LocalFilter.SONG -> R.string.filter_songs
-                    LocalFilter.ALBUM -> R.string.filter_albums
-                    LocalFilter.ARTIST -> R.string.filter_artists
-                    LocalFilter.PLAYLIST -> R.string.filter_playlists
-                    LocalFilter.ALL -> error("")
-                  },
-                ),
-              style = MaterialTheme.typography.titleLarge,
+              text = if (isNothing) sectionTitle.uppercase() else sectionTitle,
+              style =
+                if (isNothing) NothingTextStyles.sectionHeader
+                else MaterialTheme.typography.titleLarge,
+              color =
+                if (isNothing) nothingTokens.textPrimary
+                else androidx.compose.material3.LocalContentColor.current,
               modifier = Modifier.weight(1f),
             )
 
             Icon(
               painter = painterResource(R.drawable.navigate_next),
               contentDescription = null,
+              tint =
+                if (isNothing) nothingTokens.textSecondary
+                else androidx.compose.material3.LocalContentColor.current,
             )
           }
         }

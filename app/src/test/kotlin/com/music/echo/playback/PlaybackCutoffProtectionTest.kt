@@ -77,4 +77,25 @@ class PlaybackCutoffProtectionTest {
       PlaybackCutoffGuard.computeEffectiveDuration(shortMetadata.duration, 207000L),
     )
   }
+
+  /**
+   * The bar must show the length of what the player decoded once it knows it: the song's metadata
+   * used to win over it, which is how a song showed another one's length (or the length of an edit
+   * that is not playing) while its position ran on.
+   */
+  @Test
+  fun testDisplayedDurationFollowsThePlayer() {
+    val songSeconds = 245
+    // The player reports the length of the item it decoded: that is what will be heard.
+    assertEquals(200000L, PlaybackCutoffGuard.computeDisplayDuration(songSeconds, 200000L))
+    // Nothing decoded yet: the song's own length fills in.
+    assertEquals(245000L, PlaybackCutoffGuard.computeDisplayDuration(songSeconds, C.TIME_UNSET))
+    assertEquals(245000L, PlaybackCutoffGuard.computeDisplayDuration(songSeconds, 0L))
+    // A search item without a length (-1): the player's.
+    assertEquals(180000L, PlaybackCutoffGuard.computeDisplayDuration(-1, 180000L))
+    // A stream the player cannot measure (a FLAC without a sample count): the metadata's.
+    assertEquals(245000L, PlaybackCutoffGuard.computeDisplayDuration(songSeconds, C.TIME_UNSET))
+    // Neither known.
+    assertEquals(0L, PlaybackCutoffGuard.computeDisplayDuration(0, C.TIME_UNSET))
+  }
 }

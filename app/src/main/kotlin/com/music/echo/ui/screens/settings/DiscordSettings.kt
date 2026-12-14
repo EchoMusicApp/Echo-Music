@@ -40,6 +40,7 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.discord.DiscordOAuthRepository
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EditTextPreference
 import echo.music.iad1tya.ui.component.EnumListPreference
 import echo.music.iad1tya.ui.component.IconButton
@@ -949,7 +950,7 @@ private fun DiscordAccountGroupCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Switch(
+                EchoSwitch(
                   checked = discordRpcEnabled,
                   onCheckedChange = { isChecked ->
                     onDiscordRpcEnabledChange(isChecked)
@@ -1040,7 +1041,7 @@ private fun DiscordAccountGroupCard(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                Switch(
+                EchoSwitch(
                   checked = discordRpcEnabled,
                   onCheckedChange = { isChecked ->
                     onDiscordRpcEnabledChange(isChecked)

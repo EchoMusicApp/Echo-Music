@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import com.music.echo.ui.components.ExpressiveBarChart
 import com.music.echo.viewmodels.DayUsageData
 import com.music.echo.viewmodels.ListeningSummaryViewModel
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -287,7 +287,7 @@ fun ListeningSummaryScreen(
               style = MaterialTheme.typography.titleMedium,
               color = contentColor,
             )
-            Switch(checked = showDailyBreakdown, onCheckedChange = { showDailyBreakdown = it })
+            EchoSwitch(checked = showDailyBreakdown, onCheckedChange = { showDailyBreakdown = it })
           }
         }
       }

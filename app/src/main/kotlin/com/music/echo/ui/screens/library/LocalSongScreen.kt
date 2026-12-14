@@ -122,6 +122,9 @@ import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.SortHeader
 import echo.music.iad1tya.ui.menu.SelectionSongMenu
 import echo.music.iad1tya.ui.menu.SongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.LocalSongsScanState
@@ -445,45 +448,92 @@ fun LocalSongScreen(
             windowInsets = SearchBarDefaults.windowInsets,
           ) {}
         } else {
-          LargeTopAppBar(
-            title = {
-              Text(
-                text = stringResource(R.string.local_history),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            },
-            navigationIcon = {
-              IconButton(onClick = onBack) {
-                Icon(
-                  painter = painterResource(R.drawable.arrow_back),
-                  contentDescription = null,
+          val isNothingBar = MaterialTheme.isNothingTheme
+          val nothingBarTokens = MaterialTheme.nothing
+          if (isNothingBar) {
+            TopAppBar(
+              title = {
+                Text(
+                  text = stringResource(R.string.local_history).uppercase(),
+                  style = NothingTextStyles.screenTitle,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
-              }
-            },
-            actions = {
-              IconButton(onClick = { isSearchActive = true }) {
-                Icon(
-                  painter = painterResource(R.drawable.search),
-                  contentDescription = stringResource(R.string.search),
+              },
+              navigationIcon = {
+                IconButton(onClick = onBack) {
+                  Icon(
+                    painter = painterResource(R.drawable.arrow_back),
+                    contentDescription = null,
+                  )
+                }
+              },
+              actions = {
+                IconButton(onClick = { isSearchActive = true }) {
+                  Icon(
+                    painter = painterResource(R.drawable.search),
+                    contentDescription = stringResource(R.string.search),
+                  )
+                }
+                IconButton(onClick = { showScanSheet = true }) {
+                  Icon(
+                    painter = painterResource(R.drawable.settings),
+                    contentDescription = stringResource(R.string.settings),
+                  )
+                }
+              },
+              colors =
+                TopAppBarDefaults.topAppBarColors(
+                  containerColor = nothingBarTokens.canvas,
+                  scrolledContainerColor = nothingBarTokens.canvas,
+                  titleContentColor = nothingBarTokens.textPrimary,
+                  navigationIconContentColor = nothingBarTokens.textPrimary,
+                  actionIconContentColor = nothingBarTokens.textPrimary,
+                ),
+              scrollBehavior = scrollBehavior,
+              windowInsets = TopAppBarDefaults.windowInsets,
+            )
+          } else {
+            LargeTopAppBar(
+              title = {
+                Text(
+                  text = stringResource(R.string.local_history),
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
-              }
-              IconButton(onClick = { showScanSheet = true }) {
-                Icon(
-                  painter = painterResource(R.drawable.settings),
-                  contentDescription = stringResource(R.string.settings),
-                )
-              }
-            },
-            colors =
-              TopAppBarDefaults.largeTopAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-              ),
-            scrollBehavior = scrollBehavior,
-            windowInsets = TopAppBarDefaults.windowInsets,
-          )
+              },
+              navigationIcon = {
+                IconButton(onClick = onBack) {
+                  Icon(
+                    painter = painterResource(R.drawable.arrow_back),
+                    contentDescription = null,
+                  )
+                }
+              },
+              actions = {
+                IconButton(onClick = { isSearchActive = true }) {
+                  Icon(
+                    painter = painterResource(R.drawable.search),
+                    contentDescription = stringResource(R.string.search),
+                  )
+                }
+                IconButton(onClick = { showScanSheet = true }) {
+                  Icon(
+                    painter = painterResource(R.drawable.settings),
+                    contentDescription = stringResource(R.string.settings),
+                  )
+                }
+              },
+              colors =
+                TopAppBarDefaults.largeTopAppBarColors(
+                  containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                  scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                ),
+              scrollBehavior = scrollBehavior,
+              windowInsets = TopAppBarDefaults.windowInsets,
+            )
+          }
         }
       }
     }

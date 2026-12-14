@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +65,7 @@ import echo.music.iad1tya.constants.DspSpatial8dEnabledKey
 import echo.music.iad1tya.constants.DspSpatial8dSpeedKey
 import echo.music.iad1tya.constants.EnableBitPerfectUsbDacKey
 import echo.music.iad1tya.constants.SpatialAudioKey
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.utils.rememberPreference
@@ -75,8 +76,9 @@ import kotlin.math.roundToInt
 class AudioLabViewModel @Inject constructor(val dspController: DspController) : ViewModel()
 
 /**
- * Redesigned Audio Lab & Signal Path screen matching Echo Music's Material 3 aesthetics:
- * connected vertical DSP signal chain, Progenitor studio reverb, Spatial 8D orbit, and quick EQ/widener controls.
+ * Redesigned Audio Lab & Signal Path screen matching Echo Music's Material 3 aesthetics: connected
+ * vertical DSP signal chain, Progenitor studio reverb, Spatial 8D orbit, and quick EQ/widener
+ * controls.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -195,7 +197,7 @@ fun AudioLabScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    painter = painterResource(R.drawable.graphic_eq),
+                    painter = painterResource(R.drawable.ic_audio_lab),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
@@ -225,38 +227,102 @@ fun AudioLabScreen(
                   text = reverbPreset.title,
                   style = MaterialTheme.typography.labelMedium,
                   color =
-                    if (reverbPreset != ReverbPreset.OFF) MaterialTheme.colorScheme.onPrimaryContainer
+                    if (reverbPreset != ReverbPreset.OFF)
+                      MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
               }
             }
 
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+            val activeReverbPresets = ReverbPreset.entries.filter { it != ReverbPreset.OFF }
+            Column(
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              ReverbPreset.entries.forEach { preset ->
-                FilterChip(
-                  selected = reverbPreset == preset,
-                  onClick = {
-                    savePreset(preset.name)
-                    saveRoom(preset.defaultRoomSize)
-                    saveWet(preset.defaultWet)
-                    dsp.setReverb(preset, preset.defaultRoomSize, preset.defaultWet)
-                  },
-                  label = { Text(preset.title) },
-                  leadingIcon =
-                    if (reverbPreset == preset) {
-                      {
-                        Icon(
-                          painter = painterResource(R.drawable.check),
-                          contentDescription = null,
-                          modifier = Modifier.size(16.dp),
+              activeReverbPresets.chunked(2).forEach { rowPresets ->
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                ) {
+                  rowPresets.forEach { preset ->
+                    val selected = reverbPreset == preset
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                      shape = RoundedCornerShape(14.dp),
+                      color =
+                        if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+                      border =
+                        if (selected) BorderStroke(1.5.dp, colors.primary)
+                        else BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
+                      modifier =
+                        Modifier.weight(1f)
+                          .fillMaxHeight()
+                          .clip(RoundedCornerShape(14.dp))
+                          .clickable {
+                            val next = if (selected) ReverbPreset.OFF else preset
+                            savePreset(next.name)
+                            saveRoom(next.defaultRoomSize)
+                            saveWet(next.defaultWet)
+                            dsp.setReverb(next, next.defaultRoomSize, next.defaultWet)
+                          },
+                    ) {
+                      Column(
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                      ) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.SpaceBetween,
+                          modifier = Modifier.fillMaxWidth(),
+                        ) {
+                          Text(
+                            text = preset.title,
+                            style =
+                              MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                              ),
+                            color =
+                              if (selected) colors.onPrimaryContainer else colors.onSurface,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                          )
+                          if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                              shape = CircleShape,
+                              color = colors.primary,
+                              modifier = Modifier.size(16.dp),
+                            ) {
+                              Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize(),
+                              ) {
+                                Icon(
+                                  painter = painterResource(R.drawable.check),
+                                  contentDescription = null,
+                                  tint = colors.onPrimary,
+                                  modifier = Modifier.size(11.dp),
+                                )
+                              }
+                            }
+                          }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                          text = preset.subtitle,
+                          style = MaterialTheme.typography.bodySmall,
+                          color =
+                            if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f)
+                            else colors.onSurfaceVariant,
+                          maxLines = 2,
+                          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                       }
-                    } else null,
-                )
+                    }
+                  }
+                }
               }
             }
 
@@ -325,7 +391,7 @@ fun AudioLabScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    painter = painterResource(R.drawable.music_note),
+                    painter = painterResource(R.drawable.spatial_tracking_apple),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
@@ -345,7 +411,7 @@ fun AudioLabScreen(
                 }
               }
 
-              Switch(
+              EchoSwitch(
                 checked = spatial8d,
                 onCheckedChange = {
                   save8d(it)
@@ -353,7 +419,8 @@ fun AudioLabScreen(
                 },
                 thumbContent = {
                   Icon(
-                    painter = painterResource(if (spatial8d) R.drawable.check else R.drawable.close),
+                    painter =
+                      painterResource(if (spatial8d) R.drawable.check else R.drawable.close),
                     contentDescription = null,
                     modifier = Modifier.size(SwitchDefaults.IconSize),
                   )
@@ -399,7 +466,10 @@ fun AudioLabScreen(
                 icon = painterResource(R.drawable.echoequlizer),
                 title = { Text("Parametric Equalizer") },
                 description = {
-                  Text(if (eqEnabled) "Active: ${eqProfile?.name ?: "Custom"}" else "Open EQ & AutoEQ presets")
+                  Text(
+                    if (eqEnabled) "Active: ${eqProfile?.name ?: "Custom"}"
+                    else "Open EQ & AutoEQ presets",
+                  )
                 },
                 onClick = { navController.navigate("settings/equalizer") },
               ),
@@ -408,7 +478,7 @@ fun AudioLabScreen(
                 title = { Text("Stereo Widener") },
                 description = { Text("Widen stereo separation before reverb & 8D") },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = spatialWidener,
                     onCheckedChange = {
                       onSpatialWidenerChange(it)
@@ -507,7 +577,11 @@ private fun SignalPathCard(
     listOf(
       SignalStage("Source Decoder", "Media3 / ExoPlayer PCM", active = true),
       SignalStage("Parametric EQ", eqLabel, active = eqActive, onClick = onOpenEq),
-      SignalStage("Stereo Widener", if (widenerActive) "1.35× Wide" else "Bypassed", active = widenerActive),
+      SignalStage(
+        "Stereo Widener",
+        if (widenerActive) "1.35× Wide" else "Bypassed",
+        active = widenerActive,
+      ),
       SignalStage(
         "Progenitor Reverb",
         if (reverbPreset == ReverbPreset.OFF) "Bypassed"
@@ -578,7 +652,10 @@ private fun SignalPathCard(
           modifier =
             Modifier.fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
-              .then(if (stage.onClick != null) Modifier.clickable(onClick = stage.onClick) else Modifier)
+              .then(
+                if (stage.onClick != null) Modifier.clickable(onClick = stage.onClick)
+                else Modifier,
+              )
               .padding(horizontal = 4.dp),
           verticalAlignment = Alignment.Top,
         ) {

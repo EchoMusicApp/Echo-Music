@@ -61,6 +61,9 @@ fun Song.toMediaItem() =
         .setArtworkUri(song.thumbnailUrl?.toUri())
         .setAlbumTitle(song.albumName)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        // The item's own length: Android Auto and the notification show it while the stream is
+        // still being prepared, before the player knows the duration.
+        .setDurationMs(song.duration.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(song.title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
@@ -84,6 +87,7 @@ fun SongItem.toMediaItem() =
         .setArtworkUri(thumbnail.resize(1200, 1200).toUri())
         .setAlbumTitle(album?.name)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        .setDurationMs(duration?.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
@@ -107,6 +111,7 @@ fun MediaMetadata.toMediaItem() =
         .setArtworkUri(thumbnailUrl?.toUri())
         .setAlbumTitle(album?.title)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        .setDurationMs(duration.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)

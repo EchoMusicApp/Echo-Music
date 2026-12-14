@@ -46,6 +46,7 @@ val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
 val IsMonochromeThemeKey = booleanPreferencesKey("is_monochrome_theme")
+val IsNothingThemeKey = booleanPreferencesKey("is_nothing_theme")
 val MiniPlayerOutlineKey = booleanPreferencesKey("miniPlayerOutline")
 val DensityScaleKey = floatPreferencesKey("density_scale_factor")
 val CustomDensityScaleKey = floatPreferencesKey("custom_density_scale_value")
@@ -98,6 +99,10 @@ val AppLanguageKey = stringPreferencesKey("appLanguage")
 val ContentLanguageKey = stringPreferencesKey("contentLanguage")
 val ContentCountryKey = stringPreferencesKey("contentCountry")
 val SuggestionRegionKey = stringPreferencesKey("suggestionRegion")
+
+// Country of the Discover charts screen; unset follows the content country
+val ChartsCountryKey = stringPreferencesKey("chartsCountry")
+
 val EnableKugouKey = booleanPreferencesKey("enableKugou")
 val FetchFasterLyricsKey = booleanPreferencesKey("fetchFasterLyrics")
 
@@ -206,6 +211,8 @@ val AutomixDebugOverlayKey = booleanPreferencesKey("automixDebugOverlay")
 val CrossmixStyleKey = stringPreferencesKey("crossmixStyle")
 val CrossmixLengthKey = stringPreferencesKey("crossmixLength")
 val CrossmixStuntsKey = booleanPreferencesKey("crossmixStunts")
+/** The Mix's special exit effects (echo, tape stop, beat roll): off by default. */
+val AutomixSpecialEffectsKey = booleanPreferencesKey("automixSpecialEffects")
 
 val DspReverbPresetKey = stringPreferencesKey("dspReverbPreset")
 val DspReverbWetKey = floatPreferencesKey("dspReverbWet")
@@ -914,3 +921,4 @@ enum class RecommendationSource {
 val RecommendationSourceKey = stringPreferencesKey("recommendation_source")
 val DismissDesktopReleaseBannerKey = booleanPreferencesKey("dismissDesktopReleaseBanner")
 val LanSyncEnabledKey = booleanPreferencesKey("lanSyncEnabled")
+val ShowBestPartKey = booleanPreferencesKey("show_best_part")

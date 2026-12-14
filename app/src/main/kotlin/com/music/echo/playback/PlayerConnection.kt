@@ -33,7 +33,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -143,6 +145,38 @@ class PlayerConnection(
       )
 
   val mediaMetadata = MutableStateFlow(player.currentMetadata)
+
+  /**
+   * The song a mix shows before the player moves to it: only while it still is the song about to
+   * play. A show left over from a mix that is over (or one whose next item changed) must never
+   * replace what the player is doing: a stale item kept one length on screen for every song, and a
+   * position that ran past it.
+   */
+  private fun mixShownItem(): MediaItem? {
+    val shown = MixDisplay.item ?: return null
+    val currentId = runCatching { player.currentMediaItem?.mediaId }.getOrNull() ?: return null
+    if (shown.mediaId == currentId) return null
+    val nextIndex =
+      runCatching { player.nextMediaItemIndex }
+        .getOrDefault(androidx.media3.common.C.INDEX_UNSET)
+    if (nextIndex == androidx.media3.common.C.INDEX_UNSET) return null
+    val nextId = runCatching { player.getMediaItemAt(nextIndex).mediaId }.getOrNull()
+    return shown.takeIf { it.mediaId == nextId }
+  }
+
+  /** The position the screen shows: during a mix, the next song's once it is shown (see MixDisplay). */
+  val displayPosition: Long
+    get() = mixShownItem()?.let { MixDisplay.positionMs() } ?: player.currentPosition
+
+  /** The length the screen shows, likewise. */
+  val displayDuration: Long
+    get() {
+      mixShownItem()?.let { item ->
+        item.mediaMetadata.durationMs?.takeIf { it > 0 }?.let { return it }
+        item.metadata?.duration?.takeIf { it > 0 }?.let { return it * 1000L }
+      }
+      return player.duration
+    }
   val currentSong = mediaMetadata.flatMapLatest { database.song(it?.id) }
   val currentLyrics = mediaMetadata.flatMapLatest { mediaMetadata ->
     database.lyrics(mediaMetadata?.id)
@@ -166,7 +200,7 @@ class PlayerConnection(
           } catch (_: Exception) {
             null
           }
-        echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
+        echo.music.iad1tya.playback.PlaybackCutoffGuard.computeDisplayDuration(
           meta?.takeIf { it.id == currentId }?.duration,
           playerDur,
         )
@@ -183,6 +217,12 @@ class PlayerConnection(
 
   val canSkipPrevious = MutableStateFlow(true)
   val canSkipNext = MutableStateFlow(true)
+
+  /** Songs the Mix has analyzed out of those still to come, for the queue sheet. */
+  val analysisProgress: kotlinx.coroutines.flow.StateFlow<
+      echo.music.iad1tya.playback.mix.AnalysisQueue.Progress
+    >
+    get() = service.analysisProgress
 
   val error = MutableStateFlow<PlaybackException?>(null)
   val isMuted = service.isMuted
@@ -204,7 +244,8 @@ class PlayerConnection(
 
   private val sponsorBlockRepository = SponsorBlockRepository()
   private var sponsorBlockJob: Job? = null
-  private val sponsorBlockSegments = MutableStateFlow<List<SponsorBlockSegment>>(emptyList())
+  private val sponsorBlockSegments =
+    MutableStateFlow(TrackSponsorBlockSegments(videoId = null, segments = emptyList()))
 
   init {
     try {
@@ -584,6 +625,11 @@ class PlayerConnection(
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    sponsorBlockSegments.value =
+      resolveSponsorBlockSegmentsForTransition(
+        sponsorBlockSegments.value,
+        mediaItem?.mediaId ?: player.currentMediaItem?.mediaId,
+      )
     mediaMetadata.value = mediaItem?.metadata ?: player.currentMetadata
     currentMediaItemIndex.value = player.currentMediaItemIndex
     currentWindowIndex.value = player.getCurrentQueueIndex()
@@ -659,12 +705,15 @@ class PlayerConnection(
         combine(mediaMetadata, sponsorBlockEnabledFlow) { metadata, enabled ->
             Pair(metadata, enabled)
           }
-          .collect { (metadata, enabled) ->
+          .distinctUntilChanged { old, new ->
+            old.first?.id == new.first?.id && old.second == new.second
+          }
+          .collectLatest { (metadata, enabled) ->
+            sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId = null, segments = emptyList())
             if (enabled && metadata != null) {
               val videoId = metadata.id
-              sponsorBlockSegments.value = sponsorBlockRepository.getSkipSegments(videoId)
-            } else {
-              sponsorBlockSegments.value = emptyList()
+              val fetched = sponsorBlockRepository.getSkipSegments(videoId)
+              sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId, fetched)
             }
           }
       }
@@ -673,17 +722,16 @@ class PlayerConnection(
         while (true) {
           if (player.isPlaying) {
             val currentSegments = sponsorBlockSegments.value
-            if (currentSegments.isNotEmpty()) {
-              val currentPosSec = player.currentPosition / 1000f
-              for (segment in currentSegments) {
-                if (currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
-                  Timber.d(
-                    "SponsorBlock: skipping segment ${segment.category} from ${segment.segment[0]} to ${segment.segment[1]}",
-                  )
-                  player.seekTo((segment.segment[1] * 1000).toLong())
-                  break
-                }
-              }
+            val currentMediaId = player.currentMediaItem?.mediaId
+            val targetMs =
+              findSponsorBlockSkipTargetMs(
+                trackSegments = currentSegments,
+                currentMediaId = currentMediaId,
+                currentPositionMs = player.currentPosition,
+              )
+            if (targetMs != null) {
+              Timber.d("SponsorBlock: seeking to ${targetMs}ms for $currentMediaId")
+              player.seekTo(targetMs)
             }
           }
           delay(500)
@@ -702,4 +750,35 @@ class PlayerConnection(
       Timber.tag(TAG).e(e, "Error during PlayerConnection disposal")
     }
   }
+}
+
+internal data class TrackSponsorBlockSegments(
+  val videoId: String?,
+  val segments: List<SponsorBlockSegment>,
+)
+
+internal fun resolveSponsorBlockSegmentsForTransition(
+  current: TrackSponsorBlockSegments,
+  nextMediaId: String?,
+): TrackSponsorBlockSegments =
+  if (nextMediaId != null && current.videoId == nextMediaId) {
+    current
+  } else {
+    TrackSponsorBlockSegments(videoId = null, segments = emptyList())
+  }
+
+internal fun findSponsorBlockSkipTargetMs(
+  trackSegments: TrackSponsorBlockSegments,
+  currentMediaId: String?,
+  currentPositionMs: Long,
+): Long? {
+  val segmentVideoId = trackSegments.videoId ?: return null
+  if (segmentVideoId != currentMediaId || trackSegments.segments.isEmpty()) return null
+  val currentPosSec = currentPositionMs / 1000f
+  for (segment in trackSegments.segments) {
+    if (segment.segment.size >= 2 && currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
+      return (segment.segment[1] * 1000).toLong()
+    }
+  }
+  return null
 }

@@ -104,6 +104,26 @@ constructor(
   private val ADDONS_KEY = stringPreferencesKey("extensions_addons_list")
   private val json = Json { ignoreUnknownKeys = true }
 
+    /** When the host last answered 429/503, "too many requests right now". */
+    @Volatile
+    private var lastRateLimitAtMs = 0L
+
+    /**
+     * True while the add-on host is still pacing requests. A lookup while it is would only extend
+     * the pacing window, and the song can play from YouTube at once instead.
+     */
+    fun isPacing(now: Long = System.currentTimeMillis()): Boolean =
+        lastRateLimitAtMs != 0L && now - lastRateLimitAtMs < RATE_LIMIT_COOLDOWN_MS
+
+    /** The host answered 429/503: recorded once, so the caller can skip it for a while. */
+    @androidx.annotation.VisibleForTesting
+    internal fun noteRateLimit(code: Int, now: Long = System.currentTimeMillis()) {
+        lastRateLimitAtMs = now
+        android.util.Log.i("ExtensionManager", "Add-on host is pacing requests (HTTP $code)")
+    }
+
+    private fun isPacingStatus(code: Int): Boolean = code == 429 || code == 503
+
   fun sanitizeUrl(url: String): String {
     var u = url.trim()
     if (!u.startsWith("http://") && !u.startsWith("https://")) {
@@ -759,6 +779,9 @@ constructor(
   }
 
   private companion object {
+    /** How long the add-on host is left alone after it answered 429/503. */
+    const val RATE_LIMIT_COOLDOWN_MS = 2 * 60_000L
+
     /** Isolated BitChord source prefixes tried when the configured one fails. */
     val BASE_ALTERNATIVES = listOf("", "/c", "/a")
     val SOURCE_PREFIXES = setOf("a", "b", "c")

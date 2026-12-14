@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -37,6 +36,7 @@ import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
 import echo.music.iad1tya.api.AimlApiPreset
 import echo.music.iad1tya.api.DeepLService
+import echo.music.iad1tya.api.KiloPreset
 import echo.music.iad1tya.api.OpenRouterService
 import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.AiRecommendationsKey
@@ -50,6 +50,7 @@ import echo.music.iad1tya.constants.OpenRouterModelKey
 import echo.music.iad1tya.constants.TranslateLanguageKey
 import echo.music.iad1tya.constants.TranslateModeKey
 import echo.music.iad1tya.lyrics.LyricsTranslationHelper
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -88,6 +89,7 @@ fun AiSettings(
 
   val aiProviders =
     mapOf(
+      KiloPreset.NAME to KiloPreset.CHAT_COMPLETIONS_URL,
       "OpenRouter" to "https://openrouter.ai/api/v1/chat/completions",
       "OpenAI" to "https://api.openai.com/v1/chat/completions",
       "API Route" to "https://global.api-route.com/v1/chat/completions",
@@ -108,6 +110,7 @@ fun AiSettings(
 
   val providerHelpText =
     mapOf(
+      KiloPreset.NAME to stringResource(R.string.ai_provider_kilo_help),
       "OpenRouter" to stringResource(R.string.ai_provider_openrouter_help),
       "OpenAI" to stringResource(R.string.ai_provider_openai_help),
       "API Route" to stringResource(R.string.ai_provider_api_route_help),
@@ -128,6 +131,7 @@ fun AiSettings(
 
   val modelsByProvider =
     mapOf(
+      KiloPreset.NAME to KiloPreset.MODELS,
       "OpenRouter" to
         listOf(
           "openrouter/free",
@@ -310,7 +314,10 @@ fun AiSettings(
       title = stringResource(R.string.ai_provider),
       current = aiProvider,
       values = aiProviders.keys.toList(),
-      valueText = { it },
+      valueText = {
+        if (it == KiloPreset.NAME) "$it (${stringResource(R.string.ai_no_api_key_required)})"
+        else it
+      },
     )
   }
 
@@ -604,38 +611,48 @@ fun AiSettings(
               ),
             )
           } else {
-            add(
-              Material3SettingsItem(
-                isHighlighted = (highlightKey == stringResource(R.string.ai_api_key)),
-                icon = painterResource(R.drawable.key),
-                title = { Text(stringResource(R.string.ai_api_key)) },
-                description = {
-                  Text(
-                    if (openRouterApiKey.isNotEmpty()) "•".repeat(minOf(openRouterApiKey.length, 8))
-                    else stringResource(R.string.not_set),
-                  )
-                },
-                onClick = { showApiKeyDialog = true },
-                trailingContent =
-                  if (openRouterApiKey.isNotEmpty()) {
-                    {
-                      IconButton(
-                        onClick = {
-                          openRouterApiKey = ""
-                          LyricsTranslationHelper.cancelTranslation()
-                          LyricsTranslationHelper.resetStatus()
-                        },
-                      ) {
-                        Icon(
-                          painter = painterResource(R.drawable.close),
-                          contentDescription = stringResource(R.string.remove),
-                          modifier = Modifier.size(20.dp),
-                        )
+            if (aiProvider == KiloPreset.NAME) {
+              add(
+                Material3SettingsItem(
+                  icon = painterResource(R.drawable.key),
+                  title = { Text(stringResource(R.string.ai_api_key)) },
+                  description = { Text(stringResource(R.string.ai_no_api_key_required)) },
+                ),
+              )
+            } else {
+              add(
+                Material3SettingsItem(
+                  isHighlighted = (highlightKey == stringResource(R.string.ai_api_key)),
+                  icon = painterResource(R.drawable.key),
+                  title = { Text(stringResource(R.string.ai_api_key)) },
+                  description = {
+                    Text(
+                      if (openRouterApiKey.isNotEmpty()) "•".repeat(minOf(openRouterApiKey.length, 8))
+                      else stringResource(R.string.not_set),
+                    )
+                  },
+                  onClick = { showApiKeyDialog = true },
+                  trailingContent =
+                    if (openRouterApiKey.isNotEmpty()) {
+                      {
+                        IconButton(
+                          onClick = {
+                            openRouterApiKey = ""
+                            LyricsTranslationHelper.cancelTranslation()
+                            LyricsTranslationHelper.resetStatus()
+                          },
+                        ) {
+                          Icon(
+                            painter = painterResource(R.drawable.close),
+                            contentDescription = stringResource(R.string.remove),
+                            modifier = Modifier.size(20.dp),
+                          )
+                        }
                       }
-                    }
-                  } else null,
-              ),
-            )
+                    } else null,
+                ),
+              )
+            }
             if (aiProvider != "DeepL") {
               add(
                 Material3SettingsItem(
@@ -709,7 +726,11 @@ fun AiSettings(
                             res.exceptionOrNull()?.message ?: "DeepL connection failed"
                         }
                       } else {
-                        if (openRouterApiKey.isBlank() && aiProvider != "Custom") {
+                        if (
+                          openRouterApiKey.isBlank() &&
+                            aiProvider != "Custom" &&
+                            KiloPreset.requiresApiKey(aiProvider)
+                        ) {
                           isTesting = false
                           testIsSuccess = false
                           testStatusMessage = "Please enter your $aiProvider API key before testing"
@@ -725,10 +746,12 @@ fun AiSettings(
                               "https://openrouter.ai/api/v1/chat/completions"
                             } ?: "https://openrouter.ai/api/v1/chat/completions"
                           }
+                        val effectiveApiKey =
+                          if (aiProvider == KiloPreset.NAME) "" else openRouterApiKey
                         val res =
                           OpenRouterService.testConnection(
                             baseUrl = targetUrl,
-                            apiKey = openRouterApiKey,
+                            apiKey = effectiveApiKey,
                             model = openRouterModel,
                           )
                         isTesting = false
@@ -787,7 +810,10 @@ fun AiSettings(
               title = { Text(stringResource(R.string.ai_recommendations)) },
               description = { Text(stringResource(R.string.ai_recommendations_desc)) },
               trailingContent = {
-                Switch(checked = aiRecommendations, onCheckedChange = { aiRecommendations = it })
+                EchoSwitch(
+                  checked = aiRecommendations,
+                  onCheckedChange = { aiRecommendations = it },
+                )
               },
               onClick = { aiRecommendations = !aiRecommendations },
             ),
@@ -800,7 +826,7 @@ fun AiSettings(
               title = { Text("Create from Taste") },
               description = { Text("Daily update of a playlist from your taste history") },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = createFromTasteDaily,
                   onCheckedChange = { createFromTasteDaily = it },
                 )
