@@ -3535,6 +3535,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
     cutoffGuard.onTrackChanged(mediaItem?.mediaId)
+    resetInstantSilenceSkip()
     val prevItem = trackedMediaItem
     resumePodcastPosition(mediaItem, prevItem, reason)
     applyEpisodeSpeed()
@@ -4736,6 +4737,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private var isSilenceSkipping = false
 
+  private fun resetInstantSilenceSkip() {
+    silenceSkipJob?.cancel()
+    silenceSkipJob = null
+    playerSilenceProcessors.values.forEach { it.resetTracking() }
+  }
+
   private fun handleLongSilenceDetected() {
     if (!instantSilenceSkipEnabled.value) return
     if (silenceSkipJob?.isActive == true) return
@@ -4747,6 +4754,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   private suspend fun performInstantSilenceSkip() {
+    val targetMediaId = player.currentMediaItem?.mediaId ?: return
     val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
     if (duration <= INSTANT_SILENCE_SKIP_STEP_MS) return
 
@@ -4757,6 +4765,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       while (
         coroutineContext.isActive &&
           instantSilenceSkipEnabled.value &&
+          player.currentMediaItem?.mediaId == targetMediaId &&
           silenceProcessor.isCurrentlySilent()
       ) {
         val current = player.currentPosition
@@ -6803,6 +6812,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // the outgoing (soon-to-be-released) session, so the incoming track plays
     // without normalization/EQ.
     currentMediaMetadata.value = player.currentMetadata
+    resetInstantSilenceSkip()
     // Same reason: no transition fires for the incoming player, so warm the
     // covers of what follows it here.
     prefetchQueueArtwork()

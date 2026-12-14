@@ -40,7 +40,8 @@
     "Echo Connect: pairing with the desktop app no longer times out when mobile data is on; the phone now announces its Wi-Fi address instead of a cellular, CLAT or VPN one",
     "Bluetooth / Car Display: keep MediaLibrarySession metadata active on car head units when the screen locks by skipping ScreenOffVolumeKeyController remote-session takeover on Bluetooth and car audio routes (#1042)",
     "Widgets: fix Echo Adaptive Player widget title and cover art failing to update on song changes by reducing multi-layout RemoteViews bitmap size under Binder limits, falling back to live metadata, and refreshing immediately on track transitions (#921)",
-    "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)"
+    "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
+    "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)"
   ],
   "contributors": [
     "PurveshShinde"
