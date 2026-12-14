@@ -12,9 +12,11 @@
     "App Icon: new \"Custom icon\" option (Settings → Appearance → App Icon) to pick a picture from your gallery, frame it and add it to your home screen as an extra app icon",
     "Crossfade: new \"Smooth transition on manual skip\" option (off by default) that quickly fades out and in when you press Next/Previous or pick another song",
     "Echo Wrapped Redesign & Listening Age: 18-slide vertical story experience covering Intro Track, Total Minutes & habits, Listening Age (#1006) with returning-user guess-before-reveal, 6 Sound Statuses with custom Canvas art, interactive tap-to-sample Top 5 Genres, Top Songs & Top 3 Song Journeys with discovery dates, flippable Top Album Crate, Top Playlists, Podcast Stats, rich Artist Stats & shareable Top Artist Trading Cards, Listening Place, Year as a Book, multi-year Time Machine, month-by-month Listening Receipts across all categories, Artist/Podcast Thank You cards, and per-slide + summary poster sharing (#1010, #1006)",
-    "App Icon: add a GTA 6 / Vice City themed launcher icon preset (Vice City violet-to-coral gradient with palm silhouettes) under Settings → App Icon (#1048)"
+    "App Icon: add a GTA 6 / Vice City themed launcher icon preset (Vice City violet-to-coral gradient with palm silhouettes) under Settings → App Icon (#1048)",
+    "Search: a Top results section with what the search is most likely for, of any kind, then the sections by kind with the most relevant first; results are asked for while typing, so they open ready"
   ],
   "bug_fixes": [
+    "Search: suggestions no longer wait for the home feed when the app has just been opened, and typing fast no longer cancels them",
     "Song Editor: fix imported TTML lyrics losing every word after a line break in pretty-printed files or at <br/>, by collapsing each <p> cue onto a single LRC line",
     "Queue: fix snackbar saying a song was removed from the playlist when swiping it out of the playback queue (#866)",
     "Stats: fix NullPointerException crash when opening Stats by making SongWithStats thumbnailUrl and play counts safely nullable, removing unsafe forced unwraps, and guarding date sequence boundaries (#646)",

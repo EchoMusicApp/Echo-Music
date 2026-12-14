@@ -30,83 +30,28 @@ data class SearchSummaryPage(
   /** Every result in the order YouTube ranks them, top result first, not grouped by kind. */
   val ranked: List<YTItem> = emptyList(),
 ) {
-  fun filterBlockedArtists() =
+  private fun filtered(filter: (SearchSummary) -> List<YTItem>) =
     SearchSummaryPage(
-      summaries.mapNotNull { s ->
-        SearchSummary(
-          title = s.title,
-          items =
-            s.items.filterBlockedArtists().ifEmpty {
-              return@mapNotNull null
-            },
-        )
-      },
+      summaries = summaries.mapNotNull { s -> filter(s).ifEmpty { null }?.let { s.copy(items = it) } },
+      ranked = filter(SearchSummary("", ranked)),
     )
 
-  fun filterDislikedSongs() =
-    SearchSummaryPage(
-      summaries.mapNotNull { s ->
-        SearchSummary(
-          title = s.title,
-          items =
-            s.items.filterDislikedSongs().ifEmpty {
-              return@mapNotNull null
-            },
-        )
-      },
-    )
+  fun filterBlockedArtists() = filtered { it.items.filterBlockedArtists() }
+
+  fun filterDislikedSongs() = filtered { it.items.filterDislikedSongs() }
 
   fun filterExplicit(enabled: Boolean) =
-    if (enabled) {
-      SearchSummaryPage(
-        summaries.mapNotNull { s ->
-          SearchSummary(
-            title = s.title,
-            items =
-              s.items.filterExplicit().ifEmpty {
-                return@mapNotNull null
-              },
-          )
-        },
-      )
-    } else {
-      this
-    }
+    if (enabled) filtered { it.items.filterExplicit() } else this
 
   fun filterVideoSongs(disableVideos: Boolean) =
     if (disableVideos) {
-      SearchSummaryPage(
-        summaries.mapNotNull { s ->
-          if (s.title == "Videos") s
-          else {
-            val filteredItems =
-              s.items.filterVideoSongs(true).ifEmpty {
-                return@mapNotNull null
-              }
-            s.copy(items = filteredItems)
-          }
-        },
-      )
+      filtered { if (it.title == "Videos") it.items else it.items.filterVideoSongs(true) }
     } else {
       this
     }
 
   fun filterYoutubeShorts(enabled: Boolean = false) =
-    if (enabled) {
-      SearchSummaryPage(
-        summaries.mapNotNull { s ->
-          SearchSummary(
-            title = s.title,
-            items =
-              s.items.filterYoutubeShorts(true).ifEmpty {
-                return@mapNotNull null
-              },
-          )
-        },
-      )
-    } else {
-      this
-    }
+    if (enabled) filtered { it.items.filterYoutubeShorts(true) } else this
 
   companion object {
     fun fromMusicCardShelfRenderer(renderer: MusicCardShelfRenderer): YTItem? {
@@ -188,11 +133,8 @@ data class SearchSummaryPage(
           PlaylistItem(
             id = renderer.onTap.browseEndpoint.browseId.removePrefix("VL"),
             title =
-              renderer.header?.musicCardShelfHeaderBasicRenderer?.title?.runs?.joinToString(
-                separator = "",
-              ) {
-                ApiText.clean(it.text)
-              } ?: return null,
+              renderer.title.runs?.joinToString(separator = "") { ApiText.clean(it.text) }
+                ?: return null,
             author =
               Artist(
                 id = null,
@@ -212,7 +154,7 @@ data class SearchSummaryPage(
                 .find { it.buttonRenderer.icon?.iconType == "MUSIC_SHUFFLE" }
                 ?.buttonRenderer
                 ?.command
-                ?.watchPlaylistEndpoint ?: return null,
+                ?.watchPlaylistEndpoint,
             radioEndpoint = null,
           )
         }
