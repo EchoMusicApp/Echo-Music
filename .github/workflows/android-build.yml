@@ -71,7 +71,8 @@ jobs:
       if: failure()
       run: |
         cat build.log test.log 2>/dev/null \
-          | grep -E "^e: |error:|Error:|ERROR|FAILED|What went wrong|^> |Test.*FAILED|Missing class|Caused by" \
+          | grep -v "^> Task\|^> Configure" \
+          | grep -E -A3 "^e: |error:|Error:|ERROR|FAILED|What went wrong|Test.*FAILED|Missing class|Caused by" \
           | sed "s#file://$GITHUB_WORKSPACE/##" | awk '!seen[$0]++' | head -400 > errors.txt || true
         split -l 40 errors.txt part_
         for f in $(ls part_* | head -9); do

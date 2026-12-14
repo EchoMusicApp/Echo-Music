@@ -271,122 +271,6 @@ fun ContentSettings(
 
   var showProxyConfigurationDialog by rememberSaveable { mutableStateOf(false) }
 
-  if (showProxyConfigurationDialog) {
-    var expandedDropdown by remember { mutableStateOf(false) }
-
-    var tempProxyUrl by rememberSaveable { mutableStateOf(proxyUrl) }
-    var tempProxyUsername by rememberSaveable { mutableStateOf(proxyUsername) }
-    var tempProxyPassword by rememberSaveable { mutableStateOf(proxyPassword) }
-    var authEnabled by rememberSaveable {
-      mutableStateOf(proxyUsername.isNotBlank() || proxyPassword.isNotBlank())
-    }
-
-    AlertDialog(
-      onDismissRequest = { showProxyConfigurationDialog = false },
-      title = { Text(stringResource(R.string.config_proxy)) },
-      text = {
-        val dialogScrollState = androidx.compose.foundation.rememberScrollState()
-        Column(
-          modifier = Modifier.fillMaxWidth().verticalScroll(dialogScrollState),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          ExposedDropdownMenuBox(
-            expanded = expandedDropdown,
-            onExpandedChange = { expandedDropdown = !expandedDropdown },
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            OutlinedTextField(
-              value = proxyType.name,
-              onValueChange = {},
-              readOnly = true,
-              label = { Text(stringResource(R.string.proxy_type)) },
-              trailingIcon = {
-                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDropdown)
-              },
-              colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-              modifier =
-                Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                  .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-              expanded = expandedDropdown,
-              onDismissRequest = { expandedDropdown = false },
-            ) {
-              listOf(Proxy.Type.HTTP, Proxy.Type.SOCKS).forEach { type ->
-                DropdownMenuItem(
-                  text = { Text(type.name) },
-                  onClick = {
-                    onProxyTypeChange(type)
-                    expandedDropdown = false
-                  },
-                )
-              }
-            }
-          }
-
-          OutlinedTextField(
-            value = tempProxyUrl,
-            onValueChange = { tempProxyUrl = it },
-            label = { Text(stringResource(R.string.proxy_url)) },
-            modifier = Modifier.fillMaxWidth(),
-          )
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(stringResource(R.string.enable_authentication))
-            Switch(
-              checked = authEnabled,
-              onCheckedChange = {
-                authEnabled = it
-                if (!it) {
-                  tempProxyUsername = ""
-                  tempProxyPassword = ""
-                }
-              },
-            )
-          }
-
-          AnimatedVisibility(visible = authEnabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedTextField(
-                value = tempProxyUsername,
-                onValueChange = { tempProxyUsername = it },
-                label = { Text(stringResource(R.string.proxy_username)) },
-                modifier = Modifier.fillMaxWidth(),
-              )
-              OutlinedTextField(
-                value = tempProxyPassword,
-                onValueChange = { tempProxyPassword = it },
-                label = { Text(stringResource(R.string.proxy_password)) },
-                modifier = Modifier.fillMaxWidth(),
-              )
-            }
-          }
-        }
-      },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            onProxyUrlChange(tempProxyUrl)
-            onProxyUsernameChange(if (authEnabled) tempProxyUsername else "")
-            onProxyPasswordChange(if (authEnabled) tempProxyPassword else "")
-            showProxyConfigurationDialog = false
-          },
-        ) {
-          Text(stringResource(R.string.save))
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showProxyConfigurationDialog = false }) {
-          Text(stringResource(R.string.cancel))
-        }
-      },
-    )
-  }
-
   var showContentLanguageDialog by rememberSaveable { mutableStateOf(false) }
 
   if (showContentLanguageDialog) {
@@ -420,20 +304,6 @@ fun ContentSettings(
   }
 
   var showAppLanguageDialog by rememberSaveable { mutableStateOf(false) }
-
-  if (showAppLanguageDialog) {
-    EnumDialog(
-      onDismiss = { showAppLanguageDialog = false },
-      onSelect = {
-        onAppLanguageChange(it)
-        showAppLanguageDialog = false
-      },
-      title = stringResource(R.string.app_language),
-      current = appLanguage,
-      values = (listOf(SYSTEM_DEFAULT) + LanguageCodeToName.keys.toList()),
-      valueText = { LanguageCodeToName.getOrElse(it) { stringResource(R.string.system_default) } },
-    )
-  }
 
   var showProviderPriorityDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -890,82 +760,11 @@ fun ContentSettings(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    Material3SettingsGroup(
-      scrollState = scrollState,
-      title = stringResource(R.string.album_text),
-      items =
-        listOf(
-          Material3SettingsItem(
-            isHighlighted = (highlightKey == stringResource(R.string.show_album_canvas)),
-            icon = painterResource(R.drawable.slow_motion_video),
-            title = { Text(stringResource(R.string.show_album_canvas)) },
-            description = { Text(stringResource(R.string.show_album_canvas_desc)) },
-            trailingContent = {
-              Switch(
-                checked = albumCanvasEnabled,
-                onCheckedChange = onAlbumCanvasEnabledChange,
-                thumbContent = {
-                  Icon(
-                    painter =
-                      painterResource(
-                        id = if (albumCanvasEnabled) R.drawable.check else R.drawable.close,
-                      ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                  )
-                },
-              )
-            },
-            onClick = { onAlbumCanvasEnabledChange(!albumCanvasEnabled) },
-          ),
-        ),
-    )
 
-    Spacer(modifier = Modifier.height(16.dp))
 
     Material3SettingsGroup(
       scrollState = scrollState,
-      title = stringResource(R.string.app_language),
-      items =
-        listOf(
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.app_language)),
-              icon = painterResource(R.drawable.language),
-              title = { Text(stringResource(R.string.app_language)) },
-              description = { Text(stringResource(R.string.app_language_desc)) },
-              onClick = {
-                context.startActivity(
-                  Intent(
-                    Settings.ACTION_APP_LOCALE_SETTINGS,
-                    "package:${context.packageName}".toUri(),
-                  ),
-                )
-              },
-            )
-          } else {
-            Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.app_language)),
-              icon = painterResource(R.drawable.language),
-              title = { Text(stringResource(R.string.app_language)) },
-              description = {
-                Text(
-                  LanguageCodeToName.getOrElse(appLanguage) {
-                    stringResource(R.string.system_default)
-                  },
-                )
-              },
-              onClick = { showAppLanguageDialog = true },
-            )
-          },
-        ),
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    Material3SettingsGroup(
-      scrollState = scrollState,
-      title = stringResource(R.string.proxy),
+      title = "Network",
       items =
         buildList {
           add(
@@ -985,42 +784,6 @@ fun ContentSettings(
               onClick = { showIpVersionDialog = true },
             ),
           )
-          add(
-            Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.enable_proxy)),
-              icon = painterResource(R.drawable.wifi_proxy),
-              title = { Text(stringResource(R.string.enable_proxy)) },
-              description = { Text(stringResource(R.string.enable_proxy_desc)) },
-              trailingContent = {
-                Switch(
-                  checked = proxyEnabled,
-                  onCheckedChange = onProxyEnabledChange,
-                  thumbContent = {
-                    Icon(
-                      painter =
-                        painterResource(
-                          id = if (proxyEnabled) R.drawable.check else R.drawable.close,
-                        ),
-                      contentDescription = null,
-                      modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                  },
-                )
-              },
-              onClick = { onProxyEnabledChange(!proxyEnabled) },
-            ),
-          )
-          if (proxyEnabled) {
-            add(
-              Material3SettingsItem(
-                isHighlighted = (highlightKey == stringResource(R.string.config_proxy)),
-                icon = painterResource(R.drawable.settings),
-                title = { Text(stringResource(R.string.config_proxy)) },
-                description = { Text(stringResource(R.string.config_proxy_desc)) },
-                onClick = { showProxyConfigurationDialog = true },
-              ),
-            )
-          }
         },
     )
 

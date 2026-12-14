@@ -145,8 +145,7 @@ fun AlbumScreen(
     rememberPreference(key = echo.music.iad1tya.constants.DataSaverEnabledKey, defaultValue = false)
   val hideVideoSongsPref by rememberPreference(key = HideVideoSongsKey, defaultValue = false)
   val hideVideoSongs = if (dataSaverEnabled) true else hideVideoSongsPref
-  val albumCanvasEnabledPref by
-    rememberPreference(key = AlbumCanvasEnabledKey, defaultValue = false)
+  val albumCanvasEnabledPref = false
   val albumCanvasEnabled = if (dataSaverEnabled) false else albumCanvasEnabledPref
 
   val canvasArtwork =

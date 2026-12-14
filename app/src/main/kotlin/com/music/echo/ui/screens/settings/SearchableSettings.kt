@@ -23,6 +23,13 @@ private val removedRoutes =
     "settings/navidrome",
     "settings/jellyfin",
     "settings/appearance/app_icon",
+    "settings/appearance/liquidglass",
+    "settings/appearance/haptics",
+    "settings/music_flow",
+    "settings/extensions",
+    "settings/changelog",
+    "settings/commits",
+    "settings/echo_connect",
   )
 
 @Composable

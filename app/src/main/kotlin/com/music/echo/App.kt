@@ -26,7 +26,6 @@ import dagger.hilt.android.HiltAndroidApp
 import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.di.ApplicationScope
 import echo.music.iad1tya.extensions.toEnum
-import echo.music.iad1tya.extensions.toInetSocketAddress
 import echo.music.iad1tya.utils.AppContextHolder
 import echo.music.iad1tya.utils.CrashHandler
 import echo.music.iad1tya.utils.LocalAlbumArtFetcher
@@ -34,9 +33,6 @@ import echo.music.iad1tya.utils.NewEpisodesWorker
 import echo.music.iad1tya.utils.YouTubeThumbnailFallbackInterceptor
 import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.reportException
-import java.net.Authenticator
-import java.net.PasswordAuthentication
-import java.net.Proxy
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +43,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import timber.log.Timber
 
 @HiltAndroidApp
@@ -179,34 +174,6 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
 
     if (languageTag == "zh-TW") {
       KuGou.useTraditionalChinese = true
-    }
-
-    if (settings[ProxyEnabledKey] == true) {
-      val username = settings[ProxyUsernameKey].orEmpty()
-      val password = settings[ProxyPasswordKey].orEmpty()
-      val type = settings[ProxyTypeKey].toEnum(defaultValue = Proxy.Type.HTTP)
-
-      if (username.isNotEmpty() || password.isNotEmpty()) {
-        if (type == Proxy.Type.HTTP) {
-          YouTube.proxyAuth = Credentials.basic(username, password)
-        } else {
-          Authenticator.setDefault(
-            object : Authenticator() {
-              override fun getPasswordAuthentication(): PasswordAuthentication =
-                PasswordAuthentication(username, password.toCharArray())
-            },
-          )
-        }
-      }
-      try {
-        settings[ProxyUrlKey]?.let { YouTube.proxy = Proxy(type, it.toInetSocketAddress()) }
-      } catch (e: Exception) {
-        withContext(Dispatchers.Main) {
-          Toast.makeText(this@App, getString(R.string.failed_to_parse_proxy), Toast.LENGTH_SHORT)
-            .show()
-        }
-        reportException(e)
-      }
     }
 
     YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true

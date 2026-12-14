@@ -574,7 +574,7 @@ fun LocalPlaylistScreen(
             }
           }
 
-          val swipeRemoveEnabled by rememberPreference(SwipeToRemoveSongKey, defaultValue = false)
+          val swipeRemoveEnabled = false
           val dismissBoxState =
             rememberSwipeToDismissBoxState(positionalThreshold = { totalDistance -> totalDistance })
           var processedDismiss by remember { mutableStateOf(false) }

@@ -284,7 +284,7 @@ fun Queue(
   var locked by rememberPreference(QueueEditLockKey, defaultValue = false)
 
   val useNewPlayerDesign = false
-  val (showCommentButton) = rememberPreference(ShowCommentButtonKey, defaultValue = false)
+  val showCommentButton = false
 
   val coroutineScope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }

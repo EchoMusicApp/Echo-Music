@@ -315,9 +315,8 @@ fun BottomSheetPlayer(
   val playerConnection = LocalPlayerConnection.current ?: return
 
   val useNewPlayerDesign = false
-  val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
-  val showCodecOnPlayer by
-    rememberPreference(echo.music.iad1tya.constants.ShowCodecOnPlayerKey, false)
+  val musicFlowEnabled = false
+  val showCodecOnPlayer = false
   val hidePlayerSlider by
     rememberPreference(echo.music.iad1tya.constants.HidePlayerSliderKey, false)
   val (hidePlayerThumbnail, onHidePlayerThumbnailChange) =
@@ -347,8 +346,7 @@ fun BottomSheetPlayer(
 
   val playerBackgroundPref = PlayerBackgroundStyle.APPLE_MUSIC
   val playerBackground = playerBackgroundPref
-  val playerButtonsStyle by
-    rememberEnumPreference(key = PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.DEFAULT)
+  val playerButtonsStyle = PlayerButtonsStyle.PRIMARY
 
   val isSystemInDarkTheme = isSystemInDarkTheme()
   val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
@@ -359,7 +357,7 @@ fun BottomSheetPlayer(
 
   val dataSaverEnabled by
     rememberPreference(key = echo.music.iad1tya.constants.DataSaverEnabledKey, defaultValue = false)
-  val enableCanvasPref by rememberPreference(CanvasThumbnailAnimationKey, defaultValue = false)
+  val enableCanvasPref = false
   val enableCanvas = if (dataSaverEnabled || isEpisode) false else enableCanvasPref
 
   val shouldUseDarkButtonColors =
@@ -518,9 +516,9 @@ fun BottomSheetPlayer(
   val playerVolume by playerConnection.service.playerVolume.collectAsState()
 
   val (audioQuality) = rememberEnumPreference(AudioQualityKey, defaultValue = AudioQuality.OPUS)
-  val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SLIM)
-  val squigglySlider by rememberPreference(SquigglySliderKey, defaultValue = false)
-  val wavyPlayPause by rememberPreference(WavyPlayPauseKey, defaultValue = true)
+  val sliderStyle = SliderStyle.SLIM
+  val squigglySlider = false
+  val wavyPlayPause = false
 
   val listenTogetherManager = LocalListenTogetherManager.current
   val isListenTogetherGuest by

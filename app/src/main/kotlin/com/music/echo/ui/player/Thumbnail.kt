@@ -267,7 +267,7 @@ fun Thumbnail(
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
 
-  val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
+  val swipeThumbnailPref = false
   val swipeThumbnail = swipeThumbnailPref && !isListenTogetherGuest
   val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
   val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
@@ -549,7 +549,7 @@ private fun ThumbnailItem(
   playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
   modifier: Modifier = Modifier,
 ) {
-  val rotatingThumbnail by rememberPreference(RotatingThumbnailKey, defaultValue = false)
+  val rotatingThumbnail = false
   val isPlaying by playerConnection.isPlaying.collectAsState()
   val isCurrentItem = item.mediaId == currentMediaId
 
@@ -567,8 +567,7 @@ private fun ThumbnailItem(
     )
 
   val dataSaverEnabled by rememberPreference(key = DataSaverEnabledKey, defaultValue = false)
-  val canvasThumbnailAnimationPref by
-    rememberPreference(CanvasThumbnailAnimationKey, defaultValue = false)
+  val canvasThumbnailAnimationPref = false
   val canvasThumbnailAnimation = if (dataSaverEnabled) false else canvasThumbnailAnimationPref
 
   Box(

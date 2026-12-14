@@ -347,7 +347,7 @@ private fun NewMiniPlayer(
   var showAudioDeviceBottomSheet by remember { mutableStateOf(false) }
 
   val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
-  val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
+  val swipeThumbnailPref = false
 
   val listenTogetherManager = LocalListenTogetherManager.current
   val isListenTogetherGuest = listenTogetherManager?.let { it.isGuestPlaybackRestricted } ?: false
@@ -753,7 +753,7 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
   val isCasting by castHandler?.isCasting?.collectAsState() ?: remember { mutableStateOf(false) }
 
   val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
-  val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
+  val swipeThumbnailPref = false
 
   val listenTogetherManager = LocalListenTogetherManager.current
   val isListenTogetherGuest = listenTogetherManager?.let { it.isGuestPlaybackRestricted } ?: false
@@ -1325,11 +1325,7 @@ private fun MiniPlayerControls(
       else -> isPlaying
     }
   val isMuted by playerConnection.isMuted.collectAsState()
-  val wavyPlayPause by
-    echo.music.iad1tya.utils.rememberPreference(
-      echo.music.iad1tya.constants.WavyPlayPauseKey,
-      defaultValue = true,
-    )
+  val wavyPlayPause = false
   Row(verticalAlignment = Alignment.CenterVertically) {
     IconButton(
       enabled = canSkipPrevious && !isListenTogetherGuest,

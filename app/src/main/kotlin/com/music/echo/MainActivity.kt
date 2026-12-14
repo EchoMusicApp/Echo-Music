@@ -406,14 +406,6 @@ class MainActivity : ComponentActivity() {
     window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
     WindowCompat.setDecorFitsSystemWindows(window, false)
 
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-      val locale =
-        dataStore[AppLanguageKey]
-          ?.takeUnless { it == SYSTEM_DEFAULT }
-          ?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
-      setAppLocale(this, locale)
-    }
-
     if (java.io.File(filesDir, "clear_export_state").exists()) {
       lifecycleScope.launch(Dispatchers.IO) {
         dataStore.edit { preferences ->
@@ -698,7 +690,7 @@ class MainActivity : ComponentActivity() {
           }
         val (useNewMiniPlayerDesign) =
           rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
-        val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
+        val musicFlowEnabled = false
         val defaultOpenTab = remember {
           dataStore[DefaultOpenTabKey].toEnum(defaultValue = NavigationTab.HOME)
         }
@@ -1057,8 +1049,7 @@ class MainActivity : ComponentActivity() {
 
         val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
 
-        val (liquidGlassGlobalEnabled) =
-          rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)
+        val liquidGlassGlobalEnabled = false
         val (liquidGlassVibrancy) = rememberPreference(LiquidGlassVibrancyKey, defaultValue = 1f)
         val (liquidGlassBlurRadius) =
           rememberPreference(LiquidGlassBlurRadiusKey, defaultValue = 8f)
@@ -1076,12 +1067,9 @@ class MainActivity : ComponentActivity() {
           rememberPreference(LiquidGlassSurfaceOpacityKey, defaultValue = 0.4f)
         val (liquidGlassTextColorInt) =
           rememberPreference(LiquidGlassTextColorKey, defaultValue = 0)
-        val (liquidGlassPlayerEnabled) =
-          rememberPreference(LiquidGlassPlayerEnabledKey, defaultValue = true)
-        val (liquidGlassMiniPlayerEnabled) =
-          rememberPreference(LiquidGlassMiniPlayerEnabledKey, defaultValue = true)
-        val (liquidGlassNavBarEnabled) =
-          rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
+        val liquidGlassPlayerEnabled = false
+        val liquidGlassMiniPlayerEnabled = false
+        val liquidGlassNavBarEnabled = false
 
         val glassEffectConfig =
           remember(
