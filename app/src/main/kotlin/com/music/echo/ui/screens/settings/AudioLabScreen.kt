@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -196,7 +197,7 @@ fun AudioLabScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    painter = painterResource(R.drawable.graphic_eq),
+                    painter = painterResource(R.drawable.ic_audio_lab),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
@@ -234,31 +235,94 @@ fun AudioLabScreen(
               }
             }
 
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+            val activeReverbPresets = ReverbPreset.entries.filter { it != ReverbPreset.OFF }
+            Column(
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              ReverbPreset.entries.forEach { preset ->
-                FilterChip(
-                  selected = reverbPreset == preset,
-                  onClick = {
-                    savePreset(preset.name)
-                    saveRoom(preset.defaultRoomSize)
-                    saveWet(preset.defaultWet)
-                    dsp.setReverb(preset, preset.defaultRoomSize, preset.defaultWet)
-                  },
-                  label = { Text(preset.title) },
-                  leadingIcon =
-                    if (reverbPreset == preset) {
-                      {
-                        Icon(
-                          painter = painterResource(R.drawable.check),
-                          contentDescription = null,
-                          modifier = Modifier.size(16.dp),
+              activeReverbPresets.chunked(2).forEach { rowPresets ->
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                ) {
+                  rowPresets.forEach { preset ->
+                    val selected = reverbPreset == preset
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                      shape = RoundedCornerShape(14.dp),
+                      color =
+                        if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+                      border =
+                        if (selected) BorderStroke(1.5.dp, colors.primary)
+                        else BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
+                      modifier =
+                        Modifier.weight(1f)
+                          .fillMaxHeight()
+                          .clip(RoundedCornerShape(14.dp))
+                          .clickable {
+                            val next = if (selected) ReverbPreset.OFF else preset
+                            savePreset(next.name)
+                            saveRoom(next.defaultRoomSize)
+                            saveWet(next.defaultWet)
+                            dsp.setReverb(next, next.defaultRoomSize, next.defaultWet)
+                          },
+                    ) {
+                      Column(
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                      ) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.SpaceBetween,
+                          modifier = Modifier.fillMaxWidth(),
+                        ) {
+                          Text(
+                            text = preset.title,
+                            style =
+                              MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                              ),
+                            color =
+                              if (selected) colors.onPrimaryContainer else colors.onSurface,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                          )
+                          if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                              shape = CircleShape,
+                              color = colors.primary,
+                              modifier = Modifier.size(16.dp),
+                            ) {
+                              Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize(),
+                              ) {
+                                Icon(
+                                  painter = painterResource(R.drawable.check),
+                                  contentDescription = null,
+                                  tint = colors.onPrimary,
+                                  modifier = Modifier.size(11.dp),
+                                )
+                              }
+                            }
+                          }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                          text = preset.subtitle,
+                          style = MaterialTheme.typography.bodySmall,
+                          color =
+                            if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f)
+                            else colors.onSurfaceVariant,
+                          maxLines = 2,
+                          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                       }
-                    } else null,
-                )
+                    }
+                  }
+                }
               }
             }
 
@@ -327,7 +391,7 @@ fun AudioLabScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    painter = painterResource(R.drawable.music_note),
+                    painter = painterResource(R.drawable.spatial_tracking_apple),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),

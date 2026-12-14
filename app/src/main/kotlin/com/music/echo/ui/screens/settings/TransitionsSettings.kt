@@ -8,12 +8,15 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -231,7 +235,7 @@ fun TransitionsSettings(navController: NavController, scrollBehavior: TopAppBarS
         icon = {
           SegmentedButtonDefaults.Icon(active = automatic) {
             Icon(
-              painterResource(R.drawable.graphic_eq),
+              painterResource(R.drawable.ic_mix_beta),
               contentDescription = null,
               modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
             )
@@ -278,22 +282,32 @@ fun TransitionsSettings(navController: NavController, scrollBehavior: TopAppBarS
           style = MaterialTheme.typography.titleSmall,
           modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
+        val manualStyles =
           CrossmixStyle.entries
             .filter { it != CrossmixStyle.AUTO }
             .filter { stunts || it.category != StyleUse.Flavour }
-            .forEach { option ->
-              StyleCard(
-                style = option,
-                selected = option == style,
-                onClick = { onStyleChange(option.name) },
-                modifier = Modifier.width(160.dp),
-              )
+        Column(
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          manualStyles.chunked(2).forEach { rowStyles ->
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+            ) {
+              rowStyles.forEach { option ->
+                StyleCard(
+                  style = option,
+                  selected = option == style,
+                  onClick = { onStyleChange(option.name) },
+                  modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+              }
+              if (rowStyles.size == 1) {
+                Spacer(Modifier.weight(1f))
+              }
             }
+          }
         }
       }
     }
@@ -331,14 +345,14 @@ fun TransitionsSettings(navController: NavController, scrollBehavior: TopAppBarS
       items =
         listOf(
           Material3SettingsItem(
-            icon = painterResource(R.drawable.graphic_eq),
+            icon = painterResource(R.drawable.sparks),
             title = { Text(stringResource(R.string.transitions_effects)) },
             description = { Text(stringResource(R.string.transitions_effects_desc)) },
             trailingContent = { Switch(checked = stunts, onCheckedChange = onStuntsChange) },
             onClick = { onStuntsChange(!stunts) },
           ),
           Material3SettingsItem(
-            icon = painterResource(R.drawable.graphic_eq),
+            icon = painterResource(R.drawable.discover_tune),
             title = { Text(stringResource(R.string.mix_special_effects)) },
             description = { Text(stringResource(R.string.mix_special_effects_desc)) },
             trailingContent = {
@@ -365,7 +379,7 @@ fun TransitionsSettings(navController: NavController, scrollBehavior: TopAppBarS
             onClick = { onDebugOverlayChange(!debugOverlay) },
           ),
           Material3SettingsItem(
-            icon = painterResource(R.drawable.bug_report),
+            icon = painterResource(R.drawable.share),
             title = { Text(stringResource(R.string.mix_export_log)) },
             description = { Text(stringResource(R.string.mix_export_log_desc)) },
             onClick = { echo.music.iad1tya.playback.MixLogExport.share(context) },
@@ -419,7 +433,7 @@ private fun MixIntroCard() {
         modifier = Modifier.size(44.dp),
       ) {
         Icon(
-          painterResource(R.drawable.graphic_eq),
+          painterResource(R.drawable.ic_mix_beta),
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onPrimary,
           modifier = Modifier.padding(10.dp),
@@ -446,22 +460,53 @@ private fun StyleCard(
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
-    border = if (selected) BorderStroke(2.dp, colors.primary) else null,
+    border =
+      if (selected) BorderStroke(1.5.dp, colors.primary)
+      else BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
     modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
   ) {
-    Column(Modifier.padding(12.dp)) {
+    Column(
+      verticalArrangement = Arrangement.SpaceBetween,
+      modifier = Modifier.fillMaxSize().padding(14.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text = style.title,
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+          maxLines = 1,
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+          Spacer(Modifier.width(6.dp))
+          Surface(
+            shape = CircleShape,
+            color = colors.primary,
+            modifier = Modifier.size(18.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+              Icon(
+                painter = painterResource(R.drawable.check),
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(12.dp),
+              )
+            }
+          }
+        }
+      }
+      Spacer(Modifier.height(4.dp))
       Text(
-        style.title,
-        style = MaterialTheme.typography.titleSmall,
-        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        maxLines = 1,
-      )
-      Spacer(Modifier.height(2.dp))
-      Text(
-        style.subtitle,
+        text = style.subtitle,
         style = MaterialTheme.typography.bodySmall,
-        color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
         maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
       )
     }
   }

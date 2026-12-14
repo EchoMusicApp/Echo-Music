@@ -2514,6 +2514,14 @@ fun BottomSheetPlayer(
 
       Spacer(Modifier.height(if (useNewPlayerDesign || isNothing) 24.dp else 20.dp))
 
+      echo.music.iad1tya.ui.component.MixNextLine(
+        status = mixStatus,
+        currentId = mediaMetadata?.id,
+        positionMs = sliderPosition ?: effectivePosition,
+        contentColor = TextBackgroundColor,
+        modifier = Modifier.padding(horizontal = PlayerHorizontalPadding + 4.dp),
+      )
+
       if (isNothing) {
         NothingDottedSeekbar(
           value = (sliderPosition ?: effectivePosition).toFloat(),
@@ -2712,14 +2720,6 @@ fun BottomSheetPlayer(
         }
       }
       Spacer(Modifier.height(4.dp))
-
-      echo.music.iad1tya.ui.component.MixNextLine(
-        status = mixStatus,
-        currentId = mediaMetadata?.id,
-        positionMs = sliderPosition ?: effectivePosition,
-        contentColor = TextBackgroundColor,
-        modifier = Modifier.padding(horizontal = PlayerHorizontalPadding + 4.dp),
-      )
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding + 4.dp),

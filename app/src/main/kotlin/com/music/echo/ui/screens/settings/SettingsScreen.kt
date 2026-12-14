@@ -198,7 +198,7 @@ fun SettingsScreen(
     if (matches("audio lab", "signal path", "reverb", "8d", "spatial", "dsp")) {
       add(
         Material3SettingsItem(
-          icon = painterResource(R.drawable.graphic_eq),
+          icon = painterResource(R.drawable.ic_audio_lab),
           title = { Text("Audio Lab & Signal Path") },
           description = { Text("Progenitor studio reverb, Spatial 8D orbit & live DSP chain") },
           onClick = { navController.navigate("settings/audio_lab") },

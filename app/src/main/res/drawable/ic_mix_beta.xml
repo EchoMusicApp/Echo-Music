@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Intertwined crossfade wave representing seamless DJ mixing -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3,16C6.5,16 8,8 12,8C16,8 17.5,16 21,16"
+        android:strokeWidth="2.1"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3,8C6.5,8 8,16 12,16C16,16 17.5,8 21,8"
+        android:strokeWidth="2.1"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Center blend spark -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,2.5L13.1,4.9L15.5,6L13.1,7.1L12,9.5L10.9,7.1L8.5,6L10.9,4.9Z" />
+</vector>
