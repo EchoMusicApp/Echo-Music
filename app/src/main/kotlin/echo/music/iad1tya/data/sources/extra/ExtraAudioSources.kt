@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -147,26 +148,7 @@ object ExtraAudioSources {
             if (!resp.isSuccessful) null else resp.body?.string()
           } ?: continue
 
-        val root = json.parseToJsonElement(body) as? JsonObject ?: continue
-        val tracks = root["tracks"] as? JsonArray ?: continue
-        val candidates =
-          tracks.mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) {
-              return@mapNotNull null
-            }
-            val id =
-              (obj["trackId"] as? JsonPrimitive)?.contentOrNull
-                ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
-                ?: return@mapNotNull null
-            val trackTitle =
-              (obj["title"] as? JsonPrimitive)?.contentOrNull
-                ?: (obj["name"] as? JsonPrimitive)?.contentOrNull
-                ?: return@mapNotNull null
-            val trackArtist = extractMonochromeArtist(obj)
-            val durSec = (obj["duration"] as? JsonPrimitive)?.intOrNull
-            TrackMatcher.MatchCandidate(id, trackTitle, trackArtist, durSec)
-          }
+        val candidates = parseMonochromeCandidates(body)
         matchedId = TrackMatcher.selectBestMatch(candidates, wantTitle, wantArtist, durationMs)
         if (matchedId != null) break
       }
@@ -190,6 +172,29 @@ object ExtraAudioSources {
       )
     }.getOrNull()
 
+  internal fun parseMonochromeCandidates(body: String): List<TrackMatcher.MatchCandidate<String>> {
+    val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return emptyList()
+    val tracks = root["tracks"] as? JsonArray ?: return emptyList()
+    return tracks.mapNotNull { element ->
+      val obj = element as? JsonObject ?: return@mapNotNull null
+      if ((obj["playable"] as? JsonPrimitive)?.booleanOrNull == false) {
+        return@mapNotNull null
+      }
+      val id =
+        (obj["trackId"] as? JsonPrimitive)?.contentOrNull
+          ?: (obj["id"] as? JsonPrimitive)?.contentOrNull
+          ?: return@mapNotNull null
+      val trackTitle =
+        (obj["title"] as? JsonPrimitive)?.contentOrNull
+          ?: (obj["name"] as? JsonPrimitive)?.contentOrNull
+          ?: return@mapNotNull null
+      val trackArtist = extractMonochromeArtist(obj)
+      // tracks.monochrome.st reports duration in milliseconds.
+      val durSec = (obj["duration"] as? JsonPrimitive)?.longOrNull?.let { (it / 1000L).toInt() }
+      TrackMatcher.MatchCandidate(id, trackTitle, trackArtist, durSec)
+    }
+  }
+
   private fun extractMonochromeArtist(obj: JsonObject): String {
     (obj["artist"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return it }
     (obj["artist"] as? JsonObject)?.let { artistObj ->
@@ -197,16 +202,18 @@ object ExtraAudioSources {
         return it
       }
     }
-    (obj["artists"] as? JsonArray)?.let { arr ->
-      val names =
-        arr.mapNotNull { el ->
-          when (el) {
-            is JsonPrimitive -> el.contentOrNull
-            is JsonObject -> (el["name"] as? JsonPrimitive)?.contentOrNull
-            else -> null
-          }?.takeIf { it.isNotBlank() }
-        }
-      if (names.isNotEmpty()) return names.joinToString(", ")
+    for (key in listOf("artistNames", "artists")) {
+      (obj[key] as? JsonArray)?.let { arr ->
+        val names =
+          arr.mapNotNull { el ->
+            when (el) {
+              is JsonPrimitive -> el.contentOrNull
+              is JsonObject -> (el["name"] as? JsonPrimitive)?.contentOrNull
+              else -> null
+            }?.takeIf { it.isNotBlank() }
+          }
+        if (names.isNotEmpty()) return names.joinToString(", ")
+      }
     }
     return ""
   }
