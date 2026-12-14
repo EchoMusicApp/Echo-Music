@@ -725,8 +725,8 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
    * over the player's. The frame count can differ from [frames]: fewer (even none) while a player
    * that landed behind catches up, more when the player's audio is joined after ours.
    */
-  fun processIncoming(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
-    rendered?.let { r -> return r.processIncoming(block, frames, songFrame).also { syncRendered(r) } }
+  fun processIncoming(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
+    rendered?.let { r -> return r.processIncoming(block, frames, songFrame, starving).also { syncRendered(r) } }
     when (state) {
       State.MIXING -> return mixAfterSwitch(block, frames)
       State.SWITCHING -> Unit

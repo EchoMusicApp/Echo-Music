@@ -28,11 +28,11 @@ class BlendSources(
   val incStartFrame: Long,
   val rate: Int,
   /**
-   * The next song's level against the outgoing one's (linear): their normalization gains differ,
-   * and the output's normalization is the outgoing song's until the player's own audio of the next
-   * one takes over. Without it the next song was heard at the outgoing one's gain, then jumped.
+   * The next song's level against the outgoing one's (linear): their normalization gains differ.
    */
   val incLevel: Float = 1f,
+  /** The outgoing song's own level (linear) in the output: the whole render is at the levels heard. */
+  val outLevel: Float = 1f,
 ) {
   val outFrames: Int
     get() = out.size / 2
@@ -73,6 +73,8 @@ class RenderedBlend(
   val checkIn: MonoPcm?,
   val beatMs: Double,
   val report: String,
+  /** The level (linear) the next song is left at: the player's own audio goes on at it. */
+  val nextLevel: Float = 1f,
 ) {
   val frames: Int
     get() = pcm.size / 2
@@ -82,7 +84,7 @@ class RenderedBlend(
 
   fun withNote(note: String) = RenderedBlend(
     pcm, rate, outStartFrame, rawFrames, triggerIndex, blendEndIndex, incIndexOffset, incTail, incTailStartFrame,
-    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note,
+    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note, nextLevel,
   )
 }
 
@@ -1343,6 +1345,24 @@ object BlendRenderer {
   }
 
   /**
+   * The next song alone after the blend is brought to exactly what the player plays, over
+   * [SETTLE_MS]: a curve that ends short of it would be heard as a step when the player takes over.
+   */
+  internal fun settled(mix: AutomixPlanner.Mix, framesAfter: Int, rate: Int): AutomixPlanner.Mix {
+    if (framesAfter <= 0) return mix
+    val left = 1f - smoothstep((framesAfter / (rate * SETTLE_MS / 1000f)).coerceIn(0f, 1f))
+    return mix.copy(
+      inGain = 1f + (mix.inGain - 1f) * left,
+      inBassCut = mix.inBassCut * left,
+      inMidCut = mix.inMidCut * left,
+      inHighCut = mix.inHighCut * left,
+      inHighPass = mix.inHighPass * left,
+    )
+  }
+
+  private const val SETTLE_MS = 400f
+
+  /**
    * The whole transition summed: the outgoing timeline [tl] (untouched before [kT]), the next song
    * (its frame f at output frame f + [incOffset]), each through its channel strip with [curves] over
    * the [lFrames] from [kT], then [TAIL_MS] of the next song alone.
@@ -1387,7 +1407,7 @@ object BlendRenderer {
     // Yuma's styles only once both songs are in time; a blend that fell back keeps its own curves.
     // A stunt that needs no beat match plays on the plan's own geometry too (styleUnsynced).
     val style = plan.crossmix?.takeIf { synced || (styleUnsynced && it.entersAtEnd && !it.needsBeatMatch) }
-    var limitTo = if (src.incLevel > 1f) total else kT + lFrames
+    var limitTo = if (src.incLevel * src.outLevel > 1f) total else kT + lFrames
     if (style != null) {
       val (b, aloneFrom) = crossmix(src, plan, style, tl, pcm, kT, lFrames, total, incOffset)
       both = b
@@ -1398,7 +1418,7 @@ object BlendRenderer {
     while (k < total) {
       val n = minOf(BLOCK, total - k)
       val p = ((k - kT).toDouble() / lFrames).coerceIn(0.0, 1.0).toFloat()
-      val mix = curves(p)
+      val mix = settled(curves(p), k - (kT + lFrames), rate)
       stripA.gain = if (p >= 1f) 0f else mix.outGain
       stripA.bassCut = mix.outBassCut
       stripA.midCut = mix.outMidCut
@@ -1443,8 +1463,11 @@ object BlendRenderer {
       stripB.processAdd(bIn, 0, pcm, k * 2, n)
       k += n
     }
-    // A next song raised (quieter than the outgoing one) may pass full scale alone: all of it then.
-    limit(pcm, kT, limitTo, rate)
+    // At the levels heard, and only then limited: limited first, a next song to be raised was
+    // pressed down at each of its peaks although the output turned it down again.
+    if (src.outLevel != 1f) for (i in pcm.indices) pcm[i] *= src.outLevel
+    // A song raised by its normalization may pass full scale alone: all of it then.
+    limit(pcm, if (src.outLevel > 1f) 0 else kT, limitTo, rate)
     // The next song unmixed from a little before the blend's end: the player is matched against it.
     val tailFrom = maxOf(src.incStartFrame, kT + lFrames - 2L * rate - incOffset)
     val tailOff = (tailFrom - src.incStartFrame).toInt()
@@ -1484,6 +1507,7 @@ object BlendRenderer {
       checkIn = if (step >= 1) MonoPcm(checkIn, CHECK_RATE) else null,
       beatMs = beatMs,
       report = report + " (style ${plan.style}${if (plan.flavour != AutomixPlanner.Flavour.NONE) " ${plan.flavour}" else ""})",
+      nextLevel = src.outLevel * src.incLevel,
     )
   }
 
