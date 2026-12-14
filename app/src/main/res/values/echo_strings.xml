@@ -340,6 +340,16 @@
     <string name="crossfade_manual_skip">Smooth transition on manual skip</string>
     <string name="crossfade_manual_skip_desc">Quickly fade out and in when you press Next or Previous or pick another song, instead of cutting off abruptly</string>
     <string name="crossfade_manual_skip_requires_crossfade">Turn on Crossfade above to use this</string>
+    <string name="custom_icon_title">Custom icon</string>
+    <string name="custom_icon_desc">Use a picture from your gallery as an icon on your home screen</string>
+    <string name="custom_icon_hint">Pinch to zoom and drag to move. Your launcher decides the final shape.</string>
+    <string name="custom_icon_name">Name</string>
+    <string name="custom_icon_add">Add to home screen</string>
+    <string name="custom_icon_note">This adds an extra icon. The original app icon stays in your app list; remove it from your home screen yourself if you don\'t want both.</string>
+    <string name="custom_icon_confirm">Confirm in your launcher to add it to your home screen</string>
+    <string name="custom_icon_updated">Home screen icon updated</string>
+    <string name="custom_icon_unsupported">Your launcher can\'t add shortcuts to the home screen</string>
+    <string name="custom_icon_failed">Couldn\'t create the icon</string>
     <string name="automix">Automix (Beta)</string>
     <string name="automixing">Automixing</string>
     <string name="automix_debug">Automix debug overlay</string>
