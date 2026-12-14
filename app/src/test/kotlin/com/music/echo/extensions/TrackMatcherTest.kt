@@ -51,4 +51,26 @@ class TrackMatcherTest {
     val match = TrackMatcher.selectBestMatch(candidates, "Follow You", "Nozi", 180_000L)
     assertEquals("exact", match)
   }
+
+  @Test
+  fun rejectsInstrumentalAndKaraokeWhenOriginalRequested() {
+    val candidates =
+      listOf(
+        TrackMatcher.MatchCandidate("inst", "Blinding Lights (Instrumental)", "The Weeknd", 200),
+        TrackMatcher.MatchCandidate("kar", "Blinding Lights (Karaoke)", "The Weeknd", 200),
+      )
+
+    assertNull(
+      TrackMatcher.selectBestMatch(candidates, "Blinding Lights", "The Weeknd", 200_000L),
+    )
+    assertEquals(
+      "inst",
+      TrackMatcher.selectBestMatch(
+        candidates,
+        "Blinding Lights (Instrumental)",
+        "The Weeknd",
+        200_000L,
+      ),
+    )
+  }
 }

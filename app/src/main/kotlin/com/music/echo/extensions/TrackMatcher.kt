@@ -40,6 +40,8 @@ object TrackMatcher {
       "unplugged",
     )
 
+  private val VOCAL_ALTERING_QUALIFIERS = setOf("instrumental", "karaoke", "acapella", "cover")
+
   private val CREDIT_TOKENS = setOf("feat", "ft", "featuring", "prod")
 
   private val ARTIST_STOP_TOKENS =
@@ -136,6 +138,13 @@ object TrackMatcher {
       if (!wantQualifiers.all { wanted -> gotQualifiers.any { tokensMatch(it, wanted) } }) {
         continue
       }
+      // Never substitute a vocal-less or cover rendition (e.g. instrumental, karaoke)
+      // when the requested title did not ask for one.
+      val unwantedVocalAltering =
+        gotQualifiers.any { got ->
+          got in VOCAL_ALTERING_QUALIFIERS && wantQualifiers.none { tokensMatch(got, it) }
+        }
+      if (unwantedVocalAltering) continue
       val artistMatched = artistMatches(artistTokens, tokenize(candidate.artist))
       if (artistTokens.isNotEmpty() && !artistMatched) continue
 
