@@ -1,8 +1,10 @@
 package echo.music.iad1tya.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +101,7 @@ import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.LinkSegment
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.NavigationTitle
+import echo.music.iad1tya.ui.component.NothingArtworkFrame
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.YouTubeGridItem
 import echo.music.iad1tya.ui.menu.AlbumMenu
@@ -106,6 +109,10 @@ import echo.music.iad1tya.ui.menu.SelectionSongMenu
 import echo.music.iad1tya.ui.menu.SongMenu
 import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.player.CanvasArtworkPlayer
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.rememberPreference
@@ -219,9 +226,16 @@ fun AlbumScreen(
     }
   }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   LazyColumn(
     state = lazyListState,
     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+    modifier =
+      Modifier.fillMaxSize()
+        .then(
+          if (isNothing) Modifier.background(nothingTokens.canvas) else Modifier,
+        ),
   ) {
     val albumWithSongs = albumWithSongs
     if (albumWithSongs != null && albumWithSongs.songs.isNotEmpty()) {
@@ -236,46 +250,69 @@ fun AlbumScreen(
         val artSizePx = with(density) { artSizeDp.toPx() }
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-          Box(modifier = Modifier.matchParentSize().offset { IntOffset(x = 0, y = headerOffset) }) {
-            Box(modifier = Modifier.fillMaxSize()) {
-              AsyncImage(
-                model = albumWithSongs.album.thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-              )
-
-              if (albumCanvasEnabled && canvasArtwork != null) {
-                CanvasArtworkPlayer(
-                  primaryUrl = canvasArtwork.animated,
-                  fallbackUrl = canvasArtwork.videoUrl,
-                  isPlaying = true,
+          if (!isNothing) {
+            Box(
+              modifier = Modifier.matchParentSize().offset { IntOffset(x = 0, y = headerOffset) },
+            ) {
+              Box(modifier = Modifier.fillMaxSize()) {
+                AsyncImage(
+                  model = albumWithSongs.album.thumbnailUrl,
+                  contentDescription = null,
                   modifier = Modifier.fillMaxSize(),
+                  contentScale = ContentScale.Crop,
+                )
+
+                if (albumCanvasEnabled && canvasArtwork != null) {
+                  CanvasArtworkPlayer(
+                    primaryUrl = canvasArtwork.animated,
+                    fallbackUrl = canvasArtwork.videoUrl,
+                    isPlaying = true,
+                    modifier = Modifier.fillMaxSize(),
+                  )
+                }
+
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .height(200.dp)
+                      .align(Alignment.BottomCenter)
+                      .background(
+                        brush =
+                          Brush.verticalGradient(
+                            colors =
+                              listOf(Color.Transparent, MaterialTheme.colorScheme.background),
+                          ),
+                      ),
                 )
               }
-
-              Box(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .height(200.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                      brush =
-                        Brush.verticalGradient(
-                          colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background),
-                        ),
-                    ),
-              )
             }
           }
 
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .padding(top = with(density) { ((artSizePx / 1.2f) - 144).toDp() })
+                .padding(
+                  top =
+                    if (isNothing) 12.dp else with(density) { ((artSizePx / 1.2f) - 144).toDp() },
+                )
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
+            if (isNothing) {
+              NothingArtworkFrame(
+                cornerRadius = 22.dp,
+                showCropMarks = true,
+                modifier = Modifier.size(if (isTablet) 256.dp else 224.dp),
+              ) {
+                AsyncImage(
+                  model = albumWithSongs.album.thumbnailUrl,
+                  contentDescription = null,
+                  modifier = Modifier.fillMaxSize(),
+                  contentScale = ContentScale.Crop,
+                )
+              }
+              Spacer(Modifier.height(20.dp))
+            }
             Column(
               modifier =
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 16.dp),
@@ -304,11 +341,17 @@ fun AlbumScreen(
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   Text(
-                    text = albumWithSongs.album.title,
-                    style = MaterialTheme.typography.headlineMedium,
+                    text =
+                      if (isNothing) albumWithSongs.album.title.uppercase()
+                      else albumWithSongs.album.title,
+                    style =
+                      if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
+                      else MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 30.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = if (isNothing) 24.sp else 30.sp,
+                    color =
+                      if (isNothing) nothingTokens.textPrimary
+                      else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -332,9 +375,13 @@ fun AlbumScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                       text = artist.name,
-                      style = MaterialTheme.typography.titleMedium,
+                      style =
+                        if (isNothing) NothingTextStyles.body
+                        else MaterialTheme.typography.titleMedium,
                       fontWeight = FontWeight.Medium,
-                      color = MaterialTheme.colorScheme.onSurface,
+                      color =
+                        if (isNothing) nothingTokens.textPrimary
+                        else MaterialTheme.colorScheme.onSurface,
                     )
                   }
 
@@ -344,28 +391,44 @@ fun AlbumScreen(
                     modifier = Modifier.fillMaxWidth(),
                   ) {
                     Text(
-                      text = albumInfoText,
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      text = if (isNothing) albumInfoText.uppercase() else albumInfoText,
+                      style =
+                        if (isNothing) NothingTextStyles.monoIndex
+                        else MaterialTheme.typography.bodyMedium,
+                      color =
+                        if (isNothing) nothingTokens.textSecondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                       textAlign = TextAlign.Center,
                     )
                     if (hasExplicitContent) {
                       Text(
                         text = " • ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style =
+                          if (isNothing) NothingTextStyles.monoIndex
+                          else MaterialTheme.typography.bodyMedium,
+                        color =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                       Icon(
                         painter = painterResource(R.drawable.explicit),
                         contentDescription = stringResource(R.string.explicit),
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                       Spacer(Modifier.width(4.dp))
                       Text(
-                        text = stringResource(R.string.explicit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text =
+                          if (isNothing) stringResource(R.string.explicit).uppercase()
+                          else stringResource(R.string.explicit),
+                        style =
+                          if (isNothing) NothingTextStyles.monoBadge
+                          else MaterialTheme.typography.bodyMedium,
+                        color =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                   }
@@ -381,10 +444,16 @@ fun AlbumScreen(
                     modifier = Modifier,
                   ) {
                     Text(
-                      text = albumWithSongs.album.title,
-                      style = MaterialTheme.typography.headlineMedium,
+                      text =
+                        if (isNothing) albumWithSongs.album.title.uppercase()
+                        else albumWithSongs.album.title,
+                      style =
+                        if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
+                        else MaterialTheme.typography.headlineMedium,
                       fontWeight = FontWeight.Bold,
-                      color = MaterialTheme.colorScheme.onSurface,
+                      color =
+                        if (isNothing) nothingTokens.textPrimary
+                        else MaterialTheme.colorScheme.onSurface,
                       maxLines = 2,
                       overflow = TextOverflow.Ellipsis,
                       modifier = Modifier.weight(1f, fill = false),
@@ -397,28 +466,44 @@ fun AlbumScreen(
                     modifier = Modifier.fillMaxWidth(),
                   ) {
                     Text(
-                      text = albumInfoText,
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      text = if (isNothing) albumInfoText.uppercase() else albumInfoText,
+                      style =
+                        if (isNothing) NothingTextStyles.monoIndex
+                        else MaterialTheme.typography.bodyMedium,
+                      color =
+                        if (isNothing) nothingTokens.textSecondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                       textAlign = TextAlign.Center,
                     )
                     if (hasExplicitContent) {
                       Text(
                         text = " • ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style =
+                          if (isNothing) NothingTextStyles.monoIndex
+                          else MaterialTheme.typography.bodyMedium,
+                        color =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                       Icon(
                         painter = painterResource(R.drawable.explicit),
                         contentDescription = stringResource(R.string.explicit),
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                       Spacer(Modifier.width(4.dp))
                       Text(
-                        text = stringResource(R.string.explicit),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text =
+                          if (isNothing) stringResource(R.string.explicit).uppercase()
+                          else stringResource(R.string.explicit),
+                        style =
+                          if (isNothing) NothingTextStyles.monoBadge
+                          else MaterialTheme.typography.bodyMedium,
+                        color =
+                          if (isNothing) nothingTokens.textSecondary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                   }
@@ -435,7 +520,19 @@ fun AlbumScreen(
                 Surface(
                   onClick = { database.query { update(albumWithSongs.album.toggleLike()) } },
                   shape = CircleShape,
-                  color = MaterialTheme.colorScheme.surfaceVariant,
+                  color =
+                    if (isNothing) nothingTokens.surface1
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                  border =
+                    if (isNothing) {
+                      BorderStroke(
+                        1.dp,
+                        if (albumWithSongs.album.bookmarkedAt != null) NothingRed
+                        else nothingTokens.border,
+                      )
+                    } else {
+                      null
+                    },
                   modifier = Modifier.size(48.dp),
                 ) {
                   Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -460,8 +557,12 @@ fun AlbumScreen(
                   shape = CircleShape,
                   colors =
                     androidx.compose.material3.ButtonDefaults.buttonColors(
-                      containerColor = MaterialTheme.colorScheme.primary,
-                      contentColor = MaterialTheme.colorScheme.onPrimary,
+                      containerColor =
+                        if (isNothing) nothingTokens.textPrimary
+                        else MaterialTheme.colorScheme.primary,
+                      contentColor =
+                        if (isNothing) nothingTokens.canvas
+                        else MaterialTheme.colorScheme.onPrimary,
                     ),
                   contentPadding =
                     androidx.compose.foundation.layout.PaddingValues(
@@ -483,15 +584,20 @@ fun AlbumScreen(
                         ),
                       contentDescription = null,
                       modifier = Modifier.size(20.dp),
-                      tint = MaterialTheme.colorScheme.onPrimary,
+                      tint =
+                        if (isNothing) nothingTokens.canvas
+                        else MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                       text =
-                        if (isPlaying && mediaMetadata?.album?.id == albumWithSongs.album.id)
-                          stringResource(R.string.pause)
-                        else stringResource(R.string.play),
-                      style = MaterialTheme.typography.labelLarge,
+                        (if (isPlaying && mediaMetadata?.album?.id == albumWithSongs.album.id)
+                            stringResource(R.string.pause)
+                          else stringResource(R.string.play))
+                          .let { if (isNothing) it.uppercase() else it },
+                      style =
+                        if (isNothing) NothingTextStyles.monoBadge
+                        else MaterialTheme.typography.labelLarge,
                       fontWeight = FontWeight.Bold,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
@@ -507,7 +613,10 @@ fun AlbumScreen(
                     )
                   },
                   shape = CircleShape,
-                  color = MaterialTheme.colorScheme.surfaceVariant,
+                  color =
+                    if (isNothing) nothingTokens.surface2
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                  border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
                   modifier = Modifier.size(48.dp),
                 ) {
                   Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -515,7 +624,9 @@ fun AlbumScreen(
                       painter = painterResource(R.drawable.shuffle),
                       contentDescription = stringResource(R.string.shuffle_label),
                       modifier = Modifier.size(20.dp),
-                      tint = MaterialTheme.colorScheme.onSurface,
+                      tint =
+                        if (isNothing) nothingTokens.textPrimary
+                        else MaterialTheme.colorScheme.onSurface,
                     )
                   }
                 }
@@ -598,6 +709,7 @@ fun AlbumScreen(
 
           SongListItem(
             song = song,
+            albumIndex = if (isNothing) index + 1 else null,
             isActive = song.id == mediaMetadata?.id,
             isPlaying = isPlaying,
             showInLibraryIcon = true,
@@ -769,9 +881,15 @@ fun AlbumScreen(
           onLongClick = { navController.backToMain() },
           modifier =
             Modifier.background(
-              androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
-              CircleShape,
-            ),
+                if (isNothing) nothingTokens.surface1
+                else
+                  androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+                CircleShape,
+              )
+              .then(
+                if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape)
+                else Modifier,
+              ),
         ) {
           Icon(painter = painterResource(R.drawable.arrow_back_ios), contentDescription = null)
         }
@@ -812,8 +930,16 @@ fun AlbumScreen(
               Modifier.height(48.dp)
                 .background(
                   color =
-                    androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+                    if (isNothing) nothingTokens.surface1
+                    else
+                      androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(
+                        alpha = 0.6f,
+                      ),
                   shape = CircleShape,
+                )
+                .then(
+                  if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape)
+                  else Modifier,
                 )
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

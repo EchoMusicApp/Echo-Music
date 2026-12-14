@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,6 +143,9 @@ import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSelectionSongMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.PodcastProgress
 import echo.music.iad1tya.utils.listItemShape
@@ -362,6 +366,7 @@ fun OnlinePlaylistScreen(
 
             YouTubeListItem(
               item = songItem,
+              albumIndex = if (MaterialTheme.isNothingTheme && !isSearching) index + 1 else null,
               isActive = mediaMetadata?.id == songItem.id,
               isPlaying = isPlaying,
               isSelected = inSelectMode && songItem.id in selection,
@@ -654,6 +659,8 @@ private fun OnlinePlaylistHeader(
   oldestFirst: Boolean,
   modifier: Modifier = Modifier,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   val context = LocalContext.current
   val playerConnection = LocalPlayerConnection.current ?: return
   val database = LocalDatabase.current
@@ -680,6 +687,7 @@ private fun OnlinePlaylistHeader(
     ) {
       Spacer(Modifier.height(20.dp))
 
+      val coverShape = RoundedCornerShape(if (isNothing) 22.dp else 8.dp)
       Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
         contentAlignment = Alignment.Center,
@@ -692,7 +700,14 @@ private fun OnlinePlaylistHeader(
                 if (LocalConfiguration.current.screenWidthDp > 600) Modifier.size(300.dp)
                 else Modifier.fillMaxWidth().aspectRatio(1f),
               )
-              .clip(RoundedCornerShape(8.dp)),
+              .clip(coverShape)
+              .then(
+                if (isNothing) {
+                  Modifier.border(1.dp, nothingTokens.border, coverShape)
+                } else {
+                  Modifier
+                },
+              ),
           contentScale = ContentScale.Crop,
         )
       }
@@ -705,11 +720,17 @@ private fun OnlinePlaylistHeader(
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
         Text(
-          text = playlist.title,
-          style = MaterialTheme.typography.headlineMedium,
+          text = if (isNothing) playlist.title.uppercase() else playlist.title,
+          style =
+            if (isNothing)
+              NothingTextStyles.screenTitle.copy(
+                fontSize =
+                  androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp),
+              )
+            else MaterialTheme.typography.headlineMedium,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center,
-          color = MaterialTheme.colorScheme.onSurface,
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
         )
       }
 
@@ -718,9 +739,9 @@ private fun OnlinePlaylistHeader(
       playlist.author?.name?.let { authorName ->
         Text(
           text = authorName,
-          style = MaterialTheme.typography.bodyMedium,
+          style = if (isNothing) NothingTextStyles.body else MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
+          color = if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.primary,
           textAlign = TextAlign.Center,
           modifier = Modifier.padding(horizontal = 32.dp),
         )
@@ -730,8 +751,12 @@ private fun OnlinePlaylistHeader(
 
       if (hasExplicitContent) {
         Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant,
+          shape = if (isNothing) CircleShape else RoundedCornerShape(6.dp),
+          color =
+            if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+          border =
+            if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, nothingTokens.border)
+            else null,
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -741,14 +766,21 @@ private fun OnlinePlaylistHeader(
             Icon(
               painter = painterResource(R.drawable.explicit),
               contentDescription = "Explicit",
-              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onPrimaryContainer,
               modifier = Modifier.size(14.dp),
             )
             Text(
-              text = stringResource(R.string.explicit),
-              style = MaterialTheme.typography.labelSmall,
+              text =
+                if (isNothing) stringResource(R.string.explicit).uppercase()
+                else stringResource(R.string.explicit),
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              color =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onPrimaryContainer,
             )
           }
         }
@@ -756,35 +788,41 @@ private fun OnlinePlaylistHeader(
       }
 
       val totalDuration = songs.sumOf { it.duration ?: 0 }
+      val playlistMetaText = buildString {
+        append(
+          pluralStringResource(
+            if (playlist.isPodcast) R.plurals.n_episode else R.plurals.n_song,
+            songs.size,
+            songs.size,
+          ),
+        )
+        if (totalDuration > 0) {
+          append(" • ")
+          val hours = totalDuration / 3600
+          val minutes = (totalDuration % 3600) / 60
+          if (hours > 0) {
+            append("${hours}h ${minutes}m")
+          } else {
+            append("${minutes}m")
+          }
+        }
+      }
       Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = if (isNothing) CircleShape else RoundedCornerShape(6.dp),
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        border =
+          if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, nothingTokens.border)
+          else null,
         modifier = Modifier.padding(horizontal = 32.dp),
       ) {
         Text(
-          text =
-            buildString {
-              append(
-                pluralStringResource(
-                  if (playlist.isPodcast) R.plurals.n_episode else R.plurals.n_song,
-                  songs.size,
-                  songs.size,
-                ),
-              )
-              if (totalDuration > 0) {
-                append(" • ")
-                val hours = totalDuration / 3600
-                val minutes = (totalDuration % 3600) / 60
-                if (hours > 0) {
-                  append("${hours}h ${minutes}m")
-                } else {
-                  append("${minutes}m")
-                }
-              }
-            },
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          text = if (isNothing) playlistMetaText.uppercase() else playlistMetaText,
+          style =
+            if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
+          color =
+            if (isNothing) nothingTokens.textSecondary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
         )
       }
 
@@ -853,11 +891,17 @@ private fun OnlinePlaylistHeader(
               }
             }
           },
-          shape = ButtonDefaults.shape,
+          shape = CircleShape,
+          border =
+            if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, nothingTokens.border)
+            else null,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.surfaceVariant,
-              contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              containerColor =
+                if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
+              contentColor =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
           contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -875,8 +919,9 @@ private fun OnlinePlaylistHeader(
                   playlist.isPodcast -> stringResource(R.string.follow)
                   dbPlaylist?.playlist?.bookmarkedAt != null -> stringResource(R.string.saved)
                   else -> stringResource(R.string.save)
-                },
-              style = MaterialTheme.typography.labelLarge,
+                }.let { if (isNothing) it.uppercase() else it },
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }
@@ -906,11 +951,13 @@ private fun OnlinePlaylistHeader(
               )
             }
           },
-          shape = ButtonDefaults.shape,
+          shape = CircleShape,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
+              containerColor =
+                if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+              contentColor =
+                if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             ),
           contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier.weight(1f),
@@ -927,15 +974,17 @@ private fun OnlinePlaylistHeader(
                 ),
               contentDescription = null,
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onPrimary,
+              tint = if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
               text =
-                if (isPlaying && mediaMetadata?.album?.id == playlist.id)
-                  stringResource(R.string.pause)
-                else stringResource(R.string.play),
-              style = MaterialTheme.typography.labelLarge,
+                (if (isPlaying && mediaMetadata?.album?.id == playlist.id)
+                    stringResource(R.string.pause)
+                  else stringResource(R.string.play))
+                  .let { if (isNothing) it.uppercase() else it },
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           }
         }
@@ -951,7 +1000,11 @@ private fun OnlinePlaylistHeader(
             context.startActivity(Intent.createChooser(intent, null))
           },
           shape = CircleShape,
-          color = MaterialTheme.colorScheme.surfaceVariant,
+          color =
+            if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+          border =
+            if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, nothingTokens.border)
+            else null,
           modifier = Modifier.size(48.dp),
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -959,7 +1012,9 @@ private fun OnlinePlaylistHeader(
               painter = painterResource(R.drawable.share),
               contentDescription = stringResource(R.string.share),
               modifier = Modifier.size(20.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              tint =
+                if (isNothing) nothingTokens.textPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }

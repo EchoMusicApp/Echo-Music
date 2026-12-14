@@ -52,7 +52,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,6 +91,7 @@ import echo.music.iad1tya.listentogether.ListenTogetherEvent
 import echo.music.iad1tya.listentogether.SuggestionReceivedPayload
 import echo.music.iad1tya.listentogether.UserInfo
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -1297,7 +1297,7 @@ private fun ParticipantControlCard(
             Text(stringResource(R.string.listen_together_allow_participant_control_desc))
           },
           trailingContent = {
-            Switch(
+            EchoSwitch(
               checked = allowParticipantControl,
               onCheckedChange = onAllowParticipantControlChange,
             )

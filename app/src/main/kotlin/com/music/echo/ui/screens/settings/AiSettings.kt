@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,6 +49,7 @@ import echo.music.iad1tya.constants.OpenRouterModelKey
 import echo.music.iad1tya.constants.TranslateLanguageKey
 import echo.music.iad1tya.constants.TranslateModeKey
 import echo.music.iad1tya.lyrics.LyricsTranslationHelper
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -787,7 +787,10 @@ fun AiSettings(
               title = { Text(stringResource(R.string.ai_recommendations)) },
               description = { Text(stringResource(R.string.ai_recommendations_desc)) },
               trailingContent = {
-                Switch(checked = aiRecommendations, onCheckedChange = { aiRecommendations = it })
+                EchoSwitch(
+                  checked = aiRecommendations,
+                  onCheckedChange = { aiRecommendations = it },
+                )
               },
               onClick = { aiRecommendations = !aiRecommendations },
             ),
@@ -800,7 +803,7 @@ fun AiSettings(
               title = { Text("Create from Taste") },
               description = { Text("Daily update of a playlist from your taste history") },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = createFromTasteDaily,
                   onCheckedChange = { createFromTasteDaily = it },
                 )

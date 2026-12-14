@@ -2374,6 +2374,18 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "settings/appearance/theme",
         ),
         SearchableSetting(
+          stringResource(R.string.theme_mode_nothing),
+          stringResource(R.string.theme_mode_nothing_desc),
+          "Appearance",
+          "settings/appearance/theme",
+        ),
+        SearchableSetting(
+          stringResource(R.string.theme_mode_nothing_light),
+          stringResource(R.string.theme_mode_nothing_desc),
+          "Appearance",
+          "settings/appearance/theme",
+        ),
+        SearchableSetting(
           stringResource(R.string.color_palette),
           "Choose accent color for UI elements",
           "Appearance",

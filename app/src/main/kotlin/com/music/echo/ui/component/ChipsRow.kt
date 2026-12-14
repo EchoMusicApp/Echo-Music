@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Done
@@ -43,13 +46,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.screens.OptionStats
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 @Composable
 fun <E> ChipsRow(
@@ -60,6 +69,8 @@ fun <E> ChipsRow(
   containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
   leading: (@Composable () -> Unit)? = null,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
   Row(
     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     modifier =
@@ -81,7 +92,7 @@ fun <E> ChipsRow(
 
       val cornerRadius by
         animateDpAsState(
-          targetValue = 12.dp,
+          targetValue = if (isNothing) 999.dp else 12.dp,
           animationSpec =
             spring(
               dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -91,30 +102,56 @@ fun <E> ChipsRow(
         )
 
       FilterChip(
-        label = { Text(label) },
+        label = {
+          Text(
+            text = if (isNothing) label.uppercase() else label,
+            style =
+              if (isNothing) NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
+              else MaterialTheme.typography.labelLarge,
+          )
+        },
         selected = isSelected,
         colors =
-          FilterChipDefaults.filterChipColors(
-            containerColor = containerColor,
-            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-            selectedLabelColor = MaterialTheme.colorScheme.surface,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.surface,
-          ),
+          if (isNothing) {
+            FilterChipDefaults.filterChipColors(
+              containerColor = tokens.surface1,
+              labelColor = tokens.textSecondary,
+              selectedContainerColor = tokens.textPrimary,
+              selectedLabelColor = tokens.canvas,
+              selectedLeadingIconColor = NothingRed,
+            )
+          } else {
+            FilterChipDefaults.filterChipColors(
+              containerColor = containerColor,
+              selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+              selectedLabelColor = MaterialTheme.colorScheme.surface,
+              selectedLeadingIconColor = MaterialTheme.colorScheme.surface,
+            )
+          },
         onClick = { onValueUpdate(value) },
         leadingIcon =
           if (isSelected) {
-            {
-              Icon(
-                imageVector = Icons.Filled.Done,
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-              )
+            if (isNothing) {
+              {
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(NothingRed))
+              }
+            } else {
+              {
+                Icon(
+                  imageVector = Icons.Filled.Done,
+                  contentDescription = null,
+                  modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+              }
             }
           } else {
             null
           },
-        shape = RoundedCornerShape(cornerRadius),
-        border = null,
+        shape = if (isNothing) CircleShape else RoundedCornerShape(cornerRadius),
+        border =
+          if (isNothing) {
+            BorderStroke(1.dp, if (isSelected) tokens.textPrimary else tokens.border)
+          } else null,
         modifier =
           Modifier.animateContentSize(
             animationSpec =
@@ -142,6 +179,8 @@ fun <Int> ChoiceChipsRow(
   modifier: Modifier = Modifier,
   containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
   var menuExpanded by remember { mutableStateOf(false) }
 
   var expandIconDegree by remember { mutableFloatStateOf(0f) }
@@ -169,14 +208,17 @@ fun <Int> ChoiceChipsRow(
             expandIconDegree -= 180
           },
           label = {
+            val selectedLabel =
+              when (selectedOption) {
+                OptionStats.WEEKS -> stringResource(id = R.string.weeks)
+                OptionStats.MONTHS -> stringResource(id = R.string.months)
+                OptionStats.YEARS -> stringResource(id = R.string.years)
+                OptionStats.CONTINUOUS -> stringResource(id = R.string.continuous)
+              }
             Text(
-              text =
-                when (selectedOption) {
-                  OptionStats.WEEKS -> stringResource(id = R.string.weeks)
-                  OptionStats.MONTHS -> stringResource(id = R.string.months)
-                  OptionStats.YEARS -> stringResource(id = R.string.years)
-                  OptionStats.CONTINUOUS -> stringResource(id = R.string.continuous)
-                },
+              text = if (isNothing) selectedLabel.uppercase() else selectedLabel,
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
             )
           },
           leadingIcon = {
@@ -193,14 +235,19 @@ fun <Int> ChoiceChipsRow(
               modifier = Modifier.graphicsLayer(rotationZ = rotationAnimation),
             )
           },
-          shape = RoundedCornerShape(16.dp),
-          border = null,
+          shape = if (isNothing) CircleShape else RoundedCornerShape(16.dp),
+          border = if (isNothing) BorderStroke(1.dp, tokens.border) else null,
           colors =
             FilterChipDefaults.filterChipColors(
-              containerColor = containerColor,
-              selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-              labelColor = MaterialTheme.colorScheme.onSurface,
-              selectedLabelColor = MaterialTheme.colorScheme.surface,
+              containerColor = if (isNothing) tokens.surface1 else containerColor,
+              selectedContainerColor =
+                if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+              labelColor =
+                if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+              selectedLabelColor =
+                if (isNothing) tokens.canvas else MaterialTheme.colorScheme.surface,
+              iconColor =
+                if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         )
 
@@ -237,7 +284,7 @@ fun <Int> ChoiceChipsRow(
 
         val cornerRadius by
           animateDpAsState(
-            targetValue = 12.dp,
+            targetValue = if (isNothing) 999.dp else 12.dp,
             animationSpec =
               spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -247,30 +294,52 @@ fun <Int> ChoiceChipsRow(
           )
 
         FilterChip(
-          label = { Text(label) },
+          label = {
+            Text(
+              text = if (isNothing) label.uppercase() else label,
+              style =
+                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
+            )
+          },
           selected = isSelected,
           colors =
             FilterChipDefaults.filterChipColors(
-              containerColor = containerColor,
-              selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-              selectedLabelColor = MaterialTheme.colorScheme.surface,
-              selectedLeadingIconColor = MaterialTheme.colorScheme.surface,
+              containerColor = if (isNothing) tokens.surface1 else containerColor,
+              selectedContainerColor =
+                if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+              labelColor =
+                if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+              selectedLabelColor =
+                if (isNothing) tokens.canvas else MaterialTheme.colorScheme.surface,
+              selectedLeadingIconColor =
+                if (isNothing) tokens.canvas else MaterialTheme.colorScheme.surface,
             ),
           onClick = { onValueUpdate(value) },
           leadingIcon =
             if (isSelected) {
               {
-                Icon(
-                  imageVector = Icons.Filled.Done,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
+                if (isNothing) {
+                  Box(
+                    modifier = Modifier.size(6.dp).clip(CircleShape).background(NothingRed),
+                  )
+                } else {
+                  Icon(
+                    imageVector = Icons.Filled.Done,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                  )
+                }
               }
             } else {
               null
             },
           shape = RoundedCornerShape(cornerRadius),
-          border = null,
+          border =
+            if (isNothing) {
+              BorderStroke(1.dp, if (isSelected) tokens.textPrimary else tokens.border)
+            } else {
+              null
+            },
           modifier =
             Modifier.padding(horizontal = 4.dp)
               .animateContentSize(

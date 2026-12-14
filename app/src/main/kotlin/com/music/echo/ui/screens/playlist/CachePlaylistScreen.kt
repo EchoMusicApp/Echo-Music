@@ -1,7 +1,9 @@
 package echo.music.iad1tya.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachReversed
 import androidx.compose.ui.util.fastSumBy
 import androidx.core.net.toUri
@@ -96,6 +99,9 @@ import echo.music.iad1tya.ui.component.SortHeader
 import echo.music.iad1tya.ui.menu.CachePlaylistMenu
 import echo.music.iad1tya.ui.menu.SelectionSongMenu
 import echo.music.iad1tya.ui.menu.SongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.makeTimeString
@@ -454,6 +460,9 @@ private fun CachePlaylistHeader(
   val playerConnection = LocalPlayerConnection.current ?: return
   val cacheLength = remember(songs) { songs.fastSumBy { it.song.duration ?: 0 } }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  val coverShape = RoundedCornerShape(if (isNothing) 22.dp else 8.dp)
   Column(
     modifier = modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -468,7 +477,10 @@ private fun CachePlaylistHeader(
               if (LocalConfiguration.current.screenWidthDp > 600) Modifier.size(300.dp)
               else Modifier.fillMaxWidth().padding(horizontal = 48.dp).aspectRatio(1f),
             )
-            .clip(RoundedCornerShape(8.dp)),
+            .clip(coverShape)
+            .then(
+              if (isNothing) Modifier.border(1.dp, nothingTokens.border, coverShape) else Modifier,
+            ),
       ) {
         AsyncImage(
           model = songs.firstOrNull()?.thumbnailUrl,
@@ -487,32 +499,37 @@ private fun CachePlaylistHeader(
       Icon(
         painter = painterResource(R.drawable.cached),
         contentDescription = null,
-        modifier = Modifier.size(28.dp),
-        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(if (isNothing) 24.dp else 28.dp),
+        tint = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
       )
       Spacer(Modifier.width(8.dp))
       Text(
-        text = stringResource(R.string.cached_playlist),
-        style = MaterialTheme.typography.headlineMedium,
+        text =
+          if (isNothing) stringResource(R.string.cached_playlist).uppercase()
+          else stringResource(R.string.cached_playlist),
+        style =
+          if (isNothing) NothingTextStyles.screenTitle.copy(fontSize = 24.sp)
+          else MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
       )
     }
 
     Spacer(Modifier.height(8.dp))
 
+    val cacheStats = buildString {
+      append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
+      if (cacheLength > 0) {
+        append(" • ")
+        append(makeTimeString(cacheLength * 1000L))
+      }
+    }
     Text(
-      text =
-        buildString {
-          append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
-          if (cacheLength > 0) {
-            append(" • ")
-            append(makeTimeString(cacheLength * 1000L))
-          }
-        },
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      text = if (isNothing) cacheStats.uppercase() else cacheStats,
+      style = if (isNothing) NothingTextStyles.monoIndex else MaterialTheme.typography.bodyMedium,
+      color =
+        if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     Spacer(Modifier.height(24.dp))
@@ -535,8 +552,10 @@ private fun CachePlaylistHeader(
         shape = androidx.compose.foundation.shape.CircleShape,
         colors =
           androidx.compose.material3.ButtonDefaults.textButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor =
+              if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+            contentColor =
+              if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
           ),
       ) {
         Icon(
@@ -546,8 +565,11 @@ private fun CachePlaylistHeader(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-          text = stringResource(R.string.play),
-          style = MaterialTheme.typography.labelLarge,
+          text =
+            if (isNothing) stringResource(R.string.play).uppercase()
+            else stringResource(R.string.play),
+          style =
+            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
         )
       }
@@ -563,10 +585,14 @@ private fun CachePlaylistHeader(
         },
         modifier = Modifier.weight(1f).height(48.dp),
         shape = androidx.compose.foundation.shape.CircleShape,
+        border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         colors =
           androidx.compose.material3.ButtonDefaults.textButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            containerColor =
+              if (isNothing) nothingTokens.surface2 else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           ),
       ) {
         Icon(
@@ -576,8 +602,11 @@ private fun CachePlaylistHeader(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-          text = stringResource(R.string.shuffle),
-          style = MaterialTheme.typography.labelLarge,
+          text =
+            if (isNothing) stringResource(R.string.shuffle).uppercase()
+            else stringResource(R.string.shuffle),
+          style =
+            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -610,7 +639,8 @@ private fun CachePlaylistHeader(
           }
         },
         shape = androidx.compose.foundation.shape.CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isNothing) nothingTokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
         modifier = Modifier.size(48.dp),
       ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -618,7 +648,9 @@ private fun CachePlaylistHeader(
             painter = painterResource(R.drawable.more_vert),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }

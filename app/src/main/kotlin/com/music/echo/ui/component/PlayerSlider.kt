@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,6 +29,40 @@ fun PlayerSliderTrack(
   colors: SliderColors = SliderDefaults.colors(),
   trackHeight: Dp = 10.dp,
 ) {
+  if (androidx.compose.material3.MaterialTheme.isNothingTheme) {
+    val tokens = androidx.compose.material3.MaterialTheme.nothing
+    val valueRange = sliderState.valueRange
+    val fraction =
+      calcFraction(
+        valueRange.start,
+        valueRange.endInclusive,
+        sliderState.value.coerceIn(valueRange.start, valueRange.endInclusive),
+      )
+    Canvas(modifier.fillMaxWidth().height(trackHeight.coerceAtLeast(14.dp))) {
+      val cy = size.height / 2f
+      val pad = 4.dp.toPx()
+      val span = (size.width - pad * 2f).coerceAtLeast(1f)
+      val tipX = pad + span * fraction
+      val dots = 34
+      for (i in 0 until dots) {
+        val f = i.toFloat() / (dots - 1).toFloat()
+        val x = pad + span * f
+        val elapsed = f <= fraction
+        drawCircle(
+          color = if (elapsed) tokens.textPrimary else tokens.textMuted.copy(alpha = 0.5f),
+          radius = if (elapsed) 1.8.dp.toPx() else 1.4.dp.toPx(),
+          center = Offset(x, cy),
+        )
+      }
+      drawCircle(
+        color = NothingRed,
+        radius = 5.dp.toPx(),
+        center = Offset(tipX, cy),
+      )
+    }
+    return
+  }
+
   val inactiveTrackColor = colors.inactiveTrackColor
   val activeTrackColor = colors.activeTrackColor
   val inactiveTickColor = colors.inactiveTickColor

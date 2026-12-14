@@ -118,3 +118,16 @@ Full-screen tap/swipe vertical story (`WrappedScreen`) with indigo-cyan brand an
 ### Automatic download limit
 
 The Player Settings group places **Automatic download limit** directly beneath **Auto download on like** as a plain grouped-list row. Tapping it opens the existing `EnumDialog` pattern with 10, 25, 50, 100, and Unlimited choices. Keep the row typography and spacing consistent with neighbouring settings items; do not introduce a slider or a new card.
+
+---
+
+## Nothing OS Theme (Nothing Design Language)
+
+When enabled via **Settings → Appearance → Theme** (`Nothing` OLED Dark or `Nothing Light`), Echo Music switches to a stark monochrome hardware-inspired theme layer driven by `MaterialTheme.isNothingTheme` and `MaterialTheme.nothing` (`NothingTokens.kt`):
+
+* **Color Hierarchy:**
+  * Dark mode primary: `#000000` canvas, `#111111` surface-1 bento cards, `#1C1C1E` surface-2 elevated pills/controls, `#2A2A2D` `1.dp` hairline borders, `#FFFFFF` primary ink, `#8E8E93` secondary metadata, `#48484A` muted/disabled.
+  * Light mode option: `#F4F4F4` matte off-white canvas, `#FFFFFF` surface-1, `#E8E8EA` surface-2, `#D4D4D8` `1.dp` hairline borders, `#000000` primary ink.
+  * Signature accent (`NothingRed` `#D71921`): used strictly for active navigation dot indicators, play/pause ring highlights, seekbar progress tips, switches, live dot badges, active queue indicators, and liked-heart accents. Album art remains the sole rich color element; Liquid Glass, full-screen rainbow blur, and dynamic album color extraction are disabled.
+* **Typography (`NothingFonts` / `NothingTextStyles`):** `DotGothic16` uppercase (`0.06em`–`0.1em` tracking) for display titles and section headers, `Inter` for track titles and body text, and `JetBrains Mono` with `tnum` tabular figures for durations, codec badges, and zero-padded track indices (`01`, `02`, `03`).
+* **Geometry & Components (`NothingComponents.kt`):** Full pills (`CircleShape`), circular transport buttons, `20–24.dp` flat bordered cards with `0.dp` shadow/elevation, `NothingDottedDivider` (`· · · · ·`), `NothingDottedSeekbar` (solid elapsed line, Nothing Red thumb, dotted remaining track for seekbar and volume controls), `NothingDotEqualizer`, `NothingArtworkFrame` (crop marks + `1.dp` border), `NothingSwitch` / `EchoSwitch`, floating pill nav bars, and `NothingCircularProgressArtwork` circular mini-player progress ring with red progress dot.

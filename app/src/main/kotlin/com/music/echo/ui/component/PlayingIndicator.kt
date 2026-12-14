@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.ThumbnailCornerRadius
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,6 +41,19 @@ fun PlayingIndicator(
   barWidth: Dp = 4.dp,
   cornerRadius: Dp = ThumbnailCornerRadius,
 ) {
+  if (androidx.compose.material3.MaterialTheme.isNothingTheme) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+      NothingDotEqualizer(
+        isPlaying = true,
+        columns = bars.coerceIn(3, 4),
+        rows = 4,
+        activeColor = color,
+        peakColor = NothingRed,
+      )
+    }
+    return
+  }
+
   val animatables = remember { List(bars) { Animatable(0.1f) } }
 
   LaunchedEffect(Unit) {
@@ -89,10 +105,18 @@ fun PlayingIndicatorBox(
       modifier = modifier,
     ) {
       if (playWhenReady) {
-        PlayingIndicator(
-          color = color,
-          modifier = Modifier.height(24.dp),
-        )
+        if (androidx.compose.material3.MaterialTheme.isNothingTheme) {
+          NothingDotEqualizer(
+            isPlaying = true,
+            activeColor = androidx.compose.material3.MaterialTheme.nothing.textPrimary,
+            peakColor = NothingRed,
+          )
+        } else {
+          PlayingIndicator(
+            color = color,
+            modifier = Modifier.height(24.dp),
+          )
+        }
       } else {
         Icon(
           painter = painterResource(R.drawable.play),
