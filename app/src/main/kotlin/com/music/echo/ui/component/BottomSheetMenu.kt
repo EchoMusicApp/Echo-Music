@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 val LocalMenuState = compositionLocalOf { MenuState() }
 
@@ -120,6 +122,13 @@ fun BottomSheetMenu(
   val focusManager = LocalFocusManager.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  val resolvedBackground = if (isNothing) tokens.surface1 else background
+  val sheetShape =
+    if (isNothing) RoundedCornerShape(topStart = tokens.sheetRadius, topEnd = tokens.sheetRadius)
+    else BottomSheetDefaults.ExpandedShape
+
   AnimatedBottomSheet(
     isVisible = state.isVisible,
     onDismissRequest = {
@@ -127,15 +136,19 @@ fun BottomSheetMenu(
       state.isVisible = false
     },
     sheetState = sheetState,
-    containerColor = background,
-    contentColor = MaterialTheme.colorScheme.onSurface,
+    shape = sheetShape,
+    containerColor = resolvedBackground,
+    contentColor = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
     dragHandle = {
       Box(
         modifier =
           Modifier.padding(vertical = 12.dp)
             .size(width = 40.dp, height = 4.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+            .background(
+              if (isNothing) tokens.textMuted
+              else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            ),
       )
     },
     modifier = modifier.fillMaxHeight(),

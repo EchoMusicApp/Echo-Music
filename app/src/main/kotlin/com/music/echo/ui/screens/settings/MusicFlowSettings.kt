@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -32,6 +31,7 @@ import echo.music.iad1tya.constants.MusicFlowCellularPrefetchKey
 import echo.music.iad1tya.constants.MusicFlowEnabledKey
 import echo.music.iad1tya.constants.MusicFlowHideRecentKey
 import echo.music.iad1tya.constants.MusicFlowLyricsKey
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -60,7 +60,7 @@ fun MusicFlowSettings(
       icon = painterResource(icon),
       title = { Text(stringResource(title)) },
       description = { Text(stringResource(description)) },
-      trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+      trailingContent = { EchoSwitch(checked = checked, onCheckedChange = onCheckedChange) },
       onClick = { onCheckedChange(!checked) },
     )
   }

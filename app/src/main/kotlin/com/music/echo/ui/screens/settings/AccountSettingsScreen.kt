@@ -353,7 +353,7 @@ fun AccountSettingsScreen(
                 title = { Text(stringResource(R.string.more_content)) },
                 description = { Text(stringResource(R.string.more_content_desc)) },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = useLoginForBrowse,
                     onCheckedChange = {
                       YouTube.useLoginForBrowse = it
@@ -383,7 +383,7 @@ fun AccountSettingsScreen(
                 title = { Text(stringResource(R.string.yt_sync)) },
                 description = { Text(stringResource(R.string.yt_sync_desc)) },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = ytmSync,
                     onCheckedChange = onYtmSyncChange,
                     thumbContent = {

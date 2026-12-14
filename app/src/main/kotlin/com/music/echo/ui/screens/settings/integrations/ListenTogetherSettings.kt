@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +73,7 @@ import echo.music.iad1tya.listentogether.LogEntry
 import echo.music.iad1tya.listentogether.LogLevel
 import echo.music.iad1tya.listentogether.RoomRole
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -382,7 +382,7 @@ fun ListenTogetherSettings(
               title = { Text(stringResource(R.string.listen_together_auto_approval)) },
               description = { Text(stringResource(R.string.listen_together_auto_approval_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = autoApproval,
                   onCheckedChange = { autoApproval = it },
                   enabled = roomState == null || role != RoomRole.GUEST,

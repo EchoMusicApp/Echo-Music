@@ -68,7 +68,10 @@ import echo.music.iad1tya.ui.component.AutoPlaylistButton
 import echo.music.iad1tya.ui.component.LibraryPlaylistGridItem
 import echo.music.iad1tya.ui.component.LibraryPlaylistListItem
 import echo.music.iad1tya.ui.component.LocalMenuState
+import echo.music.iad1tya.ui.component.NothingSectionHeader
 import echo.music.iad1tya.ui.component.SortHeader
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.utils.rememberEnumPreference
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.LibraryPlaylistsViewModel
@@ -258,7 +261,7 @@ fun LibraryPlaylistsScreen(
                 AutoPlaylistButton(
                   title = stringResource(R.string.liked),
                   icon = R.drawable.favorite,
-                  iconTint = Color(0xFFE57373),
+                  iconTint = if (MaterialTheme.isNothingTheme) NothingRed else Color(0xFFE57373),
                   onClick = { navController.navigate("auto_playlist/liked") },
                   modifier = itemModifier,
                 )
@@ -396,7 +399,7 @@ fun LibraryPlaylistsScreen(
                 AutoPlaylistButton(
                   title = stringResource(R.string.liked),
                   icon = R.drawable.favorite,
-                  iconTint = Color(0xFFE57373),
+                  iconTint = if (MaterialTheme.isNothingTheme) NothingRed else Color(0xFFE57373),
                   onClick = { navController.navigate("auto_playlist/liked") },
                   modifier = itemModifier,
                 )
@@ -464,12 +467,19 @@ fun LibraryPlaylistsScreen(
             span = { GridItemSpan(maxLineSpan) },
             contentType = CONTENT_TYPE_HEADER,
           ) {
-            androidx.compose.material3.Text(
-              text = "Playlists",
-              style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-            )
+            if (MaterialTheme.isNothingTheme) {
+              NothingSectionHeader(
+                title = "Playlists",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+              )
+            } else {
+              androidx.compose.material3.Text(
+                text = "Playlists",
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+              )
+            }
           }
 
           playlists.let { playlists ->

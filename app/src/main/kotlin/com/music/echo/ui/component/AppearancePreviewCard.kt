@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -153,63 +154,7 @@ fun FullPlayerPreview(
 
   val backgroundModifier =
     remember(backgroundStyle, colorScheme) {
-      when (backgroundStyle) {
-        PlayerBackgroundStyle.DEFAULT -> Modifier.background(colorScheme.surfaceContainer)
-        PlayerBackgroundStyle.GRADIENT ->
-          Modifier.background(
-            Brush.verticalGradient(
-              colors =
-                listOf(
-                  colorScheme.primaryContainer.copy(alpha = 0.5f),
-                  colorScheme.surfaceContainer,
-                ),
-            ),
-          )
-        PlayerBackgroundStyle.BLUR ->
-          Modifier.background(
-            Brush.verticalGradient(
-              colors =
-                listOf(
-                  colorScheme.primary.copy(alpha = 0.35f),
-                  colorScheme.surfaceContainerHigh,
-                ),
-            ),
-          )
-        PlayerBackgroundStyle.GLOW_ANIMATED ->
-          Modifier.background(
-            Brush.radialGradient(
-              colors =
-                listOf(
-                  colorScheme.primary.copy(alpha = 0.45f),
-                  colorScheme.surfaceContainerHigh,
-                ),
-            ),
-          )
-        PlayerBackgroundStyle.APPLE_MUSIC ->
-          Modifier.background(
-            Brush.verticalGradient(
-              colors =
-                listOf(
-                  colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                  colorScheme.surfaceContainer,
-                ),
-            ),
-          )
-        PlayerBackgroundStyle.LIVE_MESH ->
-          Modifier.background(
-            Brush.linearGradient(
-              colors =
-                listOf(
-                  colorScheme.primary.copy(alpha = 0.4f),
-                  colorScheme.tertiary.copy(alpha = 0.3f),
-                  colorScheme.surfaceContainerHigh,
-                ),
-            ),
-          )
-        PlayerBackgroundStyle.LIQUID_GLASS ->
-          Modifier.background(colorScheme.surfaceContainer.copy(alpha = 0.7f))
-            .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-      }
+      previewBackgroundModifier(backgroundStyle, colorScheme)
     }
 
   Card(
@@ -1304,7 +1249,70 @@ fun MiniPlayerBackgroundStyleModal(
   }
 }
 
-private data class PreviewWavyShape(
+/** Background used by the player previews for each player background style. */
+internal fun previewBackgroundModifier(
+  backgroundStyle: PlayerBackgroundStyle,
+  colorScheme: ColorScheme,
+): Modifier =
+  when (backgroundStyle) {
+    PlayerBackgroundStyle.DEFAULT -> Modifier.background(colorScheme.surfaceContainer)
+    PlayerBackgroundStyle.GRADIENT ->
+      Modifier.background(
+        Brush.verticalGradient(
+          colors =
+            listOf(
+              colorScheme.primaryContainer.copy(alpha = 0.5f),
+              colorScheme.surfaceContainer,
+            ),
+        ),
+      )
+    PlayerBackgroundStyle.BLUR ->
+      Modifier.background(
+        Brush.verticalGradient(
+          colors =
+            listOf(
+              colorScheme.primary.copy(alpha = 0.35f),
+              colorScheme.surfaceContainerHigh,
+            ),
+        ),
+      )
+    PlayerBackgroundStyle.GLOW_ANIMATED ->
+      Modifier.background(
+        Brush.radialGradient(
+          colors =
+            listOf(
+              colorScheme.primary.copy(alpha = 0.45f),
+              colorScheme.surfaceContainerHigh,
+            ),
+        ),
+      )
+    PlayerBackgroundStyle.APPLE_MUSIC ->
+      Modifier.background(
+        Brush.verticalGradient(
+          colors =
+            listOf(
+              colorScheme.secondaryContainer.copy(alpha = 0.6f),
+              colorScheme.surfaceContainer,
+            ),
+        ),
+      )
+    PlayerBackgroundStyle.LIVE_MESH ->
+      Modifier.background(
+        Brush.linearGradient(
+          colors =
+            listOf(
+              colorScheme.primary.copy(alpha = 0.4f),
+              colorScheme.tertiary.copy(alpha = 0.3f),
+              colorScheme.surfaceContainerHigh,
+            ),
+        ),
+      )
+    PlayerBackgroundStyle.LIQUID_GLASS ->
+      Modifier.background(colorScheme.surfaceContainer.copy(alpha = 0.7f))
+        .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+  }
+
+internal data class PreviewWavyShape(
   val sides: Int = 9,
   val indent: Float = 0.16f,
   val rotationDegrees: Float = 0f,

@@ -18,7 +18,7 @@ enum class CrossmixStyle(
   val subtitle: String,
   val category: StyleUse,
 ) {
-  AUTO("Auto (Smart)", "Adapts to track energy & tempo", StyleUse.Everyday),
+  AUTO("Auto (Smart)", "Beat-matched DJ mix, chosen from both songs' beats, phrases and voices", StyleUse.Everyday),
   SMOOTH_BLEND("Smooth Blend", "Equal-power vocal-safe crossfade", StyleUse.Everyday),
   BASS_SWAP("Bass Swap", "Swaps low-end cleanly on the drop", StyleUse.Everyday),
   ECHO_FADE("Echo Fade", "Soft delay tail on the outgoing track", StyleUse.Fall),

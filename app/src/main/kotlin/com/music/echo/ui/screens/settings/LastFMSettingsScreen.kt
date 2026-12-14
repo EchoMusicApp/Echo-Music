@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +61,7 @@ import echo.music.iad1tya.constants.ScrobbleDelayPercentKey
 import echo.music.iad1tya.constants.ScrobbleDelaySecondsKey
 import echo.music.iad1tya.constants.ScrobbleMinSongDurationKey
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -351,7 +351,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.enable_scrobbling)) },
               description = { Text(stringResource(R.string.enable_scrobbling_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = lastfmScrobbling,
                   onCheckedChange = onlastfmScrobblingChange,
                   enabled = isLoggedIn,
@@ -374,7 +374,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.lastfm_now_playing)) },
               description = { Text(stringResource(R.string.lastfm_now_playing_desc)) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = useNowPlaying,
                   onCheckedChange = onUseNowPlayingChange,
                   enabled = isLoggedIn && lastfmScrobbling,
@@ -397,7 +397,7 @@ fun LastFMSettingsScreen(navController: NavController) {
               title = { Text(stringResource(R.string.last_fm_send_likes)) },
               description = { stringResource(R.string.last_fm_send_likes_description) },
               trailingContent = {
-                Switch(
+                EchoSwitch(
                   checked = useSendLikes,
                   onCheckedChange = onUseSendLikes,
                   enabled = isLoggedIn,
