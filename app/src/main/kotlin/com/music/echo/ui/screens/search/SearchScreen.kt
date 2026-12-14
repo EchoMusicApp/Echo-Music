@@ -331,7 +331,18 @@ fun SearchScreen(
     }
   }
 
-  BackHandler(enabled = searchActive) {
+  // Opened from the search pill: show the keyboard straight away, only the first time.
+  var autoFocused by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    if (!autoFocused) {
+      autoFocused = true
+      searchActive = true
+      delay(200)
+      runCatching { focusRequester.requestFocus() }
+    }
+  }
+
+  BackHandler(enabled = searchActive && query.text.isNotEmpty()) {
     searchActive = false
     query = TextFieldValue("")
     focusManager.clearFocus()
@@ -447,10 +458,12 @@ fun SearchScreen(
             IconButton(
               onClick = {
                 if (searchActive) {
-                  searchActive = false
-                  query = TextFieldValue("")
                   focusManager.clearFocus()
                   keyboardController?.hide()
+                  if (!navController.navigateUp()) {
+                    searchActive = false
+                    query = TextFieldValue("")
+                  }
                 } else {
                   searchActive = true
                   focusRequester.requestFocus()
