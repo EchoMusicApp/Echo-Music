@@ -125,4 +125,44 @@ class CustomEqualizerAudioProcessorTest {
     processor.flush()
     assertFalse(processor.isEnded)
   }
+
+  /** The sink drains and flushes its processors at every new song: nothing may be added or lost. */
+  @Test
+  fun aRestartInTheMiddleOfTheSoundLeavesNoGap() {
+    for (withEq in listOf(false, true)) {
+      processor = CustomEqualizerAudioProcessor()
+      if (withEq) processor.applyProfile(ParametricEQ(preamp = -3.0, bands = emptyList()))
+      start(48_000, 2)
+      val input = ShortArray(48_000) { (8_000 * sin(2 * PI * 220 * (it / 2) / 48_000)).toInt().toShort() }
+      val out = ArrayList<Short>()
+      fun take() {
+        val o = processor.getOutput()
+        while (o.remaining() >= 2) out += o.getShort()
+      }
+      var i = 0
+      while (i < input.size) {
+        if (i == 20_480) {
+          processor.queueEndOfStream()
+          take()
+          while (!processor.isEnded) {
+            processor.queueInput(ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()))
+            take()
+          }
+          processor.flush()
+        }
+        val n = minOf(2_048, input.size - i)
+        val buf = ByteBuffer.allocateDirect(n * 2).order(ByteOrder.nativeOrder())
+        for (k in 0 until n) buf.putShort(input[i + k])
+        buf.flip()
+        processor.queueInput(buf)
+        take()
+        i += n
+      }
+      val lag = 240 * 2
+      val gain = if (withEq) Math.pow(10.0, -3.0 / 20) else 1.0
+      for (k in lag until out.size) {
+        assertEquals("eq $withEq, sample $k", input[k - lag] * gain, out[k].toDouble(), 2.0)
+      }
+    }
+  }
 }
