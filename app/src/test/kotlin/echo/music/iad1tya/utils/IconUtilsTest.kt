@@ -1,0 +1,73 @@
+package echo.music.iad1tya.utils
+
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
+class IconUtilsTest {
+  @Test
+  fun appIconTypesHaveUniquePersistedValues() {
+    val values = AppIconType.entries.map { it.value }
+    assertEquals(values.size, values.toSet().size)
+    assertEquals(20, AppIconType.GTA_6.value)
+  }
+
+  @Test
+  fun setIconEnablesOnlySelectedAliasIncludingGta6() {
+    val context = RuntimeEnvironment.getApplication()
+    val pm = context.packageManager
+
+    val aliases =
+      listOf(
+        "echo.music.iad1tya.MainActivityAlias",
+        "echo.music.iad1tya.MainActivityLegacy",
+        "echo.music.iad1tya.MainActivityStatic",
+        "echo.music.iad1tya.MainActivityCat",
+        "echo.music.iad1tya.MainActivityCrazyBlue",
+        "echo.music.iad1tya.MainActivityPookie",
+        "echo.music.iad1tya.MainActivitySky",
+        "echo.music.iad1tya.MainActivityEchoCat",
+        "echo.music.iad1tya.MainActivityBillieEilish",
+        "echo.music.iad1tya.MainActivitySabrina",
+        "echo.music.iad1tya.MainActivitySabrina2",
+        "echo.music.iad1tya.MainActivityCraft",
+        "echo.music.iad1tya.MainActivitySadie",
+        "echo.music.iad1tya.MainActivityNeonGlass",
+        "echo.music.iad1tya.MainActivityMillie",
+        "echo.music.iad1tya.MainActivityGta6",
+      )
+
+    IconUtils.setIcon(context, AppIconType.GTA_6)
+
+    val gta6Component = ComponentName(context, "echo.music.iad1tya.MainActivityGta6")
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      pm.getComponentEnabledSetting(gta6Component),
+    )
+    aliases
+      .filter { it != "echo.music.iad1tya.MainActivityGta6" }
+      .forEach { other ->
+        assertEquals(
+          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+          pm.getComponentEnabledSetting(ComponentName(context, other)),
+        )
+      }
+
+    IconUtils.setIcon(context, AppIconType.DEFAULT)
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      pm.getComponentEnabledSetting(ComponentName(context, "echo.music.iad1tya.MainActivityAlias")),
+    )
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      pm.getComponentEnabledSetting(gta6Component),
+    )
+  }
+}
