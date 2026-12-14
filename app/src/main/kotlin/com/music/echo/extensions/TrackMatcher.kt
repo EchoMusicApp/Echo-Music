@@ -119,10 +119,10 @@ object TrackMatcher {
     durationMs: Long?,
   ): T? {
     if (candidates.isEmpty()) return null
+    val wantQualifiers = tokenize(title).filter { it in QUALIFIER_TOKENS }.toSet()
     val wantClean = cleanTitleForSearch(title)
     val wantTokens = tokenize(wantClean)
     if (wantTokens.isEmpty()) return null
-    val wantQualifiers = wantTokens.filter { it in QUALIFIER_TOKENS }.toSet()
     val wantBase = wantTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
     if (wantBase.isEmpty()) return null
     val wantCoreBase = coreTitleTokens(wantClean).ifEmpty { wantBase }
@@ -132,14 +132,16 @@ object TrackMatcher {
     var bestScore = Int.MIN_VALUE
     for (candidate in candidates) {
       if (candidate.title.isBlank()) continue
+      val gotQualifiers = tokenize(candidate.title).filter { it in QUALIFIER_TOKENS }.toSet()
       val gotClean = cleanTitleForSearch(candidate.title)
       val gotTokens = tokenize(gotClean)
       if (gotTokens.isEmpty()) continue
-      val gotQualifiers = gotTokens.filter { it in QUALIFIER_TOKENS }.toSet()
       val gotBase = gotTokens.filterNot { it in QUALIFIER_TOKENS || it in CREDIT_TOKENS }
       if (gotBase.isEmpty()) continue
       val gotCoreBase = coreTitleTokens(gotClean).ifEmpty { gotBase }
-      if (!wantCoreBase.all { core -> gotCoreBase.any { tokensMatch(core, it) } }) continue
+      if (gotBase != wantBase && !wantCoreBase.all { core -> gotCoreBase.any { tokensMatch(core, it) } }) {
+        continue
+      }
       if (!coversAllTokens(gotBase, wantBase)) continue
       if (!wantQualifiers.all { wanted -> gotQualifiers.any { tokensMatch(it, wanted) } }) {
         continue

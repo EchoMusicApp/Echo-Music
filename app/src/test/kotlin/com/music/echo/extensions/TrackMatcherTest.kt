@@ -139,6 +139,38 @@ class TrackMatcherTest {
         196_000L,
       ),
     )
+
+    assertEquals(
+      "calling-paren",
+      TrackMatcher.selectBestMatch(
+        listOf(
+          TrackMatcher.MatchCandidate(
+            "annihilate",
+            "Annihilate (Spider-Man: Across the Spider-Verse)",
+            "Metro Boomin, Swae Lee",
+            231,
+          ),
+          TrackMatcher.MatchCandidate(
+            "calling-paren",
+            "Calling (Spider-Man: Across the Spider-Verse)",
+            "Metro Boomin, Swae Lee, NAV",
+            219,
+          ),
+        ),
+        "Calling - Spider-Man: Across the Spider-Verse",
+        "Metro Boomin, Swae Lee, NAV",
+        220_000L,
+      ),
+    )
+
+    assertNull(
+      TrackMatcher.selectBestMatch(
+        listOf(TrackMatcher.MatchCandidate("plain", "Follow You", "Nozi", 180)),
+        "Follow You (feat. Guest - Remix)",
+        "Nozi",
+        180_000L,
+      ),
+    )
   }
 
   @Test
