@@ -1,296 +1,312 @@
+/*
+ * YumaPlayer (2026) | Modified work by MuwMix
+ * Mochy-Music (2026) | Original work by © Mochy
+ * GPL-3.0 License | Contributors: see git history
+ *
+ * Ported to Echo Music (echo.music.dsp.audio).
+ */
+
 package echo.music.dsp.audio
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
-import echo.music.dsp.core.BiquadFilter
-import echo.music.dsp.core.NativeDspBridge
-import echo.music.dsp.core.models.FilterType
 import echo.music.dsp.core.models.ParametricEQ
-import echo.music.dsp.core.models.ParametricEQBand
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.pow
-import timber.log.Timber
 
+/**
+ * The parametric EQ: biquads in double precision, a new design cross-faded in over 30 ms (no click
+ * on a preset change) and a peak limiter after it (a boost never clips).
+ */
 @UnstableApi
-@SuppressWarnings("Deprecated")
 class CustomEqualizerAudioProcessor : AudioProcessor {
 
-  private var sampleRate = 0
-  private var channelCount = 0
-  private var encoding = C.ENCODING_INVALID
-  private var isActive = false
-  private var equalizerEnabled = false
+    private var pendingFormat = AudioProcessor.AudioFormat.NOT_SET
+    private var sampleRate = 0
+    private var channels = 0
 
-  private var inputBuffer: ByteBuffer = EMPTY_BUFFER
-  private var outputBuffer: ByteBuffer = EMPTY_BUFFER
-  private var inputEnded = false
+    @Volatile private var design: ParametricEQ? = null
+    @Volatile private var designVersion = 0
+    private var builtVersion = -1
 
-  private var filters: List<BiquadFilter> = emptyList()
-  private var preampGain: Double = 1.0
-  private var pendingProfile: ParametricEQ? = null
-  private var nativeHandle: Long = 0L
+    private var bank: FilterBank? = null
+    private var fadingFrom: FilterBank? = null
+    private var fading = false
+    private var fadePos = 0
+    private var fadeLength = 0
+    private var snapNextDesign = true
 
-  companion object {
-    private const val TAG = "CustomEqualizerAudioProcessor"
-    private val EMPTY_BUFFER: ByteBuffer =
-      ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
-  }
+    private var work = DoubleArray(0)
+    private var fadeWork = DoubleArray(0)
+    private var pcm = ShortArray(0)
+    private val limiter = PeakLimiter()
 
-  @Synchronized
-  fun applyProfile(parametricEQ: ParametricEQ) {
-    if (sampleRate == 0) {
-      Timber.tag(TAG)
-        .d(
-          "Audio processor not configured yet. Storing profile as pending with ${parametricEQ.bands.size} bands",
-        )
-      pendingProfile = parametricEQ
-      return
+    private var buffer: ByteBuffer = EMPTY_BUFFER
+    private var outputBuffer: ByteBuffer = EMPTY_BUFFER
+    private var inputEnded = false
+    private var tailPending = false
+
+    fun applyProfile(parametricEQ: ParametricEQ) {
+        design = parametricEQ
+        designVersion++
     }
 
-    preampGain = 10.0.pow(parametricEQ.preamp / 20.0)
-    createFilters(parametricEQ.bands, parametricEQ.preamp)
-    equalizerEnabled = true
-    filters.forEach { it.reset() }
-
-    Timber.tag(TAG)
-      .d("Applied EQ profile with ${filters.size} bands and ${parametricEQ.preamp} dB preamp")
-  }
-
-  @Synchronized
-  fun disable() {
-    equalizerEnabled = false
-    filters = emptyList()
-    preampGain = 1.0
-    pendingProfile = null
-    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
-      NativeDspBridge.nativeEqReset(nativeHandle)
-    }
-    Timber.tag(TAG).d("Equalizer disabled")
-  }
-
-  fun isEnabled(): Boolean = equalizerEnabled
-
-  private fun createFilters(bands: List<ParametricEQBand>, preampDb: Double = 0.0) {
-    if (sampleRate == 0) {
-      Timber.tag(TAG).w("Cannot create filters: sample rate not set")
-      return
+    fun disable() {
+        design = null
+        designVersion++
     }
 
-    val activeBands = bands.filter { it.enabled && it.frequency < sampleRate / 2.0 }
-    filters =
-      activeBands.map { band ->
-        BiquadFilter(
-          sampleRate = sampleRate,
-          frequency = band.frequency,
-          gain = band.gain,
-          q = band.q,
-          filterType = band.filterType,
-        )
-      }
+    fun isEnabled(): Boolean = design != null
 
-    if (NativeDspBridge.nativeLoaded) {
-      if (nativeHandle == 0L) {
-        nativeHandle = NativeDspBridge.nativeEqCreate()
-      }
-      if (nativeHandle != 0L) {
-        val freqs = DoubleArray(activeBands.size) { activeBands[it].frequency }
-        val gains = DoubleArray(activeBands.size) { activeBands[it].gain }
-        val qs = DoubleArray(activeBands.size) { activeBands[it].q }
-        val types =
-          IntArray(activeBands.size) {
-            when (activeBands[it].filterType) {
-              FilterType.LSC -> 1
-              FilterType.HSC -> 2
-              else -> 0
+    override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..8) {
+            pendingFormat = AudioProcessor.AudioFormat.NOT_SET
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        pendingFormat = inputAudioFormat
+        return inputAudioFormat
+    }
+
+    override fun isActive(): Boolean = pendingFormat != AudioProcessor.AudioFormat.NOT_SET
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val bytes = inputBuffer.remaining()
+        if (bytes == 0) {
+            if (tailPending) drainTail()
+            return
+        }
+        if (channels == 0) {
+            inputBuffer.position(inputBuffer.limit())
+            return
+        }
+        syncDesign()
+        if (bank == null && !fading && limiter.isResting) {
+            limiter.delayPcm(inputBuffer, replaceOutputBuffer(bytes))
+            outputBuffer.flip()
+            return
+        }
+        val frames = bytes / (2 * channels)
+        val count = frames * channels
+        ensureWork(count)
+        val scale = 1.0 / 32768.0
+        inputBuffer.asShortBuffer().get(pcm, 0, count)
+        inputBuffer.position(inputBuffer.position() + count * 2)
+        for (i in 0 until count) work[i] = pcm[i] * scale
+        render(frames, replaceOutputBuffer(bytes))
+    }
+
+    private fun render(frames: Int, out: ByteBuffer) {
+        syncDesign()
+        val count = frames * channels
+        if (fading) {
+            System.arraycopy(work, 0, fadeWork, 0, count)
+            fadingFrom?.process(fadeWork, frames)
+        }
+        bank?.process(work, frames)
+        if (fading) mixFade(frames)
+        limiter.process(work, frames)
+
+        for (i in 0 until count) pcm[i] = toPcm(work[i])
+        out.asShortBuffer().put(pcm, 0, count)
+        out.position(out.position() + count * 2)
+        out.flip()
+    }
+
+    private fun drainTail() {
+        val frames = limiter.latencyFrames
+        val bytes = frames * channels * 2
+        val out = replaceOutputBuffer(bytes)
+        val count = frames * channels
+        ensureWork(count)
+        work.fill(0.0)
+        limiter.process(work, frames)
+        for (i in 0 until count) pcm[i] = toPcm(work[i])
+        out.asShortBuffer().put(pcm, 0, count)
+        out.position(out.position() + count * 2)
+        out.flip()
+        tailPending = false
+    }
+
+    private fun mixFade(frames: Int) {
+        val inv = 1.0 / fadeLength
+        var i = 0
+        for (f in 0 until frames) {
+            val t = ((fadePos + f) * inv).coerceIn(0.0, 1.0)
+            val fromGain = 1.0 - t
+            val toGain = t
+            for (c in 0 until channels) {
+                work[i] = fadeWork[i] * fromGain + work[i] * toGain
+                i++
             }
-          }
-        NativeDspBridge.nativeEqConfigure(
-          nativeHandle,
-          sampleRate,
-          preampDb,
-          freqs,
-          gains,
-          qs,
-          types,
-        )
-      }
+        }
+        fadePos += frames
+        if (fadePos >= fadeLength) {
+            fading = false
+            fadingFrom = null
+        }
     }
 
-    Timber.tag(TAG)
-      .d("Created ${filters.size} biquad filters from ${bands.size} bands (PK/LSC/HSC)")
-  }
-
-  override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-    sampleRate = inputAudioFormat.sampleRate
-    channelCount = inputAudioFormat.channelCount
-    encoding = inputAudioFormat.encoding
-
-    Timber.tag(TAG)
-      .d("Configured: sampleRate=$sampleRate, channels=$channelCount, encoding=$encoding")
-
-    pendingProfile?.let { profile ->
-      preampGain = 10.0.pow(profile.preamp / 20.0)
-      createFilters(profile.bands, profile.preamp)
-      equalizerEnabled = true
-      pendingProfile = null
-      Timber.tag(TAG)
-        .d("Applied pending profile with ${filters.size} bands and ${profile.preamp} dB preamp")
+    private fun syncDesign() {
+        if (builtVersion == designVersion) return
+        builtVersion = designVersion
+        val next = design?.let { FilterBank.build(it, sampleRate, channels) }
+        if (snapNextDesign || sampleRate <= 0) {
+            bank = next
+            fading = false
+            fadingFrom = null
+            snapNextDesign = false
+            return
+        }
+        next?.adoptState(bank)
+        fadingFrom = bank
+        bank = next
+        fading = fadingFrom != null || bank != null
+        fadePos = 0
+        fadeLength = (sampleRate * FadeSeconds).toInt().coerceAtLeast(1)
     }
 
-    if (encoding != C.ENCODING_PCM_16BIT || channelCount > 2) {
-      val exception = AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
-      throw exception
+    private fun ensureWork(count: Int) {
+        if (work.size < count) {
+            work = DoubleArray(count)
+            fadeWork = DoubleArray(count)
+            pcm = ShortArray(count)
+        }
     }
 
-    isActive = true
-    return inputAudioFormat
-  }
-
-  override fun isActive(): Boolean = isActive
-
-  override fun queueInput(inputBuffer: ByteBuffer) {
-    if (!equalizerEnabled || (filters.isEmpty() && preampGain == 1.0)) {
-      val remaining = inputBuffer.remaining()
-      if (remaining == 0) return
-
-      if (outputBuffer.capacity() < remaining) {
-        outputBuffer = ByteBuffer.allocateDirect(remaining).order(ByteOrder.nativeOrder())
-      } else {
-        outputBuffer.clear()
-      }
-      outputBuffer.put(inputBuffer)
-      outputBuffer.flip()
-      return
+    private fun replaceOutputBuffer(size: Int): ByteBuffer {
+        if (buffer.capacity() < size) {
+            buffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+        } else {
+            buffer.clear()
+        }
+        outputBuffer = buffer
+        return buffer
     }
 
-    val inputSize = inputBuffer.remaining()
-    if (inputSize == 0) {
-      return
+    override fun queueEndOfStream() {
+        if (inputEnded) return
+        inputEnded = true
+        tailPending = limiter.latencyFrames > 0
     }
 
-    if (outputBuffer === EMPTY_BUFFER || outputBuffer === inputBuffer) {
-      outputBuffer = ByteBuffer.allocateDirect(inputSize).order(ByteOrder.nativeOrder())
-    } else if (outputBuffer.capacity() < inputSize) {
-      outputBuffer = ByteBuffer.allocateDirect(inputSize).order(ByteOrder.nativeOrder())
-    } else {
-      outputBuffer.clear()
+    override fun getOutput(): ByteBuffer {
+        val out = outputBuffer
+        outputBuffer = EMPTY_BUFFER
+        return out
     }
 
-    when (encoding) {
-      C.ENCODING_PCM_16BIT -> {
-        if (
-          NativeDspBridge.nativeLoaded &&
-            nativeHandle != 0L &&
-            inputBuffer.isDirect &&
-            outputBuffer.isDirect &&
-            NativeDspBridge.nativeEqProcessPcm16(
-              nativeHandle,
-              channelCount,
-              inputBuffer,
-              inputBuffer.position(),
-              inputSize,
-              outputBuffer,
-            )
+    override fun isEnded(): Boolean = inputEnded && outputBuffer === EMPTY_BUFFER && !tailPending
+
+    @Deprecated("Deprecated in Java")
+    override fun flush() {
+        outputBuffer = EMPTY_BUFFER
+        inputEnded = false
+        tailPending = false
+        val format = pendingFormat
+        if (format != AudioProcessor.AudioFormat.NOT_SET &&
+            (format.sampleRate != sampleRate || format.channelCount != channels)
         ) {
-          inputBuffer.position(inputBuffer.limit())
-          outputBuffer.position(0)
-          outputBuffer.limit(inputSize)
-          return
+            sampleRate = format.sampleRate
+            channels = format.channelCount
+            bank = null
+            builtVersion = -1
+            limiter.configure(sampleRate, channels)
         }
-        processAudioBuffer16Bit(inputBuffer, outputBuffer)
-      }
-      else -> {
-        outputBuffer.put(inputBuffer)
-      }
+        bank?.reset()
+        limiter.reset()
+        fading = false
+        fadingFrom = null
+        if (bank == null) snapNextDesign = true
     }
 
-    outputBuffer.flip()
-  }
-
-  private fun processAudioBuffer16Bit(input: ByteBuffer, output: ByteBuffer) {
-    val sampleCount = input.remaining() / 2
-
-    repeat(sampleCount / channelCount) {
-      when (channelCount) {
-        1 -> {
-          val sample = input.getShort().toDouble() / 32768.0
-          var processed = sample
-
-          for (filter in filters) {
-            processed = filter.processSample(processed)
-          }
-
-          processed *= preampGain
-
-          val outputSample = (processed * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort()
-          output.putShort(outputSample)
-        }
-        2 -> {
-          val leftSample = input.getShort().toDouble() / 32768.0
-          val rightSample = input.getShort().toDouble() / 32768.0
-
-          var processedLeft = leftSample
-          var processedRight = rightSample
-
-          for (filter in filters) {
-            val (left, right) = filter.processStereo(processedLeft, processedRight)
-            processedLeft = left
-            processedRight = right
-          }
-
-          processedLeft *= preampGain
-          processedRight *= preampGain
-
-          val outputLeft = (processedLeft * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort()
-          val outputRight = (processedRight * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort()
-
-          output.putShort(outputLeft)
-          output.putShort(outputRight)
-        }
-        else -> {
-          repeat(channelCount) { output.putShort(input.getShort()) }
-        }
-      }
+    override fun reset() {
+        flush()
+        pendingFormat = AudioProcessor.AudioFormat.NOT_SET
+        sampleRate = 0
+        channels = 0
+        bank = null
+        builtVersion = -1
+        snapNextDesign = true
     }
-  }
 
-  override fun getOutput(): ByteBuffer {
-    val buffer = outputBuffer
-    outputBuffer = EMPTY_BUFFER
-    return buffer
-  }
+    private class FilterBank(
+        private val count: Int,
+        private val channels: Int,
+        private val coefficients: DoubleArray,
+        private val gain: Double,
+    ) {
+        private val state = DoubleArray(count * channels * 4)
 
-  override fun isEnded(): Boolean {
-    return inputEnded && outputBuffer.remaining() == 0
-  }
+        fun process(buffer: DoubleArray, frames: Int) {
+            for (k in 0 until count) {
+                val o = k * Biquad.Stride
+                val b0 = coefficients[o]
+                val b1 = coefficients[o + 1]
+                val b2 = coefficients[o + 2]
+                val a1 = coefficients[o + 3]
+                val a2 = coefficients[o + 4]
+                for (c in 0 until channels) {
+                    val s = (k * channels + c) * 4
+                    var x1 = state[s]
+                    var x2 = state[s + 1]
+                    var y1 = state[s + 2]
+                    var y2 = state[s + 3]
+                    var i = c
+                    for (f in 0 until frames) {
+                        val x = buffer[i]
+                        val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+                        x2 = x1
+                        x1 = x
+                        y2 = y1
+                        y1 = y
+                        buffer[i] = y
+                        i += channels
+                    }
+                    state[s] = x1
+                    state[s + 1] = x2
+                    state[s + 2] = y1
+                    state[s + 3] = y2
+                }
+            }
+            if (gain != 1.0) {
+                for (i in 0 until frames * channels) buffer[i] *= gain
+            }
+        }
 
-  @Deprecated("Deprecated in Java")
-  override fun flush() {
-    outputBuffer = EMPTY_BUFFER
-    inputEnded = false
-    filters.forEach { it.reset() }
-    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
-      NativeDspBridge.nativeEqReset(nativeHandle)
+        fun adoptState(previous: FilterBank?) {
+            if (previous == null || previous.channels != channels) return
+            val shared = minOf(count, previous.count) * channels * 4
+            System.arraycopy(previous.state, 0, state, 0, shared)
+        }
+
+        fun reset() = state.fill(0.0)
+
+        companion object {
+            fun build(eq: ParametricEQ, sampleRate: Int, channels: Int): FilterBank? {
+                if (sampleRate <= 0 || channels <= 0) return null
+                val bands = eq.bands.filter { Biquad.isAudible(it) && it.frequency < sampleRate / 2.0 }
+                val gain = 10.0.pow(eq.preamp / 20.0)
+                if (bands.isEmpty() && gain == 1.0) return null
+                val coefficients = DoubleArray(bands.size * Biquad.Stride)
+                bands.forEachIndexed { index, band ->
+                    Biquad.coefficients(band, sampleRate, coefficients, index * Biquad.Stride)
+                }
+                return FilterBank(bands.size, channels, coefficients, gain)
+            }
+        }
     }
-  }
 
-  override fun reset() {
-    @Suppress("DEPRECATION") flush()
-    inputBuffer = EMPTY_BUFFER
-    sampleRate = 0
-    channelCount = 0
-    encoding = C.ENCODING_INVALID
-    isActive = false
-    filters.forEach { it.reset() }
-    if (nativeHandle != 0L && NativeDspBridge.nativeLoaded) {
-      NativeDspBridge.nativeEqDestroy(nativeHandle)
-      nativeHandle = 0L
+    companion object {
+        private const val FadeSeconds = 0.03
+        private val EMPTY_BUFFER: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
     }
-  }
-
-  override fun queueEndOfStream() {
-    inputEnded = true
-  }
 }
+
+internal fun toPcm(sample: Double): Short =
+    Math.round(sample * 32768.0).coerceIn(-32768L, 32767L).toShort()
+
+internal fun toPcm(sample: Float): Short =
+    Math.round(sample * 32768f).coerceIn(-32768, 32767).toShort()
+

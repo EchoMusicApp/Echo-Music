@@ -529,6 +529,10 @@ fun NavGraphBuilder.navigationBuilder(
     )
   }
 
+  composable("settings/player/transitions") {
+    echo.music.iad1tya.ui.screens.settings.TransitionsSettings(navController, scrollBehavior)
+  }
+
   composable(
     route =
       "settings/storage?autoOpenExportPicker={autoOpenExportPicker}&highlightKey={highlightKey}",

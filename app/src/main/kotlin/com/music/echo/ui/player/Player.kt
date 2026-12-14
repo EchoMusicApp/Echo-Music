@@ -99,6 +99,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -343,7 +344,7 @@ fun BottomSheetPlayer(
     if (isLanRemote) (lanRemoteMediaMetadata ?: localMediaMetadata) else localMediaMetadata
   val isEpisode =
     mediaMetadata?.let { metadata ->
-      val durationMs = maxOf(playerConnection.player.duration, metadata.duration * 1000L)
+      val durationMs = maxOf(playerConnection.displayDuration, metadata.duration * 1000L)
       PodcastProgress.get(metadata.id) != null ||
         PodcastProgress.isEpisode(metadata, durationMs) ||
         metadata.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE ||
@@ -397,6 +398,8 @@ fun BottomSheetPlayer(
   val isPlaying by playerConnection.isPlaying.collectAsState()
   val isCrossfading by playerConnection.isCrossfading.collectAsState()
   val isAutomixing by playerConnection.isAutomixing.collectAsState()
+  val mixOn by playerConnection.service.mixOn.collectAsState()
+  val mixStatus by playerConnection.service.mixStatus.collectAsState()
   val automixDebug by playerConnection.automixDebugInfo.collectAsState()
   val automixDebugOverlayEnabled by
     rememberPreference(echo.music.iad1tya.constants.AutomixDebugOverlayKey, false)
@@ -597,6 +600,7 @@ fun BottomSheetPlayer(
 
   val automixDebugOverlay: @Composable () -> Unit = {
     if (automixDebugOverlayEnabled) {
+      val analysis by playerConnection.analysisProgress.collectAsState()
       automixDebug?.let { dbg ->
         val mono =
           MaterialTheme.typography.labelSmall.copy(
@@ -611,6 +615,20 @@ fun BottomSheetPlayer(
               .padding(6.dp),
         ) {
           Text("AUTOMIX  ${dbg.status}", style = mono, color = Color.White)
+          dbg.lastVerdict?.let { verdict ->
+            // How the last transition went: green beat match, amber smooth, red fallback.
+            val verdictColor =
+              when (dbg.lastVerdictLevel) {
+                echo.music.iad1tya.playback.MusicService.AutomixDebugInfo.VERDICT_BEAT_MATCH -> Color(0xFF69F0AE)
+                echo.music.iad1tya.playback.MusicService.AutomixDebugInfo.VERDICT_FALLBACK -> Color(0xFFFF5252)
+                else -> Color(0xFFFFD740)
+              }
+            Text(
+              "last: $verdict",
+              style = mono.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+              color = verdictColor,
+            )
+          }
           Text(
             "out: ${dbg.outBpm?.let { "%.1f bpm".format(it) } ?: "—"}" +
               (dbg.outConfidence?.let { "  conf %.2f".format(it) } ?: "") +
@@ -631,7 +649,16 @@ fun BottomSheetPlayer(
             Text(
               "mix @ ${makeTimeString(dbg.triggerTimeMs)} (in ${remainingS}s)" +
                 (dbg.incomingStartMs?.let { "  from ${makeTimeString(it)}" } ?: "") +
-                (dbg.tempoRatio?.let { "  ×%.3f".format(it) } ?: ""),
+                (dbg.tempoRatio?.let { "  ×%.3f".format(it) } ?: "") +
+                (dbg.phaseErrorMs?.let { "  phase ${it}ms" } ?: ""),
+              style = mono,
+              color = Color.White.copy(alpha = 0.85f),
+            )
+          }
+          if (analysis.total > 0) {
+            Text(
+              "analysis ${analysis.ready}/${analysis.total}" +
+                if (analysis.complete) " (ready)" else "",
               style = mono,
               color = Color.White.copy(alpha = 0.85f),
             )
@@ -859,7 +886,7 @@ fun BottomSheetPlayer(
     try {
       val playerDurationSec =
         try {
-          playerConnection.player.duration.takeIf { it > 0 }?.div(1000L)
+          playerConnection.displayDuration.takeIf { it > 0 }?.div(1000L)
         } catch (e: Exception) {
           null
         }
@@ -1014,7 +1041,7 @@ fun BottomSheetPlayer(
       while (isActive) {
         sleepTimerTimeLeft =
           if (playerConnection.service.sleepTimer.pauseWhenSongEnd) {
-            playerConnection.player.duration - playerConnection.player.currentPosition
+            playerConnection.displayDuration - playerConnection.displayPosition
           } else {
             playerConnection.service.sleepTimer.triggerTime - System.currentTimeMillis()
           }
@@ -1115,41 +1142,24 @@ fun BottomSheetPlayer(
     }
   }
 
-  // The polling loop below only restarts on play/pause, so it must read the latest metadata
-  // rather than the value captured when playback started: while skipping songs during playback,
-  // every song otherwise got the first song's length, and seeking past the real end skipped ahead.
-  val latestMediaMetadata by rememberUpdatedState(mediaMetadata)
-
-  // Only trust a metadata duration that belongs to the track actually playing.
-  fun currentTrackMetadataDuration(): Int? =
-    latestMediaMetadata
-      ?.takeIf { it.id == playerConnection.player.currentMediaItem?.mediaId }
-      ?.duration
-
-  LaunchedEffect(isPlaying, isCasting, isLanRemote) {
-    if (!isCasting && !isLanRemote && isPlaying) {
-      while (isActive) {
-        delay(200)
-        if (sliderPosition == null) {
-          position = playerConnection.player.currentPosition
-          duration =
-            echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
-              currentTrackMetadataDuration(),
-              playerConnection.player.duration,
-            )
-        }
+  // The bar follows the song being played: position and length are re-read together whenever the
+  // player's state or song changes, and twice a second while it plays. Before, the length was only
+  // refreshed while playing, so a new song kept the previous one's until the next state change.
+  LaunchedEffect(isPlaying, playbackState, mediaMetadata?.id, isCasting, isLanRemote) {
+    // A LAN remote shows the other device's position (below).
+    if (isCasting || isLanRemote) return@LaunchedEffect
+    while (isActive) {
+      if (sliderPosition == null) {
+        position = playerConnection.displayPosition
+        duration =
+          echo.music.iad1tya.playback.PlaybackCutoffGuard.computeDisplayDuration(
+            // Only a metadata length that belongs to the song being played.
+            mediaMetadata?.takeIf { it.id == playerConnection.player.currentMediaItem?.mediaId }?.duration,
+            playerConnection.displayDuration,
+          )
       }
-    }
-  }
-
-  LaunchedEffect(playbackState, mediaMetadata?.id, isLanRemote) {
-    if (!isCasting && !isLanRemote) {
-      position = playerConnection.player.currentPosition
-      duration =
-        echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(
-          currentTrackMetadataDuration(),
-          playerConnection.player.duration,
-        )
+      if (!isPlaying) break // one refresh while paused, then wait for the next change
+      delay(200)
     }
   }
 
@@ -2677,6 +2687,13 @@ fun BottomSheetPlayer(
       }
       Spacer(Modifier.height(4.dp))
 
+      echo.music.iad1tya.ui.component.MixNextLine(
+        status = mixStatus,
+        currentId = mediaMetadata?.id,
+        positionMs = sliderPosition ?: effectivePosition,
+        contentColor = TextBackgroundColor,
+        modifier = Modifier.padding(horizontal = PlayerHorizontalPadding + 4.dp),
+      )
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding + 4.dp),
@@ -2800,8 +2817,7 @@ fun BottomSheetPlayer(
 
           val shouldShowCodecBox =
             showCodecOnPlayer && (formatText.isNotEmpty() || isBuffering) ||
-              isCrossfading ||
-              mixCountdownActive ||
+              (isCrossfading && !mixOn && mixStatus == null) ||
               (isLanRemote && lanActivePeer != null)
 
           if (dacDeviceState is DacDeviceState.Connected) {
@@ -2815,6 +2831,15 @@ fun BottomSheetPlayer(
               uacVersion = caps.uacVersion,
             )
           }
+
+          // The Mix's one mark: on, coming up (seconds and the next song) or blending.
+          echo.music.iad1tya.ui.component.MixStatusPill(
+            mixOn = mixOn,
+            status = mixStatus,
+            currentId = mediaMetadata?.id,
+            positionMs = sliderPosition ?: effectivePosition,
+            contentColor = TextBackgroundColor,
+          )
 
           if (sleepTimerEnabled || shouldShowCodecBox) {
             val badgeShape = if (isNothing) CircleShape else RoundedCornerShape(4.dp)
@@ -2845,8 +2870,7 @@ fun BottomSheetPlayer(
               val codecBoxState =
                 when {
                   sleepTimerEnabled -> 0
-                  isCrossfading -> 1
-                  mixCountdownActive -> 4
+                  isCrossfading && !mixOn && mixStatus == null -> 1
                   isLanRemote && lanActivePeer != null && showLanBadgeInCodec -> 5
                   isBuffering -> 2
                   else -> 3
@@ -3054,9 +3078,9 @@ fun BottomSheetPlayer(
                   echo.music.iad1tya.playback.seekButtonTarget(
                     if (isCasting) castPosition
                     else if (isLanRemote) lanRemotePosition
-                    else playerConnection.player.currentPosition,
+                    else playerConnection.displayPosition,
                     if (isCasting) castDuration
-                    else if (isLanRemote) lanRemoteDuration else playerConnection.player.duration,
+                    else if (isLanRemote) lanRemoteDuration else playerConnection.displayDuration,
                     offsetMs,
                   ),
                 )
@@ -3074,10 +3098,10 @@ fun BottomSheetPlayer(
                 val currentPosition =
                   if (isCasting) castPosition
                   else if (isLanRemote) lanRemotePosition
-                  else playerConnection.player.currentPosition
+                  else playerConnection.displayPosition
                 val currentDuration =
                   if (isCasting) castDuration
-                  else if (isLanRemote) lanRemoteDuration else playerConnection.player.duration
+                  else if (isLanRemote) lanRemoteDuration else playerConnection.displayDuration
                 playerConnection.seekTo(
                   echo.music.iad1tya.playback.seekButtonTarget(
                     currentPosition,
@@ -3097,10 +3121,10 @@ fun BottomSheetPlayer(
             val seekBy: (Long) -> Unit = { offsetMs ->
               val currentPosition =
                 if (isCasting) castPosition
-                else if (isLanRemote) lanRemotePosition else playerConnection.player.currentPosition
+                else if (isLanRemote) lanRemotePosition else playerConnection.displayPosition
               val currentDuration =
                 if (isCasting) castDuration
-                else if (isLanRemote) lanRemoteDuration else playerConnection.player.duration
+                else if (isLanRemote) lanRemoteDuration else playerConnection.displayDuration
               playerConnection.seekTo(
                 echo.music.iad1tya.playback.seekButtonTarget(
                   currentPosition,
@@ -3850,10 +3874,20 @@ fun BottomSheetPlayer(
                   positionProvider = { effectivePosition },
                 )
               } else {
+                val mixPulse =
+                  echo.music.iad1tya.ui.component.rememberMixPulse(
+                    active = mixStatus?.blending == true,
+                    bpm = mixStatus?.bpm ?: automixDebug?.outBpm,
+                  )
                 Thumbnail(
                   sliderPositionProvider = sliderPositionProvider,
                   modifier =
-                    Modifier.fillMaxSize().nestedScroll(state.preUpPostDownNestedScrollConnection),
+                    Modifier.fillMaxSize()
+                      .graphicsLayer {
+                        scaleX = mixPulse.value
+                        scaleY = mixPulse.value
+                      }
+                      .nestedScroll(state.preUpPostDownNestedScrollConnection),
                   isPlayerExpanded = isExpandedProvider,
                   isListenTogetherGuest = isListenTogetherGuest,
                 )

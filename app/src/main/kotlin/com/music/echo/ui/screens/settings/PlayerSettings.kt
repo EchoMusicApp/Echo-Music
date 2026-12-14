@@ -41,16 +41,10 @@ import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
 import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
-import echo.music.iad1tya.constants.AutomixCrossfadeKey
-import echo.music.iad1tya.constants.AutomixDebugOverlayKey
 import echo.music.iad1tya.constants.AutoplayOnAutomotiveConnectKey
-import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
-import echo.music.iad1tya.constants.CrossfadeGaplessKey
-import echo.music.iad1tya.constants.CrossfadeManualSkipKey
-import echo.music.iad1tya.constants.CrossmixLengthKey
-import echo.music.iad1tya.constants.CrossmixStuntsKey
 import echo.music.iad1tya.constants.CrossmixStyleKey
+import echo.music.iad1tya.playback.smart.CrossmixStyle
 import echo.music.iad1tya.constants.DisableLoadMoreWhenRepeatAllKey
 import echo.music.iad1tya.constants.DownloadOnWifiOnlyKey
 import echo.music.iad1tya.constants.DownloadWithMetadataKey
@@ -77,8 +71,6 @@ import echo.music.iad1tya.constants.SkipSilenceKey
 import echo.music.iad1tya.constants.StopMusicOnTaskClearKey
 import echo.music.iad1tya.constants.UsbDacVolumeModeKey
 import echo.music.iad1tya.constants.VarispeedKey
-import echo.music.iad1tya.playback.smart.CrossmixLength
-import echo.music.iad1tya.playback.smart.CrossmixStyle
 import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
@@ -112,32 +104,12 @@ fun PlayerSettings(
       defaultValue = AudioQuality.MEDIUM,
     )
 
-  val (crossfadeEnabled, onCrossfadeEnabledChange) =
+  val (crossfadeEnabled, _) =
     rememberPreference(CrossfadeEnabledKey, defaultValue = false)
-  val (crossfadeDuration, onCrossfadeDurationChange) =
-    rememberPreference(CrossfadeDurationKey, defaultValue = 5f)
-  val (automixCrossfade, onAutomixCrossfadeChange) =
-    rememberPreference(AutomixCrossfadeKey, defaultValue = false)
-  val (automixDebugOverlay, onAutomixDebugOverlayChange) =
-    rememberPreference(AutomixDebugOverlayKey, defaultValue = false)
-  val (crossfadeGapless, onCrossfadeGaplessChange) =
-    rememberPreference(CrossfadeGaplessKey, defaultValue = true)
-  val (crossfadeManualSkip, onCrossfadeManualSkipChange) =
-    rememberPreference(CrossfadeManualSkipKey, defaultValue = false)
-  val (crossmixStyleName, onCrossmixStyleChange) =
+  val (crossmixStyleName, _) =
     rememberPreference(CrossmixStyleKey, defaultValue = CrossmixStyle.AUTO.name)
-  val (crossmixLengthName, onCrossmixLengthChange) =
-    rememberPreference(CrossmixLengthKey, defaultValue = CrossmixLength.MEDIUM.name)
-  val (crossmixStunts, onCrossmixStuntsChange) =
-    rememberPreference(CrossmixStuntsKey, defaultValue = true)
-  val crossmixStyle = runCatching {
-    CrossmixStyle.valueOf(crossmixStyleName)
-  }
-    .getOrDefault(CrossmixStyle.AUTO)
-  val crossmixLength = runCatching {
-    CrossmixLength.valueOf(crossmixLengthName)
-  }
-    .getOrDefault(CrossmixLength.MEDIUM)
+  val crossmixStyle =
+    runCatching { CrossmixStyle.valueOf(crossmixStyleName) }.getOrDefault(CrossmixStyle.AUTO)
   val (persistentQueue, onPersistentQueueChange) =
     rememberPreference(PersistentQueueKey, defaultValue = true)
   val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
@@ -406,60 +378,6 @@ fun PlayerSettings(
       .verticalScroll(scrollState)
       .padding(horizontal = 16.dp),
   ) {
-    var showCrossfadeBetaDialog by remember { mutableStateOf(false) }
-    var showCrossmixStyleDialog by remember { mutableStateOf(false) }
-    var showCrossmixLengthDialog by remember { mutableStateOf(false) }
-
-    if (showCrossmixStyleDialog) {
-      EnumDialog(
-        onDismiss = { showCrossmixStyleDialog = false },
-        onSelect = {
-          onCrossmixStyleChange(it.name)
-          showCrossmixStyleDialog = false
-        },
-        title = "Crossmix Transition Style",
-        current = crossmixStyle,
-        values = CrossmixStyle.entries,
-        valueText = { "${it.title} — ${it.subtitle}" },
-      )
-    }
-
-    if (showCrossmixLengthDialog) {
-      EnumDialog(
-        onDismiss = { showCrossmixLengthDialog = false },
-        onSelect = {
-          onCrossmixLengthChange(it.name)
-          showCrossmixLengthDialog = false
-        },
-        title = "Crossmix Length",
-        current = crossmixLength,
-        values = CrossmixLength.entries,
-        valueText = { "${it.label} (${it.defaultSeconds.toInt()}s base)" },
-      )
-    }
-
-    if (showCrossfadeBetaDialog) {
-      DefaultDialog(
-        onDismiss = { showCrossfadeBetaDialog = false },
-        title = { Text(stringResource(R.string.crossfade_beta_title)) },
-        buttons = {
-          TextButton(onClick = { showCrossfadeBetaDialog = false }) {
-            Text(stringResource(R.string.cancel))
-          }
-          TextButton(
-            onClick = {
-              showCrossfadeBetaDialog = false
-              onCrossfadeEnabledChange(true)
-            },
-          ) {
-            Text(stringResource(R.string.enable))
-          }
-        },
-      ) {
-        Text(stringResource(R.string.crossfade_beta_message))
-      }
-    }
-
     Spacer(
       Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
@@ -644,248 +562,28 @@ fun PlayerSettings(
             ),
           )
 
+          // Crossfade, the Mix and Smart Crossmix: one screen for how songs turn into each other.
           add(
             Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.crossfade)),
-              icon = painterResource(R.drawable.linear_scale),
-              title = { Text(stringResource(R.string.crossfade)) },
-              description = { Text(stringResource(R.string.crossfade_desc)) },
-              showBadge = true,
-              trailingContent = {
-                EchoSwitch(
-                  checked = crossfadeEnabled,
-                  onCheckedChange = {
-                    if (!crossfadeEnabled) {
-                      showCrossfadeBetaDialog = true
-                    } else {
-                      onCrossfadeEnabledChange(false)
-                      onAutomixCrossfadeChange(false)
-                    }
-                  },
-                  thumbContent = {
-                    Icon(
-                      painter =
-                        painterResource(
-                          id = if (crossfadeEnabled) R.drawable.check else R.drawable.close,
-                        ),
-                      contentDescription = null,
-                      modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                  },
-                )
-              },
-              onClick = {
-                if (!crossfadeEnabled) {
-                  showCrossfadeBetaDialog = true
-                } else {
-                  onCrossfadeEnabledChange(false)
-                  onAutomixCrossfadeChange(false)
-                }
-              },
-            ),
-          )
-          if (crossfadeEnabled) {
-            add(
-              Material3SettingsItem(
-                isHighlighted = (highlightKey == stringResource(R.string.crossfade_duration)),
-                icon = painterResource(R.drawable.timer),
-                title = { Text(stringResource(R.string.crossfade_duration)) },
-                description = {
-                  Column {
-                    Text(
-                      pluralStringResource(
-                        R.plurals.seconds,
-                        crossfadeDuration.toInt(),
-                        crossfadeDuration.toInt(),
-                      ),
-                    )
-                    Slider(
-                      value = crossfadeDuration,
-                      onValueChange = onCrossfadeDurationChange,
-                      valueRange = 1f..15f,
-                      steps = 14,
-                    )
-                  }
-                },
-              ),
-            )
-            add(
-              Material3SettingsItem(
-                isHighlighted = (highlightKey == stringResource(R.string.crossfade_gapless)),
-                icon = painterResource(R.drawable.album),
-                title = { Text(stringResource(R.string.crossfade_gapless)) },
-                description = { Text(stringResource(R.string.crossfade_gapless_desc)) },
-                trailingContent = {
-                  EchoSwitch(
-                    checked = crossfadeGapless,
-                    onCheckedChange = onCrossfadeGaplessChange,
-                    thumbContent = {
-                      Icon(
-                        painter =
-                          painterResource(
-                            id = if (crossfadeGapless) R.drawable.check else R.drawable.close,
-                          ),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                      )
-                    },
-                  )
-                },
-                onClick = { onCrossfadeGaplessChange(!crossfadeGapless) },
-              ),
-            )
-          }
-          // Shown (disabled) even with crossfade off so its settings-search result has a row to
-          // land on.
-          add(
-            Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.crossfade_manual_skip)),
-              icon = painterResource(R.drawable.skip_next),
-              title = { Text(stringResource(R.string.crossfade_manual_skip)) },
+              isHighlighted =
+                highlightKey == stringResource(R.string.transitions) ||
+                  highlightKey == stringResource(R.string.crossfade) ||
+                  highlightKey == stringResource(R.string.automix),
+              icon = painterResource(R.drawable.graphic_eq),
+              title = { Text(stringResource(R.string.transitions)) },
               description = {
                 Text(
                   stringResource(
-                    if (crossfadeEnabled) R.string.crossfade_manual_skip_desc
-                    else R.string.crossfade_manual_skip_requires_crossfade,
-                  ),
+                    if (crossfadeEnabled) R.string.transitions_summary_crossfade_on
+                    else R.string.transitions_summary_crossfade_off,
+                    if (crossmixStyle == CrossmixStyle.AUTO) stringResource(R.string.transitions_mode_auto)
+                    else crossmixStyle.title,
+                  )
                 )
               },
-              trailingContent = {
-                EchoSwitch(
-                  checked = crossfadeEnabled && crossfadeManualSkip,
-                  onCheckedChange = onCrossfadeManualSkipChange,
-                  enabled = crossfadeEnabled,
-                  thumbContent = {
-                    Icon(
-                      painter =
-                        painterResource(
-                          id =
-                            if (crossfadeEnabled && crossfadeManualSkip) R.drawable.check
-                            else R.drawable.close,
-                        ),
-                      contentDescription = null,
-                      modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                  },
-                )
-              },
-              onClick = {
-                if (crossfadeEnabled) onCrossfadeManualSkipChange(!crossfadeManualSkip)
-              },
+              onClick = { navController.navigate("settings/player/transitions") },
             ),
           )
-
-          add(
-            Material3SettingsItem(
-              isHighlighted = highlightKey == stringResource(R.string.automix),
-              icon = painterResource(R.drawable.graphic_eq),
-              title = { Text(stringResource(R.string.automix)) },
-              description = { Text(stringResource(R.string.automix_desc)) },
-              trailingContent = {
-                EchoSwitch(
-                  checked = automixCrossfade,
-                  onCheckedChange = {
-                    onAutomixCrossfadeChange(it)
-                    if (it) {
-                      onCrossfadeEnabledChange(true)
-                    } else {
-                      onCrossfadeEnabledChange(false)
-                    }
-                  },
-                  thumbContent = {
-                    Icon(
-                      painter =
-                        painterResource(
-                          id = if (automixCrossfade) R.drawable.check else R.drawable.close,
-                        ),
-                      contentDescription = null,
-                      modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                  },
-                )
-              },
-              onClick = {
-                val newValue = !automixCrossfade
-                onAutomixCrossfadeChange(newValue)
-                if (newValue) {
-                  onCrossfadeEnabledChange(true)
-                } else {
-                  onCrossfadeEnabledChange(false)
-                }
-              },
-            ),
-          )
-          if (automixCrossfade) {
-            add(
-              Material3SettingsItem(
-                isHighlighted = highlightKey == stringResource(R.string.automix_debug),
-                icon = painterResource(R.drawable.bug_report),
-                title = { Text(stringResource(R.string.automix_debug)) },
-                description = { Text(stringResource(R.string.automix_debug_desc)) },
-                trailingContent = {
-                  EchoSwitch(
-                    checked = automixDebugOverlay,
-                    onCheckedChange = onAutomixDebugOverlayChange,
-                    thumbContent = {
-                      Icon(
-                        painter =
-                          painterResource(
-                            id = if (automixDebugOverlay) R.drawable.check else R.drawable.close,
-                          ),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                      )
-                    },
-                  )
-                },
-                onClick = { onAutomixDebugOverlayChange(!automixDebugOverlay) },
-              ),
-            )
-          }
-          if (crossfadeEnabled || automixCrossfade) {
-            add(
-              Material3SettingsItem(
-                icon = painterResource(R.drawable.graphic_eq),
-                title = { Text("Crossmix transition style") },
-                description = { Text("${crossmixStyle.title} — ${crossmixStyle.subtitle}") },
-                onClick = { showCrossmixStyleDialog = true },
-              ),
-            )
-            add(
-              Material3SettingsItem(
-                icon = painterResource(R.drawable.timer),
-                title = { Text("Crossmix length preset") },
-                description = { Text(crossmixLength.label) },
-                onClick = { showCrossmixLengthDialog = true },
-              ),
-            )
-            add(
-              Material3SettingsItem(
-                icon = painterResource(R.drawable.graphic_eq),
-                title = { Text("Crossmix DJ stunts") },
-                description = {
-                  Text("Allow energy lifts, filter sweeps, and tape-stop transitions")
-                },
-                trailingContent = {
-                  EchoSwitch(
-                    checked = crossmixStunts,
-                    onCheckedChange = onCrossmixStuntsChange,
-                    thumbContent = {
-                      Icon(
-                        painter =
-                          painterResource(
-                            id = if (crossmixStunts) R.drawable.check else R.drawable.close,
-                          ),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                      )
-                    },
-                  )
-                },
-                onClick = { onCrossmixStuntsChange(!crossmixStunts) },
-              ),
-            )
-          }
 
           add(
             Material3SettingsItem(

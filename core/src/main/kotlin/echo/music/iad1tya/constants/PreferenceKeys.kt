@@ -211,6 +211,8 @@ val AutomixDebugOverlayKey = booleanPreferencesKey("automixDebugOverlay")
 val CrossmixStyleKey = stringPreferencesKey("crossmixStyle")
 val CrossmixLengthKey = stringPreferencesKey("crossmixLength")
 val CrossmixStuntsKey = booleanPreferencesKey("crossmixStunts")
+/** The Mix's special exit effects (echo, tape stop, beat roll): off by default. */
+val AutomixSpecialEffectsKey = booleanPreferencesKey("automixSpecialEffects")
 
 val DspReverbPresetKey = stringPreferencesKey("dspReverbPreset")
 val DspReverbWetKey = floatPreferencesKey("dspReverbWet")
