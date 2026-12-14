@@ -128,7 +128,13 @@ class CustomEqualizerAudioProcessorTest {
 
   /** The sink drains and flushes its processors at every new song: nothing may be added or lost. */
   @Test
-  fun aRestartInTheMiddleOfTheSoundLeavesNoGap() {
+  fun aRestartInTheMiddleOfTheSoundLeavesNoGap() = restartsLeaveNoGap(listOf(20_480))
+
+  /** Ended again after 100 frames, fewer than the look-ahead holds. */
+  @Test
+  fun aVeryShortPieceBetweenTwoRestartsLeavesNoGap() = restartsLeaveNoGap(listOf(20_480, 20_680))
+
+  private fun restartsLeaveNoGap(restarts: List<Int>) {
     for (withEq in listOf(false, true)) {
       processor = CustomEqualizerAudioProcessor()
       if (withEq) processor.applyProfile(ParametricEQ(preamp = -3.0, bands = emptyList()))
@@ -141,7 +147,7 @@ class CustomEqualizerAudioProcessorTest {
       }
       var i = 0
       while (i < input.size) {
-        if (i == 20_480) {
+        if (i in restarts) {
           processor.queueEndOfStream()
           take()
           while (!processor.isEnded) {
@@ -150,7 +156,7 @@ class CustomEqualizerAudioProcessorTest {
           }
           processor.flush()
         }
-        val n = minOf(2_048, input.size - i)
+        val n = minOf(2_048, (restarts.firstOrNull { it > i } ?: input.size) - i)
         val buf = ByteBuffer.allocateDirect(n * 2).order(ByteOrder.nativeOrder())
         for (k in 0 until n) buf.putShort(input[i + k])
         buf.flip()

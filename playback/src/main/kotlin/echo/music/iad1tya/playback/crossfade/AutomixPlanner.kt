@@ -288,9 +288,12 @@ object AutomixPlanner {
     /** The DJ effect over an automatic transition (see pickFx). */
     val fx: Fx = Fx.NONE,
   ) {
-    /** A hand-over with curves of its own that keep the two songs apart, synced or not. */
+    /**
+     * A hand-over with curves of its own, synced or not: one that keeps the two songs apart, or
+     * the manual style chosen, never replaced by an automatic fallback.
+     */
     val ownCurves: Boolean
-      get() = underwater || fade
+      get() = underwater || fade || flavour != Flavour.NONE
   }
 
   /** DJ effects over an automatic transition, for variety. */
@@ -1826,7 +1829,8 @@ object AutomixPlanner {
     return when (plan.flavour) {
       Flavour.NONE -> mixAt(plan, p)
       Flavour.BASS_SWAP -> dropOnCue(plan, p)
-      Flavour.ECHO_FADE -> mixAt(plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE), p)
+      // The echo is the style itself, not an effect added to it.
+      Flavour.ECHO_FADE -> mixAt(plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE, fx = Fx.ECHO), p)
       Flavour.CHILL_DROP -> mixAt(plan.copy(style = Style.SMOOTH, filters = true, flavour = Flavour.NONE), p)
       Flavour.SMOOTH_BLEND -> {
         val g = EqualPowerCurve.calculateGains(p)

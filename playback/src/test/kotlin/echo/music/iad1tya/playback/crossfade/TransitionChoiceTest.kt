@@ -90,6 +90,8 @@ class TransitionChoiceTest {
         }
       }
     }
+    val echo = AutomixPlanner.planStyled(out, next, 100_000, 8_000, AutomixPlanner.Flavour.ECHO_FADE, 32, tailRoomMs = 7_000)!!
+    assertTrue("the echo style echoes", (0..1_000).any { AutomixPlanner.mixAt(echo, it / 1_000f).outEcho > 0f })
     // Auto is the planner's own transition.
     assertEquals(
       AutomixPlanner.plan(out, next, 100_000, 8_000, tailRoomMs = 7_000),

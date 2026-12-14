@@ -118,14 +118,15 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
 
   private fun applySongGain(x: FloatArray) {
     val target = songGain
-    if (gainNow == 1f && target == 1f) return
     val step = 1f / (MIX_RATE * if (quickGainFrames > 0) QUICK_GAIN_S else SLOW_GAIN_S)
+    // Also with nothing to change: the window is the start of the song, not its first new gain.
+    quickGainFrames = (quickGainFrames - x.size / 2).coerceAtLeast(0)
+    if (gainNow == 1f && target == 1f) return
     for (f in 0 until x.size / 2) {
       gainNow += (target - gainNow).coerceIn(-step, step)
       x[f * 2] = amplified(x[f * 2], gainNow)
       x[f * 2 + 1] = amplified(x[f * 2 + 1], gainNow)
     }
-    quickGainFrames -= x.size / 2
   }
 
   private fun amplified(v: Float, gain: Float): Float = if (gain > 1f) bend(v * gain) else v * gain

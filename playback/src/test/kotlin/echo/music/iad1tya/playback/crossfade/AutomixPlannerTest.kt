@@ -477,7 +477,8 @@ class AutomixPlannerTest {
       for (flavour in AutomixPlanner.Flavour.entries - AutomixPlanner.Flavour.NONE) {
         val plan = AutomixPlanner.planStyled(track(), next, 60_000, 5_000, flavour, 32)!!
         assertEquals(flavour, plan.flavour)
-        assertTrue(plan.reason, !plan.ownCurves && !plan.club && plan.crossmix == null)
+        assertTrue(plan.reason, !plan.underwater && !plan.fade && !plan.club && plan.crossmix == null)
+        assertTrue("kept by the renderer too", plan.ownCurves)
       }
     }
   }
