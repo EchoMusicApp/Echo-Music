@@ -1,0 +1,106 @@
+diff --git a/app/src/main/kotlin/com/music/echo/MainActivity.kt b/app/src/main/kotlin/com/music/echo/MainActivity.kt
+index deeacad..a756623 100644
+--- a/app/src/main/kotlin/com/music/echo/MainActivity.kt
++++ b/app/src/main/kotlin/com/music/echo/MainActivity.kt
+@@ -765,28 +765,6 @@ class MainActivity : ComponentActivity() {
+     ) {
+       val hapticHelper = rememberHapticHelper()
+ 
+-      if (showUpdateDialog) {
+-        echo.music.iad1tya.echomusic.component.UpdateAvailableDialog(
+-          version = availableUpdateVersion,
+-          changelog = availableUpdateChangelog,
+-          description = availableUpdateDescription,
+-          onDismiss = { showUpdateDialog = false },
+-        )
+-      } else {
+-        whatsNewInfo?.let { info ->
+-          echo.music.iad1tya.echomusic.updater.WhatsNewDialog(
+-            version = BuildConfig.VERSION_NAME,
+-            info = info,
+-            onDismiss = {
+-              echo.music.iad1tya.echomusic.updater.saveLastSeenChangelogVersion(
+-                context,
+-                BuildConfig.VERSION_NAME,
+-              )
+-              whatsNewInfo = null
+-            },
+-          )
+-        }
+-      }
+       BoxWithConstraints(
+         modifier =
+           Modifier.fillMaxSize()
+@@ -1142,7 +1120,7 @@ class MainActivity : ComponentActivity() {
+           val prefs = context.dataStore.data.first()
+           val lastOpened = prefs[echo.music.iad1tya.constants.LastOpenedVersionCodeKey] ?: -1
+           if (lastOpened < BuildConfig.VERSION_CODE) {
+-            showWelcomeDialog = true
++            // startup welcome popup disabled
+           }
+         }
+ 
+diff --git a/app/src/main/kotlin/com/music/echo/ui/screens/SettingDialoge.kt b/app/src/main/kotlin/com/music/echo/ui/screens/SettingDialoge.kt
+index af3609d..ac864b2 100644
+--- a/app/src/main/kotlin/com/music/echo/ui/screens/SettingDialoge.kt
++++ b/app/src/main/kotlin/com/music/echo/ui/screens/SettingDialoge.kt
+@@ -109,6 +109,26 @@ fun SettingDialoge(
+         }
+       }
+ 
++      // Custom profile photo, copied into app storage so it survives restarts
++      val photoContext = androidx.compose.ui.platform.LocalContext.current
++      val findPhoto = { photoContext.filesDir.listFiles()?.filter { it.name.startsWith("profile_") }?.maxByOrNull { it.name } }
++      val profilePhoto = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(findPhoto()) }
++      val photoPicker =
++        androidx.activity.compose.rememberLauncherForActivityResult(
++          androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
++        ) { uri ->
++          if (uri != null) {
++            runCatching {
++              val target = java.io.File(photoContext.filesDir, "profile_${System.currentTimeMillis()}")
++              photoContext.contentResolver.openInputStream(uri)!!.use { input ->
++                target.outputStream().use { input.copyTo(it) }
++              }
++              photoContext.filesDir.listFiles()?.filter { it.name.startsWith("profile_") && it != target }?.forEach { it.delete() }
++              profilePhoto.value = target
++            }
++          }
++        }
++
+       // Account Group
+       Material3SettingsGroup(
+         title = "Account",
+@@ -122,17 +142,22 @@ fun SettingDialoge(
+                   Text(if (isLoggedIn) accountEmail.ifEmpty { "Logged In" } else "Not Logged In")
+                 },
+                 icon = painterResource(R.drawable.account),
+-                trailingContent =
+-                  if (isLoggedIn && !accountImageUrl.isNullOrBlank()) {
+-                    {
+-                      AsyncImage(
+-                        model = accountImageUrl,
+-                        contentDescription = "Profile Photo",
+-                        contentScale = ContentScale.Crop,
+-                        modifier = Modifier.size(40.dp).clip(CircleShape),
++                trailingContent = {
++                  AsyncImage(
++                    model = profilePhoto.value
++                      ?: accountImageUrl?.takeIf { isLoggedIn && it.isNotBlank() }
++                      ?: R.drawable.account,
++                    contentDescription = "Change profile photo",
++                    contentScale = ContentScale.Crop,
++                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable {
++                      photoPicker.launch(
++                        androidx.activity.result.PickVisualMediaRequest(
++                          androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
++                        )
+                       )
+-                    }
+-                  } else null,
++                    },
++                  )
++                },
+                 onClick = {
+                   onDismissRequest()
+                   if (isLoggedIn) onNavigate("settings/account") else onNavigate("login")
