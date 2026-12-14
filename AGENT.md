@@ -4,6 +4,12 @@ Context file for AI agents (Antigravity, Claude Code, etc.) working in this repo
 Keep this file up to date as the project evolves — it's the fastest way to give
 the agent full context without re-scanning the whole codebase every session.
 
+> **Spinn fork notes (these override anything below).** Removed: Firebase,
+> FFmpeg, ONNX models, QuickJS extensions, Kuromoji, `:shazamkit` and music
+> recognition, Music Flow, Listen Together screens, liquid glass, haptics,
+> proxy and non-English resources. CI ships the R8-minified
+> `assembleArm64FossRelease` APK. Never commit a signing keystore.
+
 ## Development Rules & Guidelines
 
 > **Maintenance rule:** whenever you add or change a feature, structure,
