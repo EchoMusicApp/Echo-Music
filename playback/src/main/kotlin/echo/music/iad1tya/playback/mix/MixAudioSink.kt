@@ -365,10 +365,21 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     super.flush()
   }
 
+  /**
+   * The renderer announces a discontinuity with every new song. The real output answers by draining
+   * and restarting its whole effects chain, which was heard as a jump right where the player took
+   * over from a blend: here one song goes on into the other, on one timeline, so it is not told.
+   */
+  override fun handleDiscontinuity() {
+    if (!isMixFormat) super.handleDiscontinuity()
+  }
+
   override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {
     // The handover sets the player's speed to the blend's stretch just before its seek: what is
     // written from here on plays at it, so the engine switches here, sample exact.
     if (isMixFormat && handoverExpected) synchronized(engine) { engine.switchToNext() }
+    // Set again to what they are, they would restart the effects chain for nothing.
+    if (isMixFormat && playbackParameters == super.getPlaybackParameters()) return
     super.setPlaybackParameters(playbackParameters)
   }
 
