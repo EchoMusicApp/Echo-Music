@@ -753,10 +753,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         // anywhere in the queue. A song no longer in the queue needs nothing reloaded.
         val index =
           if (player.currentMediaItem?.mediaId == mediaId) current
-          else
-            (0 until player.mediaItemCount).firstOrNull {
-              it != current && player.getMediaItemAt(it).mediaId == mediaId
-            } ?: return@launch
+          else nextOccurrence(mediaId) ?: return@launch
         val item = player.getMediaItemAt(index)
         val uri = item.localConfiguration?.uri ?: return@launch
         val reloaded =
@@ -782,6 +779,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
       }
+  }
+
+  /**
+   * Where [mediaId] comes next, in the order the songs play: the player reads ahead in that order,
+   * and the same song can be in the queue more than once.
+   */
+  private fun nextOccurrence(mediaId: String): Int? {
+    val timeline = player.currentTimeline
+    val current = player.currentMediaItemIndex
+    var index = current
+    repeat(timeline.windowCount) {
+      index =
+        timeline.getNextWindowIndex(index, Player.REPEAT_MODE_ALL, player.shuffleModeEnabled)
+      if (index == C.INDEX_UNSET) return null
+      if (index != current && player.getMediaItemAt(index).mediaId == mediaId) return index
+    }
+    return null
   }
 
   /** The player's shuffle order as it stands, read from the timeline; null with shuffle off. */
@@ -5244,7 +5258,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         // Its own cache key even for a link the player uses: playback can claim the song's key
         // for its FLAC at any moment, and the two must not share bytes.
         youtubeStream != null ->
-          youtubeStream.resolve(dataSpec.buildUpon().setKey("${mediaId}_analysis").build())
+          youtubeStream.resolve(
+            dataSpec.buildUpon().setKey(analysisCacheKey(mediaId, youtubeStream.url)).build(),
+          )
         mediaId.startsWith("addon_") ||
           mediaId.startsWith("navidrome_") ||
           mediaId.startsWith("jellyfin_") -> error("No YouTube stream for $mediaId")
@@ -5258,11 +5274,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 )
               }
               .getOrThrow()
-          ResolvedStream.from(playback)
-            .resolve(dataSpec.buildUpon().setKey("${mediaId}_analysis").build())
+          ResolvedStream.from(playback).let { stream ->
+            stream.resolve(
+              dataSpec.buildUpon().setKey(analysisCacheKey(mediaId, stream.url)).build(),
+            )
+          }
         }
       }
     }
+  }
+
+  /**
+   * Of one encode: an analysis cut short on one and taken up again on another would read the
+   * start of the first and the rest of the second.
+   */
+  private fun analysisCacheKey(mediaId: String, url: String): String {
+    val itag = runCatching { url.toUri().getQueryParameter("itag") }.getOrNull() ?: "other"
+    return "${mediaId}_analysis_$itag"
   }
 
   private fun createResolvingDataSourceFactory(): DataSource.Factory {
@@ -7643,6 +7671,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               cachedPreload?.isFromExtension == true &&
               cachedPreload.expiresAtMs > System.currentTimeMillis() &&
               !isFullyDownloaded &&
+              // Not one that would play from YouTube now (it failed, or lossless is paused).
+              addonAllowedFor(mediaId) &&
+              losslessFitsNetwork(effectivePreloadQuality) &&
               playerCache.getCachedSpans(mediaId).isEmpty()
           ) {
             prefetchStreamBytes(cachedPreload, mediaId, ADDON_PREFETCH_MAX_BYTES)

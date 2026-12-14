@@ -32,7 +32,7 @@
     "Home: show YouTube Music shelves made of list rows (Quick picks) and podcast episode cards, which were dropped",
     "Home: hide the live 'Listen together' stations in every language, and respect the Show speed dial setting",
     "Spotify: resolve login failures and session expiration using Vivi Music's mobile user-agent WebView flow, resilient nuance caching with GitHub Gist API fallback, server-time offset fallback, and automatic anonymous token recovery (#854, #884)",
-    "Playback: a failing lossless addon stream plays from YouTube without a player error or a closed Android Auto player; songs no longer drift to Opus after a 429 or on a slow measure, beat analysis no longer pulls FLACs from the addon host, and a song still loading after 8 s plays from YouTube",
+    "Playback: a failing lossless addon stream is replaced by the YouTube one without a player error and without stopping the player; songs no longer drift to Opus after a 429 or on a slow measure, beat analysis no longer pulls FLACs from the addon host, and a song still loading after 8 s plays from YouTube (unless Lossless is chosen in the settings)",
     "Playback: addon lookups drop credits and video labels, try the title alone, and no longer serve live, acoustic or remixed takes for the studio song; the FLAC quality label always shows the sample rate",
     "Playback: the built-in Monochrome and JioSaavn sources pick the right song among their search results, instead of the first result, which was often a live take, a remix or another artist's song",
     "Playback: songs no longer wait for the built-in Monochrome source while its server refuses to serve them, and Test Extra Sources reports it instead of only checking the search",

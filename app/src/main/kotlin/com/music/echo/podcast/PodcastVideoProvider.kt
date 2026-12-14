@@ -103,6 +103,24 @@ object PodcastVideoProvider {
       "visual",
     )
 
+  /** Not another recording but not its video either, even when the song's own title says so. */
+  private val PRESENTATION_WORDS =
+    setOf(
+      "trailer",
+      "teaser",
+      "snippet",
+      "preview",
+      "anteprima",
+      "lyric",
+      "lyrics",
+      "testo",
+      "letra",
+      "paroles",
+      "audio",
+      "visualizer",
+      "visualiser",
+    )
+
   /** Videos from the artist or the label: an official music video, or their own upload. */
   private val OFFICIAL_VIDEO_TYPES =
     setOf(MUSIC_VIDEO_TYPE_OMV, "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
@@ -118,7 +136,13 @@ object PodcastVideoProvider {
     val songTitle = songTitleRaw.lowercase()
     fun names(text: String, word: String) =
       Regex("\\b${Regex.escape(word)}\\b").containsMatchIn(text)
-    if (OTHER_TAKE_WORDS.any { names(itemTitle, it) && !names(songTitle, it) }) return false
+    if (
+      OTHER_TAKE_WORDS.any {
+        names(itemTitle, it) && (it in PRESENTATION_WORDS || !names(songTitle, it))
+      }
+    ) {
+      return false
+    }
     val itemDuration = item.duration
     if (durationSec != null && durationSec > 0 && itemDuration != null && itemDuration > 0) {
       // Not much shorter (a trailer or a snippet), while a video can run longer than the song
