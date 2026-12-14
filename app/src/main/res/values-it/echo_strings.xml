@@ -679,7 +679,7 @@
     <string name="transitions_length_medium">Media</string>
     <string name="transitions_length_long">Lunga</string>
     <string name="transitions_effects">Effetti DJ</string>
-    <string name="transitions_effects_desc">Consenti rialzi di energia, sweep di filtro e tape stop</string>
+    <string name="transitions_effects_desc">Modalità manuale: consenti Tape Stop. Se spento, al suo posto suona Smooth Blend</string>
     <string name="transitions_advanced">Avanzate</string>
     <string name="mix_now_mixing">Mix verso</string>
     <string name="mix_next_up">Prossimo mix</string>

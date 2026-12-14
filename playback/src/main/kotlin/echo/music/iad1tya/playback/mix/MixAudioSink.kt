@@ -202,8 +202,9 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     if (changed) {
       streamId++
       quickGainFrames = QUICK_GAIN_FRAMES
+      // Only then: the frames it holds belong to the song going on when the same offset comes again.
+      resampler = null
     }
-    resampler = null
     if (!isMixFormat) super.setOutputStreamOffsetUs(outputStreamOffsetUs)
   }
 
@@ -378,10 +379,22 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
         handoverExpected ||
         synchronized(engine) { engine.state == MixEngine.State.SWITCHING })
 
+  /** Whether playback itself is paused, told apart from the renderer stopping for a hand-over. */
+  @Volatile var pausedByUser = false
+
   override fun pause() {
     // The handover's seek stops the renderer for a moment (even before its flush): keep sounding.
-    if (handoverUnderWay()) return
+    if (handoverUnderWay() && !pausedByUser) return
     super.pause()
+  }
+
+  override fun play() {
+    super.play()
+    if (inHandover || switching()) {
+      handoverStartedAt = android.os.SystemClock.elapsedRealtime()
+      handler?.removeCallbacks(filler)
+      handler?.post(filler)
+    }
   }
 
   /**
@@ -532,6 +545,11 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
 
   private fun fillDuringHandover() {
     if (!inHandover && !switching()) return
+    if (pausedByUser) {
+      // Paused in the middle of a hand-over: it goes on from here with play.
+      super.pause()
+      return
+    }
     if (android.os.SystemClock.elapsedRealtime() - handoverStartedAt > MAX_FILL_MS) {
       onEvent?.invoke("handover: the player took too long, mix dropped")
       synchronized(engine) { engine.reset() }
