@@ -41,8 +41,9 @@ data class ChartsPage(
   }
 
   /**
-   * The country's "Top 100 music videos" chart: YouTube lists it last among the chart playlists
-   * (after trending and daily), in every country checked (IT, US, GB, DE, worldwide).
+   * The country's main video chart, shown ranked under its own title. YouTube lists it last among
+   * the chart playlists: the Top 100 music videos in most countries, the day's most viewed videos
+   * where there is no Top 100 (the US).
    */
   val topChart: PlaylistItem?
     get() =
@@ -196,7 +197,14 @@ data class ChartsPage(
           title = ApiText.clean(title),
           thumbnail = renderer.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl(),
           shuffleEndpoint = null,
-          radioEndpoint = null,
+          radioEndpoint =
+            renderer.menu
+              ?.menuRenderer
+              ?.items
+              ?.firstOrNull { it.menuNavigationItemRenderer?.icon?.iconType == "MIX" }
+              ?.menuNavigationItemRenderer
+              ?.navigationEndpoint
+              ?.watchPlaylistEndpoint,
         )
       }
       if (renderer.playlistItemData?.videoId != null) {
