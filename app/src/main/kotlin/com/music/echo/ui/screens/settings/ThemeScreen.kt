@@ -15,6 +15,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,40 +54,57 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.DarkModeKey
+import echo.music.iad1tya.constants.IsBlockyThemeKey
 import echo.music.iad1tya.constants.IsMonochromeThemeKey
 import echo.music.iad1tya.constants.IsNothingThemeKey
 import echo.music.iad1tya.constants.PureBlackKey
 import echo.music.iad1tya.constants.PureBlackMiniPlayerKey
 import echo.music.iad1tya.constants.SelectedThemeColorKey
+import echo.music.iad1tya.ui.component.BlockyBreakParticles
+import echo.music.iad1tya.ui.component.BlockyScenePreview
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.NothingDottedDivider
 import echo.music.iad1tya.ui.component.NothingSectionHeader
 import echo.music.iad1tya.ui.component.NothingSwitch
+import echo.music.iad1tya.ui.component.blockyBevel
+import echo.music.iad1tya.ui.component.drawBlockySelection
+import echo.music.iad1tya.ui.theme.BlockyDarkTokens
+import echo.music.iad1tya.ui.theme.BlockyFonts
+import echo.music.iad1tya.ui.theme.BlockyLightTokens
 import echo.music.iad1tya.ui.theme.DefaultThemeColor
 import echo.music.iad1tya.ui.theme.NothingDarkTokens
 import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingLightTokens
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.blocky
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberEnumPreference
@@ -103,6 +121,9 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
     rememberPreference(IsMonochromeThemeKey, defaultValue = false)
   val (isNothingTheme, onNothingThemeChange) =
     rememberPreference(IsNothingThemeKey, defaultValue = false)
+  val (isBlockyTheme, onBlockyThemeChange) =
+    rememberPreference(IsBlockyThemeKey, defaultValue = false)
+  val isStandardTheme = !isNothingTheme && !isBlockyTheme
 
   val onPureBlackChange: (Boolean) -> Unit = { enabled ->
     onPureBlackChangeRaw(enabled)
@@ -115,6 +136,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
 
   val handleColorSelection: (Color) -> Unit = { color ->
     onNothingThemeChange(false)
+    onBlockyThemeChange(false)
     onMonochromeChange(false)
     onSelectedThemeColorChange(color.toArgb())
   }
@@ -204,6 +226,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               isSelected = isNothingTheme && darkMode != DarkMode.OFF,
               onClick = {
                 onNothingThemeChange(true)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.ON)
                 onPureBlackChange(true)
                 onMonochromeChange(false)
@@ -216,6 +239,39 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               isSelected = isNothingTheme && darkMode == DarkMode.OFF,
               onClick = {
                 onNothingThemeChange(true)
+                onBlockyThemeChange(false)
+                onDarkModeChange(DarkMode.OFF)
+                onPureBlackChange(false)
+                onMonochromeChange(false)
+              },
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            BlockyThemeModeCard(
+              modifier = Modifier.weight(1f),
+              title = stringResource(R.string.theme_mode_blocky),
+              night = true,
+              isSelected = isBlockyTheme && darkMode != DarkMode.OFF,
+              onClick = {
+                onBlockyThemeChange(true)
+                onNothingThemeChange(false)
+                onDarkModeChange(DarkMode.ON)
+                onPureBlackChange(false)
+                onMonochromeChange(false)
+              },
+            )
+            BlockyThemeModeCard(
+              modifier = Modifier.weight(1f),
+              title = stringResource(R.string.theme_mode_blocky_light),
+              night = false,
+              isSelected = isBlockyTheme && darkMode == DarkMode.OFF,
+              onClick = {
+                onBlockyThemeChange(true)
+                onNothingThemeChange(false)
                 onDarkModeChange(DarkMode.OFF)
                 onPureBlackChange(false)
                 onMonochromeChange(false)
@@ -231,9 +287,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               modifier = Modifier.weight(1f),
               title = stringResource(R.string.dark_theme_follow_system),
               icon = Icons.Rounded.BrightnessAuto,
-              isSelected = !isNothingTheme && darkMode == DarkMode.AUTO && !isMonochrome,
+              isSelected = isStandardTheme && darkMode == DarkMode.AUTO && !isMonochrome,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.AUTO)
                 onPureBlackChange(false)
                 onMonochromeChange(false)
@@ -243,9 +300,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               modifier = Modifier.weight(1f),
               title = "Light",
               icon = Icons.Rounded.LightMode,
-              isSelected = !isNothingTheme && darkMode == DarkMode.OFF && !isMonochrome,
+              isSelected = isStandardTheme && darkMode == DarkMode.OFF && !isMonochrome,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.OFF)
                 onPureBlackChange(false)
                 onMonochromeChange(false)
@@ -261,9 +319,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               title = "Dark",
               icon = Icons.Rounded.DarkMode,
               isSelected =
-                !isNothingTheme && darkMode == DarkMode.ON && !pureBlack && !isMonochrome,
+                isStandardTheme && darkMode == DarkMode.ON && !pureBlack && !isMonochrome,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.ON)
                 onPureBlackChange(false)
                 onMonochromeChange(false)
@@ -273,9 +332,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               modifier = Modifier.weight(1f),
               title = "AMOLED",
               icon = Icons.Rounded.Contrast,
-              isSelected = !isNothingTheme && pureBlack && !isMonochrome,
+              isSelected = isStandardTheme && pureBlack && !isMonochrome,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.ON)
                 onPureBlackChange(true)
                 onMonochromeChange(false)
@@ -290,9 +350,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               modifier = Modifier.weight(1f),
               title = stringResource(R.string.theme_mode_monochrome),
               painter = painterResource(R.drawable.ic_monochrome_mode),
-              isSelected = !isNothingTheme && isMonochrome && !pureBlack,
+              isSelected = isStandardTheme && isMonochrome && !pureBlack,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onMonochromeChange(true)
                 onPureBlackChange(false)
               },
@@ -301,9 +362,10 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               modifier = Modifier.weight(1f),
               title = "Monochrome OLED",
               painter = painterResource(R.drawable.ic_monochrome_mode),
-              isSelected = !isNothingTheme && isMonochrome && pureBlack,
+              isSelected = isStandardTheme && isMonochrome && pureBlack,
               onClick = {
                 onNothingThemeChange(false)
+                onBlockyThemeChange(false)
                 onDarkModeChange(DarkMode.ON)
                 onMonochromeChange(true)
                 onPureBlackChange(true)
@@ -375,6 +437,19 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                 )
               }
             }
+            if (isBlockyTheme) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Box(modifier = Modifier.size(8.dp).background(MaterialTheme.blocky.grass))
+                Text(
+                  text = stringResource(R.string.theme_mode_blocky_desc),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
             val isDynamic = selectedThemeColor == DefaultThemeColor
             Row(
               modifier =
@@ -433,8 +508,8 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                   },
                 )
               } else {
-                Switch(
-                  checked = isDynamic,
+                EchoSwitch(
+                  checked = isDynamic && !isBlockyTheme,
                   onCheckedChange = { checked ->
                     if (checked) {
                       handleColorSelection(DefaultThemeColor)
@@ -446,7 +521,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               }
             }
 
-            AnimatedVisibility(visible = !isDynamic && !isNothingTheme) {
+            AnimatedVisibility(visible = !isDynamic && isStandardTheme) {
               HsvColorPicker(
                 initialColor =
                   if (selectedThemeColor == DefaultThemeColor) Color(0xFF1E88E5)
@@ -526,6 +601,82 @@ private fun NothingThemeModeCard(
         color = previewTokens.textPrimary,
       )
     }
+  }
+}
+
+/**
+ * Theme card for Blocky: a beveled block with a small animated pixel landscape. Picking it breaks
+ * off a burst of grass and dirt shards, and the selected card wears the selection frame.
+ */
+@Composable
+private fun BlockyThemeModeCard(
+  modifier: Modifier = Modifier,
+  title: String,
+  night: Boolean,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+) {
+  val previewTokens = if (night) BlockyDarkTokens else BlockyLightTokens
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  var burst by remember { mutableIntStateOf(0) }
+
+  Box(
+    modifier =
+      modifier
+        .blockyBevel(previewTokens, pressed = pressed)
+        .drawWithContent {
+          drawContent()
+          if (isSelected) drawBlockySelection(previewTokens)
+        }
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = {
+            if (!isSelected) burst++
+            onClick()
+          },
+        )
+        .semantics { selected = isSelected }
+        .padding(10.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      BlockyScenePreview(
+        night = night,
+        modifier =
+          Modifier.fillMaxWidth().height(56.dp).border(1.dp, previewTokens.outline),
+      )
+      Text(
+        text = title,
+        fontFamily = BlockyFonts.Pixel,
+        fontSize = 15.sp,
+        color = previewTokens.text,
+        style =
+          TextStyle(
+            shadow =
+              if (night) Shadow(previewTokens.textShadow, Offset(3f, 3f), blurRadius = 0f)
+              else null,
+          ),
+      )
+    }
+    BlockyBreakParticles(
+      trigger = burst,
+      colors =
+        listOf(
+          previewTokens.grass,
+          previewTokens.grassDark,
+          previewTokens.dirt,
+          previewTokens.dirtDark,
+          previewTokens.stone,
+        ),
+      spread = 44.dp,
+      count = 16,
+      modifier = Modifier.matchParentSize(),
+    )
   }
 }
 

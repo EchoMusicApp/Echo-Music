@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import kotlin.math.cos
 import kotlin.math.sin
@@ -31,6 +32,15 @@ fun HeartBurstIcon(
   likedColor: Color = Color(0xFFFF4081), // Pink color
   unlikedColor: Color = LocalContentColor.current,
 ) {
+  if (androidx.compose.material3.MaterialTheme.isBlockyTheme) {
+    BlockyHeartIcon(
+      isLiked = isLiked,
+      modifier = modifier,
+      iconSize = iconSize,
+      emptyColor = unlikedColor,
+    )
+    return
+  }
   val effectiveLikedColor =
     if (
       androidx.compose.material3.MaterialTheme.isNothingTheme && likedColor == Color(0xFFFF4081)

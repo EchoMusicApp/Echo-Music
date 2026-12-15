@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -128,12 +130,17 @@ import echo.music.iad1tya.ui.component.Icon as MIcon
 import echo.music.iad1tya.ui.component.LocalGlassEffectConfig
 import echo.music.iad1tya.ui.component.NothingCircularProgressArtwork
 import echo.music.iad1tya.ui.component.NothingMiniProgressLine
+import echo.music.iad1tya.ui.component.blockyBevel
+import echo.music.iad1tya.ui.component.drawBlockySlot
+import echo.music.iad1tya.ui.component.drawBlockyXpBar
 import echo.music.iad1tya.ui.component.isGlassSupported
 import echo.music.iad1tya.ui.component.liquidGlass
 import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
+import echo.music.iad1tya.ui.theme.blocky
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberEnumPreference
@@ -198,6 +205,8 @@ fun MiniPlayer(
 
   if (useFloatingNavBar) {
     val isNothing = MaterialTheme.isNothingTheme
+    val isBlocky = MaterialTheme.isBlockyTheme
+    val blockyTokens = MaterialTheme.blocky
     val tokens = MaterialTheme.nothing
     val miniPlayerBackground by
       rememberEnumPreference(
@@ -236,6 +245,7 @@ fun MiniPlayer(
 
     val tabBarContentModifier =
       when {
+        isBlocky -> Modifier.blockyBevel(blockyTokens)
         isNothing ->
           Modifier.clip(RoundedCornerShape(percent = 50))
             .background(bgTint)
@@ -331,6 +341,8 @@ private fun NewMiniPlayer(
   val pureBlack = if (isFollowTheme) globalPureBlack else pureBlackMini
 
   val isNothing = MaterialTheme.isNothingTheme
+  val isBlocky = MaterialTheme.isBlockyTheme
+  val blockyTokens = MaterialTheme.blocky
   val tokens = MaterialTheme.nothing
   val glassConfig = LocalGlassEffectConfig.current
   val useGlass =
@@ -410,7 +422,8 @@ private fun NewMiniPlayer(
     onGradientColorsChange = onGradientColorsChange,
   )
 
-  val isDynamicBackground = !isNothing && miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+  val isDynamicBackground =
+    !isNothing && !isBlocky && miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
   val backgroundColor =
     when {
       isNothing -> if (tokens.isDark) tokens.canvas else tokens.surface1
@@ -547,19 +560,23 @@ private fun NewMiniPlayer(
           .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
           .let { m ->
             val shape = RoundedCornerShape(percent = 50)
-            if (useGlass) {
-                m.clip(shape).liquidGlass(config = glassConfig, shape = shape)
-              } else {
-                m.clip(shape).background(bgTint)
-              }
-              .border(
-                1.dp,
-                if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
-                shape,
-              )
+            if (isBlocky) {
+              m.blockyBevel(blockyTokens)
+            } else {
+              if (useGlass) {
+                  m.clip(shape).liquidGlass(config = glassConfig, shape = shape)
+                } else {
+                  m.clip(shape).background(bgTint)
+                }
+                .border(
+                  1.dp,
+                  if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
+                  shape,
+                )
+            }
           },
     ) {
-      if (!isNothing) {
+      if (!isNothing && !isBlocky) {
         MiniPlayerBackgroundLayer(
           style = miniPlayerBackground,
           mediaMetadata = mediaMetadata,
@@ -636,6 +653,42 @@ private fun NewMiniPlayer(
   }
 }
 
+/** Blocky mini-player artwork: the cover sits in a square slot with an XP strip for progress. */
+@Composable
+private fun BlockyMiniArtwork(progressState: ProgressState, thumbnailUrl: String?) {
+  val blockyTokens = MaterialTheme.blocky
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      Modifier.size(48.dp)
+        .drawBehind { drawBlockySlot(blockyTokens) }
+        .drawWithContent {
+          drawContent()
+          val pixel = maxOf(1f, kotlin.math.floor(1.dp.toPx()))
+          val strip = pixel * 5f
+          val pad = 3.dp.toPx()
+          inset(left = pad, top = size.height - pad - strip, right = pad, bottom = pad) {
+            drawBlockyXpBar(
+              tokens = blockyTokens,
+              fraction = progressState.progress,
+              pixel = pixel,
+              glint = false,
+              segments = 6,
+            )
+          }
+        },
+  ) {
+    if (thumbnailUrl != null) {
+      AsyncImage(
+        model = ImageRequest.Builder(LocalContext.current).data(thumbnailUrl).build(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(42.dp).clipToBounds(),
+      )
+    }
+  }
+}
+
 @Composable
 private fun NewMiniPlayerThumbnail(
   progressState: ProgressState,
@@ -650,6 +703,10 @@ private fun NewMiniPlayerThumbnail(
       outerSize = 52.dp,
       artworkSize = 38.dp,
     )
+    return
+  }
+  if (MaterialTheme.isBlockyTheme) {
+    BlockyMiniArtwork(progressState = progressState, thumbnailUrl = mediaMetadata?.thumbnailUrl)
     return
   }
 

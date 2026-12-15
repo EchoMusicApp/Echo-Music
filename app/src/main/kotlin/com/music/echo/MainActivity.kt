@@ -149,6 +149,7 @@ import echo.music.iad1tya.constants.DisableScreenshotKey
 import echo.music.iad1tya.constants.EnableHighRefreshRateKey
 import echo.music.iad1tya.constants.FloatingToolbarBottomPadding
 import echo.music.iad1tya.constants.FloatingToolbarHorizontalPadding
+import echo.music.iad1tya.constants.IsBlockyThemeKey
 import echo.music.iad1tya.constants.IsMonochromeThemeKey
 import echo.music.iad1tya.constants.LastAiRecommendationUpdateDayKey
 import echo.music.iad1tya.constants.LiquidGlassBlurRadiusKey
@@ -708,9 +709,10 @@ class MainActivity : ComponentActivity() {
 
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val isNothingTheme by rememberPreference(IsNothingThemeKey, defaultValue = false)
+    val isBlockyTheme by rememberPreference(IsBlockyThemeKey, defaultValue = false)
     val pureBlack =
-      remember(pureBlackEnabled, useDarkTheme, isNothingTheme) {
-        (pureBlackEnabled || isNothingTheme) && useDarkTheme
+      remember(pureBlackEnabled, useDarkTheme, isNothingTheme, isBlockyTheme) {
+        !isBlockyTheme && (pureBlackEnabled || isNothingTheme) && useDarkTheme
       }
     val isMonochrome by rememberPreference(IsMonochromeThemeKey, defaultValue = false)
 
@@ -727,10 +729,12 @@ class MainActivity : ComponentActivity() {
       isEffectivelyPlaying,
       selectedThemeColor,
       isNothingTheme,
+      isBlockyTheme,
     ) {
       val connection = playerConnection
       if (
         isNothingTheme ||
+          isBlockyTheme ||
           !enableAlbumArtThemeRecoloring ||
           !isEffectivelyPlaying ||
           connection == null
@@ -775,6 +779,7 @@ class MainActivity : ComponentActivity() {
       pureBlack = pureBlack,
       isMonochrome = isMonochrome,
       isNothingTheme = isNothingTheme,
+      isBlockyTheme = isBlockyTheme,
       themeColor = themeColor,
     ) {
       val hapticHelper = rememberHapticHelper()
@@ -1264,6 +1269,7 @@ class MainActivity : ComponentActivity() {
         val glassEffectConfig =
           remember(
             isNothingTheme,
+            isBlockyTheme,
             liquidGlassGlobalEnabled,
             useFloatingNavBar,
             liquidGlassVibrancy,
@@ -1279,7 +1285,7 @@ class MainActivity : ComponentActivity() {
             liquidGlassMiniPlayerEnabled,
             liquidGlassNavBarEnabled,
           ) {
-            if (isNothingTheme) {
+            if (isNothingTheme || isBlockyTheme) {
               GlassEffectConfig(
                 globalEnabled = false,
                 playerEnabled = false,

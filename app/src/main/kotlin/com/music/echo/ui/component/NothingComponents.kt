@@ -540,8 +540,8 @@ fun NothingSwitch(
 }
 
 /**
- * Theme-aware switch that renders [NothingSwitch] when Nothing OS theme is active and falls back to
- * standard Material 3 [Switch] otherwise.
+ * Theme-aware switch that renders [BlockySwitch] in the Blocky theme, [NothingSwitch] when Nothing OS
+ * theme is active, and falls back to standard Material 3 [Switch] otherwise.
  */
 @Composable
 fun EchoSwitch(
@@ -552,7 +552,14 @@ fun EchoSwitch(
   thumbContent: (@Composable () -> Unit)? = null,
   colors: androidx.compose.material3.SwitchColors? = null,
 ) {
-  if (echo.music.iad1tya.ui.theme.LocalIsNothingTheme.current) {
+  if (echo.music.iad1tya.ui.theme.LocalIsBlockyTheme.current) {
+    BlockySwitch(
+      checked = checked,
+      onCheckedChange = onCheckedChange,
+      modifier = modifier,
+      enabled = enabled,
+    )
+  } else if (echo.music.iad1tya.ui.theme.LocalIsNothingTheme.current) {
     NothingSwitch(
       checked = checked,
       onCheckedChange = onCheckedChange,

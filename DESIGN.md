@@ -131,3 +131,19 @@ When enabled via **Settings → Appearance → Theme** (`Nothing` OLED Dark or `
   * Signature accent (`NothingRed` `#D71921`): used strictly for active navigation dot indicators, play/pause ring highlights, seekbar progress tips, switches, live dot badges, active queue indicators, and liked-heart accents. Album art remains the sole rich color element; Liquid Glass, full-screen rainbow blur, and dynamic album color extraction are disabled.
 * **Typography (`NothingFonts` / `NothingTextStyles`):** `DotGothic16` uppercase (`0.06em`–`0.1em` tracking) for display titles and section headers, `Inter` for track titles and body text, and `JetBrains Mono` with `tnum` tabular figures for durations, codec badges, and zero-padded track indices (`01`, `02`, `03`).
 * **Geometry & Components (`NothingComponents.kt`):** Full pills (`CircleShape`), circular transport buttons, `20–24.dp` flat bordered cards with `0.dp` shadow/elevation, `NothingDottedDivider` (`· · · · ·`), `NothingDottedSeekbar` (solid elapsed line, Nothing Red thumb, dotted remaining track for seekbar and volume controls), `NothingDotEqualizer`, `NothingArtworkFrame` (crop marks + `1.dp` border), `NothingSwitch` / `EchoSwitch`, floating pill nav bars, and `NothingCircularProgressArtwork` circular mini-player progress ring with red progress dot.
+
+---
+
+## Blocky Theme (pixel-art blocks)
+
+When enabled via **Settings → Appearance → Theme** (`Blocky` or `Blocky Light`), Echo Music switches to a pixel-art theme driven by `MaterialTheme.isBlockyTheme` and `MaterialTheme.blocky` (`BlockyTokens.kt`):
+
+* **Color:**
+  * Blocky (night): `#17171A` canvas, `#2E2E33` stone panels with `#4B4B53` / `#1C1C20` bevels and a `#060607` outline, `#F4F4F4` text with a hard drop shadow.
+  * Blocky Light (day): `#E4E4E4` canvas, `#C6C6C6` panels with white / `#5E5E5E` bevels and a `#1A1A1A` outline, `#262626` text.
+  * Accents: grass green primary, dirt brown secondary, diamond cyan tertiary, gold equalizer peaks and an XP-green progress fill. Dynamic color, pure black, Liquid Glass and album-art recoloring are off.
+* **Typography:** Pixelify Sans for every style (bundled, SIL OFL 1.1). Headings, titles and labels get a one-pixel hard shadow in the night variant.
+* **Geometry:** square blocks. A panel has a one-pixel outline with open corners, a light top-left bevel and a dark bottom-right bevel. The selected item gets a thick light frame, like a hotbar selector. Theme shapes are `CutCornerShape` 2–4.dp.
+* **Motion:** stepped, on a 50 ms game tick, with no springs or glides. The nav selector jumps in two ticks, switches move in three, the seek bar fills in whole pixels and equalizer columns jump every three ticks.
+* **Signature animations:** liking a song pops the pixel heart in stepped frames and breaks off red block shards; unliking blinks it white and shakes it before it empties; picking a Blocky theme card breaks off grass and dirt shards; settings rows press in (the bevel flips and the content shifts by 1.dp); the theme cards loop a day or night pixel scene with a bobbing music note.
+* **Originality:** all pixel art is drawn in code. Do not use textures, sounds, logos or names from an existing game.
