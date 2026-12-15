@@ -511,6 +511,8 @@ val TopSize = stringPreferencesKey("topSize")
 val HistoryDuration = floatPreferencesKey("historyDuration")
 
 val SpinnUserNameKey = stringPreferencesKey("spinnUserName")
+val SpinnAvatarKey = stringPreferencesKey("spinnAvatarPath")
+val SpinnSmartNextKey = booleanPreferencesKey("spinnSmartNext")
 
 val PlayerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,6 +113,8 @@ fun AboutScreen(
     ) {
       item { AboutAppCard() }
 
+      item { AboutNotesCard() }
+
       item {
         Material3SettingsGroup(
           title = "Developer",
@@ -136,7 +139,7 @@ fun AboutScreen(
                 icon = painterResource(R.drawable.github),
                 title = { Text("Spinn source code") },
                 description = { Text("Licensed under GPL-3.0") },
-                onClick = { uriHandler.openUri("https://github.com/iamhk10/Echo") },
+                onClick = { uriHandler.openUri("https://github.com/iamhk10/spinn") },
               ),
               Material3SettingsItem(
                 icon = painterResource(R.drawable.github),
@@ -202,7 +205,7 @@ private fun AboutAppCard() {
       Image(
         painter = painterResource(R.drawable.ic_launcher_nobg),
         contentDescription = null,
-        colorFilter = ColorFilter.tint(if (isDark) Color.White else Color(0xFFFA2D48)),
+        colorFilter = ColorFilter.tint(if (isDark) Color.White else Color(0xFF0A59F7)),
         modifier = Modifier.fillMaxSize(),
       )
     }
@@ -259,5 +262,44 @@ private fun AboutAppCard() {
         }
       }
     }
+  }
+}
+
+@Composable
+private fun AboutNotesCard() {
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(24.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .padding(20.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = "About this app",
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+    )
+    Text(
+      text =
+        "Spinn is a light, fast music player built for people who just want to press play. " +
+          "Find any song, keep your favourites in one library, download tracks to listen offline, " +
+          "and read synced lyrics while you listen.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+      text =
+        "Shuffle never repeats a song you already heard, and when a queue ends the next songs " +
+          "are picked to match what is playing right now. Choose a Light or AMOLED theme, add " +
+          "your own name and photo, and use Study mode, Music alarm or Shake to skip.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+      text = "No ads, no tracking, open source under GPL-3.0.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }

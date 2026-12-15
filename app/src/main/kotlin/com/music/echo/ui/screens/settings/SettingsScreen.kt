@@ -1,6 +1,9 @@
 package echo.music.iad1tya.ui.screens.settings
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,10 +77,13 @@ import echo.music.iad1tya.LocalDownloadUtil
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.constants.SongSortType
+import echo.music.iad1tya.constants.SpinnAvatarKey
 import echo.music.iad1tya.constants.SpinnUserNameKey
 import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.spinn.EarCare
+import echo.music.iad1tya.spinn.SpinnAvatar
+import echo.music.iad1tya.spinn.saveSpinnAvatar
 import echo.music.iad1tya.spinn.SpinnTool
 import echo.music.iad1tya.utils.rememberPreference
 import kotlinx.coroutines.flow.first
@@ -119,9 +125,20 @@ fun SettingsScreen(
       it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
     }
   val (userName, onUserNameChange) = rememberPreference(SpinnUserNameKey, defaultValue = "")
+  val scope = rememberCoroutineScope()
+  val (avatarPath, onAvatarPathChange) = rememberPreference(SpinnAvatarKey, defaultValue = "")
+  val pickPhoto =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri != null) {
+        scope.launch {
+          val saved = saveSpinnAvatar(context, uri)
+          if (saved != null) onAvatarPathChange(saved)
+          else Toast.makeText(context, "Could not use that photo", Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
   var editingName by rememberSaveable { mutableStateOf(false) }
   var earCare by remember { mutableStateOf(EarCare.isEnabled(context)) }
-  val scope = rememberCoroutineScope()
 
   fun open(route: String): () -> Unit = { navController.navigate(route) }
 
@@ -185,6 +202,14 @@ fun SettingsScreen(
       name = userName,
       summary =
         "$likedCount liked • $offlineCount offline • ${(playTime ?: 0L) / 3_600_000L} h listened",
+      hasPhoto = avatarPath.isNotEmpty(),
+      onPickPhoto = {
+        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+      },
+      onRemovePhoto = {
+        runCatching { java.io.File(avatarPath).delete() }
+        onAvatarPathChange("")
+      },
       onEditName = { editingName = true },
       onShuffle = { shuffleOffline() },
       onStats = open("stats"),
@@ -258,6 +283,9 @@ fun SettingsScreen(
 private fun ProfileCard(
   name: String,
   summary: String,
+  hasPhoto: Boolean,
+  onPickPhoto: () -> Unit,
+  onRemovePhoto: () -> Unit,
   onEditName: () -> Unit,
   onShuffle: () -> Unit,
   onStats: () -> Unit,
@@ -272,7 +300,23 @@ private fun ProfileCard(
       drawCircle(soft, radius = size.height * 0.55f, center = Offset(size.width * 0.92f, 0f))
       drawCircle(soft, radius = size.height * 0.35f, center = Offset(size.width * 0.72f, size.height))
     }
-    Column(Modifier.padding(24.dp)) {
+    Column(
+      Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      SpinnAvatar(size = 72.dp, onClick = onPickPhoto)
+      Text(
+        text = if (hasPhoto) "Remove" else "Add photo",
+        style = MaterialTheme.typography.labelMedium,
+        color = Color.White,
+        modifier =
+          Modifier.padding(top = 6.dp)
+            .clip(CircleShape)
+            .clickable(onClick = if (hasPhoto) onRemovePhoto else onPickPhoto)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+      )
+    }
+    Column(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 24.dp, end = 108.dp)) {
       Text(
         "Hello,",
         style = MaterialTheme.typography.titleLarge,

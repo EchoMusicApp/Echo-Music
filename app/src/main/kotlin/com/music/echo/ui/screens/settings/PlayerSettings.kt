@@ -41,6 +41,7 @@ import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
 import echo.music.iad1tya.constants.AutoDownloadLimitKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
+import echo.music.iad1tya.constants.SpinnSmartNextKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
 import echo.music.iad1tya.constants.AutomixDebugOverlayKey
@@ -189,6 +190,7 @@ fun PlayerSettings(
 
   val (autoLoadMore, onAutoLoadMoreChange) =
     rememberPreference(AutoLoadMoreKey, defaultValue = true)
+  val (smartNext, onSmartNextChange) = rememberPreference(SpinnSmartNextKey, defaultValue = true)
   val (disableLoadMoreWhenRepeatAll, onDisableLoadMoreWhenRepeatAllChange) =
     rememberPreference(DisableLoadMoreWhenRepeatAllKey, defaultValue = false)
   val (autoDownloadOnLike, onAutoDownloadOnLikeChange) =
@@ -1298,6 +1300,28 @@ fun PlayerSettings(
               )
             },
             onClick = { onAutoLoadMoreChange(!autoLoadMore) },
+          ),
+          Material3SettingsItem(
+            icon = painterResource(R.drawable.playlist_add),
+            title = { Text("Smart next song") },
+            description = {
+              Text("When the queue runs out, pick next songs that match the song playing now")
+            },
+            trailingContent = {
+              Switch(
+                checked = smartNext,
+                onCheckedChange = onSmartNextChange,
+                thumbContent = {
+                  Icon(
+                    painter =
+                      painterResource(id = if (smartNext) R.drawable.check else R.drawable.close),
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                  )
+                },
+              )
+            },
+            onClick = { onSmartNextChange(!smartNext) },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.auto_download_on_like)),

@@ -1,5 +1,7 @@
 package echo.music.iad1tya.ui.screens.library
 
+import echo.music.iad1tya.spinn.SpinnLibraryDashboard
+import echo.music.iad1tya.spinn.SpinnLibraryState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -130,6 +132,10 @@ fun LibraryScreen(navController: NavController) {
     }
   }
 
+  BackHandler(enabled = filterType == LibraryFilter.LIBRARY && SpinnLibraryState.showAll) {
+    SpinnLibraryState.showAll = false
+  }
+
   val filterContent =
     @Composable {
       Row {
@@ -213,6 +219,16 @@ fun LibraryScreen(navController: NavController) {
   CompositionLocalProvider(LocalPlayerAwareWindowInsets provides newInsets) {
     Box(modifier = Modifier.fillMaxSize()) {
       when (effectiveFilter) {
+        LibraryFilter.LIBRARY if !SpinnLibraryState.showAll -> {
+          SpinnLibraryDashboard(
+            navController = navController,
+            onPlaylists = { filterType = LibraryFilter.PLAYLISTS },
+            onArtists = { filterType = LibraryFilter.ARTISTS },
+            onAlbums = { filterType = LibraryFilter.ALBUMS },
+            onSongs = { filterType = LibraryFilter.SONGS },
+            onLocalFiles = { filterType = LibraryFilter.LOCAL },
+          )
+        }
         LibraryFilter.LIBRARY -> {
           val topPadding = with(density) { newInsets.getTop(density).toDp() }
           Column(modifier = Modifier.fillMaxSize().padding(top = topPadding)) {

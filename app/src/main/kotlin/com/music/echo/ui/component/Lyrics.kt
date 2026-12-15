@@ -241,14 +241,10 @@ fun Lyrics(
   val currentSong by playerConnection.currentSong.collectAsState(initial = null)
   val lyrics = remember(lyricsEntity) { lyricsEntity?.lyrics?.trim() }
 
-  val playerBackground = PlayerBackgroundStyle.APPLE_MUSIC
+  val playerBackground = PlayerBackgroundStyle.DEFAULT
 
-  val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-  val isSystemInDarkTheme = isSystemInDarkTheme()
-  val useDarkTheme =
-    remember(darkTheme, isSystemInDarkTheme) {
-      if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-    }
+  val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.OFF)
+  val useDarkTheme = darkTheme == DarkMode.ON
 
   val currentSongRomanize = currentSong?.song?.romanizeLyrics ?: true
   val parsedLines = remember(lyrics) { lyrics?.let(::parseLyrics).orEmpty() }

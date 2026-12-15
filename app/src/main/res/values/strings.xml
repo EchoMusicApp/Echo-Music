@@ -331,7 +331,7 @@
     <string name="right">Right</string>
     <string name="player_slider_style">Player slider style</string>
     <string name="default_">Default</string>
-    <string name="apple_music">Apple Music</string>
+    <string name="apple_music">Spinn</string>
     <string name="squiggly">Squiggly</string>
     <string name="misc">Misc</string>
     <string name="haptics">Haptics</string>
@@ -616,8 +616,8 @@
     <string name="liquid_glass_desc">Manage Liquid Glass (Beta) settings</string>
 
     <string name="nav_bar_style">Navigation Bar Style</string>
-    <string name="floating_nav_bar">Apple style navigation bar</string>
-    <string name="floating_nav_bar_desc">iOS style floating tab bar that shrinks while scrolling</string>
+    <string name="floating_nav_bar">Floating navigation bar</string>
+    <string name="floating_nav_bar_desc">Floating tab bar that shrinks while scrolling</string>
     <string name="collapse_nav_bar_on_scroll">Collapse navigation bar while scrolling</string>
     <string name="collapse_nav_bar_on_scroll_desc">Shrink the bottom bar to a Home button and dock the mini player beside it while scrolling</string>
     <string name="color_picker_hex">Hex</string>
@@ -667,9 +667,9 @@
     <string name="app_update_uptodate_desc">Manage app_update_uptodate settings</string>
     <string name="app_updates_title_desc">Manage app_updates_title settings</string>
     <string name="appearance_desc">Manage Appearance settings</string>
-    <string name="apple_music_desc">Manage Apple Music settings</string>
-    <string name="apple_music_style_desc">Manage Apple Music settings</string>
-    <string name="apple_music_style_letter_desc">Manage Apple Music V2 (Letter by Letter) settings</string>
+    <string name="apple_music_desc">Manage lyrics settings</string>
+    <string name="apple_music_style_desc">Manage lyrics settings</string>
+    <string name="apple_music_style_letter_desc">Manage letter by letter lyrics settings</string>
     <string name="artist_page_settings_desc">Manage Artist page settings</string>
     <string name="artists_desc">Manage Artists settings</string>
     <string name="audio_normalization_desc">Manage Audio normalization settings</string>

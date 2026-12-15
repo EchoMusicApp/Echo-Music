@@ -82,7 +82,7 @@ import echo.music.iad1tya.utils.rememberPreference
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
-  val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
+  val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.OFF)
   val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = false)
   val (_, onPureBlackMiniPlayerChange) =
     rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
@@ -155,20 +155,9 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
           ) {
             ThemeModeCard(
               modifier = Modifier.weight(1f),
-              title = stringResource(R.string.dark_theme_follow_system),
-              icon = Icons.Rounded.BrightnessAuto,
-              isSelected = darkMode == DarkMode.AUTO && !isMonochrome,
-              onClick = {
-                onDarkModeChange(DarkMode.AUTO)
-                onPureBlackChange(false)
-                onMonochromeChange(false)
-              },
-            )
-            ThemeModeCard(
-              modifier = Modifier.weight(1f),
               title = "Light",
               icon = Icons.Rounded.LightMode,
-              isSelected = darkMode == DarkMode.OFF && !isMonochrome,
+              isSelected = darkMode != DarkMode.ON,
               onClick = {
                 onDarkModeChange(DarkMode.OFF)
                 onPureBlackChange(false)
@@ -182,20 +171,9 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
           ) {
             ThemeModeCard(
               modifier = Modifier.weight(1f),
-              title = "Dark",
-              icon = Icons.Rounded.DarkMode,
-              isSelected = darkMode == DarkMode.ON && !pureBlack && !isMonochrome,
-              onClick = {
-                onDarkModeChange(DarkMode.ON)
-                onPureBlackChange(false)
-                onMonochromeChange(false)
-              },
-            )
-            ThemeModeCard(
-              modifier = Modifier.weight(1f),
               title = "AMOLED",
               icon = Icons.Rounded.Contrast,
-              isSelected = pureBlack && !isMonochrome,
+              isSelected = darkMode == DarkMode.ON,
               onClick = {
                 onDarkModeChange(DarkMode.ON)
                 onPureBlackChange(true)
@@ -271,7 +249,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                   )
                 }
                 Text(
-                  text = "Apple Music Red",
+                  text = "Spinn Blue",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Medium,
                   color = MaterialTheme.colorScheme.onSurface,

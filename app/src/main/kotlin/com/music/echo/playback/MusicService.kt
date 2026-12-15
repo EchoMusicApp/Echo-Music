@@ -602,6 +602,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   val automixItems = MutableStateFlow<List<MediaItem>>(emptyList())
 
   private var originalQueueSize: Int = 0
+
+  /** Songs already played from the current queue; shuffle keeps them for last. */
+  private val playedMediaIds = HashSet<String>()
   private var queueGeneration = 0L
   private var loadMoreJob: Job? = null
   /** Queue [loadMoreJob] is loading the next page of. */
@@ -2504,6 +2507,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
 
     originalQueueSize = 0
+    playedMediaIds.clear()
     // The queue's own songs are on their way: a radio of the started song must not get in first.
     val pendingGeneration = queueGeneration
     pendingStatusGeneration = if (queue.preloadItem != null) pendingGeneration else -1L
@@ -3487,6 +3491,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    mediaItem?.mediaId?.let { playedMediaIds.add(it) }
     // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
     if (!inOwnSkip) {
       val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
@@ -3718,9 +3723,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     var index = player.currentMediaItemIndex
     if (timeline.isEmpty || index == C.INDEX_UNSET) return 0
     var count = 0
+    val shuffled = player.shuffleModeEnabled
     while (count < limit) {
-      index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, player.shuffleModeEnabled)
+      index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, shuffled)
       if (index == C.INDEX_UNSET) break
+      // With shuffle, songs already played sit at the end of the order and do not count.
+      if (shuffled && player.getMediaItemAt(index).mediaId in playedMediaIds) continue
       count++
     }
     return count
@@ -3742,7 +3750,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         currentQueue is SpotifyQueue
     )
       return
-    val seed = player.getMediaItemAt(player.mediaItemCount - 1)
+    // Next songs follow the song that is playing now (not whatever sits last in the queue).
+    val seed =
+      if (dataStore.get(echo.music.iad1tya.constants.SpinnSmartNextKey, true)) {
+        player.currentMediaItem ?: player.getMediaItemAt(player.mediaItemCount - 1)
+      } else {
+        player.getMediaItemAt(player.mediaItemCount - 1)
+      }
     // A radio from an episode is music; episodes are followed by queueNextEpisode.
     if (
       seed.metadata?.musicVideoType ==
@@ -4084,6 +4098,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     updateWidgetUI(player.isPlaying)
   }
 
+  /** Puts the current song first and the songs not played yet before the ones already played. */
+  private fun setSpinnShuffleOrder(order: IntArray, currentIndex: Int) {
+    if (currentIndex in 0 until player.mediaItemCount) {
+      playedMediaIds.add(player.getMediaItemAt(currentIndex).mediaId)
+    }
+    val tail = order.filter { it != currentIndex }
+    val (played, fresh) =
+      tail.partition { player.getMediaItemAt(it).mediaId in playedMediaIds }
+    val result = IntArray(order.size)
+    var pos = 0
+    if (order.contains(currentIndex)) result[pos++] = currentIndex
+    fresh.forEach { result[pos++] = it }
+    played.forEach { result[pos++] = it }
+    player.setShuffleOrder(DefaultShuffleOrder(result, System.currentTimeMillis()))
+  }
+
   private fun applyShuffleOrder(currentIndex: Int, totalCount: Int, shufflePlaylistFirst: Boolean) {
     if (totalCount == 0) return
 
@@ -4108,7 +4138,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         (0 until originalQueueSize).shuffled().forEach { shuffledIndices[pos++] = it }
         addedIndices.forEach { shuffledIndices[pos++] = it }
       }
-      player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
+      setSpinnShuffleOrder(shuffledIndices, currentIndex)
     } else {
       val shuffledIndices = IntArray(totalCount) { it }
       shuffledIndices.shuffle()
@@ -4119,7 +4149,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
         shuffledIndices[currentItemIndexInShuffled] = temp
       }
-      player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
+      setSpinnShuffleOrder(shuffledIndices, currentIndex)
     }
   }
 

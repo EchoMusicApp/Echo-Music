@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -66,6 +66,17 @@ jobs:
       run: |
         set -o pipefail
         ./gradlew :core:testDebugUnitTest :lyrics:testDebugUnitTest :app:testArm64FossDebugUnitTest --continue 2>&1 | tee test.log
+
+    - name: Publish latest release
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        APK=$(ls app/build/outputs/apk/*/release/*.apk | head -n 1)
+        cp "$APK" Spinn.apk
+        gh release delete latest --yes --cleanup-tag || true
+        gh release create latest Spinn.apk --title "Spinn (latest)" --latest \
+          --notes "Latest build from main (${GITHUB_SHA::7}). Download Spinn.apk and install it on your phone."
 
     - name: Show build errors
       if: failure()

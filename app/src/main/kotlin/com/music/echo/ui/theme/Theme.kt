@@ -23,7 +23,7 @@ import echo.music.iad1tya.constants.AppFont
 import echo.music.iad1tya.constants.SelectedFontKey
 import echo.music.iad1tya.utils.rememberPreference
 
-val DefaultThemeColor = Color(0xFFFA2D48) // Apple Music red
+val DefaultThemeColor = Color(0xFF0A59F7) // Spinn blue
 
 @Composable
 fun echomusicTheme(
@@ -52,12 +52,9 @@ fun echomusicTheme(
     )
 
   val colorScheme =
-    remember(baseColorScheme, pureBlack, darkTheme) {
-      if (darkTheme && pureBlack) {
-        baseColorScheme.pureBlack(true)
-      } else {
-        baseColorScheme
-      }
+    remember(baseColorScheme, pureBlack, darkTheme, themeColor) {
+      val base = if (darkTheme) baseColorScheme.pureBlack(true) else baseColorScheme.spinnLight()
+      if (themeColor == DefaultThemeColor) base.spinnAccent(darkTheme) else base
     }
 
   MaterialTheme(
@@ -94,6 +91,31 @@ fun Bitmap.extractGradientColors(): List<Color> {
   return if (orderedColors.size >= 2) listOf(Color(orderedColors[0]), Color(orderedColors[1]))
   else listOf(Color(0xFF595959), Color(0xFF0D0D0D))
 }
+
+private fun ColorScheme.spinnLight() =
+  copy(
+    surface = Color(0xFFF1F3F5),
+    background = Color(0xFFF1F3F5),
+    onSurface = Color(0xFF15181E),
+    onBackground = Color(0xFF15181E),
+    onSurfaceVariant = Color(0xFF666C76),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFAFBFC),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFE8EBEF),
+    surfaceContainerHighest = Color(0xFFDEE2E8),
+    outlineVariant = Color(0xFFD5D9E0),
+  )
+
+private fun ColorScheme.spinnAccent(dark: Boolean) =
+  copy(
+    primary = if (dark) Color(0xFF3D82FF) else DefaultThemeColor,
+    onPrimary = Color.White,
+    primaryContainer = if (dark) Color(0xFF102B66) else Color(0xFFDCE7FF),
+    onPrimaryContainer = if (dark) Color(0xFFDCE7FF) else Color(0xFF062A78),
+    secondaryContainer = if (dark) Color(0xFF17233D) else Color(0xFFE3EBFC),
+    onSecondaryContainer = if (dark) Color(0xFFDCE7FF) else Color(0xFF12264F),
+  )
 
 fun ColorScheme.pureBlack(apply: Boolean) =
   if (apply)

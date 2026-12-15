@@ -533,17 +533,12 @@ class MainActivity : ComponentActivity() {
       }
     }
 
-    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-    val isSystemInDarkTheme = isSystemInDarkTheme()
-    val useDarkTheme =
-      remember(darkTheme, isSystemInDarkTheme) {
-        if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-      }
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.OFF)
+    val useDarkTheme = darkTheme == DarkMode.ON
 
     LaunchedEffect(useDarkTheme) { setSystemBarAppearance(useDarkTheme) }
 
-    val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-    val pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme }
+    val pureBlack = useDarkTheme
     val isMonochrome = false
 
     val (selectedThemeColorInt) =
@@ -1032,7 +1027,7 @@ class MainActivity : ComponentActivity() {
         val showHistoryButton =
           remember(pauseListenHistory, eventCount) { !(pauseListenHistory && eventCount == 0) }
 
-        val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+        val baseBg = MaterialTheme.colorScheme.surface
 
         val liquidGlassGlobalEnabled = false
         val (liquidGlassVibrancy) = rememberPreference(LiquidGlassVibrancyKey, defaultValue = 1f)
@@ -1152,7 +1147,8 @@ class MainActivity : ComponentActivity() {
                 Row {
                   TopAppBar(
                     title = {
-                      echo.music.iad1tya.spinn.SpinnSearchPill(
+                      echo.music.iad1tya.spinn.SpinnHeader(
+                        isLibrary = currentRoute == Screens.Library.route,
                         onSearch = { navController.navigate(Screens.Search.route) },
                         onHistory =
                           if (showHistoryButton) {
@@ -1240,7 +1236,6 @@ class MainActivity : ComponentActivity() {
                     items = navigationItems,
                     currentRoute = currentRoute,
                     onItemClick = onNavItemClick,
-                    pureBlack = pureBlack,
                     bottomPadding = bottomInset,
                     modifier =
                       Modifier.align(Alignment.BottomCenter)

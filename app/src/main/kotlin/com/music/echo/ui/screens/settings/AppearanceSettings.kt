@@ -211,7 +211,7 @@ fun AppearanceSettings(
     rememberPreference(HidePlayerThumbnailKey, defaultValue = false)
   val (cropAlbumArt, onCropAlbumArtChange) =
     rememberPreference(CropAlbumArtKey, defaultValue = false)
-  val playerBackground = PlayerBackgroundStyle.APPLE_MUSIC
+  val playerBackground = PlayerBackgroundStyle.DEFAULT
   val (miniPlayerBackground, onMiniPlayerBackgroundChange) =
     rememberEnumPreference(
       MiniPlayerBackgroundStyleKey,
@@ -356,7 +356,7 @@ fun AppearanceSettings(
       },
       title = stringResource(R.string.lyrics_animation_style),
       current = lyricsAnimationStyle,
-      values = LyricsAnimationStyle.values().toList(),
+      values = LyricsAnimationStyle.values().filter { it != LyricsAnimationStyle.APPLE && it != LyricsAnimationStyle.APPLE_V2 },
       valueText = {
         when (it) {
           LyricsAnimationStyle.NONE -> stringResource(R.string.none)
@@ -634,7 +634,7 @@ fun AppearanceSettings(
               isHighlighted = (highlightKey == "Hide volume slider"),
               icon = painterResource(R.drawable.linear_scale),
               title = { Text("Hide volume slider") },
-              description = { Text("Hide the volume slider on the Apple Music player") },
+              description = { Text("Hide the volume slider on the player") },
               trailingContent = {
                 Switch(
                   checked = hidePlayerSlider,

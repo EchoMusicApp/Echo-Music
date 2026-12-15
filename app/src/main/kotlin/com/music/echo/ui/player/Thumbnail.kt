@@ -271,7 +271,7 @@ fun Thumbnail(
   val swipeThumbnail = swipeThumbnailPref && !isListenTogetherGuest
   val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
   val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
-  val playerBackgroundPref = PlayerBackgroundStyle.APPLE_MUSIC
+  val playerBackgroundPref = PlayerBackgroundStyle.DEFAULT
   val isLocalMedia = mediaMetadata?.id?.isLocalMediaId() == true
   val playerBackground = playerBackgroundPref
   val thumbnailCornerRadius by rememberPreference(ThumbnailCornerRadiusKey, defaultValue = 3f)
