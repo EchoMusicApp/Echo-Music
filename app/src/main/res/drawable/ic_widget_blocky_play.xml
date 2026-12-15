@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget play icon, pixel art on a 9x9 grid -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="10"
+    android:viewportHeight="10">
+    <path
+        android:fillColor="#FF1C1C20"
+        android:pathData="M6,5h2v1h-2zM5,6h2v1h-2zM4,7h2v1h-2zM3,8h2v1h-2zM3,9h1v1h-1z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,0h1v1h-1zM2,1h2v1h-2zM2,2h3v1h-3zM2,3h4v1h-4zM2,4h5v1h-5zM2,5h4v1h-4zM2,6h3v1h-3zM2,7h2v1h-2zM2,8h1v1h-1z" />
+</vector>

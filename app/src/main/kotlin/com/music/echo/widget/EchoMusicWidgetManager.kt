@@ -64,6 +64,8 @@ constructor(
   private var cachedBannerAlbumArt: Bitmap? = null
   private var cachedAccentColor: Int = 0xFFA855F7.toInt()
   private var lastAdaptiveWidgetState: AdaptiveWidgetRenderState? = null
+  private var cachedBlockyArtworkUri: String? = null
+  private var cachedBlockyArtwork: Bitmap? = null
 
   suspend fun updateWidgets(
     title: String,
@@ -289,6 +291,25 @@ constructor(
         )
       vintageWidgetIds.forEach { widgetId ->
         appWidgetManager.updateAppWidget(widgetId, vintageViews)
+      }
+    }
+
+    // 10. Echo Blocky (4x2 pixel art)
+    val blockyComponent = ComponentName(context, EchoBlockyWidgetReceiver::class.java)
+    val blockyWidgetIds = appWidgetManager.getAppWidgetIds(blockyComponent)
+    if (blockyWidgetIds.isNotEmpty()) {
+      val blockyViews =
+        createBlockyRemoteViews(
+          title,
+          artist,
+          getBlockyArtwork(artworkUri, albumArt),
+          isPlaying,
+          isLiked,
+          duration,
+          currentPosition,
+        )
+      blockyWidgetIds.forEach { widgetId ->
+        appWidgetManager.updateAppWidget(widgetId, blockyViews)
       }
     }
 
@@ -1527,9 +1548,108 @@ constructor(
     return views
   }
 
+  /** Pixelated copy of the artwork for the Blocky widget, cached per artwork URI. */
+  private fun getBlockyArtwork(artworkUri: String?, albumArt: Bitmap?): Bitmap? {
+    if (albumArt == null) return null
+    if (artworkUri != null && artworkUri == cachedBlockyArtworkUri) {
+      cachedBlockyArtwork?.let {
+        return it
+      }
+    }
+    val art = createPixelatedBitmap(albumArt)
+    cachedBlockyArtworkUri = artworkUri
+    cachedBlockyArtwork = art
+    return art
+  }
+
+  /**
+   * Center-crops [source] to a square, averages it down to a coarse grid and scales it back up
+   * without filtering, so the artwork reads as chunky pixel art.
+   */
+  private fun createPixelatedBitmap(source: Bitmap): Bitmap {
+    val side = minOf(source.width, source.height)
+    val square =
+      if (source.width == source.height) {
+        source
+      } else {
+        Bitmap.createBitmap(
+          source,
+          (source.width - side) / 2,
+          (source.height - side) / 2,
+          side,
+          side,
+        )
+      }
+    // Two steps down so each art pixel is an average of its area rather than a single sample.
+    val half = Bitmap.createScaledBitmap(square, BLOCKY_ART_GRID * 4, BLOCKY_ART_GRID * 4, true)
+    val grid = Bitmap.createScaledBitmap(half, BLOCKY_ART_GRID, BLOCKY_ART_GRID, true)
+    val size = BLOCKY_ART_GRID * BLOCKY_ART_SCALE
+    val output = Bitmap.createScaledBitmap(grid, size, size, false)
+    if (square !== source && square !== half) square.recycle()
+    if (half !== grid) half.recycle()
+    if (grid !== output) grid.recycle()
+    return output
+  }
+
+  private fun createBlockyRemoteViews(
+    title: String,
+    artist: String,
+    artwork: Bitmap?,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    duration: Long,
+    currentPosition: Long,
+  ): RemoteViews {
+    val views = RemoteViews(context.packageName, R.layout.widget_blocky)
+
+    views.setTextViewText(R.id.widget_song_title, title)
+    views.setTextViewText(R.id.widget_artist_name, artist)
+    if (artwork != null) {
+      views.setImageViewBitmap(R.id.widget_album_art, artwork)
+    } else {
+      views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_blocky_default_art)
+    }
+
+    views.setImageViewResource(
+      R.id.widget_play_pause,
+      if (isPlaying) R.drawable.ic_widget_blocky_pause else R.drawable.ic_widget_blocky_play,
+    )
+    views.setImageViewResource(
+      R.id.widget_like_icon,
+      if (isLiked) R.drawable.ic_widget_blocky_heart_full
+      else R.drawable.ic_widget_blocky_heart_empty,
+    )
+
+    if (duration > 0) {
+      val level =
+        ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt().coerceIn(0, 10000)
+      views.setInt(R.id.widget_progress_fill, "setImageLevel", level)
+      views.setTextViewText(R.id.widget_time_current, formatDuration(currentPosition))
+      views.setTextViewText(R.id.widget_time_duration, formatDuration(duration))
+    } else {
+      views.setInt(R.id.widget_progress_fill, "setImageLevel", 0)
+      views.setTextViewText(R.id.widget_time_current, "0:00")
+      views.setTextViewText(R.id.widget_time_duration, "0:00")
+    }
+
+    views.setOnClickPendingIntent(R.id.widget_artwork_slot, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_song_title, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_artist_name, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_prev_button, getPreviousIntent())
+    views.setOnClickPendingIntent(R.id.widget_play_pause_container, getPlayPauseIntent())
+    views.setOnClickPendingIntent(R.id.widget_next_button, getNextIntent())
+    views.setOnClickPendingIntent(R.id.widget_like_button, getLikeIntent())
+
+    return views
+  }
+
   private companion object {
     // Widget artwork box is 56dp; 168px (~3x density) keeps RemoteViews well under Binder IPC caps.
     const val ADAPTIVE_ARTWORK_MAX_PX = 168
+
+    // Blocky widget artwork: a 24x24 pixel grid, each art pixel drawn 7px wide (168px total).
+    const val BLOCKY_ART_GRID = 24
+    const val BLOCKY_ART_SCALE = 7
   }
 }
 
