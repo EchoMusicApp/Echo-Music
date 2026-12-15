@@ -3,6 +3,7 @@ package echo.music.iad1tya.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,9 +98,21 @@ private const val DailyMixSize = 50
 
 /** Fetched once per app run so that switching tabs does not ask the network again. */
 private object HomeCache {
-  var charts: List<SongItem> = emptyList()
   var chill: List<SongItem> = emptyList()
+  var extra: List<ExtraSection> = emptyList()
+  var extraIndex: Int = 0
 }
+
+/** One more row of songs that is added when the listener keeps scrolling. */
+private class ExtraSection(val title: String, val songs: List<SongItem>)
+
+private val GenericTopics =
+  listOf(
+    "Bollywood hits", "Punjabi hits", "Bhojpuri hits", "Lofi beats", "Romantic songs",
+    "Party songs", "90s hits", "Sad songs", "Workout songs", "Devotional songs",
+    "Old classics", "Indie pop", "Hip hop", "Travel songs", "Instrumental",
+  )
+private val TopicSuffixes = listOf("", " new", " top", " playlist", " mix")
 
 private fun Song.subtitle() = artists.joinToString { it.name }
 
@@ -126,19 +139,9 @@ fun HomeScreen(
   val isRefreshing by viewModel.isRefreshing.collectAsState()
   val isLoading by viewModel.isLoading.collectAsState()
 
-  var charts by remember { mutableStateOf(HomeCache.charts) }
   var chill by remember { mutableStateOf(HomeCache.chill) }
+  var extra by remember { mutableStateOf(HomeCache.extra) }
   LaunchedEffect(isRefreshing) {
-    if (charts.isEmpty()) {
-      withContext(Dispatchers.IO) { YouTube.getChartsPage().getOrNull() }
-        ?.sections
-        ?.map { section -> section.items.filterIsInstance<SongItem>() }
-        ?.firstOrNull { it.isNotEmpty() }
-        ?.let {
-          HomeCache.charts = it
-          charts = it
-        }
-    }
     if (chill.isEmpty()) {
       withContext(Dispatchers.IO) {
           YouTube.search("lofi chill", YouTube.SearchFilter.FILTER_SONG).getOrNull()
@@ -178,7 +181,41 @@ fun HomeScreen(
           .take(DailyMixSize)
           .map { it.toMediaItem() }
     }
+  val mixCovers =
+    remember(dailyMix) { dailyMix.mapNotNull { it.mediaMetadata.artworkUri?.toString() }.take(3) }
+
+  // "On Repeat": the songs this listener played the most (falls back to liked songs).
+  val onRepeat by
+    produceState(emptyList<Song>()) {
+      value =
+        withContext(Dispatchers.IO) {
+          val top = database.mostPlayedSongs(0L, 30).first()
+          top.ifEmpty { database.likedSongsByCreateDateAsc().first().takeLast(30).reversed() }
+        }
+    }
   val newReleases = explorePage?.newReleaseAlbums.orEmpty().take(6)
+
+  // The weekly / monthly / yearly recap pops up here when it is due.
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val summaryName by
+    echo.music.iad1tya.utils.rememberPreference(
+      echo.music.iad1tya.constants.SpinnUserNameKey,
+      defaultValue = "",
+    )
+  var dueSummary by remember {
+    mutableStateOf<Pair<echo.music.iad1tya.spinn.SummaryDue, echo.music.iad1tya.spinn.SummaryData>?>(null)
+  }
+  LaunchedEffect(Unit) {
+    dueSummary = echo.music.iad1tya.spinn.nextSummaryToShow(context, database)
+  }
+  dueSummary?.let { (due, data) ->
+    echo.music.iad1tya.spinn.SpinnSummaryDialog(data, summaryName) {
+      scope.launch {
+        echo.music.iad1tya.spinn.markSummaryShown(context, due)
+        dueSummary = echo.music.iad1tya.spinn.nextSummaryToShow(context, database)
+      }
+    }
+  }
 
   val listState = rememberLazyListState()
   val backStackEntry by navController.currentBackStackEntryAsState()
@@ -190,11 +227,51 @@ fun HomeScreen(
       backStackEntry?.savedStateHandle?.set("scrollToTop", false)
     }
   }
+  // Keeps loading while the listener is near the bottom: first YouTube's own pages, then
+  // endless extra rows made from the listener's artists and a list of topics.
   LaunchedEffect(Unit) {
-    snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-      .collect { last ->
-        if (last != null && last >= listState.layoutInfo.totalItemsCount - 3) {
-          viewModel.loadMoreYouTubeItems(viewModel.homePage.value?.continuation)
+    snapshotFlow {
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+        (info.totalItemsCount > 0 && last >= info.totalItemsCount - 3) to info.totalItemsCount
+      }
+      .collect { (nearEnd, _) ->
+        if (!nearEnd) return@collect
+        val continuation = viewModel.homePage.value?.continuation
+        if (continuation != null) {
+          viewModel.loadMoreYouTubeItems(continuation)
+        } else if (!viewModel.isLoading.value) {
+          val artists =
+            withContext(Dispatchers.IO) {
+              database.recentlyPlayedSongs(30).first().flatMap { it.artists }.map { it.name }.distinct()
+            }
+          var attempts = 0
+          while (attempts < 3) {
+            attempts++
+            val i = HomeCache.extraIndex++
+            val (title, query) =
+              if (i < artists.size) "More from ${artists[i]}" to artists[i]
+              else {
+                val j = i - artists.size
+                val topic = GenericTopics[j % GenericTopics.size]
+                val suffix = TopicSuffixes[(j / GenericTopics.size) % TopicSuffixes.size]
+                topic to topic + suffix
+              }
+            val seen = extra.flatMap { it.songs }.map { it.id }.toSet()
+            val songs =
+              withContext(Dispatchers.IO) {
+                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+              }
+                ?.items
+                ?.filterIsInstance<SongItem>()
+                ?.filter { it.id !in seen }
+                .orEmpty()
+            if (songs.size >= 3) {
+              extra = extra + ExtraSection(title, songs.take(15))
+              HomeCache.extra = extra
+              break
+            }
+          }
         }
       }
   }
@@ -205,10 +282,11 @@ fun HomeScreen(
   PullToRefreshBox(
     isRefreshing = isRefreshing,
     onRefresh = {
-      HomeCache.charts = emptyList()
       HomeCache.chill = emptyList()
-      charts = emptyList()
+      HomeCache.extra = emptyList()
+      HomeCache.extraIndex = 0
       chill = emptyList()
+      extra = emptyList()
       viewModel.refresh()
     },
     modifier = Modifier.fillMaxSize(),
@@ -225,17 +303,20 @@ fun HomeScreen(
       item(key = "daily_mix") {
         DailyMixCard(
           trackCount = dailyMix.size,
+          covers = mixCovers,
           onPlay = { playerConnection.playList("Daily Mix 1", dailyMix) },
         )
       }
-      item(key = "top_charts") {
+      item(key = "on_repeat") {
         MixCard(
-          title = "Top Charts",
-          line1 = "Trending songs",
-          line2 = "Updated daily",
-          covers = charts.take(3).map { it.thumbnail },
-          onClick = { navController.navigate("charts_screen") },
-          onPlay = { playerConnection.playList("Top Charts", charts.map { it.toMediaItem() }) },
+          title = "On Repeat",
+          line1 = "Your most played songs",
+          line2 = if (onRepeat.isEmpty()) "Play a few songs to fill this" else "${onRepeat.size} songs",
+          covers = onRepeat.take(3).map { it.song.thumbnailUrl.orEmpty() },
+          onClick = { playerConnection.playList("On Repeat", onRepeat.map { it.toMediaItem() }) },
+          onPlay = {
+            playerConnection.playList("On Repeat", onRepeat.shuffled().map { it.toMediaItem() })
+          },
         )
       }
       item(key = "chill_vibes") {
@@ -323,6 +404,28 @@ fun HomeScreen(
         }
       }
 
+      extra.forEachIndexed { index, section ->
+        item(key = "extra_title_$index") { SectionTitle(section.title) }
+        item(key = "extra_row_$index") {
+          LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            items(section.songs, key = { it.id }) { song ->
+              CoverTile(song) {
+                scope.launch { playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata())) }
+              }
+            }
+          }
+        }
+      }
+
+      item(key = "end_loader") {
+        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+          CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+      }
+
       if (isLoading && homePage == null) {
         item(key = "loading") {
           Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -334,9 +437,9 @@ fun HomeScreen(
   }
 }
 
-/** The large hero card with flowing colour waves. */
+/** The large hero card: the first song's artwork with the day's covers, or colour waves. */
 @Composable
-private fun DailyMixCard(trackCount: Int, onPlay: () -> Unit) {
+private fun DailyMixCard(trackCount: Int, covers: List<String>, onPlay: () -> Unit) {
   val shape = RoundedCornerShape(30.dp)
   Box(
     Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -349,24 +452,50 @@ private fun DailyMixCard(trackCount: Int, onPlay: () -> Unit) {
       )
       .clickable(onClick = onPlay),
   ) {
-    Canvas(Modifier.matchParentSize()) {
-      val w = size.width
-      val h = size.height
-      fun wave(start: Float, lift: Float, colors: List<Color>) {
-        val path =
-          Path().apply {
-            moveTo(0f, h * start)
-            cubicTo(w * 0.22f, h * (start - lift), w * 0.38f, h * (start + lift), w * 0.6f, h * start)
-            cubicTo(w * 0.78f, h * (start - lift * 0.8f), w * 0.9f, h * (start - lift * 0.2f), w, h * (start - lift))
-            lineTo(w, h)
-            lineTo(0f, h)
-            close()
-          }
-        drawPath(path, Brush.horizontalGradient(colors))
+    if (covers.isNotEmpty()) {
+      AsyncImage(
+        model = covers.first().replace(Regex("=w\\d+-h\\d+"), "=w720-h720"),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.matchParentSize(),
+      )
+      Box(
+        Modifier.matchParentSize()
+          .background(
+            Brush.verticalGradient(
+              listOf(Color(0x22000000), Color(0x55000000), Color(0xCC000000)),
+            ),
+          ),
+      )
+      // The next songs, fanned in the top corner.
+      Row(
+        horizontalArrangement = Arrangement.spacedBy((-18).dp),
+        modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+      ) {
+        covers.drop(1).take(2).forEach { url ->
+          Box(Modifier.border(2.dp, Color.White, RoundedCornerShape(14.dp))) { Cover(url, 56.dp) }
+        }
       }
-      wave(0.34f, 0.22f, listOf(Color(0xCC7FA8FF), Color(0x99E7A6E8), Color(0xCCFFB7A8)))
-      wave(0.52f, 0.20f, listOf(Color(0xCC5B7CF0), Color(0xAA9C7BE6), Color(0xAAF2A0C0)))
-      wave(0.70f, 0.14f, listOf(Color(0xEE4A55B8), Color(0xDD6A5ABF), Color(0xCC9A72C4)))
+    } else {
+      Canvas(Modifier.matchParentSize()) {
+        val w = size.width
+        val h = size.height
+        fun wave(start: Float, lift: Float, colors: List<Color>) {
+          val path =
+            Path().apply {
+              moveTo(0f, h * start)
+              cubicTo(w * 0.22f, h * (start - lift), w * 0.38f, h * (start + lift), w * 0.6f, h * start)
+              cubicTo(w * 0.78f, h * (start - lift * 0.8f), w * 0.9f, h * (start - lift * 0.2f), w, h * (start - lift))
+              lineTo(w, h)
+              lineTo(0f, h)
+              close()
+            }
+          drawPath(path, Brush.horizontalGradient(colors))
+        }
+        wave(0.34f, 0.22f, listOf(Color(0xCC7FA8FF), Color(0x99E7A6E8), Color(0xCCFFB7A8)))
+        wave(0.52f, 0.20f, listOf(Color(0xCC5B7CF0), Color(0xAA9C7BE6), Color(0xAAF2A0C0)))
+        wave(0.70f, 0.14f, listOf(Color(0xEE4A55B8), Color(0xDD6A5ABF), Color(0xCC9A72C4)))
+      }
     }
     Row(
       verticalAlignment = Alignment.Bottom,

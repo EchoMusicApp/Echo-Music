@@ -504,8 +504,9 @@ fun Lyrics(
     }
   }
 
-  val expressiveAccent = Color.White
-  val textColor = Color.White
+  // Follows the theme so lyrics stay readable on Light (dark text) and AMOLED (white text).
+  val expressiveAccent = MaterialTheme.colorScheme.onSurface
+  val textColor = MaterialTheme.colorScheme.onSurface
 
   var currentLineIndex by remember { mutableIntStateOf(-1) }
 
