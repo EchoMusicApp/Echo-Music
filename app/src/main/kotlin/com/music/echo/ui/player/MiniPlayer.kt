@@ -124,6 +124,7 @@ import echo.music.iad1tya.listentogether.ListenTogetherManager
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.playback.CastConnectionHandler
 import echo.music.iad1tya.playback.PlayerConnection
+import echo.music.iad1tya.ui.component.BlockyShimmer
 import echo.music.iad1tya.ui.component.GlassComponent
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.Icon as MIcon
@@ -685,6 +686,7 @@ private fun BlockyMiniArtwork(progressState: ProgressState, thumbnailUrl: String
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(42.dp).clipToBounds(),
       )
+      BlockyShimmer(modifier = Modifier.size(42.dp), columns = 16)
     }
   }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -547,19 +549,39 @@ fun BlockyXpSeekbar(
   val interactionSource = remember { MutableInteractionSource() }
   val dragged by interactionSource.collectIsDraggedAsState()
   val pressed by interactionSource.collectIsPressedAsState()
-  Slider(
-    value = value,
-    onValueChange = onValueChange,
-    modifier = modifier,
-    enabled = enabled,
-    onValueChangeFinished = onValueChangeFinished,
-    interactionSource = interactionSource,
-    thumb = { Spacer(Modifier.size(0.dp)) },
-    track = { state ->
-      BlockyXpTrack(sliderState = state, barHeight = if (dragged || pressed) 15.dp else 10.dp)
-    },
-    valueRange = valueRange,
-  )
+  val tokens = MaterialTheme.blocky
+  // When a song finishes and the bar jumps back to the start, it "levels up": XP orbs burst out.
+  val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+  val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+  var lastFraction by remember { mutableFloatStateOf(fraction) }
+  var levelUps by remember { mutableIntStateOf(0) }
+  LaunchedEffect(fraction) {
+    if (!dragged && !pressed && lastFraction > 0.85f && fraction < 0.1f) levelUps++
+    lastFraction = fraction
+  }
+  Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Slider(
+      value = value,
+      onValueChange = onValueChange,
+      modifier = Modifier.fillMaxWidth(),
+      enabled = enabled,
+      onValueChangeFinished = onValueChangeFinished,
+      interactionSource = interactionSource,
+      thumb = { Spacer(Modifier.size(0.dp)) },
+      track = { state ->
+        BlockyXpTrack(sliderState = state, barHeight = if (dragged || pressed) 15.dp else 10.dp)
+      },
+      valueRange = valueRange,
+    )
+    BlockyBreakParticles(
+      trigger = levelUps,
+      colors = listOf(tokens.xp, tokens.xpLight, tokens.gold),
+      modifier = Modifier.size(24.dp),
+      spread = 40.dp,
+      count = 16,
+      durationMillis = 800,
+    )
+  }
 }
 
 // Switch -----------------------------------------------------------------------------------------
@@ -739,6 +761,198 @@ fun BlockyScenePreview(night: Boolean, modifier: Modifier = Modifier) {
             else -> tokens.dirt
           }
         drawRect(color, Offset(col * u, groundTop + row * u), Size(u, u))
+      }
+    }
+  }
+}
+
+// Artwork effects --------------------------------------------------------------------------------
+
+private val FrameWood = Color(0xFF8A5A34)
+private val FrameWoodLight = Color(0xFFB07A4A)
+private val FrameWoodDark = Color(0xFF5F3D22)
+
+/** Colors of the music notes and note bursts: the six note-block hues. */
+val BlockyNoteColors =
+  listOf(
+    Color(0xFFFF5C8A),
+    Color(0xFFFFD34D),
+    Color(0xFF7CF2FF),
+    Color(0xFF9DFF6B),
+    Color(0xFFC48BFF),
+    Color(0xFFFF9B3D),
+  )
+
+/**
+ * A wooden painting frame around artwork: outline, light top-left and dark bottom-right bevel, and
+ * a dark inner edge. [content] is clipped to the inside of the frame.
+ */
+@Composable
+fun BlockyArtworkFrame(
+  modifier: Modifier = Modifier,
+  frame: Dp = 8.dp,
+  content: @Composable () -> Unit,
+) {
+  val tokens = MaterialTheme.blocky
+  Box(
+    modifier =
+      modifier.drawBehind {
+        val outline = wholePx(2.dp)
+        val bevel = wholePx(2.dp)
+        val inner = wholePx(frame) - outline
+        drawRect(tokens.outline)
+        drawRect(
+          FrameWoodLight,
+          Offset(outline, outline),
+          Size(size.width - outline * 2, size.height - outline * 2),
+        )
+        drawRect(
+          FrameWoodDark,
+          Offset(outline + bevel, outline + bevel),
+          Size(size.width - outline * 2 - bevel, size.height - outline * 2 - bevel),
+        )
+        drawRect(
+          FrameWood,
+          Offset(outline + bevel, outline + bevel),
+          Size(size.width - (outline + bevel) * 2, size.height - (outline + bevel) * 2),
+        )
+        drawRect(
+          tokens.outline,
+          Offset(inner, inner),
+          Size(size.width - inner * 2, size.height - inner * 2),
+        )
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      modifier = Modifier.matchParentSize().padding(frame).clipToBounds(),
+      contentAlignment = Alignment.Center,
+    ) {
+      content()
+    }
+  }
+}
+
+/**
+ * The enchanted shimmer: a pixel band of purple light that sweeps diagonally across the artwork in
+ * whole ticks, then rests before the next sweep.
+ */
+@Composable
+fun BlockyShimmer(modifier: Modifier = Modifier, columns: Int = 32) {
+  var frame by remember { mutableIntStateOf(0) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(BlockyMotion.TICK_MS * 2)
+      frame = (frame + 1) % (SHIMMER_SWEEP_FRAMES + SHIMMER_REST_FRAMES)
+    }
+  }
+  Canvas(modifier) {
+    if (frame >= SHIMMER_SWEEP_FRAMES) return@Canvas
+    val cell = size.width / columns
+    val rows = ceil(size.height / cell).toInt()
+    val start = -columns / 2 - 4 + frame * ((columns * 2) / SHIMMER_SWEEP_FRAMES)
+    for (row in 0 until rows) {
+      val x = start + (rows - 1 - row) / 2
+      for (offset in 0 until 4) {
+        val col = x + offset
+        if (col < 0 || col >= columns) continue
+        val color = if (offset == 1 || offset == 2) ShimmerCore else ShimmerEdge
+        drawRect(color, Offset(floor(col * cell), floor(row * cell)), Size(ceil(cell), ceil(cell)))
+      }
+    }
+  }
+}
+
+private const val SHIMMER_SWEEP_FRAMES = 16
+private const val SHIMMER_REST_FRAMES = 30
+private val ShimmerEdge = Color(0x59B478FF)
+private val ShimmerCore = Color(0x8CFFC8FF)
+
+private val PixelNote = arrayOf("..XX", ".XXX", ".X..", ".X..", "XX..", "XX..")
+
+private class FloatingNote(val x: Float, var y: Int, val hue: Int)
+
+/**
+ * Colored pixel music notes that float up from the bottom of this area while [active], wiggling
+ * side to side. They drift above the top edge, so give the area room or leave it unclipped.
+ */
+@Composable
+fun BlockyFloatingNotes(active: Boolean, modifier: Modifier = Modifier, unit: Dp = 3.dp) {
+  val notes = remember { mutableListOf<FloatingNote>() }
+  var tick by remember { mutableIntStateOf(0) }
+  LaunchedEffect(active) {
+    var spawn = 0
+    while (active || notes.isNotEmpty()) {
+      delay(BlockyMotion.TICK_MS * 2)
+      if (active && spawn++ % 7 == 0) {
+        notes += FloatingNote(Random.nextFloat() * 0.6f + 0.2f, 0, Random.nextInt(6))
+      }
+      notes.forEach { it.y++ }
+      notes.removeAll { it.y > NOTE_RISE_STEPS }
+      tick++
+    }
+  }
+  Canvas(modifier) {
+    if (tick < 0) return@Canvas // read so each tick redraws the notes
+    val u = wholePx(unit)
+    val shadow = Color.Black.copy(alpha = 0.4f)
+    for (note in notes) {
+      val fade = note.y > NOTE_RISE_STEPS - 6
+      if (fade && note.y % 2 == 1) continue
+      val wiggle = if ((note.y / 3) % 2 == 0) 0f else u
+      val left = floor(note.x * size.width) + wiggle
+      val top = floor(size.height * 0.55f - note.y * u * 1.5f)
+      val color = BlockyNoteColors[(note.hue + note.y / 6) % BlockyNoteColors.size]
+      for (row in PixelNote.indices) {
+        for (col in 0 until 4) {
+          if (PixelNote[row][col] != 'X') continue
+          drawRect(shadow, Offset(left + (col + 1) * u, top + (row + 1) * u), Size(u, u))
+          drawRect(color, Offset(left + col * u, top + row * u), Size(u, u))
+        }
+      }
+    }
+  }
+}
+
+private const val NOTE_RISE_STEPS = 30
+
+/**
+ * Plays a block-break reveal whenever [revealKey] changes (not on first show): the area starts
+ * covered by dark blocks that break away a few at a time, with a white crack flashing ahead.
+ */
+@Composable
+fun BlockyCoverReveal(revealKey: Any?, modifier: Modifier = Modifier, grid: Int = 8) {
+  val tokens = MaterialTheme.blocky
+  var order by remember { mutableStateOf<List<Int>>(emptyList()) }
+  var broken by remember { mutableIntStateOf(0) }
+  var lastKey by remember { mutableStateOf(revealKey) }
+  LaunchedEffect(revealKey) {
+    if (revealKey == lastKey || revealKey == null) {
+      lastKey = revealKey
+      return@LaunchedEffect
+    }
+    lastKey = revealKey
+    order = (0 until grid * grid).shuffled()
+    broken = 0
+    while (broken < order.size) {
+      delay(BlockyMotion.TICK_MS)
+      broken = min(order.size, broken + grid)
+    }
+    order = emptyList()
+  }
+  Canvas(modifier) {
+    if (order.isEmpty()) return@Canvas
+    val cell = size.width / grid
+    val crack = Color.White.copy(alpha = 0.7f)
+    for (i in broken until order.size) {
+      val index = order[i]
+      val left = floor((index % grid) * cell)
+      val top = floor((index / grid) * cell)
+      drawRect(tokens.slot, Offset(left, top), Size(ceil(cell), ceil(cell)))
+      if (i < broken + grid) {
+        val px = max(1f, floor(cell / 6f))
+        drawRect(crack, Offset(left + px * 2, top + px * 2), Size(px * 2, px))
+        drawRect(crack, Offset(left + px * 3, top + px * 3), Size(px, px * 2))
       }
     }
   }
