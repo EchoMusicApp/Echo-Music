@@ -246,6 +246,16 @@ widget/         Home-screen widget
 - Shimmer loading placeholders (`ui/component/shimmer/`, `libs.shimmer`) are
   the standard loading-state pattern — use them for new async-loading UI
   instead of spinners.
+- Settings landing page (`SettingsScreen.kt`): the **Account** group comes
+  first (category `ACCOUNT`, then Audio, Personalize, Library, System). Its
+  Account row shows the signed-in name and email when the cookie has `SAPISID`,
+  else the generic Account text. `LoginScreen` clears the stored name, email
+  and handle when a new cookie belongs to another account and its account info
+  cannot be fetched, so the row never pairs one account's identity with
+  another's cookie. Entries reachable elsewhere (Echo Wrapped, Listen Together)
+  live in `searchOnlyItems` and appear only while searching; Listen Together
+  also sits under Integrations on the Account page, and Listening Summary is in
+  Library & Data.
 - Settings sub-pages with a live preview (Appearance › Player style uses
   `PlayerLivePreviewCard`, Liquid Glass uses `GlassLivePreviewCard`): the
   preview is pinned above the list only while the list keeps at least 240dp

@@ -83,6 +83,7 @@ fun LoginScreen(navController: NavController) {
   fun processSuccessfulAuth(capturedCookie: String) {
     if (hasCompletedLogin) return
     hasCompletedLogin = true
+    val isOtherAccount = innerTubeCookie != capturedCookie
     innerTubeCookie = capturedCookie
 
     coroutineScope.launch {
@@ -143,6 +144,12 @@ fun LoginScreen(navController: NavController) {
         }
         .onFailure { error ->
           Timber.e(error, "Login: Authentication validation failed, saving fallback and returning")
+          // The kept name and email belong to the account signed in before, not this cookie.
+          if (isOtherAccount) {
+            accountName = ""
+            accountEmail = ""
+            accountChannelHandle = ""
+          }
           val newAccount =
             AccountData(
               name = accountName.ifBlank { "YouTube Music" },
