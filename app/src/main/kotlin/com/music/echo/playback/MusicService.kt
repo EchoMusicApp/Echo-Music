@@ -2942,6 +2942,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
 
+    val previousSourceKey = currentQueue.sourceKey
     queueGeneration++
     loadMoreJob?.cancel()
     loadMoreJob = null
@@ -2951,8 +2952,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // just searched for, before its own radio.
     automixItems.value = emptyList()
     val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-    val previousShuffleEnabled = player.shuffleModeEnabled
-    if (!persistShuffleAcrossQueues) {
+    val sameQueueSource = previousSourceKey != null && previousSourceKey == queue.sourceKey
+    if (!persistShuffleAcrossQueues && !sameQueueSource) {
       player.shuffleModeEnabled = false
     }
 

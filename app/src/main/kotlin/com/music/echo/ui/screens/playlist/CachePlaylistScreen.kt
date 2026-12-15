@@ -312,6 +312,7 @@ fun CachePlaylistScreen(
                           title = "Cache Songs",
                           items = cachedSongs.map { it.toMediaItem() },
                           startIndex = cachedSongs.indexOfFirst { it.id == song.id },
+                          sourceKey = "cache-playlist",
                         ),
                       )
                     }
@@ -545,6 +546,7 @@ private fun CachePlaylistHeader(
             ListQueue(
               title = context.getString(R.string.cached_playlist),
               items = songs.map { it.toMediaItem() },
+              sourceKey = "cache-playlist",
             ),
           )
         },
@@ -580,6 +582,7 @@ private fun CachePlaylistHeader(
             ListQueue(
               title = context.getString(R.string.cached_playlist),
               items = songs.shuffled().map { it.toMediaItem() },
+              sourceKey = "cache-playlist",
             ),
           )
         },
