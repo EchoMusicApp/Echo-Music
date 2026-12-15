@@ -1610,9 +1610,13 @@ constructor(
     val grid = Bitmap.createScaledBitmap(half, BLOCKY_ART_GRID, BLOCKY_ART_GRID, true)
     val size = BLOCKY_ART_GRID * BLOCKY_ART_SCALE
     val output = Bitmap.createScaledBitmap(grid, size, size, false)
-    if (square !== source && square !== half) square.recycle()
-    if (half !== grid) half.recycle()
-    if (grid !== output) grid.recycle()
+    // createScaledBitmap returns its input when the size already matches, so only recycle the
+    // in-between bitmaps we made ourselves, never the shared source art.
+    val made = mutableListOf<Bitmap>()
+    for (bitmap in listOf(square, half, grid)) {
+      if (bitmap !== source && bitmap !== output && made.none { it === bitmap }) made += bitmap
+    }
+    made.forEach { it.recycle() }
     return output
   }
 

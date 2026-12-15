@@ -551,12 +551,14 @@ fun BlockyXpSeekbar(
   val pressed by interactionSource.collectIsPressedAsState()
   val tokens = MaterialTheme.blocky
   // When a song finishes and the bar jumps back to the start, it "levels up": XP orbs burst out.
-  val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
-  val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+  // Only a known length counts: while the duration is still unknown the bar reads as empty, so a
+  // late-arriving duration can't look like a finished song. The bar has to have been almost full.
+  val span = valueRange.endInclusive - valueRange.start
+  val fraction = if (span > 0f) ((value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
   var lastFraction by remember { mutableFloatStateOf(fraction) }
   var levelUps by remember { mutableIntStateOf(0) }
   LaunchedEffect(fraction) {
-    if (!dragged && !pressed && lastFraction > 0.85f && fraction < 0.1f) levelUps++
+    if (!dragged && !pressed && lastFraction > 0.97f && fraction < 0.05f) levelUps++
     lastFraction = fraction
   }
   Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -934,11 +936,15 @@ fun BlockyCoverReveal(revealKey: Any?, modifier: Modifier = Modifier, grid: Int 
     lastKey = revealKey
     order = (0 until grid * grid).shuffled()
     broken = 0
-    while (broken < order.size) {
-      delay(BlockyMotion.TICK_MS)
-      broken = min(order.size, broken + grid)
+    try {
+      while (broken < order.size) {
+        delay(BlockyMotion.TICK_MS)
+        broken = min(order.size, broken + grid)
+      }
+    } finally {
+      // Also when the key changes mid-reveal, so no blocks are left stuck over the artwork.
+      order = emptyList()
     }
-    order = emptyList()
   }
   Canvas(modifier) {
     if (order.isEmpty()) return@Canvas

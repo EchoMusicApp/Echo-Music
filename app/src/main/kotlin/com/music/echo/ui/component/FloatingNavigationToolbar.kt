@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -147,8 +148,9 @@ fun FloatingNavigationToolbar(
 
   val toolbarModifier =
     if (isBlocky) {
-      // Blocky: the bar is one long beveled block, like a hotbar.
-      androidx.compose.ui.Modifier.blockyBevel(blockyTokens)
+      // Blocky: the bar is one long beveled block, like a hotbar. Clipped so the items stay inside
+      // it while the bar collapses into the mini player.
+      androidx.compose.ui.Modifier.blockyBevel(blockyTokens).clipToBounds()
     } else {
       if (useGlass) {
           androidx.compose.ui.Modifier.clip(
