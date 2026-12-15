@@ -2116,6 +2116,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     withTimeoutOrNull(QUEUE_RESTORE_WAIT_MS) { while (!queueRestored) delay(100) }
   }
 
+  /** Widget Play/Pause taps made before the saved queue is back: play once it is, or not. */
+  private var widgetPlayRequested = false
+  private var widgetPlayWaiter: Job? = null
+
   /** Set once a controller replaced the queue, so a late restore does not undo it. */
   @Volatile private var queueTakenOver = false
 
@@ -6288,12 +6292,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     when (intent?.action) {
       MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
         if (!queueRestored) {
-          // A tap on a widget started the service: the saved queue restore loads paused, so wait
-          // for it and play then, otherwise the restore would undo this Play.
-          scope.launch {
-            awaitQueueRestored()
-            player.play()
-            updateWidgetUI(player.isPlaying)
+          // A tap on a widget started the service: the saved queue restore loads paused, so keep
+          // the latest request (each tap flips it) and apply it once the restore is done.
+          widgetPlayRequested = !widgetPlayRequested
+          if (widgetPlayWaiter?.isActive != true) {
+            widgetPlayWaiter =
+              scope.launch {
+                awaitQueueRestored()
+                if (widgetPlayRequested) player.play() else player.pause()
+                widgetPlayRequested = false
+                widgetPlayWaiter = null
+                updateWidgetUI(player.isPlaying)
+              }
           }
         } else {
           if (player.isPlaying) player.pause() else player.play()
