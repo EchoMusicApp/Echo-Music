@@ -5,12 +5,17 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import echo.music.iad1tya.playback.mix.Resampler
 import java.io.Closeable
-import java.nio.FloatBuffer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.LongBuffer
 
 /** Where a stretch of audio has a voice (singing, rap), as ms ranges from its start. */
-fun interface VocalDetector {
-  fun vocals(pcm: MonoPcm): List<LongRange>
+interface VocalDetector {
+  fun vocals(
+    pcm: MonoPcm,
+    shouldCancel: () -> Boolean = { false },
+    stopAfterFirstLongMs: Long = 0L,
+  ): List<LongRange>
 }
 
 /**
@@ -25,55 +30,80 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     addConfigEntry("session.intra_op.allow_spinning", "0")
   })
 
-  override fun vocals(pcm: MonoPcm): List<LongRange> {
-    if (pcm.samples.size < pcm.sampleRate) return emptyList()
+  override fun vocals(
+    pcm: MonoPcm,
+    shouldCancel: () -> Boolean,
+    stopAfterFirstLongMs: Long,
+  ): List<LongRange> {
+    if (pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
     val x =
       if (pcm.sampleRate == RATE) pcm.samples
       else Resampler(pcm.sampleRate, RATE, 1).let { it.process(pcm.samples, 0, pcm.samples.size) }
-    var state = FloatArray(2 * 128)
+    val state = FloatArray(STATE_SIZE)
     val context = FloatArray(CONTEXT)
-    val probs = ArrayList<Float>()
     val input = FloatArray(CONTEXT + CHUNK)
+    val inBuf = ByteBuffer.allocateDirect(input.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    val stateBuf = ByteBuffer.allocateDirect(state.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    val inShape = longArrayOf(1, (CONTEXT + CHUNK).toLong())
+    val stShape = longArrayOf(2, 1, 128)
+    val stepMs = CHUNK * 1000.0 / RATE
+    val outRanges = ArrayList<LongRange>()
+    var segStart = -1
+    var segLastOn = -1
+    var k = 0
     val sr = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(RATE.toLong())), LongArray(0))
+    val feed = HashMap<String, OnnxTensor>(3).apply { put("sr", sr) }
     sr.use {
       var i = 0
       while (i + CHUNK <= x.size) {
+        if (shouldCancel()) return emptyList()
         System.arraycopy(context, 0, input, 0, CONTEXT)
         System.arraycopy(x, i, input, CONTEXT, CHUNK)
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, (CONTEXT + CHUNK).toLong())).use { inT ->
-          OnnxTensor.createTensor(env, FloatBuffer.wrap(state), longArrayOf(2, 1, 128)).use { stT ->
-            session.run(mapOf("input" to inT, "state" to stT, "sr" to sr)).use { out ->
-              val p = (out[0] as OnnxTensor).floatBuffer.get(0)
-              val st = (out[1] as OnnxTensor).floatBuffer
-              state = FloatArray(st.remaining()).also { st.get(it) }
-              probs += p
+        inBuf.clear()
+        inBuf.put(input)
+        inBuf.flip()
+        stateBuf.clear()
+        stateBuf.put(state)
+        stateBuf.flip()
+        var prob = 0f
+        OnnxTensor.createTensor(env, inBuf, inShape).use { inT ->
+          OnnxTensor.createTensor(env, stateBuf, stShape).use { stT ->
+            feed["input"] = inT
+            feed["state"] = stT
+            session.run(feed).use { out ->
+              prob = (out[0] as OnnxTensor).floatBuffer.get(0)
+              (out[1] as OnnxTensor).floatBuffer.get(state)
             }
           }
         }
+        if (prob > 0.5f) {
+          if (segStart < 0) segStart = k
+          segLastOn = k
+          if (stopAfterFirstLongMs > 0L) {
+            val lenMs = (segLastOn - segStart + 1) * stepMs
+            val sMs = (segStart * stepMs).toLong()
+            val eMs = ((segLastOn + 1) * stepMs).toLong()
+            if (lenMs >= 500 && eMs - sMs >= stopAfterFirstLongMs) {
+              outRanges += sMs..eMs
+              segStart = -1
+              break
+            }
+          }
+        } else if (segStart >= 0 && (k - segLastOn) * stepMs > 300) {
+          if ((segLastOn - segStart + 1) * stepMs >= 500) {
+            outRanges += (segStart * stepMs).toLong()..((segLastOn + 1) * stepMs).toLong()
+          }
+          segStart = -1
+        }
         System.arraycopy(x, i + CHUNK - CONTEXT, context, 0, CONTEXT)
         i += CHUNK
+        k++
       }
     }
-    return segments(probs)
-  }
-
-  /** Steps above 0.5 joined into ranges; gaps under 300 ms bridged, ranges under 500 ms dropped. */
-  private fun segments(p: List<Float>): List<LongRange> {
-    val stepMs = CHUNK * 1000.0 / RATE
-    val out = ArrayList<LongRange>()
-    var start = -1
-    var lastOn = -1
-    for (k in p.indices) {
-      if (p[k] > 0.5f) {
-        if (start < 0) start = k
-        lastOn = k
-      } else if (start >= 0 && (k - lastOn) * stepMs > 300) {
-        if ((lastOn - start + 1) * stepMs >= 500) out += (start * stepMs).toLong()..((lastOn + 1) * stepMs).toLong()
-        start = -1
-      }
+    if (segStart >= 0 && (segLastOn - segStart + 1) * stepMs >= 500) {
+      outRanges += (segStart * stepMs).toLong()..((segLastOn + 1) * stepMs).toLong()
     }
-    if (start >= 0 && (lastOn - start + 1) * stepMs >= 500) out += (start * stepMs).toLong()..((lastOn + 1) * stepMs).toLong()
-    return out
+    return outRanges
   }
 
   override fun close() = session.close()
@@ -82,6 +112,7 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     private const val RATE = 16_000
     private const val CHUNK = 512
     private const val CONTEXT = 64
+    private const val STATE_SIZE = 2 * 128
   }
 }
 

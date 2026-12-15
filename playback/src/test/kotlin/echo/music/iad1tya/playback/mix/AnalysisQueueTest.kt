@@ -22,6 +22,8 @@ class AnalysisQueueTest {
     var running = 0
     var maxRunning = 0
     var nowMs = 0L
+    var isPaused = false
+    var shouldCount = true
 
     fun queue() =
       AnalysisQueue(
@@ -37,6 +39,8 @@ class AnalysisQueueTest {
         limits = { limits },
         log = { logs += it },
         now = { nowMs },
+        paused = { isPaused },
+        shouldCountFailure = { shouldCount },
       )
   }
 
@@ -80,15 +84,14 @@ class AnalysisQueueTest {
   }
 
   @Test
-  fun aLowBatteryDoesNotSlowTheLookAheadDown() = runTest {
+  fun onLowBatteryOnlyNextSongIsAnalyzed() = runTest {
     val f = Fake()
     f.limits = AnalysisQueue.Limits(lowBattery = true)
     val q = f.queue()
     start(q)
     q.setUpcoming(listOf("b", "c", "d"))
     advanceTimeBy(10_000)
-    // The whole queue is analyzed as asked; a low battery only shows in the log.
-    assertEquals(listOf("b", "c", "d"), f.analyzed)
+    assertEquals(listOf("b"), f.analyzed)
     assertTrue(f.logs.toString(), f.logs.any { "low battery" in it })
   }
 
@@ -108,16 +111,81 @@ class AnalysisQueueTest {
     assertTrue(f.analyzed.toString(), "c" in f.analyzed)
   }
 
-  /** A metered network no longer caps the look-ahead: the Mix warns about data when it is on. */
+  /** A metered network caps the look-ahead to [AnalysisQueue.METERED_AHEAD] tracks. */
   @Test
-  fun onMobileDataTheWholeQueueIsAnalyzed() = runTest {
+  fun onMeteredNetworkLookAheadIsBounded() = runTest {
     val f = Fake()
     f.limits = AnalysisQueue.Limits(metered = true)
     val q = f.queue()
     start(q)
     q.setUpcoming(listOf("b", "c", "d", "e", "f"))
     advanceTimeBy(20_000)
-    assertEquals(listOf("b", "c", "d", "e", "f"), f.analyzed)
+    assertEquals(listOf("b", "c", "d"), f.analyzed)
+    assertTrue(f.logs.toString(), f.logs.any { "metered" in it })
+  }
+
+  @Test
+  fun onUnpluggedWifiLookAheadCapsUntilCharging() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(plugged = false)
+    val q = f.queue()
+    start(q)
+    val queue = (1..12).map { "t$it" }
+    q.setUpcoming(queue)
+    advanceTimeBy(30_000)
+    assertEquals(queue.take(AnalysisQueue.UNPLUGGED_AHEAD), f.analyzed)
+    f.limits = AnalysisQueue.Limits(plugged = true)
+    q.wake()
+    advanceTimeBy(30_000)
+    assertEquals(queue, f.analyzed)
+  }
+
+  @Test
+  fun thermalThrottlingPausesLookAheadUntilCooled() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(thermalThrottled = true, plugged = true)
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(20_000)
+    assertEquals(emptyList<String>(), f.analyzed)
+    f.limits = AnalysisQueue.Limits(thermalThrottled = false, plugged = true)
+    q.wake()
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b", "c"), f.analyzed)
+  }
+
+  @Test
+  fun progressUpdatesWhilePausedAndPreemptionDoesNotBurnRetries() = runTest {
+    val f = Fake()
+    val q = f.queue()
+    q.idle = true
+    start(q)
+    q.setUpcoming(listOf("b", "c", "d"))
+    runCurrent()
+    assertEquals(3, q.progress.value.total)
+    assertEquals(0, q.progress.value.ready)
+
+    // Preempted lookahead does not consume retry attempts or log spurious failures.
+    q.idle = false
+    f.failing += "b"
+    f.isPaused = true
+    q.wake()
+    runCurrent()
+    assertEquals(emptyList<String>(), f.analyzed)
+
+    f.isPaused = false
+    f.shouldCount = false
+    q.wake()
+    // Two preempted runs (2s < 10min cooldown): would hit MAX_TRIES=2 ban if retries were charged.
+    advanceTimeBy(2_100)
+    assertTrue(f.logs.none { "failed (try" in it })
+
+    f.shouldCount = true
+    f.failing.clear()
+    advanceTimeBy(10_000)
+    assertEquals(setOf("b", "c", "d"), f.stored)
+    assertTrue(q.progress.value.complete)
   }
 
   @Test

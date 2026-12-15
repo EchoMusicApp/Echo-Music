@@ -11,8 +11,8 @@ import java.nio.FloatBuffer
 class TrackedBeats(val beatsMs: DoubleArray, val downbeatsMs: DoubleArray)
 
 /** Finds the beats of a stretch of audio. */
-fun interface BeatTracker {
-  fun track(pcm: MonoPcm): TrackedBeats?
+interface BeatTracker {
+  fun track(pcm: MonoPcm, shouldCancel: () -> Boolean = { false }): TrackedBeats?
 }
 
 /**
@@ -39,8 +39,8 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
   private val melInput = mel.inputNames.first()
   private val netInput = net.inputNames.first()
 
-  override fun track(pcm: MonoPcm): TrackedBeats? {
-    if (pcm.samples.size < pcm.sampleRate * 4) return null
+  override fun track(pcm: MonoPcm, shouldCancel: () -> Boolean): TrackedBeats? {
+    if (pcm.samples.size < pcm.sampleRate * 4 || shouldCancel()) return null
     // A window longer than this is cut: the model runs in 30 s chunks and a longer input only costs
     // memory, and a native allocation failure takes the whole process down.
     val cap = MAX_INPUT_S * pcm.sampleRate
@@ -48,9 +48,10 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
     val audio =
       if (pcm.sampleRate == RATE) source
       else Resampler(pcm.sampleRate, RATE, 1).let { r -> r.process(source, 0, source.size) }
+    if (shouldCancel()) return null
     val spect = logMel(audio) ?: return null
     val frames = spect.size / MELS
-    val (beat, down) = logits(spect, frames)
+    val (beat, down) = logits(spect, frames, shouldCancel) ?: return null
     val beats = peaks(beat)
     val downs = peaks(down).map { d -> beats.minByOrNull { kotlin.math.abs(it - d) } ?: d }.distinct()
     return TrackedBeats(
@@ -71,19 +72,25 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
   }
 
   /** Beat and downbeat logits per frame, over windows of 1500 frames as the reference does. */
-  private fun logits(spect: FloatArray, frames: Int): Pair<FloatArray, FloatArray> {
+  private fun logits(
+    spect: FloatArray,
+    frames: Int,
+    shouldCancel: () -> Boolean,
+  ): Pair<FloatArray, FloatArray>? {
     val beat = FloatArray(frames) { -1000f }
     val down = FloatArray(frames) { -1000f }
     val starts = ArrayList<Int>()
     var s = -BORDER
-    while (s < frames - BORDER) {
+    while (starts.isEmpty() || (s < frames - BORDER && frames - (starts.last() + CHUNK - BORDER) > BORDER)) {
       starts += s
       s += CHUNK - 2 * BORDER
     }
-    if (frames > CHUNK - 2 * BORDER) starts[starts.size - 1] = frames - (CHUNK - BORDER)
+    if (starts.size > 1 && frames > CHUNK - 2 * BORDER) starts[starts.size - 1] = frames - (CHUNK - BORDER)
+    val piece = FloatArray(CHUNK * MELS)
     // Earlier windows win the overlaps ("keep first"): run the later ones first.
     for (start in starts.asReversed()) {
-      val piece = FloatArray(CHUNK * MELS)
+      if (shouldCancel()) return null
+      piece.fill(0f)
       val a = maxOf(start, 0)
       val b = minOf(start + CHUNK, frames)
       if (b > a) System.arraycopy(spect, a * MELS, piece, (a - start) * MELS, (b - a) * MELS)

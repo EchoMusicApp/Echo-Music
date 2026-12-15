@@ -375,8 +375,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * songs ended before the next ones were analysed. The audio threads still come well first.
    */
   private val analysisDispatcher by lazy {
-    val count = java.util.concurrent.atomic.AtomicInteger()
-    java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+    java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(
           {
             android.os.Process.setThreadPriority(
@@ -384,7 +383,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             )
             r.run()
           },
-          "mix-analysis-${count.incrementAndGet()}",
+          "mix-analysis",
         ).apply { isDaemon = true }
       }
       .asCoroutineDispatcher()
@@ -392,8 +391,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private val beatAnalysisJobs =
     java.util.Collections.synchronizedMap(mutableMapOf<String, BeatAnalysisHandle>())
-  private val immediateBeatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
-  private val lookaheadBeatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
+  private val beatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
+  private val preemptedLookahead =
+    java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
   private enum class BeatAnalysisPriority {
     IMMEDIATE,
@@ -407,12 +407,43 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val startedAs: BeatAnalysisPriority = priority,
   )
 
+  private fun hasActiveImmediateAnalysis(): Boolean =
+    synchronized(beatAnalysisJobs) {
+      beatAnalysisJobs.any { (_, handle) ->
+        handle.priority == BeatAnalysisPriority.IMMEDIATE && handle.job.isActive
+      }
+    }
+
+  private fun shouldYieldLookahead(mediaId: String): Boolean =
+    synchronized(beatAnalysisJobs) {
+      val targetImmediate = beatAnalysisJobs[mediaId]?.priority == BeatAnalysisPriority.IMMEDIATE
+      MixAnalysisPolicy.shouldYieldLookahead(
+        targetId = mediaId,
+        targetIsImmediate = targetImmediate,
+        activeImmediateIds =
+          beatAnalysisJobs.entries
+            .filter { (_, h) -> h.priority == BeatAnalysisPriority.IMMEDIATE && h.job.isActive }
+            .map { (id, _) -> id },
+      )
+    }
+
+  private fun cancelAllBeatAnalysisJobs() {
+    val jobs =
+      synchronized(beatAnalysisJobs) {
+        val all = beatAnalysisJobs.values.map { it.job }
+        beatAnalysisJobs.clear()
+        all
+      }
+    preemptedLookahead.clear()
+    jobs.forEach { it.cancel() }
+  }
+
   // Single generous budget for both priorities: a lookahead fetch can be promoted to
   // immediate mid-download (see maybeAnalyzeBeat), so it must not have been started on a
   // shorter deadline that expires right when the track finally needs its beat data. At 45 s most
   // analyses at the start of a Mix ran out of time and were thrown away and started again
   // ("failed" exactly 45 s after "starting"): none was ready for minutes.
-  private fun beatAnalysisTimeoutMs(priority: BeatAnalysisPriority): Long = 120_000L
+  private fun beatAnalysisTimeoutMs(priority: BeatAnalysisPriority): Long = 150_000L
 
   private data class AutomixPair(
     val currentId: String,
@@ -1478,6 +1509,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     scope.launch {
       connectivityObserver.networkStatus.collect { isConnected ->
         isNetworkConnected.value = isConnected
+        if (isConnected && automixEnabled) {
+          analysisQueue.wake()
+        }
         if (isConnected && waitingForNetworkConnection.value) {
           triggerRetry()
         }
@@ -1875,18 +1909,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               assets.open("beatthis/beat_this_small.onnx").use { it.readBytes() },
             )
           BeatAnalyzer.tracker =
-            echo.music.iad1tya.playback.audio.BeatTracker { pcm ->
-              guard.edit().putLong("runningSince", System.currentTimeMillis()).commit()
-              try {
-                model.track(pcm)
-              } catch (e: Throwable) {
-                // A window the model refuses (a bad tensor shape, an out of memory) must not fail
-                // the whole analysis: the onset statistics of that song still stand.
-                automixLog("beat tracker: Beat This! failed on a window (${e.javaClass.simpleName}: ${e.message})")
-                null
-              } finally {
-                // It survived this window: whatever it was, the model is not what kills the app.
-                guard.edit().putLong("runningSince", 0L).putInt("crashes", 0).apply()
+            object : echo.music.iad1tya.playback.audio.BeatTracker {
+              override fun track(
+                pcm: echo.music.iad1tya.playback.audio.MonoPcm,
+                shouldCancel: () -> Boolean,
+              ): echo.music.iad1tya.playback.audio.TrackedBeats? {
+                guard.edit().putLong("runningSince", System.currentTimeMillis()).commit()
+                return try {
+                  model.track(pcm, shouldCancel)
+                } catch (e: Throwable) {
+                  // A window the model refuses (a bad tensor shape, an out of memory) must not fail
+                  // the whole analysis: the onset statistics of that song still stand.
+                  automixLog("beat tracker: Beat This! failed on a window (${e.javaClass.simpleName}: ${e.message})")
+                  null
+                } finally {
+                  // It survived this window: whatever it was, the model is not what kills the app.
+                  guard.edit().putLong("runningSince", 0L).putInt("crashes", 0).apply()
+                }
               }
             }
           automixLog("beat tracker: Beat This! loaded")
@@ -6200,6 +6239,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     instanceRef = null
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
+    analysisQueueJob?.cancel()
+    idleAnalysisJob?.cancel()
+    cancelAllBeatAnalysisJobs()
     mixJob?.cancel()
     crossfadeJob?.cancel()
     releasePrebuffered()
@@ -6267,6 +6309,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     Timber.tag(TAG).d("App task removed while playback is inactive; stopping service")
 
     crossfadeTriggerJob?.cancel()
+    analysisQueueJob?.cancel()
+    idleAnalysisJob?.cancel()
+    cancelAllBeatAnalysisJobs()
     crossfadeJob?.cancel()
     releasePrebuffered()
     fadingPlayer?.pause()
@@ -7749,6 +7794,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       },
       limits = ::analysisLimits,
       log = { automixLog(it) },
+      paused = ::hasActiveImmediateAnalysis,
+      interTrackDelayMs = { if (analysisLimits().plugged) 0L else ANALYSIS_BATTERY_PAUSE_MS },
+      shouldCountFailure = { id -> !preemptedLookahead.remove(id) },
     )
   }
   private var analysisQueueJob: Job? = null
@@ -7794,16 +7842,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         .getOrNull()
     val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-    val scale = (battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+    val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
     val plugged = (battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-    val powerSave = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-    val lowBattery = !plugged && ((level >= 0 && level * 100 / scale < ANALYSIS_LOW_BATTERY_PERCENT) || powerSave)
+    val pm = getSystemService(android.os.PowerManager::class.java)
+    val powerSave = pm?.isPowerSaveMode == true
+    val thermalStatus =
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        runCatching { pm?.currentThermalStatus ?: android.os.PowerManager.THERMAL_STATUS_NONE }
+          .getOrDefault(android.os.PowerManager.THERMAL_STATUS_NONE)
+      } else {
+        android.os.PowerManager.THERMAL_STATUS_NONE
+      }
     val cm = getSystemService(android.net.ConnectivityManager::class.java)
     val metered = runCatching { cm?.isActiveNetworkMetered == true }.getOrDefault(false)
-    return echo.music.iad1tya.playback.mix.AnalysisQueue.Limits(
-      lowBattery = lowBattery,
-      dataSaver = false,
+    return MixAnalysisPolicy.limits(
+      batteryLevel = level,
+      batteryScale = scale,
+      plugged = plugged,
+      powerSave = powerSave,
       metered = metered,
+      thermalStatus = thermalStatus,
+      lowBatteryPercent = ANALYSIS_LOW_BATTERY_PERCENT,
     )
   }
 
@@ -7873,6 +7932,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (!automixEnabled) {
       analysisQueueJob?.cancel()
       analysisQueueJob = null
+      idleAnalysisJob?.cancel()
+      idleAnalysisJob = null
+      cancelAllBeatAnalysisJobs()
       analysisQueue.setUpcoming(emptyList())
       return
     }
@@ -7924,26 +7986,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
       val job =
         scope.launch(analysisDispatcher) {
-          val mutex =
-            when (priority) {
-              BeatAnalysisPriority.IMMEDIATE -> immediateBeatAnalysisMutex
-              BeatAnalysisPriority.LOOKAHEAD -> lookaheadBeatAnalysisMutex
-            }
-          mutex.withLock {
-            try {
+          try {
+            beatAnalysisMutex.withLock {
               runBeatAnalysis(mediaId, priority, force)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-              Timber.tag(TAG).d("Beat analysis cancelled for %s (%s)", mediaId, priority)
-              throw e
-            } catch (e: Exception) {
-              Timber.tag(TAG).w(e, "Beat analysis failed for $mediaId")
-            } finally {
-              synchronized(beatAnalysisJobs) {
-                val current = beatAnalysisJobs[mediaId]
-                if (current?.job == coroutineContext[Job]) {
-                  beatAnalysisJobs.remove(mediaId)
-                }
+            }
+          } catch (e: kotlinx.coroutines.CancellationException) {
+            Timber.tag(TAG).d("Beat analysis cancelled for %s (%s)", mediaId, priority)
+            throw e
+          } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Beat analysis failed for $mediaId")
+          } finally {
+            var wakeLookahead = false
+            val myJob = coroutineContext[Job]
+            synchronized(beatAnalysisJobs) {
+              val current = beatAnalysisJobs[mediaId]
+              if (current != null && current.job == myJob) {
+                beatAnalysisJobs.remove(mediaId)
+                wakeLookahead = current.priority == BeatAnalysisPriority.IMMEDIATE
               }
+            }
+            if (wakeLookahead && automixEnabled && !hasActiveImmediateAnalysis()) {
+              analysisQueue.wake()
             }
           }
         }
@@ -7956,6 +8019,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     priority: BeatAnalysisPriority,
     force: Boolean = false,
   ) {
+    if (!automixEnabled) return
+    val startedAt = android.os.SystemClock.elapsedRealtime()
+    val analysisContext = coroutineContext
+    fun timedOutOrCancelled(): Boolean =
+      !analysisContext.isActive ||
+        !automixEnabled ||
+        android.os.SystemClock.elapsedRealtime() - startedAt > beatAnalysisTimeoutMs(priority) ||
+        shouldYieldLookahead(mediaId)
+    if (timedOutOrCancelled()) {
+      if (shouldYieldLookahead(mediaId)) preemptedLookahead.add(mediaId)
+      return
+    }
     val existing = database.beatInfo(mediaId)
     // Rows of an older analysis are redone once: they lack the bars measured at the edges. A row
     // with no tempo is a stored failure, whatever version it claims: rows written before the
@@ -7987,11 +8062,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     val result: BeatAnalyzer.Result?
     val dataComplete: Boolean
-    val startedAt = android.os.SystemClock.elapsedRealtime()
-    val analysisContext = coroutineContext
-    fun timedOutOrCancelled(): Boolean =
-      !analysisContext.isActive ||
-        android.os.SystemClock.elapsedRealtime() - startedAt > beatAnalysisTimeoutMs(priority)
     if (mediaId.isLocalMediaId()) {
       result =
         BeatAnalyzer.analyzeUri(
@@ -8025,6 +8095,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           maxBytes = if (downloaded) MAX_LOCAL_ANALYSIS_BYTES else MAX_FETCH_BYTES_FOR_ANALYSIS,
         )
           ?: run {
+            if (!analysisContext.isActive) throw kotlinx.coroutines.CancellationException("dropped")
+            if (shouldYieldLookahead(mediaId)) {
+              preemptedLookahead.add(mediaId)
+              return
+            }
+            if (!automixEnabled) return
             // Visible in release builds too (the Timber lines are not): a song whose stream could
             // not be resolved is never analyzed, and its transitions fall back for no visible reason.
             automixLog("analysis $mediaId: its stream could not be resolved, not analyzed")
@@ -8033,8 +8109,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       result = fetched.result
       dataComplete = fetched.complete
     }
-    // Dropped meanwhile: what it got so far is neither a failure nor a song cut short.
+    // Dropped or yielded meanwhile: what it got so far is neither a failure nor a song cut short.
     if (!analysisContext.isActive) throw kotlinx.coroutines.CancellationException("dropped")
+    if (shouldYieldLookahead(mediaId)) {
+      preemptedLookahead.add(mediaId)
+      return
+    }
+    if (result == null && timedOutOrCancelled()) return
     automixLog(
       "analysis $mediaId: " +
         (result?.let {
@@ -8623,7 +8704,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     /** Beats after the blend over which the engine brings the next song back to its own tempo. */
     private const val MIX_EASE_BEATS = 8
     private const val ANALYSIS_QUEUE_MAX = 300
-    private const val ANALYSIS_IDLE_GRACE_MS = 60_000L
+    private const val ANALYSIS_IDLE_GRACE_MS = 15_000L
+    private const val ANALYSIS_BATTERY_PAUSE_MS = 2_000L
     const val PERSISTENT_MIX_FILE = "persistent_mix.data"
     /** A song whose analysis failed (no tempo stored) is tried again after this. */
     private const val ANALYSIS_RETRY_FAILED_MS = 10 * 60_000L
