@@ -294,22 +294,47 @@ constructor(
       }
     }
 
-    // 10. Echo Blocky (4x2 pixel art)
+    // 10. Echo Blocky (pixel-art sky, resizable: strip, square, 4x2 and large layouts)
     val blockyComponent = ComponentName(context, EchoBlockyWidgetReceiver::class.java)
     val blockyWidgetIds = appWidgetManager.getAppWidgetIds(blockyComponent)
     if (blockyWidgetIds.isNotEmpty()) {
-      val blockyViews =
+      val blockyArt = getBlockyArtwork(artworkUri, albumArt)
+      val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+      val night = hour < 6 || hour >= 19
+      val build = { layoutId: Int ->
         createBlockyRemoteViews(
+          layoutId,
           title,
           artist,
-          getBlockyArtwork(artworkUri, albumArt),
+          blockyArt,
           isPlaying,
           isLiked,
           duration,
           currentPosition,
+          night,
         )
+      }
       blockyWidgetIds.forEach { widgetId ->
-        appWidgetManager.updateAppWidget(widgetId, blockyViews)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          // The launcher picks the biggest layout that fits as the widget is resized.
+          val sizedViews =
+            RemoteViews(
+              mapOf(
+                SizeF(110f, 40f) to build(R.layout.widget_blocky_strip),
+                SizeF(110f, 110f) to build(R.layout.widget_blocky_small),
+                SizeF(220f, 110f) to build(R.layout.widget_blocky),
+                SizeF(200f, 200f) to build(R.layout.widget_blocky_large),
+              ),
+            )
+          if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
+            appWidgetManager.updateAppWidget(widgetId, build(R.layout.widget_blocky))
+          }
+        } else {
+          val options = appWidgetManager.getAppWidgetOptions(widgetId)
+          val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+          val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+          appWidgetManager.updateAppWidget(widgetId, build(blockyLayoutForSize(width, height)))
+        }
       }
     }
 
@@ -1591,7 +1616,22 @@ constructor(
     return output
   }
 
+  /** Layout for a widget [width] x [height] in dp, for launchers without sized RemoteViews. */
+  private fun blockyLayoutForSize(width: Int, height: Int): Int =
+    when {
+      width >= 200 && height >= 200 -> R.layout.widget_blocky_large
+      width >= 220 && height >= 110 -> R.layout.widget_blocky
+      height >= 110 -> R.layout.widget_blocky_small
+      else -> R.layout.widget_blocky_strip
+    }
+
+  /**
+   * Builds one Blocky layout. Every layout shares view ids; setters for views a layout leaves out
+   * (hearts on the square, time on the 4x2) are skipped by RemoteViews. The clouds, stars, notes
+   * and cover shimmer are ViewFlippers, so they keep moving between updates.
+   */
   private fun createBlockyRemoteViews(
+    layoutId: Int,
     title: String,
     artist: String,
     artwork: Bitmap?,
@@ -1599,8 +1639,9 @@ constructor(
     isLiked: Boolean,
     duration: Long,
     currentPosition: Long,
+    night: Boolean,
   ): RemoteViews {
-    val views = RemoteViews(context.packageName, R.layout.widget_blocky)
+    val views = RemoteViews(context.packageName, layoutId)
 
     views.setTextViewText(R.id.widget_song_title, title)
     views.setTextViewText(R.id.widget_artist_name, artist)
@@ -1609,6 +1650,18 @@ constructor(
     } else {
       views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_blocky_default_art)
     }
+
+    views.setImageViewResource(
+      R.id.widget_sky,
+      if (night) R.drawable.widget_blocky_sky_night else R.drawable.widget_blocky_sky_day,
+    )
+    views.setImageViewResource(
+      R.id.widget_celestial,
+      if (night) R.drawable.widget_blocky_moon else R.drawable.widget_blocky_sun,
+    )
+    views.setViewVisibility(R.id.widget_clouds, if (night) View.GONE else View.VISIBLE)
+    views.setViewVisibility(R.id.widget_stars, if (night) View.VISIBLE else View.GONE)
+    views.setViewVisibility(R.id.widget_notes, if (isPlaying) View.VISIBLE else View.GONE)
 
     views.setImageViewResource(
       R.id.widget_play_pause,
@@ -1620,17 +1673,29 @@ constructor(
       else R.drawable.ic_widget_blocky_heart_empty,
     )
 
-    if (duration > 0) {
-      val level =
-        ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt().coerceIn(0, 10000)
-      views.setInt(R.id.widget_progress_fill, "setImageLevel", level)
-      views.setTextViewText(R.id.widget_time_current, formatDuration(currentPosition))
-      views.setTextViewText(R.id.widget_time_duration, formatDuration(duration))
-    } else {
-      views.setInt(R.id.widget_progress_fill, "setImageLevel", 0)
-      views.setTextViewText(R.id.widget_time_current, "0:00")
-      views.setTextViewText(R.id.widget_time_duration, "0:00")
+    // Progress is a row of hearts filling up in half-heart steps.
+    val halves =
+      if (duration > 0) {
+        ((currentPosition.toDouble() / duration.toDouble()) * BLOCKY_HEARTS.size * 2)
+          .toInt()
+          .coerceIn(0, BLOCKY_HEARTS.size * 2)
+      } else {
+        0
+      }
+    BLOCKY_HEARTS.forEachIndexed { index, id ->
+      val heart =
+        when {
+          halves >= (index + 1) * 2 -> R.drawable.ic_widget_blocky_heart_full
+          halves == index * 2 + 1 -> R.drawable.ic_widget_blocky_heart_half
+          else -> R.drawable.ic_widget_blocky_heart_slot
+        }
+      views.setImageViewResource(id, heart)
     }
+    views.setTextViewText(
+      R.id.widget_time,
+      if (duration > 0) "${formatDuration(currentPosition)} / ${formatDuration(duration)}"
+      else "0:00 / 0:00",
+    )
 
     views.setOnClickPendingIntent(R.id.widget_artwork_slot, getNowPlayingIntent())
     views.setOnClickPendingIntent(R.id.widget_song_title, getNowPlayingIntent())
@@ -1650,6 +1715,18 @@ constructor(
     // Blocky widget artwork: a 24x24 pixel grid, each art pixel drawn 7px wide (168px total).
     const val BLOCKY_ART_GRID = 24
     const val BLOCKY_ART_SCALE = 7
+
+    val BLOCKY_HEARTS =
+      intArrayOf(
+        R.id.widget_heart_0,
+        R.id.widget_heart_1,
+        R.id.widget_heart_2,
+        R.id.widget_heart_3,
+        R.id.widget_heart_4,
+        R.id.widget_heart_5,
+        R.id.widget_heart_6,
+        R.id.widget_heart_7,
+      )
   }
 }
 

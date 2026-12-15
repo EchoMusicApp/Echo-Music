@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget enchanted shimmer sweep, frame 2 of 6 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:fillColor="#73B478FF"
+        android:pathData="M9,0h1v1h-1zM11,0h1v1h-1zM9,1h1v1h-1zM11,1h1v1h-1zM8,2h1v1h-1zM10,2h1v1h-1zM8,3h1v1h-1zM10,3h1v1h-1zM7,4h1v1h-1zM9,4h1v1h-1zM7,5h1v1h-1zM9,5h1v1h-1zM6,6h1v1h-1zM8,6h1v1h-1zM6,7h1v1h-1zM8,7h1v1h-1zM5,8h1v1h-1zM7,8h1v1h-1zM5,9h1v1h-1zM7,9h1v1h-1zM4,10h1v1h-1zM6,10h1v1h-1zM4,11h1v1h-1zM6,11h1v1h-1zM3,12h1v1h-1zM5,12h1v1h-1zM3,13h1v1h-1zM5,13h1v1h-1zM2,14h1v1h-1zM4,14h1v1h-1zM2,15h1v1h-1zM4,15h1v1h-1z" />
+    <path
+        android:fillColor="#B4FFC8FF"
+        android:pathData="M10,0h1v1h-1zM10,1h1v1h-1zM9,2h1v1h-1zM9,3h1v1h-1zM8,4h1v1h-1zM8,5h1v1h-1zM7,6h1v1h-1zM7,7h1v1h-1zM6,8h1v1h-1zM6,9h1v1h-1zM5,10h1v1h-1zM5,11h1v1h-1zM4,12h1v1h-1zM4,13h1v1h-1zM3,14h1v1h-1zM3,15h1v1h-1z" />
+</vector>

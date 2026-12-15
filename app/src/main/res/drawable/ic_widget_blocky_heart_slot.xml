@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget empty heart container (progress) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="16dp"
+    android:viewportWidth="9"
+    android:viewportHeight="8">
+    <path
+        android:fillColor="#FF3D0707"
+        android:pathData="M1,0h2v1h-2zM6,0h2v1h-2zM0,1h1v1h-1zM3,1h1v1h-1zM5,1h1v1h-1zM8,1h1v1h-1zM0,2h1v1h-1zM4,2h1v1h-1zM8,2h1v1h-1zM0,3h1v1h-1zM8,3h1v1h-1zM1,4h1v1h-1zM7,4h1v1h-1zM2,5h1v1h-1zM6,5h1v1h-1zM3,6h1v1h-1zM5,6h1v1h-1zM4,7h1v1h-1z" />
+    <path
+        android:fillColor="#66000000"
+        android:pathData="M1,1h2v1h-2zM6,1h2v1h-2zM1,2h3v1h-3zM5,2h3v1h-3zM1,3h7v1h-7zM2,4h5v1h-5zM3,5h3v1h-3zM4,6h1v1h-1z" />
+</vector>

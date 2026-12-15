@@ -658,8 +658,8 @@
     <string name="widget_aurora_desc">Aurora glassmorphism card with synchronized lyrics, device switcher, and glowing controls</string>
     <string name="widget_vintage_name">Echo Vintage Turntable (4×2)</string>
     <string name="widget_vintage_desc">Warm parchment retro turntable with spinning vinyl disc and chocolate accents</string>
-    <string name="widget_blocky_name">Echo Blocky (4×2)</string>
-    <string name="widget_blocky_desc">Pixel-art player with a grass-topped stone panel, XP progress bar and block buttons</string>
+    <string name="widget_blocky_name">Echo Blocky</string>
+    <string name="widget_blocky_desc">Pixel-art player with a live day and night sky, shimmering framed cover, heart progress and note-block keys. Resize it from a strip to large</string>
     <string name="widget_adaptive_name">Echo Adaptive Player</string>
     <string name="widget_adaptive_desc">Adaptive 2-in-1 player that expands to show upcoming songs queue</string>
     <string name="widget_queue_empty">No upcoming songs</string>

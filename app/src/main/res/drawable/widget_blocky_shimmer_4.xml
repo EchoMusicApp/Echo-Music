@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget enchanted shimmer sweep, frame 4 of 6 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:fillColor="#73B478FF"
+        android:pathData="M15,8h1v1h-1zM15,9h1v1h-1zM14,10h1v1h-1zM14,11h1v1h-1zM13,12h1v1h-1zM15,12h1v1h-1zM13,13h1v1h-1zM15,13h1v1h-1zM12,14h1v1h-1zM14,14h1v1h-1zM12,15h1v1h-1zM14,15h1v1h-1z" />
+    <path
+        android:fillColor="#B4FFC8FF"
+        android:pathData="M15,10h1v1h-1zM15,11h1v1h-1zM14,12h1v1h-1zM14,13h1v1h-1zM13,14h1v1h-1zM13,15h1v1h-1z" />
+</vector>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget painting frame around the cover: black outline, beveled wood. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle"><solid android:color="#FF060607" /></shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle"><solid android:color="#FFB07A4A" /></shape>
+    </item>
+    <item android:left="4dp" android:top="4dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle"><solid android:color="#FF5F3D22" /></shape>
+    </item>
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
+        <shape android:shape="rectangle"><solid android:color="#FF8A5A34" /></shape>
+    </item>
+    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
+        <shape android:shape="rectangle"><solid android:color="#FF060607" /></shape>
+    </item>
+</layer-list>
