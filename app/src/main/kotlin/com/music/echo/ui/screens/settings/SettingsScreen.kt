@@ -219,7 +219,6 @@ fun SettingsScreen(
       title = "Music",
       entries =
         listOf(
-          Entry(Icons.Rounded.Person, Orange, "Account", "Sign in to sync your library", onClick = open("settings/account")),
           Entry(Icons.Rounded.Palette, Pink, "Appearance", "Theme, font and player look", onClick = open("settings/appearance")),
           Entry(Icons.Rounded.PlayArrow, Purple, "Player and audio", "Quality, queue and playback", onClick = open("settings/player")),
           Entry(Icons.Rounded.GraphicEq, Blue, "Equalizer", "Tune the sound", onClick = open("settings/equalizer")),
@@ -233,6 +232,7 @@ fun SettingsScreen(
         listOf(
           Entry(Icons.Rounded.History, Yellow, "History", "Recently played songs", onClick = open("history")),
           Entry(Icons.Rounded.BarChart, Orange, "Listening stats", "Top songs and artists", onClick = open("stats")),
+          Entry(Icons.Rounded.BarChart, Blue, "Listening summary", "Weekly, monthly and yearly recap", onClick = open("settings/spinn_summary")),
           Entry(Icons.Rounded.Shuffle, Pink, "Shuffle offline", "Play downloads without internet") { shuffleOffline() },
         ),
     )

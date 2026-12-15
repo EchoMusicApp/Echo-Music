@@ -277,7 +277,7 @@ fun LibraryScreen(navController: NavController) {
       Box(modifier = Modifier.fillMaxSize().padding(end = 16.dp, bottom = bottomPadding + 20.dp)) {
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
           androidx.compose.material3.FloatingActionButton(
-            onClick = { showFabMenu = true },
+            onClick = { showCreatePlaylistDialog = true },
             shape = RoundedCornerShape(16.dp),
             containerColor = MaterialTheme.colorScheme.onSurface,
             contentColor = MaterialTheme.colorScheme.surface,

@@ -387,6 +387,10 @@ fun NavGraphBuilder.navigationBuilder(
     com.music.echo.ui.screens.settings.FontSelectionScreen(navController, scrollBehavior)
   }
 
+  composable("settings/spinn_summary") {
+    echo.music.iad1tya.spinn.SpinnSummarySettingsScreen(navController)
+  }
+
   composable("settings/listening_summary") {
     com.music.echo.ui.screens.ListeningSummaryScreen(navController)
   }

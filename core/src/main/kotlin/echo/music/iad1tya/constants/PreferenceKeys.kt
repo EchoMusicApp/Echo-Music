@@ -514,6 +514,16 @@ val SpinnUserNameKey = stringPreferencesKey("spinnUserName")
 val SpinnAvatarKey = stringPreferencesKey("spinnAvatarPath")
 val SpinnSmartNextKey = booleanPreferencesKey("spinnSmartNext")
 
+/** Listening summary: which days the recaps appear, and which one was shown last. */
+val SummaryWeeklyOnKey = booleanPreferencesKey("spinnSummaryWeeklyOn")
+val SummaryWeeklyDayKey = intPreferencesKey("spinnSummaryWeeklyDay") // 1 = Monday ... 7 = Sunday
+val SummaryMonthlyOnKey = booleanPreferencesKey("spinnSummaryMonthlyOn")
+val SummaryMonthlyDayKey = intPreferencesKey("spinnSummaryMonthlyDay") // 1..28
+val SummaryYearlyOnKey = booleanPreferencesKey("spinnSummaryYearlyOn")
+val SummaryLastWeeklyKey = stringPreferencesKey("spinnSummaryLastWeekly")
+val SummaryLastMonthlyKey = stringPreferencesKey("spinnSummaryLastMonthly")
+val SummaryLastYearlyKey = stringPreferencesKey("spinnSummaryLastYearly")
+
 val PlayerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
 val MiniPlayerBackgroundStyleKey = stringPreferencesKey("miniPlayerBackgroundStyle")
