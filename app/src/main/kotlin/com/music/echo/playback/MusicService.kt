@@ -6287,8 +6287,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-        if (player.isPlaying) player.pause() else player.play()
-        updateWidgetUI(player.isPlaying)
+        if (!queueRestored) {
+          // A tap on a widget started the service: the saved queue restore loads paused, so wait
+          // for it and play then, otherwise the restore would undo this Play.
+          scope.launch {
+            awaitQueueRestored()
+            player.play()
+            updateWidgetUI(player.isPlaying)
+          }
+        } else {
+          if (player.isPlaying) player.pause() else player.play()
+          updateWidgetUI(player.isPlaying)
+        }
       }
       MusicWidgetReceiver.ACTION_LIKE -> {
         toggleLike()
