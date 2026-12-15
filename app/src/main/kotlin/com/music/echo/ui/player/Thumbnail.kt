@@ -277,6 +277,16 @@ fun Thumbnail(
 
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val error by playerConnection.error.collectAsState()
+
+  // Blocky: the song whose cover should break in. Kept here rather than in each thumbnail so the
+  // reveal still plays when a new thumbnail is composed for the new song, and skipped on first show.
+  var pendingRevealId by remember { mutableStateOf<String?>(null) }
+  var seenMediaId by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(mediaMetadata?.id) {
+    val id = mediaMetadata?.id
+    if (seenMediaId != null && id != null && id != seenMediaId) pendingRevealId = id
+    seenMediaId = id
+  }
   val queueTitle by playerConnection.queueTitle.collectAsState()
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
@@ -488,6 +498,11 @@ fun Thumbnail(
                 currentMediaId = mediaMetadata?.id,
                 currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
                 playerBackground = playerBackground,
+                playBlockyReveal =
+                  pendingRevealId == item.mediaId && item.mediaId == mediaMetadata?.id,
+                onBlockyRevealDone = {
+                  if (pendingRevealId == item.mediaId) pendingRevealId = null
+                },
               )
             }
           }
@@ -567,6 +582,8 @@ private fun ThumbnailItem(
   currentMediaId: String? = null,
   currentMediaThumbnail: String? = null,
   playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
+  playBlockyReveal: Boolean = false,
+  onBlockyRevealDone: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val rotatingThumbnail by rememberPreference(RotatingThumbnailKey, defaultValue = false)
@@ -891,7 +908,8 @@ private fun ThumbnailItem(
           }
           BlockyShimmer(modifier = Modifier.fillMaxSize())
           BlockyCoverReveal(
-            revealKey = if (isCurrentItem) item.mediaId else null,
+            play = playBlockyReveal,
+            onFinished = onBlockyRevealDone,
             modifier = Modifier.fillMaxSize(),
           )
         }

@@ -108,8 +108,8 @@
         android:paddingEnd="8dp"
         android:paddingStart="8dp">
         <FrameLayout android:id="@+id/widget_artwork_slot"
-            android:layout_height="64dp"
-            android:layout_width="64dp"
+            android:layout_height="56dp"
+            android:layout_width="56dp"
             android:background="@drawable/widget_blocky_painting"
             android:padding="6dp">
             <ImageView android:id="@+id/widget_album_art"
@@ -224,8 +224,8 @@
     <ViewFlipper android:id="@+id/widget_notes"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_height="42dp"
-        android:layout_marginBottom="88dp"
-        android:layout_marginStart="56dp"
+        android:layout_marginBottom="80dp"
+        android:layout_marginStart="50dp"
         android:layout_width="24dp"
         android:autoStart="true"
         android:flipInterval="260"

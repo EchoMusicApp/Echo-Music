@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -557,7 +558,10 @@ fun BlockyXpSeekbar(
   val fraction = if (span > 0f) ((value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
   var lastFraction by remember { mutableFloatStateOf(fraction) }
   var levelUps by remember { mutableIntStateOf(0) }
-  LaunchedEffect(fraction) {
+  LaunchedEffect(fraction, span) {
+    // While the next song's length is still unknown, keep the last known value instead of
+    // overwriting it, so the burst fires once the new length arrives and only for a real reset.
+    if (span <= 0f) return@LaunchedEffect
     if (!dragged && !pressed && lastFraction > 0.97f && fraction < 0.05f) levelUps++
     lastFraction = fraction
   }
@@ -919,21 +923,23 @@ fun BlockyFloatingNotes(active: Boolean, modifier: Modifier = Modifier, unit: Dp
 private const val NOTE_RISE_STEPS = 30
 
 /**
- * Plays a block-break reveal whenever [revealKey] changes (not on first show): the area starts
- * covered by dark blocks that break away a few at a time, with a white crack flashing ahead.
+ * Plays a block-break reveal while [play] is true: the area starts covered by dark blocks that
+ * break away a few at a time, with a white crack flashing ahead. [onFinished] runs when it ends or
+ * is interrupted, so the caller can clear [play].
  */
 @Composable
-fun BlockyCoverReveal(revealKey: Any?, modifier: Modifier = Modifier, grid: Int = 8) {
+fun BlockyCoverReveal(
+  play: Boolean,
+  onFinished: () -> Unit,
+  modifier: Modifier = Modifier,
+  grid: Int = 8,
+) {
   val tokens = MaterialTheme.blocky
+  val finished by rememberUpdatedState(onFinished)
   var order by remember { mutableStateOf<List<Int>>(emptyList()) }
   var broken by remember { mutableIntStateOf(0) }
-  var lastKey by remember { mutableStateOf(revealKey) }
-  LaunchedEffect(revealKey) {
-    if (revealKey == lastKey || revealKey == null) {
-      lastKey = revealKey
-      return@LaunchedEffect
-    }
-    lastKey = revealKey
+  LaunchedEffect(play) {
+    if (!play) return@LaunchedEffect
     order = (0 until grid * grid).shuffled()
     broken = 0
     try {
@@ -942,8 +948,9 @@ fun BlockyCoverReveal(revealKey: Any?, modifier: Modifier = Modifier, grid: Int 
         broken = min(order.size, broken + grid)
       }
     } finally {
-      // Also when the key changes mid-reveal, so no blocks are left stuck over the artwork.
+      // Also when interrupted, so no blocks are left stuck over the artwork.
       order = emptyList()
+      finished()
     }
   }
   Canvas(modifier) {

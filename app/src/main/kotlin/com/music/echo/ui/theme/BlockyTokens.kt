@@ -1,6 +1,8 @@
 package echo.music.iad1tya.ui.theme
 
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -156,6 +158,10 @@ object BlockyMotion {
     val count = steps.coerceAtLeast(1)
     return Easing { fraction -> (floor(fraction * count) / count).coerceIn(0f, 1f) }
   }
+
+  /** An animation spec that takes [count] ticks and jumps once per tick. Use it in place of springs. */
+  fun <T> ticks(count: Int = 2): FiniteAnimationSpec<T> =
+    tween(durationMillis = (TICK_MS * count).toInt(), easing = stepped(count))
 }
 
 val LocalIsBlockyTheme = staticCompositionLocalOf { false }

@@ -451,12 +451,16 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               }
             }
             val isDynamic = selectedThemeColor == DefaultThemeColor
+            // What the switch shows: the special themes turn dynamic color off, so the row and the
+            // switch both read this, and tapping either from Blocky turns dynamic color on.
+            val dynamicChecked =
+              isDynamic && !(if (isNothing) isNothingTheme else isBlockyTheme)
             Row(
               modifier =
                 Modifier.fillMaxWidth()
                   .clip(RoundedCornerShape(16.dp))
                   .clickable {
-                    if (!isDynamic) {
+                    if (!dynamicChecked) {
                       handleColorSelection(DefaultThemeColor)
                     } else {
                       handleColorSelection(Color(0xFF1E88E5))
@@ -498,7 +502,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
               }
               if (isNothing) {
                 NothingSwitch(
-                  checked = isDynamic && !isNothingTheme,
+                  checked = dynamicChecked,
                   onCheckedChange = { checked ->
                     if (checked) {
                       handleColorSelection(DefaultThemeColor)
@@ -509,7 +513,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                 )
               } else {
                 EchoSwitch(
-                  checked = isDynamic && !isBlockyTheme,
+                  checked = dynamicChecked,
                   onCheckedChange = { checked ->
                     if (checked) {
                       handleColorSelection(DefaultThemeColor)

@@ -186,10 +186,8 @@ fun FloatingNavigationToolbar(
     animateFloatAsState(
       targetValue = if (isCollapsed && activeScreen != null) 1f else 0f,
       animationSpec =
-        androidx.compose.animation.core.spring(
-          stiffness = 500f,
-          dampingRatio = 0.9f,
-        ),
+        if (isBlocky) BlockyMotion.ticks()
+        else androidx.compose.animation.core.spring(stiffness = 500f, dampingRatio = 0.9f),
       visibilityThreshold = 0.001f,
       label = "navCollapseProgress",
     )
@@ -600,13 +598,20 @@ private fun FloatingNavigationToolbarItem(
   onLongClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  val shape = if (MaterialTheme.isBlockyTheme) RectangleShape else RoundedCornerShape(24.dp)
+  val blocky = MaterialTheme.isBlockyTheme
+  val shape = if (blocky) RectangleShape else RoundedCornerShape(24.dp)
   val showLabel = selected && showSelectedLabel
   val transition = updateTransition(targetState = selected, label = "navItem_${screen.route}")
 
   val contentColor by
     transition.animateColor(
-      transitionSpec = { spring(stiffness = Spring.StiffnessMedium) },
+      transitionSpec = {
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            stiffness = Spring.StiffnessMedium,
+          )
+      },
       label = "contentColor",
     ) { isSelected ->
       if (isSelected) floatingToolbarSelectedItemContentColor(pureBlack)
@@ -616,10 +621,12 @@ private fun FloatingNavigationToolbarItem(
   val iconScale by
     transition.animateFloat(
       transitionSpec = {
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMediumLow,
-        )
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          )
       },
       label = "iconScale",
     ) { isSelected ->
@@ -629,10 +636,12 @@ private fun FloatingNavigationToolbarItem(
   val horizontalPadding by
     transition.animateDp(
       transitionSpec = {
-        spring(
-          dampingRatio = Spring.DampingRatioNoBouncy,
-          stiffness = Spring.StiffnessMediumLow,
-        )
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          )
       },
       label = "horizontalPadding",
     ) { isSelected ->
@@ -645,10 +654,12 @@ private fun FloatingNavigationToolbarItem(
     animateFloatAsState(
       targetValue = if (isPressed) 0.91f else 1f,
       animationSpec =
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMedium,
-        ),
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+          ),
       label = "pressScale",
     )
 
@@ -676,10 +687,12 @@ private fun FloatingNavigationToolbarItem(
       Crossfade(
         targetState = selected,
         animationSpec =
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         label = "iconCrossfade",
         modifier = Modifier.scale(iconScale),
       ) { isSelected ->
@@ -701,32 +714,40 @@ private fun FloatingNavigationToolbarItem(
       visible = showLabel,
       enter =
         fadeIn(
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         ) +
           expandHorizontally(
             animationSpec =
-              spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-              ),
+              if (blocky) BlockyMotion.ticks()
+              else
+                spring(
+                  dampingRatio = Spring.DampingRatioNoBouncy,
+                  stiffness = Spring.StiffnessMediumLow,
+                ),
             expandFrom = Alignment.Start,
           ),
       exit =
         fadeOut(
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         ) +
           shrinkHorizontally(
             animationSpec =
-              spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-              ),
+              if (blocky) BlockyMotion.ticks()
+              else
+                spring(
+                  dampingRatio = Spring.DampingRatioNoBouncy,
+                  stiffness = Spring.StiffnessMediumLow,
+                ),
             shrinkTowards = Alignment.Start,
           ),
     ) {
@@ -795,16 +816,19 @@ private fun FloatingNavigationToolbarActionItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val blocky = MaterialTheme.isBlockyTheme
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val pressScale by
     animateFloatAsState(
       targetValue = if (isPressed) 0.91f else 1f,
       animationSpec =
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMedium,
-        ),
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+          ),
       label = "pressScale",
     )
 

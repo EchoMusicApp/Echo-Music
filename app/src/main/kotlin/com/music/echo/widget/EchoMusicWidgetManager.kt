@@ -295,47 +295,19 @@ constructor(
     }
 
     // 10. Echo Blocky (pixel-art sky, resizable: strip, square, 4x2 and large layouts)
-    val blockyComponent = ComponentName(context, EchoBlockyWidgetReceiver::class.java)
-    val blockyWidgetIds = appWidgetManager.getAppWidgetIds(blockyComponent)
+    val blockyWidgetIds =
+      appWidgetManager.getAppWidgetIds(ComponentName(context, EchoBlockyWidgetReceiver::class.java))
     if (blockyWidgetIds.isNotEmpty()) {
-      val blockyArt = getBlockyArtwork(artworkUri, albumArt)
-      val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-      val night = hour < 6 || hour >= 19
-      val build = { layoutId: Int ->
-        createBlockyRemoteViews(
-          layoutId,
-          title,
-          artist,
-          blockyArt,
-          isPlaying,
-          isLiked,
-          duration,
-          currentPosition,
-          night,
-        )
-      }
-      blockyWidgetIds.forEach { widgetId ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          // The launcher picks the biggest layout that fits as the widget is resized.
-          val sizedViews =
-            RemoteViews(
-              mapOf(
-                SizeF(110f, 40f) to build(R.layout.widget_blocky_strip),
-                SizeF(110f, 110f) to build(R.layout.widget_blocky_small),
-                SizeF(220f, 110f) to build(R.layout.widget_blocky),
-                SizeF(200f, 200f) to build(R.layout.widget_blocky_large),
-              ),
-            )
-          if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
-            appWidgetManager.updateAppWidget(widgetId, build(R.layout.widget_blocky))
-          }
-        } else {
-          val options = appWidgetManager.getAppWidgetOptions(widgetId)
-          val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-          val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
-          appWidgetManager.updateAppWidget(widgetId, build(blockyLayoutForSize(width, height)))
-        }
-      }
+      updateBlockyWidgets(
+        blockyWidgetIds,
+        title,
+        artist,
+        getBlockyArtwork(artworkUri, albumArt),
+        isPlaying,
+        isLiked,
+        duration,
+        currentPosition,
+      )
     }
 
     // 9. Echo Adaptive Player (2-in-1 Compact to Expanded Queue)
@@ -1573,6 +1545,66 @@ constructor(
     return views
   }
 
+  /**
+   * Renders the Blocky widgets. [EchoBlockyWidgetReceiver] also calls it with an idle state while
+   * the player service is stopped, so the sky, layout size and buttons are right from the start.
+   */
+  fun updateBlockyWidgets(
+    widgetIds: IntArray,
+    title: String,
+    artist: String,
+    blockyArt: Bitmap?,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    duration: Long,
+    currentPosition: Long,
+  ) {
+    val appWidgetManager = AppWidgetManager.getInstance(context)
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val night = hour < 6 || hour >= 19
+    val build = { layoutId: Int ->
+      createBlockyRemoteViews(
+        layoutId,
+        title,
+        artist,
+        blockyArt,
+        isPlaying,
+        isLiked,
+        duration,
+        currentPosition,
+        night,
+      )
+    }
+    widgetIds.forEach { widgetId ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // The launcher picks the biggest layout that fits as the widget is resized.
+        val sizedViews =
+          RemoteViews(
+            mapOf(
+              SizeF(110f, 40f) to build(R.layout.widget_blocky_strip_compact),
+              SizeF(230f, 40f) to build(R.layout.widget_blocky_strip),
+              SizeF(110f, 110f) to build(R.layout.widget_blocky_small),
+              SizeF(220f, 110f) to build(R.layout.widget_blocky),
+              SizeF(250f, 200f) to build(R.layout.widget_blocky_large),
+            ),
+          )
+        if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
+          appWidgetManager.updateAppWidget(widgetId, build(R.layout.widget_blocky))
+        }
+      } else {
+        // Portrait uses min width x max height, landscape max width x min height.
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
+        val landscape = build(blockyLayoutForSize(maxW, minH))
+        val portrait = build(blockyLayoutForSize(minW, maxH))
+        appWidgetManager.updateAppWidget(widgetId, RemoteViews(landscape, portrait))
+      }
+    }
+  }
+
   /** Pixelated copy of the artwork for the Blocky widget, cached per artwork URI. */
   private fun getBlockyArtwork(artworkUri: String?, albumArt: Bitmap?): Bitmap? {
     if (albumArt == null) return null
@@ -1623,10 +1655,11 @@ constructor(
   /** Layout for a widget [width] x [height] in dp, for launchers without sized RemoteViews. */
   private fun blockyLayoutForSize(width: Int, height: Int): Int =
     when {
-      width >= 200 && height >= 200 -> R.layout.widget_blocky_large
+      width >= 250 && height >= 200 -> R.layout.widget_blocky_large
       width >= 220 && height >= 110 -> R.layout.widget_blocky
       height >= 110 -> R.layout.widget_blocky_small
-      else -> R.layout.widget_blocky_strip
+      width >= 230 -> R.layout.widget_blocky_strip
+      else -> R.layout.widget_blocky_strip_compact
     }
 
   /**
@@ -1695,6 +1728,14 @@ constructor(
         }
       views.setImageViewResource(id, heart)
     }
+    views.setContentDescription(
+      R.id.widget_hearts,
+      context.getString(
+        R.string.widget_blocky_progress,
+        formatDuration(currentPosition.coerceAtLeast(0)),
+        formatDuration(duration.coerceAtLeast(0)),
+      ),
+    )
     views.setTextViewText(
       R.id.widget_time,
       if (duration > 0) "${formatDuration(currentPosition)} / ${formatDuration(duration)}"

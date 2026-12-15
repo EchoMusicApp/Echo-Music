@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.ui.theme.BlockyMotion
 import echo.music.iad1tya.ui.theme.blocky
 import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -168,7 +169,7 @@ private fun BlockySettingsSlabs(
       Box(
         modifier =
           Modifier.fillMaxWidth()
-            .animateContentSize()
+            .animateContentSize(BlockyMotion.ticks())
             .blockyBevel(blockyTokens, pressed = pressed)
             .drawWithContent {
               drawContent()

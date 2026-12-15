@@ -104,13 +104,13 @@
         android:layout_width="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="5dp"
+        android:paddingBottom="4dp"
         android:paddingEnd="6dp"
         android:paddingStart="6dp"
         android:paddingTop="2dp">
         <FrameLayout android:id="@+id/widget_artwork_slot"
-            android:layout_height="40dp"
-            android:layout_width="40dp"
+            android:layout_height="30dp"
+            android:layout_width="30dp"
             android:background="@drawable/widget_blocky_painting"
             android:padding="6dp">
             <ImageView android:id="@+id/widget_album_art"
@@ -212,7 +212,7 @@
                 android:textColor="#FFF0F0F5"
                 android:textSize="10.5sp" />
         </LinearLayout>
-        <LinearLayout android:layout_height="30dp"
+        <LinearLayout android:layout_height="28dp"
             android:layout_marginTop="0dp"
             android:layout_width="wrap_content"
             android:orientation="horizontal">
