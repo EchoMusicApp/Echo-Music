@@ -781,12 +781,14 @@ constructor(
 
   private suspend fun load() {
     isLoading.value = true
-
-    loadLocalDataPhase()
-
-    loadNetworkDataPhase()
-
-    isLoading.value = false
+    try {
+      loadLocalDataPhase()
+      // Bound the network phase: a slow or flaky connection must not keep the loading
+      // skeleton / pull-to-refresh indicator animating (and redrawing at 120fps) forever.
+      withTimeoutOrNull(15_000) { loadNetworkDataPhase() }
+    } finally {
+      isLoading.value = false
+    }
   }
 
   private val _isLoadingMore = MutableStateFlow(false)

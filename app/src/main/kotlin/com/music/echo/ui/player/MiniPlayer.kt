@@ -1145,7 +1145,7 @@ private fun LegacyMiniMediaInfo(
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.basicMarquee(),
+        modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
       )
 
       if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
@@ -1465,24 +1465,6 @@ private fun MiniPlayerControls(
         label = "cookieIndent",
       )
 
-    val infiniteTransition =
-      androidx.compose.animation.core.rememberInfiniteTransition(label = "rotation")
-    val rotation by
-      infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec =
-          androidx.compose.animation.core.infiniteRepeatable(
-            animation =
-              androidx.compose.animation.core.tween(
-                8000,
-                easing = androidx.compose.animation.core.LinearEasing,
-              ),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-          ),
-        label = "rotation",
-      )
-
     val isNothing = MaterialTheme.isNothingTheme
     Box(
       contentAlignment = Alignment.Center,
@@ -1506,7 +1488,6 @@ private fun MiniPlayerControls(
         modifier =
           Modifier.matchParentSize()
             .graphicsLayer {
-              rotationZ = if (isNothing) 0f else rotation
               clip = true
               shape =
                 if (!isNothing && wavyPlayPause)

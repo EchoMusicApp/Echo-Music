@@ -361,7 +361,7 @@ private fun MetadataSection(
       fontWeight = FontWeight.Bold,
       color = Color.White,
       maxLines = 1,
-      modifier = Modifier.fillMaxWidth().basicMarquee(initialDelayMillis = 1500, velocity = 30.dp),
+      modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 30.dp),
     )
     Spacer(Modifier.height(4.dp))
     Row(
@@ -374,7 +374,7 @@ private fun MetadataSection(
         fontWeight = FontWeight.Medium,
         color = Color.White.copy(alpha = 0.75f),
         maxLines = 1,
-        modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 1500, velocity = 30.dp),
+        modifier = Modifier.weight(1f).basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 30.dp),
       )
       if (primaryArtistId != null) {
         Spacer(Modifier.width(12.dp))

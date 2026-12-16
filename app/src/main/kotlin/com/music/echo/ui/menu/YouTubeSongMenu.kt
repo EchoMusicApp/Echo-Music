@@ -231,7 +231,7 @@ fun YouTubeSongMenu(
       headlineContent = {
         Text(
           text = song.title,
-          modifier = Modifier.basicMarquee(),
+          modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )

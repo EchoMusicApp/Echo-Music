@@ -16,13 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,7 +77,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1431,30 +1424,6 @@ class MainActivity : ComponentActivity() {
                         }
                       }
                       IconButton(onClick = { showSettingDialoge = true }) {
-                        val profileRingTransition =
-                          rememberInfiniteTransition(label = "TopBarProfileRing")
-                        val profileRingAngle by
-                          profileRingTransition.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec =
-                              infiniteRepeatable(
-                                animation = tween(12000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart,
-                              ),
-                            label = "profileRingAngle",
-                          )
-                        val profileRingAlpha by
-                          profileRingTransition.animateFloat(
-                            initialValue = 0.65f,
-                            targetValue = 1f,
-                            animationSpec =
-                              infiniteRepeatable(
-                                animation = tween(2400, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse,
-                              ),
-                            label = "profileRingAlpha",
-                          )
                         Box(
                           modifier = Modifier.size(34.dp),
                           contentAlignment = Alignment.Center,
@@ -1470,21 +1439,21 @@ class MainActivity : ComponentActivity() {
                                   ),
                             )
                           } else {
-                            // Light Red Story / Wrapped Ring with slight gentle animation
+                            // Light Red Story / Wrapped Ring (static: an infinite animation in the shared top bar
+                            // forced the whole window to redraw at 120fps on every screen)
                             Box(
                               modifier =
                                 Modifier.fillMaxSize()
-                                  .rotate(profileRingAngle)
                                   .border(
                                     width = 2.dp,
                                     brush =
                                       Brush.sweepGradient(
                                         listOf(
-                                          Color(0xFFFF5252).copy(alpha = profileRingAlpha),
-                                          Color(0xFFFF7A8A).copy(alpha = profileRingAlpha * 0.85f),
-                                          Color(0xFFFF8E9E).copy(alpha = profileRingAlpha),
-                                          Color(0xFFFF6B6B).copy(alpha = profileRingAlpha * 0.9f),
-                                          Color(0xFFFF5252).copy(alpha = profileRingAlpha),
+                                          Color(0xFFFF5252).copy(alpha = 0.9f),
+                                          Color(0xFFFF7A8A).copy(alpha = 0.9f * 0.85f),
+                                          Color(0xFFFF8E9E).copy(alpha = 0.9f),
+                                          Color(0xFFFF6B6B).copy(alpha = 0.9f * 0.9f),
+                                          Color(0xFFFF5252).copy(alpha = 0.9f),
                                         ),
                                       ),
                                     shape = CircleShape,
