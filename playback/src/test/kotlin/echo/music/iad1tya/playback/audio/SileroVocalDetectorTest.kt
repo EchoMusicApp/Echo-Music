@@ -46,6 +46,15 @@ class SileroVocalDetectorTest {
     assertEquals(emptyList<LongRange>(), cancelled)
   }
 
+  @Test
+  fun vocalsAfterCloseReturnsEmptySafelyAndCloseIsIdempotent() {
+    val temporary = SileroVocalDetector(File("src/main/assets/silero/silero_vad.onnx").readBytes())
+    val pcm = speechLikePcm()
+    temporary.close()
+    temporary.close()
+    assertEquals(emptyList<LongRange>(), temporary.vocals(pcm))
+  }
+
   companion object {
     private val detector by lazy {
       SileroVocalDetector(File("src/main/assets/silero/silero_vad.onnx").readBytes())

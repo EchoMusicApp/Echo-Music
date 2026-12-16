@@ -5,6 +5,9 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.Closeable
 import java.nio.FloatBuffer
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -29,23 +32,24 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
   enum class Stem { VOCALS, DRUMS, BASS, OTHER }
 
   private val env = OrtEnvironment.getEnvironment()
+  private val lock = ReentrantReadWriteLock()
+  @Volatile private var closed = false
   private val sessions: Map<Stem, OrtSession> =
     Stem.entries.associateWith { stem ->
       val bytes = models[stem] ?: error("missing the $stem model")
-      env.createSession(
-        bytes,
-        OrtSession.SessionOptions().apply {
-          setIntraOpNumThreads(2)
-          setCPUArenaAllocator(false)
-        },
-      )
+      OrtSession.SessionOptions().use { opts ->
+        opts.setIntraOpNumThreads(2)
+        env.createSession(bytes, opts)
+      }
     }
 
   /**
    * The four stems of [left]/[right] (44.1 kHz), each as [left, right] of the same length.
    * [shouldCancel] is asked between splits.
    */
-  fun separate(left: FloatArray, right: FloatArray, shouldCancel: () -> Boolean = { false }): Map<Stem, Array<FloatArray>>? {
+  fun separate(left: FloatArray, right: FloatArray, shouldCancel: () -> Boolean = { false }): Map<Stem, Array<FloatArray>>? =
+    lock.read {
+      if (closed || shouldCancel()) return null
     val n = left.size
     require(right.size == n)
     val frames = ceil((PAD + n).toDouble() / HOP).toInt()
@@ -86,11 +90,14 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
       }
       // Each stem's magnitude estimate for the split.
       val est =
-        Stem.entries.associateWith { stem ->
-          OnnxTensor.createTensor(env, FloatBuffer.wrap(mag), longArrayOf(2, 1, T.toLong(), F.toLong())).use { x ->
-            sessions.getValue(stem).run(mapOf("x" to x)).use { r ->
-              val buf = (r[0] as OnnxTensor).floatBuffer
-              FloatArray(buf.remaining()).also { buf.get(it) }
+        OrtSession.RunOptions().use { ro ->
+          ro.addRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0")
+          Stem.entries.associateWith { stem ->
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(mag), longArrayOf(2, 1, T.toLong(), F.toLong())).use { x ->
+              sessions.getValue(stem).run(mapOf("x" to x), ro).use { r ->
+                val buf = (r[0] as OnnxTensor).floatBuffer
+                FloatArray(buf.remaining()).also { buf.get(it) }
+              }
             }
           }
         }
@@ -145,9 +152,16 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
         }
       }
     }
-  }
+    }
 
-  override fun close() = sessions.values.forEach { it.close() }
+  override fun close() {
+    lock.write {
+      if (!closed) {
+        closed = true
+        sessions.values.forEach { it.close() }
+      }
+    }
+  }
 
   companion object {
     const val RATE = 44_100

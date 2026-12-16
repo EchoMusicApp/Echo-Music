@@ -6,6 +6,9 @@ import ai.onnxruntime.OrtSession
 import echo.music.iad1tya.playback.mix.Resampler
 import java.io.Closeable
 import java.nio.FloatBuffer
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** Beats and first beats of bars found in a stretch of audio, in ms from its start. */
 class TrackedBeats(val beatsMs: DoubleArray, val downbeatsMs: DoubleArray)
@@ -28,44 +31,53 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
   // Its threads sleep between jobs instead of spinning: a spinning pool held two cores busy for
   // the whole analysis, and the audio path, starved, glitched while it ran. Three, not two: a song
   // took 30-120 s on the phone, and the output buffer is now deep enough to ride over the load.
-  // Disable CPU memory arena so BFCArena never pins gigabytes of scudo slabs between inferences.
+  // Keep CPU arena enabled for inference speed, and shrink unused arena blocks after every run via
+  // RunOptions so BFCArena never pins gigabytes of scudo slabs between inferences.
   private val options =
     OrtSession.SessionOptions().apply {
       setIntraOpNumThreads(3)
-      setCPUArenaAllocator(false)
       addConfigEntry("session.intra_op.allow_spinning", "0")
       addConfigEntry("session.inter_op.allow_spinning", "0")
     }
+  private val lock = ReentrantReadWriteLock()
+  @Volatile private var closed = false
   private val mel = env.createSession(melModel, options)
   private val net = env.createSession(beatModel, options)
   private val melInput = mel.inputNames.first()
   private val netInput = net.inputNames.first()
 
-  override fun track(pcm: MonoPcm, shouldCancel: () -> Boolean): TrackedBeats? {
-    if (pcm.samples.size < pcm.sampleRate * 4 || shouldCancel()) return null
-    // A window longer than this is cut: the model runs in 30 s chunks and a longer input only costs
-    // memory, and a native allocation failure takes the whole process down.
-    val cap = MAX_INPUT_S * pcm.sampleRate
-    val source = if (pcm.samples.size > cap) pcm.samples.copyOf(cap) else pcm.samples
-    val audio =
-      if (pcm.sampleRate == RATE) source
-      else Resampler(pcm.sampleRate, RATE, 1).let { r -> r.process(source, 0, source.size) }
-    if (shouldCancel()) return null
-    val spect = logMel(audio) ?: return null
-    val frames = spect.size / MELS
-    val (beat, down) = logits(spect, frames, shouldCancel) ?: return null
-    val beats = peaks(beat)
-    val downs = peaks(down).map { d -> beats.minByOrNull { kotlin.math.abs(it - d) } ?: d }.distinct()
-    return TrackedBeats(
-      beats.map { it * 1000.0 / FPS }.toDoubleArray(),
-      downs.map { it * 1000.0 / FPS }.toDoubleArray(),
-    )
-  }
+  override fun track(pcm: MonoPcm, shouldCancel: () -> Boolean): TrackedBeats? =
+    lock.read {
+      if (closed || pcm.samples.size < pcm.sampleRate * 4 || shouldCancel()) return null
+      // A window longer than this is cut: the model runs in 30 s chunks and a longer input only costs
+      // memory, and a native allocation failure takes the whole process down.
+      val cap = MAX_INPUT_S * pcm.sampleRate
+      val source = if (pcm.samples.size > cap) pcm.samples.copyOf(cap) else pcm.samples
+      val audio =
+        if (pcm.sampleRate == RATE) source
+        else Resampler(pcm.sampleRate, RATE, 1).let { r -> r.process(source, 0, source.size) }
+      if (shouldCancel()) return null
+      val (spect, beatDown) =
+        OrtSession.RunOptions().use { ro ->
+          ro.addRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0")
+          val s = logMel(audio, ro) ?: return null
+          val f = s.size / MELS
+          val bd = logits(s, f, shouldCancel, ro) ?: return null
+          s to bd
+        }
+      val (beat, down) = beatDown
+      val beats = peaks(beat)
+      val downs = peaks(down).map { d -> beats.minByOrNull { kotlin.math.abs(it - d) } ?: d }.distinct()
+      return TrackedBeats(
+        beats.map { it * 1000.0 / FPS }.toDoubleArray(),
+        downs.map { it * 1000.0 / FPS }.toDoubleArray(),
+      )
+    }
 
   /** Log-mel frames (frames x 128), from the converted front end. */
-  private fun logMel(audio: FloatArray): FloatArray? {
+  private fun logMel(audio: FloatArray, runOptions: OrtSession.RunOptions): FloatArray? {
     OnnxTensor.createTensor(env, FloatBuffer.wrap(audio), longArrayOf(1, audio.size.toLong())).use { input ->
-      mel.run(mapOf(melInput to input)).use { out ->
+      mel.run(mapOf(melInput to input), runOptions).use { out ->
         val t = out[0] as OnnxTensor
         val buf = t.floatBuffer
         return FloatArray(buf.remaining()).also { buf.get(it) }
@@ -78,6 +90,7 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
     spect: FloatArray,
     frames: Int,
     shouldCancel: () -> Boolean,
+    runOptions: OrtSession.RunOptions,
   ): Pair<FloatArray, FloatArray>? {
     val beat = FloatArray(frames) { -1000f }
     val down = FloatArray(frames) { -1000f }
@@ -97,7 +110,7 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
       val b = minOf(start + CHUNK, frames)
       if (b > a) System.arraycopy(spect, a * MELS, piece, (a - start) * MELS, (b - a) * MELS)
       OnnxTensor.createTensor(env, FloatBuffer.wrap(piece), longArrayOf(1, CHUNK.toLong(), MELS.toLong())).use { input ->
-        net.run(mapOf(netInput to input)).use { out ->
+        net.run(mapOf(netInput to input), runOptions).use { out ->
           val ob = (out[0] as OnnxTensor).floatBuffer
           val od = (out[1] as OnnxTensor).floatBuffer
           val keepFrom = maxOf(start + BORDER, 0)
@@ -158,8 +171,14 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
   }
 
   override fun close() {
-    mel.close()
-    net.close()
+    lock.write {
+      if (!closed) {
+        closed = true
+        mel.close()
+        net.close()
+        options.close()
+      }
+    }
   }
 
   companion object {

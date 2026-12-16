@@ -72,6 +72,20 @@ class BeatThisTrackerTest {
     assertNull(BeatAnalyzer.analyzePcm(windows, shouldCancel = { cancelled }))
   }
 
+  @Test
+  fun trackAfterCloseReturnsNullSafelyAndCloseIsIdempotent() {
+    val dir = File("src/main/assets/beatthis")
+    val temporary =
+      BeatThisTracker(
+        File(dir, "mel_spectrogram.onnx").readBytes(),
+        File(dir, "beat_this_small.onnx").readBytes(),
+      )
+    val pcm = MonoPcm(FloatArray(22_050 * 5), 22_050)
+    temporary.close()
+    temporary.close()
+    assertNull(temporary.track(pcm))
+  }
+
   companion object {
     private val tracker by lazy {
       val dir = File("src/main/assets/beatthis")

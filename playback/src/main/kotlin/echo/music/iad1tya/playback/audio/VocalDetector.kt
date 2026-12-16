@@ -8,6 +8,9 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.LongBuffer
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** Where a stretch of audio has a voice (singing, rap), as ms ranges from its start. */
 interface VocalDetector {
@@ -25,18 +28,23 @@ interface VocalDetector {
  */
 class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
   private val env = OrtEnvironment.getEnvironment()
-  private val session = env.createSession(model, OrtSession.SessionOptions().apply {
-    setIntraOpNumThreads(1)
-    setCPUArenaAllocator(false)
-    addConfigEntry("session.intra_op.allow_spinning", "0")
-  })
+  private val lock = ReentrantReadWriteLock()
+  @Volatile private var closed = false
+  private val sessionOptions =
+    OrtSession.SessionOptions().apply {
+      setIntraOpNumThreads(1)
+      setCPUArenaAllocator(false)
+      addConfigEntry("session.intra_op.allow_spinning", "0")
+    }
+  private val session = env.createSession(model, sessionOptions)
 
   override fun vocals(
     pcm: MonoPcm,
     shouldCancel: () -> Boolean,
     stopAfterFirstLongMs: Long,
-  ): List<LongRange> {
-    if (pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
+  ): List<LongRange> =
+    lock.read {
+      if (closed || pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
     val x =
       if (pcm.sampleRate == RATE) pcm.samples
       else Resampler(pcm.sampleRate, RATE, 1).let { it.process(pcm.samples, 0, pcm.samples.size) }
@@ -105,9 +113,17 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
       outRanges += (segStart * stepMs).toLong()..((segLastOn + 1) * stepMs).toLong()
     }
     return outRanges
-  }
+    }
 
-  override fun close() = session.close()
+  override fun close() {
+    lock.write {
+      if (!closed) {
+        closed = true
+        session.close()
+        sessionOptions.close()
+      }
+    }
+  }
 
   companion object {
     private const val RATE = 16_000

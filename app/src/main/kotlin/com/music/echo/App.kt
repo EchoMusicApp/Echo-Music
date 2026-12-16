@@ -359,8 +359,10 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
   }
 
   @Volatile private var cachedCoilCacheSize: Int? = null
+  @Volatile private var imageLoaderCreated = false
 
   override fun newImageLoader(context: PlatformContext): ImageLoader {
+    imageLoaderCreated = true
     val cacheSize =
       cachedCoilCacheSize
         ?: runBlocking {
@@ -400,7 +402,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    if (!isMainProcess()) return
+    if (!isMainProcess() || !imageLoaderCreated) return
     try {
       val cache = coil3.SingletonImageLoader.get(this).memoryCache ?: return
       if (echo.music.iad1tya.playback.MixAnalysisPolicy.isLowMemoryTrimLevel(level)) {

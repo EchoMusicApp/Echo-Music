@@ -202,8 +202,9 @@ object BlendRenderer {
      * ("could not be rendered (36296 ms)") with a try under 15 ms already made.
      */
     timeUp: () -> Boolean = { false },
+    shouldCancel: () -> Boolean = { false },
   ): RenderedBlend? {
-    val first = renderOnce(src, plan, tracker, outSongEndMs, log, timeUp) ?: return null
+    val first = renderOnce(src, plan, tracker, outSongEndMs, log, timeUp, shouldCancel) ?: return null
     // Listened to before it is played (as musicmix-dj's QA does): a blend louder than either song,
     // or a hole in it, is replaced by the transition that needs no common beat.
     val fault = fault(first) ?: return first
@@ -269,9 +270,10 @@ object BlendRenderer {
     outSongEndMs: Long,
     log: (String) -> Unit,
     timeUp: () -> Boolean,
+    shouldCancel: () -> Boolean = { false },
   ): RenderedBlend? {
     val rate = src.rate
-    if (src.outFrames < rate * 2 || src.incFrames < rate * 2) return null
+    if (shouldCancel() || src.outFrames < rate * 2 || src.incFrames < rate * 2) return null
     val kT = (ms(plan.triggerMs, rate) - src.outStartFrame).toInt()
     if (kT < 0 || kT >= src.outFrames) return null
     val outMono = mono(src.out, rate)
@@ -288,8 +290,10 @@ object BlendRenderer {
     var incBeats = DoubleArray(0)
     if (tracker != null) {
       val incSpan = plan.overlapMs * maxOf(1f, plan.incomingSpeed) * (1 + MAX_STRETCH)
-      outBeats = beats(tracker, outMono, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0)
-      incBeats = beats(tracker, incMono, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0)
+      outBeats = beats(tracker, outMono, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0, shouldCancel)
+      if (shouldCancel()) return null
+      incBeats = beats(tracker, incMono, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0, shouldCancel)
+      if (shouldCancel()) return null
       // The tempo itself comes from the grids (folded onsets); here only roughly, so beats a little
       // uneven (a fill, a beat the network doubled) still give it by their median spacing.
       // The analysis' tempo, for when the beats are too uneven for a line: their median gap alone
@@ -1543,8 +1547,15 @@ object BlendRenderer {
   }
 
   /** The beats (song ms) between [fromMs] and [toMs], from Beat This! in 30 s pieces. */
-  private fun beats(tracker: BeatTracker?, mono: FloatArray, startMs: Double, fromMs: Double, toMs: Double): DoubleArray {
-    if (tracker == null) return DoubleArray(0)
+  private fun beats(
+    tracker: BeatTracker?,
+    mono: FloatArray,
+    startMs: Double,
+    fromMs: Double,
+    toMs: Double,
+    shouldCancel: () -> Boolean = { false },
+  ): DoubleArray {
+    if (tracker == null || shouldCancel()) return DoubleArray(0)
     val perMs = ANALYSIS_RATE / 1000.0
     val first = ((fromMs - startMs) * perMs).toInt().coerceIn(0, mono.size)
     val last = ((toMs - startMs) * perMs).toInt().coerceIn(first, mono.size)
@@ -1553,9 +1564,10 @@ object BlendRenderer {
     val found = ArrayList<Double>()
     var s = first
     while (s < last) {
+      if (shouldCancel()) return DoubleArray(0)
       val e = minOf(last, s + piece)
       if (e - s < 4 * ANALYSIS_RATE) break
-      val t = runCatching { tracker.track(MonoPcm(mono.copyOfRange(s, e), ANALYSIS_RATE)) }.getOrNull()
+      val t = runCatching { tracker.track(MonoPcm(mono.copyOfRange(s, e), ANALYSIS_RATE), shouldCancel) }.getOrNull()
       if (t != null) {
         val sMs = startMs + s / perMs
         val eMs = startMs + e / perMs

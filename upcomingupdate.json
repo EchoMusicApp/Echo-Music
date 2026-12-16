@@ -46,7 +46,7 @@
     "Widgets: fix Echo Adaptive Player widget title and cover art failing to update on song changes by reducing multi-layout RemoteViews bitmap size under Binder limits, falling back to live metadata, and refreshing immediately on track transitions (#921)",
     "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
-    "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; disable ONNX CPU memory arena retention, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)"
+    "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; shrink ONNX CPU memory arenas after inference, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)"
   ],
   "contributors": [
     "PurveshShinde"

@@ -24,8 +24,8 @@ class AnalysisQueue(
   private val now: () -> Long = { System.currentTimeMillis() },
   /** Optional pause predicate (e.g. while an immediate playback track analyzes ahead). */
   private val paused: () -> Boolean = { false },
-  /** Optional cooling pause (ms) between consecutive look-ahead analyses (e.g. on battery). */
-  private val interTrackDelayMs: () -> Long = { 0L },
+  /** Optional cooling pause (ms) between consecutive look-ahead analyses given latest [Limits]. */
+  private val interTrackDelayMs: (Limits) -> Long = { 0L },
   /** Optional predicate to skip charging a failure retry when an external preemption occurred. */
   private val shouldCountFailure: (String) -> Boolean = { true },
 ) {
@@ -128,8 +128,8 @@ class AnalysisQueue(
         failedAt[id] = now()
         log("analysis queue: $id failed (try ${tries[id]} of $MAX_TRIES)")
       }
-      progress()
-      val cooldown = interTrackDelayMs()
+      val lim = progress()
+      val cooldown = interTrackDelayMs(lim)
       if (cooldown > 0L && !idle && !suspended && !paused()) {
         withTimeoutOrNull(cooldown) { wakeUp.receive() }
       }
@@ -161,7 +161,7 @@ class AnalysisQueue(
     return null
   }
 
-  private suspend fun progress() {
+  private suspend fun progress(): Limits {
     progressDirty = false
     val list = upcoming
     // Counted against the stored analyses, not just this session's: the screen's "N of M" must say
@@ -189,6 +189,7 @@ class AnalysisQueue(
       lastProgress = line
       log(line)
     }
+    return lim
   }
 
   companion object {

@@ -575,12 +575,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         BeatAnalyzer.vocals = null
         t to v
       }
-    try {
-      (tracker as? java.io.Closeable)?.close()
-    } catch (_: Throwable) {}
-    try {
-      (vocals as? java.io.Closeable)?.close()
-    } catch (_: Throwable) {}
+    if (tracker == null && vocals == null) return
+    // Close off the main thread so wait for any active ReadWriteLock inference finishes without ANR.
+    Thread(
+      {
+        try {
+          (tracker as? java.io.Closeable)?.close()
+        } catch (_: Throwable) {}
+        try {
+          (vocals as? java.io.Closeable)?.close()
+        } catch (_: Throwable) {}
+      },
+      "mix-model-close",
+    )
+      .apply {
+        isDaemon = true
+        start()
+      }
   }
 
   // Single generous budget for both priorities: a lookahead fetch can be promoted to
@@ -7065,6 +7076,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 t, echo.music.iad1tya.playback.audio.BeatAnalyzer.tracker, songEndMs,
                 log = { automixLog("mix: $it") },
                 timeUp = { android.os.SystemClock.elapsedRealtime() > finishBy },
+                shouldCancel = cancelled,
               )
             }
           }
@@ -7909,7 +7921,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       limits = ::analysisLimits,
       log = { automixLog(it) },
       paused = ::hasActiveImmediateAnalysis,
-      interTrackDelayMs = { if (analysisLimits().plugged) 0L else ANALYSIS_BATTERY_PAUSE_MS },
+      interTrackDelayMs = { lim -> if (lim.plugged) 0L else ANALYSIS_BATTERY_PAUSE_MS },
       shouldCountFailure = { id -> !preemptedLookahead.remove(id) },
     )
   }

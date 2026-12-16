@@ -281,4 +281,38 @@ class AnalysisQueueTest {
     advanceTimeBy(10_000)
     assertEquals(listOf("b", "c"), f.analyzed)
   }
+
+  @Test
+  fun interTrackCooldownReusesProgressLimitsWithoutExtraLimitsCalls() = runTest {
+    var limitReads = 0
+    val seenDelays = ArrayList<Boolean>()
+    val stored = HashSet<String>()
+    val q =
+      AnalysisQueue(
+        isReady = { it in stored },
+        analyze = { id ->
+          stored += id
+          true
+        },
+        limits = {
+          limitReads++
+          AnalysisQueue.Limits(plugged = false)
+        },
+        interTrackDelayMs = { lim ->
+          seenDelays += lim.plugged
+          2_000L
+        },
+      )
+    start(q)
+    runCurrent()
+    limitReads = 0
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(1_000)
+    assertEquals(listOf(false), seenDelays)
+    advanceTimeBy(5_000)
+    assertEquals(setOf("b", "c"), stored)
+    assertEquals(listOf(false, false), seenDelays)
+    // Only nextToAnalyze() and progress() read limits() — cooldown reuses progress()'s snapshot.
+    assertEquals(7, limitReads)
+  }
 }
