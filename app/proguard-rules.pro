@@ -190,3 +190,9 @@
 -keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames class ai.onnxruntime.** { native <methods>; }
 -dontwarn ai.onnxruntime.**
+
+# Rust metadata cleaner (libecho_metadata): its JNI code looks up the models and the
+# CleanedMetadata constructor by name and signature. Renamed or stripped by R8, the native
+# result construction failed with NoSuchMethodError on every lyrics search in release builds.
+-keep class com.music.echo.metadata.models.** { *; }
+-keep class com.music.echo.metadata.cleaner.NativeMetadataCleaner { *; }

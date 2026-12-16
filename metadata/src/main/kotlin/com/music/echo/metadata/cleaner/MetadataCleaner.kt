@@ -5,9 +5,20 @@ import com.music.echo.metadata.models.VersionInfo
 
 object MetadataCleaner {
 
+  /** JNI is disabled after a linkage failure so every later call uses the Kotlin fallback. */
+  @Volatile private var nativeEnabled: Boolean = NativeMetadataCleaner.nativeLoaded
+
   fun clean(rawTitle: String, rawArtist: String = ""): CleanedMetadata {
-    if (NativeMetadataCleaner.nativeLoaded) {
-      NativeMetadataCleaner.nativeClean(rawTitle, rawArtist)?.let { return it }
+    if (nativeEnabled) {
+      try {
+        NativeMetadataCleaner.nativeClean(rawTitle, rawArtist)?.let { return it }
+      } catch (_: LinkageError) {
+        // The native library and the Kotlin models disagree (e.g. a minified release missing the
+        // JNI keep rules): the Kotlin pipeline below is the fallback instead of crashing.
+        nativeEnabled = false
+      } catch (_: RuntimeException) {
+        nativeEnabled = false
+      }
     }
     val junkTags = mutableListOf<String>()
     val featuredArtists = mutableListOf<String>()

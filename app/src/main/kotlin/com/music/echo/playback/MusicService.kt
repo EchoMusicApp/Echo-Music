@@ -526,6 +526,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               else -> "$plug"
             }
             diagLog("power", "${if (intent.action == Intent.ACTION_POWER_CONNECTED) "charger plugged" else "charger unplugged"} (plug: $kind)")
+            analysisQueue.wake()
+          }
+          android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+            diagLog("power", "battery saver changed")
+            analysisQueue.wake()
+          }
+          android.net.ConnectivityManager.CONNECTIVITY_ACTION -> {
+            // Metered/unmetered changed (Wi-Fi/data handover): the look-ahead limits follow it.
+            analysisQueue.wake()
           }
           AudioManager.ACTION_AUDIO_BECOMING_NOISY -> diagLog("route", "audio becoming noisy")
           android.app.UiModeManager.ACTION_ENTER_CAR_MODE -> diagLog("car", "car mode on")
@@ -1250,6 +1259,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         android.content.IntentFilter().apply {
           addAction(Intent.ACTION_POWER_CONNECTED)
           addAction(Intent.ACTION_POWER_DISCONNECTED)
+          addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+          addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
           addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
           addAction(android.app.UiModeManager.ACTION_ENTER_CAR_MODE)
           addAction(android.app.UiModeManager.ACTION_EXIT_CAR_MODE)
@@ -7931,11 +7942,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   /**
-   * Low battery or battery saver, mobile data: the queue analyzes less ahead. The app's own
-   * background-data restriction is not a reason: the Mix fetches inside the foreground playback
-   * service, and analyzing the songs still to come is what makes its transitions beat-matched and
-   * its "best next" choice possible. On this phone a per-app "restrict background data" made
-   * `restrictBackgroundStatus` report data saver on, and the look-ahead stopped at one song.
+   * Low battery or battery saver, data saver, mobile data: the queue analyzes less ahead (see
+   * [echo.music.iad1tya.playback.mix.AnalysisQueue.Limits.ahead]). Analyzing a whole queue decodes
+   * megabytes and runs a neural beat tracker for every song, which on a low battery or mobile data
+   * drained the battery and the data plan while the user was only listening to the current song.
    */
   private fun analysisLimits(): echo.music.iad1tya.playback.mix.AnalysisQueue.Limits {
     val battery =
@@ -7950,9 +7960,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val lowBattery = !plugged && ((level >= 0 && level * 100 / scale < ANALYSIS_LOW_BATTERY_PERCENT) || powerSave)
     val cm = getSystemService(android.net.ConnectivityManager::class.java)
     val metered = runCatching { cm?.isActiveNetworkMetered == true }.getOrDefault(false)
+    val dataSaver =
+      runCatching {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+          cm?.restrictBackgroundStatus ==
+            android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+      }.getOrDefault(false)
     return echo.music.iad1tya.playback.mix.AnalysisQueue.Limits(
       lowBattery = lowBattery,
-      dataSaver = false,
+      dataSaver = dataSaver,
       metered = metered,
     )
   }

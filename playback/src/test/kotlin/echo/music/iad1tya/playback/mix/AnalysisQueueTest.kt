@@ -80,16 +80,47 @@ class AnalysisQueueTest {
   }
 
   @Test
-  fun aLowBatteryDoesNotSlowTheLookAheadDown() = runTest {
+  fun aLowBatteryOnlyAnalyzesTheNextSongUntilPowerIsBack() = runTest {
     val f = Fake()
     f.limits = AnalysisQueue.Limits(lowBattery = true)
     val q = f.queue()
     start(q)
     q.setUpcoming(listOf("b", "c", "d"))
     advanceTimeBy(10_000)
-    // The whole queue is analyzed as asked; a low battery only shows in the log.
-    assertEquals(listOf("b", "c", "d"), f.analyzed)
+    assertEquals(listOf("b"), f.analyzed)
     assertTrue(f.logs.toString(), f.logs.any { "low battery" in it })
+    // Charger plugged in (or battery saver off): the limits lift and the rest follows.
+    f.limits = AnalysisQueue.Limits()
+    q.wake()
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b", "c", "d"), f.analyzed)
+  }
+
+  @Test
+  fun dataSaverAlsoOnlyAnalyzesTheNextSong() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(dataSaver = true)
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c", "d"))
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b"), f.analyzed)
+  }
+
+  @Test
+  fun onMobileDataTheLookAheadIsCapped() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(metered = true)
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c", "d", "e", "f"))
+    advanceTimeBy(20_000)
+    assertEquals(listOf("b", "c"), f.analyzed)
+    // On Wi-Fi the rest of the queue is analyzed.
+    f.limits = AnalysisQueue.Limits()
+    q.wake()
+    advanceTimeBy(20_000)
+    assertEquals(listOf("b", "c", "d", "e", "f"), f.analyzed)
   }
 
   @Test
@@ -106,18 +137,6 @@ class AnalysisQueueTest {
     q.setUpcoming(listOf("b", "c", "d"))
     advanceTimeBy(AnalysisQueue.RECHECK_MS + 5_000)
     assertTrue(f.analyzed.toString(), "c" in f.analyzed)
-  }
-
-  /** A metered network no longer caps the look-ahead: the Mix warns about data when it is on. */
-  @Test
-  fun onMobileDataTheWholeQueueIsAnalyzed() = runTest {
-    val f = Fake()
-    f.limits = AnalysisQueue.Limits(metered = true)
-    val q = f.queue()
-    start(q)
-    q.setUpcoming(listOf("b", "c", "d", "e", "f"))
-    advanceTimeBy(20_000)
-    assertEquals(listOf("b", "c", "d", "e", "f"), f.analyzed)
   }
 
   @Test

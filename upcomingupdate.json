@@ -45,7 +45,11 @@
     "Bluetooth / Car Display: keep MediaLibrarySession metadata active on car head units when the screen locks by skipping ScreenOffVolumeKeyController remote-session takeover on Bluetooth and car audio routes (#1042)",
     "Widgets: fix Echo Adaptive Player widget title and cover art failing to update on song changes by reducing multi-layout RemoteViews bitmap size under Binder limits, falling back to live metadata, and refreshing immediately on track transitions (#921)",
     "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
-    "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)"
+    "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
+    "Mix (Beta): fix volume swings, drops and gaps at the hand-over to the next song by keeping the outgoing normalization until the player's audio is heard, skipping the manual-skip fade during the hand-over, letting the decoder settle before the join, and applying the limiter only while two songs overlap; also fix pause/sleep-timer/repeat-one/queue-change edge cases during a mix",
+    "Mix (Beta): fix crash when an analysis is cancelled while its song is being decoded",
+    "Mix (Beta): limit look-ahead analysis to the next song on low battery, battery saver or data saver and to the next two songs on metered networks, waking the queue when power or network limits change, to stop abnormal battery and mobile data drain (#1135)",
+    "Lyrics: fix crash when searching lyrics online in release builds (NativeMetadataCleaner NoSuchMethodError) by keeping the JNI metadata model classes and constructor signatures from being renamed or stripped, with a safe Kotlin-cleaner fallback (#1140, #1128, #1119, #1098)"
   ],
   "contributors": [
     "PurveshShinde"

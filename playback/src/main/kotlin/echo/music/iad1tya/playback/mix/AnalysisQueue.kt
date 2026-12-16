@@ -28,12 +28,18 @@ class AnalysisQueue(
     val metered: Boolean = false,
   ) {
     /**
-     * How many of the songs to come may be analyzed now: all of them, always. The Mix warns about
-     * data and battery when it is turned on, and the user asks for the whole queue to be analyzed;
-     * a low battery no longer slows that down either. [lowBattery] only says so in the log.
+     * How many of the songs to come may be analyzed now: all of them when the phone is charging on
+     * an unmetered network, fewer when power or data is short. Analyzing a song decodes megabytes
+     * and runs a neural beat tracker for a minute, so a whole queue on a low battery or mobile data
+     * drained the battery and the data plan while the user was only listening to the current song.
      */
     val ahead: Int
-      get() = Int.MAX_VALUE
+      get() =
+        when {
+          lowBattery || dataSaver -> LOW_POWER_AHEAD
+          metered -> METERED_AHEAD
+          else -> Int.MAX_VALUE
+        }
   }
 
   /** How far the look-ahead has got, for the screen: the songs still to come and those analyzed. */
@@ -166,8 +172,14 @@ class AnalysisQueue(
       }
     }
     _progress.value = Progress(readyNow, list.size)
-    val line = "analysis queue: $readyNow/${list.size} ready" +
-      if (limits().lowBattery) " (low battery: it does not change the look-ahead)" else ""
+    val current = limits()
+    val line =
+      "analysis queue: $readyNow/${list.size} ready" +
+        when {
+          current.lowBattery || current.dataSaver -> " (low battery/data saver: next ${current.ahead} only)"
+          current.metered -> " (mobile data: next ${current.ahead} only)"
+          else -> ""
+        }
     if (line != lastProgress) {
       lastProgress = line
       log(line)
@@ -177,6 +189,10 @@ class AnalysisQueue(
   companion object {
     const val MAX_TRIES = 2
     const val RECHECK_MS = 60_000L
+    /** On a low battery or with data saver on only the next song is analyzed. */
+    const val LOW_POWER_AHEAD = 1
+    /** On a metered network the next few songs are analyzed; the rest waits for Wi-Fi. */
+    const val METERED_AHEAD = 2
     /** How long a song that failed waits before it is tried again (still once per session rounds). */
     const val RETRY_AFTER_MS = 10 * 60_000L
 
