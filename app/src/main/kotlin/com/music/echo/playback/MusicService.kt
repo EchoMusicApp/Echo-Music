@@ -6291,11 +6291,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-        if (!queueRestored) {
+        // Route taps through the pending request until the waiter has applied it, even once the
+        // restore is done, so a tap in that gap is not overridden by an older one.
+        if (!queueRestored || widgetPlayWaiter != null) {
           // A tap on a widget started the service: the saved queue restore loads paused, so keep
           // the latest request (each tap flips it) and apply it once the restore is done.
           widgetPlayRequested = !widgetPlayRequested
-          if (widgetPlayWaiter?.isActive != true) {
+          if (widgetPlayWaiter == null) {
             widgetPlayWaiter =
               scope.launch {
                 awaitQueueRestored()
