@@ -34,12 +34,17 @@ internal object MixAnalysisPolicy {
     )
   }
 
-  /** Whether a lookahead job for [targetId] should yield to another active immediate job. */
+  /**
+   * Whether a lookahead job for [targetId] should yield to immediate work, blend rendering, or
+   * memory pressure.
+   */
   fun shouldYieldLookahead(
     targetId: String?,
     targetIsImmediate: Boolean,
     activeImmediateIds: Iterable<String>,
-  ): Boolean = !targetIsImmediate && activeImmediateIds.any { it != targetId }
+    pausedOrConstrained: Boolean = false,
+  ): Boolean =
+    !targetIsImmediate && (pausedOrConstrained || activeImmediateIds.any { it != targetId })
 
   /**
    * True when OS memory pressure warrants pausing background Mix lookahead (ignores UI_HIDDEN

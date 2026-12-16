@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AnalysisQueueTest {
 
   private class Fake {
@@ -314,5 +315,85 @@ class AnalysisQueueTest {
     assertEquals(listOf(false, false), seenDelays)
     // Only nextToAnalyze() and progress() read limits() — cooldown reuses progress()'s snapshot.
     assertEquals(7, limitReads)
+  }
+
+  @Test
+  fun staleWakeBeforeCooldownKeepsDelayWhileZeroDelayWakeExitsImmediately() = runTest {
+    var plugged = false
+    val stored = HashSet<String>()
+    val analyzedAt = ArrayList<Long>()
+    val q =
+      AnalysisQueue(
+        isReady = { it in stored },
+        analyze = { id ->
+          analyzedAt += testScheduler.currentTime
+          stored += id
+          true
+        },
+        limits = { AnalysisQueue.Limits(plugged = plugged) },
+        interTrackDelayMs = { lim -> if (lim.plugged) 0L else 2_000L },
+      )
+    start(q)
+    q.setUpcoming(listOf("b", "c", "d"))
+    q.wake() // Buffered wake during initial scheduling must not skip battery cooldown.
+    runCurrent()
+    q.wake() // Still unplugged mid-cooldown: must keep waiting the remaining 2s.
+    advanceTimeBy(1_500)
+    runCurrent()
+    assertEquals(listOf(0L), analyzedAt)
+
+    advanceTimeBy(500)
+    runCurrent()
+    assertEquals(listOf(0L, 2_000L), analyzedAt)
+
+    plugged = true
+    q.wake() // Switching to plugged (0ms delay) ends remaining cooldown immediately.
+    runCurrent()
+    assertEquals(listOf(0L, 2_000L, 2_000L), analyzedAt)
+  }
+
+  @Test
+  fun preemptionExemptionIsConsumedEvenWhenPausedShortCircuitsFailure() = runTest {
+    val f = Fake()
+    f.failing += "b"
+    var preempted = true
+    var attempts = 0
+    val q =
+      AnalysisQueue(
+        isReady = { it in f.stored },
+        analyze = { id ->
+          attempts++
+          delay(100)
+          f.analyzed += id
+          false
+        },
+        paused = { f.isPaused },
+        log = { f.logs += it },
+        shouldCountFailure = {
+          val was = preempted
+          preempted = false
+          !was
+        },
+      )
+    start(q)
+    q.setUpcoming(listOf("b"))
+    runCurrent()
+    // First attempt is mid-flight; pause turns true before analyze() returns false.
+    assertEquals(1, attempts)
+    f.isPaused = true
+    advanceTimeBy(100)
+    runCurrent()
+    assertFalse("exemption must be consumed even when paused", preempted)
+
+    // Subsequent real failures burn MAX_TRIES = 2 (no extra leaked retry).
+    f.isPaused = false
+    q.wake()
+    advanceTimeBy(5_000)
+    runCurrent()
+    assertEquals(listOf("b", "b", "b"), f.analyzed)
+    assertTrue(
+      f.logs.toString(),
+      f.logs.any { "failed (try 2 of ${AnalysisQueue.MAX_TRIES})" in it },
+    )
   }
 }

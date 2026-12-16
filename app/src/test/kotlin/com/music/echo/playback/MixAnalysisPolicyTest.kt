@@ -99,6 +99,22 @@ class MixAnalysisPolicyTest {
       MixAnalysisPolicy.shouldYieldLookahead("a", targetIsImmediate = true, listOf("a", "b")),
     )
     assertFalse(MixAnalysisPolicy.shouldYieldLookahead("c", targetIsImmediate = false, emptyList()))
+    assertTrue(
+      MixAnalysisPolicy.shouldYieldLookahead(
+        "c",
+        targetIsImmediate = false,
+        emptyList(),
+        pausedOrConstrained = true,
+      ),
+    )
+    assertFalse(
+      MixAnalysisPolicy.shouldYieldLookahead(
+        "a",
+        targetIsImmediate = true,
+        emptyList(),
+        pausedOrConstrained = true,
+      ),
+    )
   }
 
   @Suppress("DEPRECATION")

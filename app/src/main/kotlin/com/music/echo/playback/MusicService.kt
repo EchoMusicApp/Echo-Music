@@ -374,7 +374,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * a song's analysis took 25-45 s there against 3.6 s on the PC, so at the start of a Mix the
    * songs ended before the next ones were analysed. The audio threads still come well first.
    */
-  private val analysisDispatcher by lazy {
+  private fun singleThreadMixDispatcher(name: String) =
     java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(
           {
@@ -383,11 +383,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             )
             r.run()
           },
-          "mix-analysis",
+          name,
         ).apply { isDaemon = true }
       }
       .asCoroutineDispatcher()
-  }
+
+  private val analysisDispatcher by lazy { singleThreadMixDispatcher("mix-analysis") }
+  private val renderDispatcher by lazy { singleThreadMixDispatcher("mix-render") }
 
   private val beatAnalysisJobs =
     java.util.Collections.synchronizedMap(mutableMapOf<String, BeatAnalysisHandle>())
@@ -398,6 +400,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private var memoryRecoveryJob: Job? = null
   @Volatile private var beatModelLoadJob: Job? = null
   @Volatile private var beatTrackerDisabledByCrashes = false
+  @Volatile private var mixBlendArmed = false
   private val beatModelLock = Any()
 
   private fun isMemoryConstrained(): Boolean =
@@ -432,6 +435,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           beatAnalysisJobs.entries
             .filter { (_, h) -> h.priority == BeatAnalysisPriority.IMMEDIATE && h.job.isActive }
             .map { (id, _) -> id },
+        pausedOrConstrained = analysisQueue.suspended || isMemoryConstrained(),
       )
     }
 
@@ -566,7 +570,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun releaseBeatModels(force: Boolean = false) {
     val (tracker, vocals) =
       synchronized(beatModelLock) {
-        if (!force && (automixEnabled || beatAnalysisMutex.isLocked || blendRender != null)) return
+        if (!force && (automixEnabled || beatAnalysisMutex.isLocked || blendRender?.job?.isActive == true)) return
         beatModelLoadJob?.cancel()
         beatModelLoadJob = null
         val t = BeatAnalyzer.tracker
@@ -1000,6 +1004,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mixStartPending = null
         automixLog("mix: Mix was pressed but no queue started, forgotten")
         applyMixState()
+        if (!automixEnabled && mixStartPending == null) releaseBeatModels()
       }
     }
   }
@@ -1042,7 +1047,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       blendRender = null
       activeAutomixPlan = null
       automixDebugInfo.value = null
-      scheduleCrossfade()
+      val unarmed = if (!mixBlendArmed) mixJob?.also { mixJob = null } else null
+      unarmed?.cancel()
+      if (unarmed != null) {
+        scope.launch {
+          unarmed.join()
+          scheduleCrossfade()
+        }
+      } else {
+        scheduleCrossfade()
+      }
       if (mixStartPending == null) releaseBeatModels()
     }
   }
@@ -6932,7 +6946,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mixWaitingUnanalyzed = !pairAnalyzed
     try {
       while (true) {
-        if (player.currentMediaItem?.mediaId != outgoingId || !isAutomixPlanCurrent(plan)) return
+        if (!automixEnabled || player.currentMediaItem?.mediaId != outgoingId || !isAutomixPlanCurrent(plan)) return
         if (plan.triggerTimeMs - player.currentPosition <= MIX_DECODE_LEAD_MS) break
         delay(250)
       }
@@ -7029,9 +7043,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val finishBy = android.os.SystemClock.elapsedRealtime() + budget - MIX_RENDER_FINISH_MS
     if (reused) automixLog("mix: the render of this transition is already under way, picked up")
     val rendering =
-      if (reused) previous!!.job else scope.async(analysisDispatcher) {
+      if (reused) previous!!.job else scope.async(renderDispatcher) {
         runCatching {
-            val cancelled = { !isActive }
+            val cancelled = { !isActive || !automixEnabled }
             val outFrom = (t.triggerMs - echo.music.iad1tya.playback.mix.BlendRenderer.preMs(t)).coerceAtLeast(0)
             val incFrom = (t.incomingStartMs - echo.music.iad1tya.playback.mix.BlendRenderer.INCOMING_LEAD_MS).coerceAtLeast(0)
             // A decode that fails (its bytes not cached yet, a stream URL that expired) is tried
@@ -7070,7 +7084,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               val levelDb = (loudnessGainMb(plan.nextId) - loudnessGainMb(plan.currentId)) / 100f
               val incLevel = Math.pow(10.0, levelDb / 20.0).toFloat().coerceIn(0.25f, 2f)
               automixLog("mix: the next song at %+.1f dB against the outgoing one (normalization)".format(levelDb))
+              if (!automixEnabled) return@async null
               ensureBeatModelsLoaded()?.join()
+              if (!automixEnabled || !isActive) return@async null
               echo.music.iad1tya.playback.mix.BlendRenderer.render(
                 echo.music.iad1tya.playback.mix.BlendSources(outPcm, outFrom * mixRate / 1000, incPcm, incFrom * mixRate / 1000, mixRate, incLevel),
                 t, echo.music.iad1tya.playback.audio.BeatAnalyzer.tracker, songEndMs,
@@ -7082,7 +7098,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           }
           .onFailure { automixLog("mix: the render failed (${it.javaClass.simpleName}: ${it.message})") }
           .getOrNull()
-      }.also { blendRender = BlendRenderJob(renderKey, it, renderStartedAt) }
+      }.also { job ->
+        job.invokeOnCompletion {
+          if (!automixEnabled && mixStartPending == null) releaseBeatModels()
+        }
+        blendRender = BlendRenderJob(renderKey, job, renderStartedAt)
+      }
     val blend = withTimeoutOrNull(budget) { rendering.await() }
     if (!rendering.isCompleted) {
       rendering.cancel()
@@ -7122,7 +7143,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val hold = NormalizationHold(plan.currentId)
     normalizationHold = hold
     var handedOver = false
+    if (!automixEnabled || !coroutineContext.isActive) return
     synchronized(engine) {
+      mixBlendArmed = true
       engine.armRendered(plan.currentId, plan.nextId, t, blend)
       engine.setLevels(1f, 1f)
       sink.markOutgoingStream()
@@ -7281,6 +7304,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
     } finally {
+      mixBlendArmed = false
       mixWaitingUnanalyzed = false
       // Whatever happened (an early return, an abort), the analysis starts again.
       analysisQueue.suspended = false
@@ -8115,6 +8139,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         return
       }
+      if (priority == BeatAnalysisPriority.LOOKAHEAD && (!automixEnabled || shouldYieldLookahead(mediaId))) {
+        if (automixEnabled) preemptedLookahead.add(mediaId)
+        return
+      }
 
       val job =
         scope.launch(analysisDispatcher) {
@@ -8140,6 +8168,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             if (wakeLookahead && automixEnabled && !hasActiveImmediateAnalysis()) {
               analysisQueue.wake()
             }
+            if (!automixEnabled && mixStartPending == null) releaseBeatModels()
           }
         }
       beatAnalysisJobs[mediaId] = BeatAnalysisHandle(priority, job)
@@ -8252,7 +8281,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       preemptedLookahead.add(mediaId)
       return
     }
-    if (result == null && timedOutOrCancelled()) return
+    if (timedOutOrCancelled()) return
     automixLog(
       "analysis $mediaId: " +
         (result?.let {

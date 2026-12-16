@@ -126,9 +126,12 @@ class AnalysisQueue(
           if (e is kotlinx.coroutines.CancellationException) throw e
           false
         }
+      // Consume per-attempt failure/preemption tracking regardless of pause state so stale
+      // exemption marks never leak.
+      val countFailure = shouldCountFailure(id)
       if (ok) {
         ready += id
-      } else if (!idle && !suspended && !paused() && shouldCountFailure(id)) {
+      } else if (!idle && !suspended && !paused() && countFailure) {
         tries[id] = (tries[id] ?: 0) + 1
         failedAt[id] = now()
         log("analysis queue: $id failed (try ${tries[id]} of $MAX_TRIES)")
@@ -136,7 +139,16 @@ class AnalysisQueue(
       val lim = progress()
       val cooldown = interTrackDelayMs(lim)
       if (cooldown > 0L && !idle && !suspended && !paused()) {
-        withTimeoutOrNull(cooldown) { wakeUp.receive() }
+        // Drain any wake queued while analyze() ran so timeline churn doesn't skip battery cooling;
+        // still allow wakes that switch to a zero-delay policy (e.g. charger plugged in) to exit
+        // early.
+        wakeUp.tryReceive()
+        withTimeoutOrNull(cooldown) {
+          while (!idle && !suspended && !paused()) {
+            wakeUp.receive()
+            if (interTrackDelayMs(limits()) <= 0L) break
+          }
+        }
       }
     }
   }

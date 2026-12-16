@@ -479,13 +479,16 @@ object BeatAnalyzer {
               val f = wholeFeatures?.takeIf { wholeOk } ?: return@runCatching null
               val anchor = (result.headAnchorMs ?: result.downbeatOffsetMs ?: result.firstBeatOffsetMs).toDouble()
               val secs = SongStructure.analyze(f, result.bpm, anchor, durationUs / 1000)
+              if (shouldCancel()) return@runCatching null
               val parts = runCatching { SongStructure.parts(f, result.bpm, anchor, durationUs / 1000) }.getOrNull()
+              if (shouldCancel()) return@runCatching null
               val drumsIn = runCatching { SongStructure.drumsInMs(f, result.bpm, anchor) }.getOrNull()
               if (secs == null && parts == null) null else SongStructure.encode(secs.orEmpty(), parts, drumsIn)
             }
             .onFailure { Timber.tag(TAG).d("Sections not measured (%s)", it.message) }
             .getOrNull()
         } else null
+      if (shouldCancel()) return null
       return result.copy(sections = sections, phaseNote = listOf(result.phaseNote, timing(true), decodeNote).filter { it.isNotBlank() }.joinToString("; "))
     } catch (e: Exception) {
       Timber.tag(TAG).w(e, "Beat analysis failed")

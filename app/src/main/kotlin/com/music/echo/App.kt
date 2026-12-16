@@ -359,10 +359,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
   }
 
   @Volatile private var cachedCoilCacheSize: Int? = null
-  @Volatile private var imageLoaderCreated = false
+  @Volatile private var imageLoaderRef: java.lang.ref.WeakReference<ImageLoader>? = null
 
   override fun newImageLoader(context: PlatformContext): ImageLoader {
-    imageLoaderCreated = true
     val cacheSize =
       cachedCoilCacheSize
         ?: runBlocking {
@@ -398,13 +397,14 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         }
       }
       .build()
+      .also { imageLoaderRef = java.lang.ref.WeakReference(it) }
   }
 
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    if (!isMainProcess() || !imageLoaderCreated) return
+    if (!isMainProcess()) return
     try {
-      val cache = coil3.SingletonImageLoader.get(this).memoryCache ?: return
+      val cache = imageLoaderRef?.get()?.memoryCache ?: return
       if (echo.music.iad1tya.playback.MixAnalysisPolicy.isLowMemoryTrimLevel(level)) {
         cache.clear()
       } else if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {

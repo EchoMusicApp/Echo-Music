@@ -73,6 +73,28 @@ class BeatThisTrackerTest {
   }
 
   @Test
+  fun trackCoversEdgeFrameBeyondOneStandardChunk() {
+    val song =
+      SyntheticSong(
+        bpm = 120.0,
+        firstDownbeatMs = 240.0,
+        durationMs = 35_000,
+        introBars = 0,
+        outroMs = 0.0,
+        trailingSilenceMs = 0.0,
+        sampleRate = 22_050,
+      )
+    val clipped = song.pcm(startMs = 0.0, lengthMs = 29_760.0)
+    assertEquals(656_208, clipped.samples.size)
+    val tracked = tracker.track(clipped)
+    assertNotNull(tracked)
+    assertTrue(
+      "beats near end: ${tracked!!.beatsMs.lastOrNull()}",
+      tracked.beatsMs.any { it > 29_200.0 },
+    )
+  }
+
+  @Test
   fun trackAfterCloseReturnsNullSafelyAndCloseIsIdempotent() {
     val dir = File("src/main/assets/beatthis")
     val temporary =

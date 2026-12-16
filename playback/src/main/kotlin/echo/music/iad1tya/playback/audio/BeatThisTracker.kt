@@ -97,10 +97,7 @@ class BeatThisTracker(melModel: ByteArray, beatModel: ByteArray) : BeatTracker, 
     val down = FloatArray(frames) { -1000f }
     val starts = ArrayList<Int>()
     var s = -BORDER
-    while (
-      starts.isEmpty() ||
-        (s < frames - BORDER && frames - (starts.last() + CHUNK - BORDER) > BORDER)
-    ) {
+    while (starts.isEmpty() || s < frames - BORDER) {
       starts += s
       s += CHUNK - 2 * BORDER
     }
