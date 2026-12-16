@@ -193,7 +193,6 @@ fun HomeScreen(
           top.ifEmpty { database.likedSongsByCreateDateAsc().first().takeLast(30).reversed() }
         }
     }
-  val newReleases = explorePage?.newReleaseAlbums.orEmpty().take(6)
 
   // The weekly / monthly / yearly recap pops up here when it is due.
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -330,30 +329,6 @@ fun HomeScreen(
             playerConnection.playList("Chill Vibes", chill.shuffled().map { it.toMediaItem() })
           },
         )
-      }
-
-      if (newReleases.isNotEmpty()) {
-        item(key = "new_releases_title") {
-          SectionTitle("New Releases", onMore = { navController.navigate("new_release") })
-        }
-        items(newReleases, key = { "release_${it.id}" }) { album: AlbumItem ->
-          SpinnTrackRow(
-            title = album.title,
-            subtitle = album.artists?.joinToString { it.name }.orEmpty(),
-            thumbnail = album.thumbnail,
-            onClick = { navController.navigate("album/${album.id}") },
-            onLongClick = {
-              menuState.show {
-                YouTubeAlbumMenu(
-                  albumItem = album,
-                  navController = navController,
-                  onDismiss = menuState::dismiss,
-                )
-              }
-            },
-            onPlay = { playerConnection.playQueue(YouTubeAlbumRadio(album.playlistId)) },
-          )
-        }
       }
 
       val picks = quickPicks.orEmpty().distinctBy { it.id }.take(5)

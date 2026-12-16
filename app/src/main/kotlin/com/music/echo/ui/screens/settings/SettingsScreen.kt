@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
@@ -266,6 +267,7 @@ fun SettingsScreen(
           Entry(Icons.Rounded.Storage, Blue, "Storage", "Downloads and cache", onClick = open("settings/storage")),
           Entry(Icons.Rounded.Restore, Green, "Backup and restore", "Keep your library safe", onClick = open("settings/backup_restore")),
           Entry(Icons.Rounded.Security, Purple, "Privacy", "History and screenshots", onClick = open("settings/privacy")),
+          Entry(Icons.Rounded.SystemUpdate, Blue, "Updates", "Check for a new version and see what changed", onClick = open("settings/spinn_update")),
           Entry(Icons.Rounded.Info, Pink, "About", "ΣTΣЯПITY", onClick = open("settings/about")),
         ),
     )

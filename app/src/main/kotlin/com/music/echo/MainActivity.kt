@@ -599,6 +599,8 @@ class MainActivity : ComponentActivity() {
     ) {
       val hapticHelper = rememberHapticHelper()
 
+      echo.music.iad1tya.spinn.SpinnUpdatePrompt()
+
       if (showUpdateDialog) {
         echo.music.iad1tya.echomusic.component.UpdateAvailableDialog(
           version = availableUpdateVersion,

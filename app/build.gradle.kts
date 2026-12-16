@@ -64,6 +64,9 @@ android {
       project.findProperty("FLOW_NEURO_API_KEY")?.toString()?.let { "\"$it\"" } ?: "\"\"",
     )
 
+    // Build number of the CI run that made this APK (0 for local builds); the update check compares it.
+    buildConfigField("int", "SPINN_BUILD", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+
     // add nightly build label support
     val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"
     buildConfigField("Boolean", "IS_NIGHTLY", isNightly.toString())

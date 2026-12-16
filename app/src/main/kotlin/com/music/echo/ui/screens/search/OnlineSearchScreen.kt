@@ -280,8 +280,8 @@ fun OnlineSearchScreen(
                     if (item.id == mediaMetadata?.id) {
                       playerConnection.togglePlayPause()
                     } else {
+                      // Play it and stay on the search screen.
                       playerConnection.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
-                      onDismiss()
                     }
                   }
                   is AlbumItem -> {

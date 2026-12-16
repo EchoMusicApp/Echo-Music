@@ -115,6 +115,8 @@ fun AboutScreen(
 
       item { AboutNotesCard() }
 
+      item { AboutMoreAppsCard() }
+
       item {
         Material3SettingsGroup(
           title = "Developer",
@@ -301,5 +303,89 @@ private fun AboutNotesCard() {
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+  }
+}
+
+private class MoreApp(
+  val name: String,
+  val tagline: String,
+  val details: List<String>,
+  val apkUrl: String,
+  val pageUrl: String,
+)
+
+private val MoreApps =
+  listOf(
+    MoreApp(
+      name = "MyView",
+      tagline = "Habits, workouts and water in one free app",
+      details =
+        listOf(
+          "Habit tracker with streaks, workout counter, water and step tracker",
+          "Sleep, weight and mood logs, reminders and home-screen widgets",
+          "No internet access and no ads. All data stays on your phone",
+        ),
+      apkUrl = "https://github.com/iamhk10/MyView/releases/latest/download/MyView.apk",
+      pageUrl = "https://github.com/iamhk10/MyView",
+    ),
+    MoreApp(
+      name = "xPlayer",
+      tagline = "Offline music player for the songs on your phone",
+      details =
+        listOf(
+          "Songs, albums, artists and folders with search and sort",
+          "Background playback, lock-screen controls, queue, shuffle and repeat",
+          "No internet permission. It only plays your own music",
+        ),
+      apkUrl = "https://github.com/iamhk10/xPlayer/releases/latest/download/xPlayer.apk",
+      pageUrl = "https://github.com/iamhk10/xPlayer",
+    ),
+  )
+
+@Composable
+private fun AboutMoreAppsCard() {
+  val uriHandler = LocalUriHandler.current
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(
+      text = "More apps by ΣTΣЯПITY",
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.padding(start = 4.dp),
+    )
+    MoreApps.forEach { app ->
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(app.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+          app.tagline,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        app.details.forEach {
+          Text(
+            "•  $it",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.padding(top = 8.dp),
+        ) {
+          androidx.compose.material3.Button(onClick = { uriHandler.openUri(app.apkUrl) }) {
+            Text("Download APK")
+          }
+          androidx.compose.material3.OutlinedButton(onClick = { uriHandler.openUri(app.pageUrl) }) {
+            Text("Details")
+          }
+        }
+      }
+    }
   }
 }

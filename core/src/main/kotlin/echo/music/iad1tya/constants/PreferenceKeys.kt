@@ -515,6 +515,10 @@ val SpinnAvatarKey = stringPreferencesKey("spinnAvatarPath")
 val SpinnSmartNextKey = booleanPreferencesKey("spinnSmartNext")
 
 /** Listening summary: which days the recaps appear, and which one was shown last. */
+/** Update check: automatic check on/off and the newest build the user already dismissed. */
+val SpinnAutoUpdateKey = booleanPreferencesKey("spinnAutoUpdate")
+val SpinnUpdateDismissedKey = intPreferencesKey("spinnUpdateDismissed")
+
 val SummaryWeeklyOnKey = booleanPreferencesKey("spinnSummaryWeeklyOn")
 val SummaryWeeklyDayKey = intPreferencesKey("spinnSummaryWeeklyDay") // 1 = Monday ... 7 = Sunday
 val SummaryMonthlyOnKey = booleanPreferencesKey("spinnSummaryMonthlyOn")

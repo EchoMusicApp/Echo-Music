@@ -75,8 +75,9 @@ jobs:
         APK=$(ls app/build/outputs/apk/*/release/*.apk | head -n 1)
         cp "$APK" Spinn.apk
         gh release delete latest --yes --cleanup-tag || true
-        gh release create latest Spinn.apk --title "Spinn (latest)" --latest \
-          --notes "Latest build from main (${GITHUB_SHA::7}). Download Spinn.apk and install it on your phone."
+        # The app's update check reads the build number from the first line and shows the rest.
+        { echo "build:${GITHUB_RUN_NUMBER}"; echo; cat RELEASE_NOTES.md; } > release-body.txt
+        gh release create latest Spinn.apk --title "Spinn (latest)" --latest --notes-file release-body.txt
 
     - name: Show build errors
       if: failure()
