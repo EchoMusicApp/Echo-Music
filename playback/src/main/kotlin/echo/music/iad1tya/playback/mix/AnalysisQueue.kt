@@ -4,14 +4,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Analysis ahead of playback for a Mix: the songs still to come are analyzed in the background,
- * one at a time and the next one first, so every transition finds both songs' beat grid, key,
- * phrases and voices ready (stored with the analysis, so a song is analyzed once).
+ * Analysis ahead of playback for a Mix: the songs still to come are analyzed in the background, one
+ * at a time and the next one first, so every transition finds both songs' beat grid, key, phrases
+ * and voices ready (stored with the analysis, so a song is analyzed once).
  *
  * It spares the battery and cellular data: under thermal pressure look-ahead pauses; on low battery
  * or Battery Saver only the next song is analyzed; on metered networks the next [METERED_AHEAD];
- * and while unplugged on Wi-Fi the next [UNPLUGGED_AHEAD] (checked again every [RECHECK_MS], or on [wake]).
- * A song that fails is tried [MAX_TRIES] times a session.
+ * and while unplugged on Wi-Fi the next [UNPLUGGED_AHEAD] (checked again every [RECHECK_MS], or on
+ * [wake]). A song that fails is tried [MAX_TRIES] times a session.
  */
 class AnalysisQueue(
   /** Whether a song already has a current analysis stored. */
@@ -38,8 +38,8 @@ class AnalysisQueue(
     val memoryConstrained: Boolean = false,
   ) {
     /**
-     * How many upcoming tracks may be pre-analyzed now: bounded on battery, metered networks,
-     * low battery, severe thermal pressure, and low OS memory; unbounded while charging unmetered.
+     * How many upcoming tracks may be pre-analyzed now: bounded on battery, metered networks, low
+     * battery, severe thermal pressure, and low OS memory; unbounded while charging unmetered.
      */
     val ahead: Int
       get() =
@@ -90,17 +90,19 @@ class AnalysisQueue(
    * decode of megabytes) starves the audio path, and an underrun is heard as a glitch right in the
    * blend. It resumes where it left off.
    */
-  @Volatile var suspended = false
+  @Volatile
+  var suspended = false
     set(value) {
       field = value
       if (!value) wakeUp.trySend(Unit)
     }
 
   /**
-   * Set while nothing plays (paused, stopped): no song is started, so the phone is not fetching
-   * and decoding in the background once the user has stopped listening. It resumes on play.
+   * Set while nothing plays (paused, stopped): no song is started, so the phone is not fetching and
+   * decoding in the background once the user has stopped listening. It resumes on play.
    */
-  @Volatile var idle = false
+  @Volatile
+  var idle = false
     set(value) {
       field = value
       if (!value) wakeUp.trySend(Unit)
@@ -117,10 +119,13 @@ class AnalysisQueue(
       // The queue sheet shows the bar as soon as the look-ahead starts, not once the first song is
       // done: that takes a minute on the phone, and Mix looked as if it had not started at all.
       if (_progress.value.total != upcoming.size) progress()
-      val ok = runCatching { analyze(id) }.getOrElse { e ->
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        false
+      val ok = runCatching {
+        analyze(id)
       }
+        .getOrElse { e ->
+          if (e is kotlinx.coroutines.CancellationException) throw e
+          false
+        }
       if (ok) {
         ready += id
       } else if (!idle && !suspended && !paused() && shouldCountFailure(id)) {
@@ -198,7 +203,9 @@ class AnalysisQueue(
     const val UNPLUGGED_AHEAD = 8
     const val MAX_TRIES = 2
     const val RECHECK_MS = 60_000L
-    /** How long a song that failed waits before it is tried again (still once per session rounds). */
+    /**
+     * How long a song that failed waits before it is tried again (still once per session rounds).
+     */
     const val RETRY_AFTER_MS = 10 * 60_000L
 
     /**

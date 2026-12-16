@@ -41,7 +41,10 @@ internal object MixAnalysisPolicy {
     activeImmediateIds: Iterable<String>,
   ): Boolean = !targetIsImmediate && activeImmediateIds.any { it != targetId }
 
-  /** True when OS memory pressure warrants pausing background Mix lookahead (ignores UI_HIDDEN alone). */
+  /**
+   * True when OS memory pressure warrants pausing background Mix lookahead (ignores UI_HIDDEN
+   * alone).
+   */
   @Suppress("DEPRECATION")
   fun isLowMemoryTrimLevel(level: Int): Boolean =
     level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||

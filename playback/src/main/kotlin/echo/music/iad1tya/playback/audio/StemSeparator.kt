@@ -29,7 +29,12 @@ import kotlin.math.sqrt
  */
 class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
 
-  enum class Stem { VOCALS, DRUMS, BASS, OTHER }
+  enum class Stem {
+    VOCALS,
+    DRUMS,
+    BASS,
+    OTHER,
+  }
 
   private val env = OrtEnvironment.getEnvironment()
   private val lock = ReentrantReadWriteLock()
@@ -47,9 +52,12 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
    * The four stems of [left]/[right] (44.1 kHz), each as [left, right] of the same length.
    * [shouldCancel] is asked between splits.
    */
-  fun separate(left: FloatArray, right: FloatArray, shouldCancel: () -> Boolean = { false }): Map<Stem, Array<FloatArray>>? =
-    lock.read {
-      if (closed || shouldCancel()) return null
+  fun separate(
+    left: FloatArray,
+    right: FloatArray,
+    shouldCancel: () -> Boolean = { false },
+  ): Map<Stem, Array<FloatArray>>? = lock.read {
+    if (closed || shouldCancel()) return null
     val n = left.size
     require(right.size == n)
     val frames = ceil((PAD + n).toDouble() / HOP).toInt()
@@ -93,12 +101,17 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
         OrtSession.RunOptions().use { ro ->
           ro.addRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0")
           Stem.entries.associateWith { stem ->
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(mag), longArrayOf(2, 1, T.toLong(), F.toLong())).use { x ->
-              sessions.getValue(stem).run(mapOf("x" to x), ro).use { r ->
-                val buf = (r[0] as OnnxTensor).floatBuffer
-                FloatArray(buf.remaining()).also { buf.get(it) }
+            OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(mag),
+                longArrayOf(2, 1, T.toLong(), F.toLong()),
+              )
+              .use { x ->
+                sessions.getValue(stem).run(mapOf("x" to x), ro).use { r ->
+                  val buf = (r[0] as OnnxTensor).floatBuffer
+                  FloatArray(buf.remaining()).also { buf.get(it) }
+                }
               }
-            }
           }
         }
       // Masks, the mixture masked, back to time, added in.
@@ -152,7 +165,7 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
         }
       }
     }
-    }
+  }
 
   override fun close() {
     lock.write {
@@ -189,8 +202,12 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
         }
         j = j xor bit
         if (i < j) {
-          var t = re[i]; re[i] = re[j]; re[j] = t
-          t = im[i]; im[i] = im[j]; im[j] = t
+          var t = re[i]
+          re[i] = re[j]
+          re[j] = t
+          t = im[i]
+          im[i] = im[j]
+          im[j] = t
         }
       }
       var len = 2

@@ -42,17 +42,18 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     pcm: MonoPcm,
     shouldCancel: () -> Boolean,
     stopAfterFirstLongMs: Long,
-  ): List<LongRange> =
-    lock.read {
-      if (closed || pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
+  ): List<LongRange> = lock.read {
+    if (closed || pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
     val x =
       if (pcm.sampleRate == RATE) pcm.samples
       else Resampler(pcm.sampleRate, RATE, 1).let { it.process(pcm.samples, 0, pcm.samples.size) }
     val state = FloatArray(STATE_SIZE)
     val context = FloatArray(CONTEXT)
     val input = FloatArray(CONTEXT + CHUNK)
-    val inBuf = ByteBuffer.allocateDirect(input.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-    val stateBuf = ByteBuffer.allocateDirect(state.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    val inBuf =
+      ByteBuffer.allocateDirect(input.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    val stateBuf =
+      ByteBuffer.allocateDirect(state.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     val inShape = longArrayOf(1, (CONTEXT + CHUNK).toLong())
     val stShape = longArrayOf(2, 1, 128)
     val stepMs = CHUNK * 1000.0 / RATE
@@ -113,7 +114,7 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
       outRanges += (segStart * stepMs).toLong()..((segLastOn + 1) * stepMs).toLong()
     }
     return outRanges
-    }
+  }
 
   override fun close() {
     lock.write {
@@ -132,4 +133,3 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     private const val STATE_SIZE = 2 * 128
   }
 }
-
