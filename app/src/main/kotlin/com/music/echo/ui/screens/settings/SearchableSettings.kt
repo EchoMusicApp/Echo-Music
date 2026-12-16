@@ -2386,6 +2386,18 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "settings/appearance/theme",
         ),
         SearchableSetting(
+          stringResource(R.string.theme_mode_blocky),
+          "Pixel-art blocks, pixel font and game-style animations",
+          "Appearance",
+          "settings/appearance/theme",
+        ),
+        SearchableSetting(
+          stringResource(R.string.theme_mode_blocky_light),
+          "Daytime pixel-art blocks, pixel font and game-style animations",
+          "Appearance",
+          "settings/appearance/theme",
+        ),
+        SearchableSetting(
           stringResource(R.string.color_palette),
           "Choose accent color for UI elements",
           "Appearance",

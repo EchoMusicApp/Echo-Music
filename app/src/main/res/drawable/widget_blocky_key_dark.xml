@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget note-block key (dark wood): lights up gold while pressed. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle"><solid android:color="#FF060607" /></shape>
+            </item>
+            <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FFFFF3B0" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="1.5dp" android:bottom="1.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FFA8701C" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="3.5dp" android:bottom="3.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FFF0B84A" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="3.5dp" android:bottom="3.5dp" android:drawable="@drawable/widget_blocky_planks" />
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle"><solid android:color="#FF060607" /></shape>
+            </item>
+            <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FFA87548" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="1.5dp" android:bottom="1.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FF4A2E18" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="3.5dp" android:bottom="3.5dp">
+                <shape android:shape="rectangle"><solid android:color="#FF7B4F2C" /></shape>
+            </item>
+            <item android:left="3.5dp" android:top="3.5dp" android:right="3.5dp" android:bottom="3.5dp" android:drawable="@drawable/widget_blocky_planks" />
+        </layer-list>
+    </item>
+</selector>

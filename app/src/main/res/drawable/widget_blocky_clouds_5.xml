@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget cloud frame 5 of 8 (drifts right in steps) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="256dp"
+    android:height="32dp"
+    android:viewportWidth="128"
+    android:viewportHeight="16">
+    <path
+        android:fillColor="#FFDBE8F5"
+        android:pathData="M48,5h13v1h-13zM80,6h16v1h-16zM4,11h11v1h-11z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51,0h7v1h-7zM51,1h7v1h-7zM83,1h10v1h-10zM48,2h13v1h-13zM83,2h10v1h-10zM48,3h13v1h-13zM80,3h16v1h-16zM48,4h13v1h-13zM80,4h16v1h-16zM80,5h16v1h-16zM7,6h5v1h-5zM7,7h5v1h-5zM4,8h11v1h-11zM4,9h11v1h-11zM4,10h11v1h-11z" />
+</vector>

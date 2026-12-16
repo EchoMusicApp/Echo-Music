@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget pixel moon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="12"
+    android:viewportHeight="12">
+    <path
+        android:fillColor="#FFB8B8D8"
+        android:pathData="M0,0h12v1h-12zM0,1h12v1h-12zM0,2h12v1h-12zM0,3h12v1h-12zM0,4h12v1h-12zM0,5h12v1h-12zM0,6h12v1h-12zM0,7h12v1h-12zM0,8h12v1h-12zM0,9h12v1h-12zM0,10h12v1h-12zM0,11h12v1h-12z" />
+    <path
+        android:fillColor="#FFE8E8FF"
+        android:pathData="M1,1h10v1h-10zM1,2h10v1h-10zM1,3h10v1h-10zM1,4h10v1h-10zM1,5h10v1h-10zM1,6h10v1h-10zM1,7h10v1h-10zM1,8h10v1h-10zM1,9h10v1h-10zM1,10h10v1h-10z" />
+    <path
+        android:fillColor="#FFB8B8D8"
+        android:pathData="M3,3h2v1h-2zM3,4h2v1h-2zM7,6h3v1h-3zM7,7h3v1h-3zM3,8h1v1h-1zM7,8h3v1h-3z" />
+</vector>

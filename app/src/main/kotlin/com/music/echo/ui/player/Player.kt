@@ -225,6 +225,7 @@ import echo.music.iad1tya.playback.BestParts
 import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.audio.bluetooth.BluetoothAudioTracker
 import echo.music.iad1tya.spotify.Spotify
+import echo.music.iad1tya.ui.component.BlockyXpSeekbar
 import echo.music.iad1tya.ui.component.BottomSheet
 import echo.music.iad1tya.ui.component.BottomSheetState
 import echo.music.iad1tya.ui.component.HeartBurstIcon
@@ -247,6 +248,7 @@ import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
@@ -358,6 +360,7 @@ fun BottomSheetPlayer(
   val isLocalMedia = mediaMetadata?.id?.isLocalMediaId() == true
 
   val isNothing = MaterialTheme.isNothingTheme
+  val isBlocky = MaterialTheme.isBlockyTheme
   val nothingTokens = MaterialTheme.nothing
   val playerBackgroundPref by
     rememberEnumPreference(
@@ -2550,6 +2553,35 @@ fun BottomSheetPlayer(
           },
           enabled = !isListenTogetherGuest,
           modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
+        )
+      } else if (isBlocky) {
+        BlockyXpSeekbar(
+          value = (sliderPosition ?: effectivePosition).toFloat(),
+          valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
+          onValueChange = {
+            if (!isListenTogetherGuest) {
+              sliderPosition = it.toLong()
+            }
+          },
+          onValueChangeFinished = {
+            if (!isListenTogetherGuest) {
+              sliderPosition?.let {
+                if (isCasting) {
+                  castHandler?.seekTo(it)
+                  lastManualSeekTime = System.currentTimeMillis()
+                } else if (isLanRemote) {
+                  lanSync.seekRemote(it)
+                  lastManualSeekTime = System.currentTimeMillis()
+                } else {
+                  playerConnection.player.seekTo(it)
+                }
+                position = it
+              }
+              sliderPosition = null
+            }
+          },
+          enabled = !isListenTogetherGuest,
+          modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
         )
       } else {
         when (sliderStyle) {

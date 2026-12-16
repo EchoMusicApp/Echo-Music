@@ -44,6 +44,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,8 +95,15 @@ import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
 import echo.music.iad1tya.extensions.metadata
 import echo.music.iad1tya.listentogether.RoomRole
 import echo.music.iad1tya.spotify.Spotify
+import echo.music.iad1tya.ui.component.BlockyArtworkFrame
+import echo.music.iad1tya.ui.component.BlockyBreakParticles
+import echo.music.iad1tya.ui.component.BlockyCoverReveal
+import echo.music.iad1tya.ui.component.BlockyFloatingNotes
+import echo.music.iad1tya.ui.component.BlockyNoteColors
+import echo.music.iad1tya.ui.component.BlockyShimmer
 import echo.music.iad1tya.ui.component.NothingArtworkFrame
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.resize
@@ -269,6 +277,16 @@ fun Thumbnail(
 
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val error by playerConnection.error.collectAsState()
+
+  // Blocky: the song whose cover should break in. Kept here rather than in each thumbnail so the
+  // reveal still plays when a new thumbnail is composed for the new song, and skipped on first show.
+  var pendingRevealId by remember { mutableStateOf<String?>(null) }
+  var seenMediaId by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(mediaMetadata?.id) {
+    val id = mediaMetadata?.id
+    if (seenMediaId != null && id != null && id != seenMediaId) pendingRevealId = id
+    seenMediaId = id
+  }
   val queueTitle by playerConnection.queueTitle.collectAsState()
   val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
   val canSkipNext by playerConnection.canSkipNext.collectAsState()
@@ -480,6 +498,11 @@ fun Thumbnail(
                 currentMediaId = mediaMetadata?.id,
                 currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
                 playerBackground = playerBackground,
+                playBlockyReveal =
+                  pendingRevealId == item.mediaId && item.mediaId == mediaMetadata?.id,
+                onBlockyRevealDone = {
+                  if (pendingRevealId == item.mediaId) pendingRevealId = null
+                },
               )
             }
           }
@@ -559,6 +582,8 @@ private fun ThumbnailItem(
   currentMediaId: String? = null,
   currentMediaThumbnail: String? = null,
   playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
+  playBlockyReveal: Boolean = false,
+  onBlockyRevealDone: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val rotatingThumbnail by rememberPreference(RotatingThumbnailKey, defaultValue = false)
@@ -650,6 +675,7 @@ private fun ThumbnailItem(
     contentAlignment = Alignment.Center,
   ) {
     val isNothing = MaterialTheme.isNothingTheme
+    val isBlocky = MaterialTheme.isBlockyTheme
     val artworkContent: @Composable () -> Unit = {
       if (hidePlayerThumbnail) {
         HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
@@ -866,7 +892,42 @@ private fun ThumbnailItem(
       }
     }
 
-    if (isNothing) {
+    if (isBlocky) {
+      // Blocky: a wooden painting frame with the enchanted shimmer, a block-break reveal when this
+      // song becomes current, notes floating up while it plays and a note burst on play/pause.
+      var noteBursts by remember { mutableIntStateOf(0) }
+      var lastPlaying by remember { mutableStateOf<Boolean?>(null) }
+      LaunchedEffect(isPlaying, isCurrentItem) {
+        if (isCurrentItem && lastPlaying != null && lastPlaying != isPlaying) noteBursts++
+        lastPlaying = isPlaying
+      }
+      Box(modifier = Modifier.size(dimensions.thumbnailSize), contentAlignment = Alignment.Center) {
+        BlockyArtworkFrame(modifier = Modifier.fillMaxSize()) {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            artworkContent()
+          }
+          BlockyShimmer(modifier = Modifier.fillMaxSize())
+          BlockyCoverReveal(
+            play = playBlockyReveal,
+            onFinished = onBlockyRevealDone,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        BlockyFloatingNotes(
+          active = isPlaying && isCurrentItem,
+          modifier = Modifier.fillMaxSize(),
+          unit = 4.dp,
+        )
+        BlockyBreakParticles(
+          trigger = noteBursts,
+          colors = BlockyNoteColors,
+          modifier = Modifier.size(32.dp),
+          spread = 72.dp,
+          count = 18,
+          durationMillis = 700,
+        )
+      }
+    } else if (isNothing) {
       NothingArtworkFrame(
         cornerRadius = 20.dp,
         showCropMarks = true,

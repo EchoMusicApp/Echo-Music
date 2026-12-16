@@ -5,12 +5,14 @@ package echo.music.iad1tya.ui.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -64,8 +66,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -84,8 +89,11 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.MiniPlayerHeight
 import echo.music.iad1tya.constants.NavigationBarHeight
 import echo.music.iad1tya.ui.screens.Screens
+import echo.music.iad1tya.ui.theme.BlockyMotion
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.blocky
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import kotlinx.coroutines.launch
@@ -120,6 +128,8 @@ fun FloatingNavigationToolbar(
   onItemClick: (Screens, Boolean) -> Unit,
 ) {
   val isNothing = MaterialTheme.isNothingTheme
+  val isBlocky = MaterialTheme.isBlockyTheme
+  val blockyTokens = MaterialTheme.blocky
   val tokens = MaterialTheme.nothing
   val toolbarContainerColor =
     when {
@@ -137,25 +147,31 @@ fun FloatingNavigationToolbar(
   val useGlass = !isNothing && glassConfig.isEnabledFor(GlassComponent.NAV_BAR)
 
   val toolbarModifier =
-    if (useGlass) {
-        androidx.compose.ui.Modifier.clip(
-            androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
-          )
-          .liquidGlass(
-            config = glassConfig,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
-          )
-      } else {
-        androidx.compose.ui.Modifier.clip(
-            androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
-          )
-          .background(toolbarContainerColor)
-      }
-      .border(
-        1.dp,
-        if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
-        androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
-      )
+    if (isBlocky) {
+      // Blocky: the bar is one long beveled block, like a hotbar. Clipped so the items stay inside
+      // it while the bar collapses into the mini player.
+      androidx.compose.ui.Modifier.blockyBevel(blockyTokens).clipToBounds()
+    } else {
+      if (useGlass) {
+          androidx.compose.ui.Modifier.clip(
+              androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+            )
+            .liquidGlass(
+              config = glassConfig,
+              shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+            )
+        } else {
+          androidx.compose.ui.Modifier.clip(
+              androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+            )
+            .background(toolbarContainerColor)
+        }
+        .border(
+          1.dp,
+          if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
+          androidx.compose.foundation.shape.RoundedCornerShape(percent = 50),
+        )
+    }
 
   val hasOverflowMenu =
     (onShuffleClick != null && shuffleIconRes != null) ||
@@ -170,10 +186,8 @@ fun FloatingNavigationToolbar(
     animateFloatAsState(
       targetValue = if (isCollapsed && activeScreen != null) 1f else 0f,
       animationSpec =
-        androidx.compose.animation.core.spring(
-          stiffness = 500f,
-          dampingRatio = 0.9f,
-        ),
+        if (isBlocky) BlockyMotion.ticks()
+        else androidx.compose.animation.core.spring(stiffness = 500f, dampingRatio = 0.9f),
       visibilityThreshold = 0.001f,
       label = "navCollapseProgress",
     )
@@ -228,6 +242,7 @@ fun FloatingNavigationToolbar(
               .graphicsLayer { alpha = expandedAlpha },
           colors = toolbarColors,
           scrollBehavior = scrollBehavior,
+          shape = if (isBlocky) RectangleShape else FloatingToolbarDefaults.ContainerShape,
         ) {
           ToolbarItemsContainer(
             items = items,
@@ -328,19 +343,30 @@ private fun ToolbarItemsContainer(
   val targetWidth = itemWidths[activeScreen] ?: 0.dp
   val targetPosition = itemPositions[activeScreen] ?: 0.dp
 
+  val isBlocky = MaterialTheme.isBlockyTheme
+  val blockyTokens = MaterialTheme.blocky
+  // Blocky: the selector jumps between items in two ticks instead of gliding.
+  val pillSpec: AnimationSpec<Dp> =
+    if (isBlocky) {
+      tween(
+        durationMillis = (BlockyMotion.TICK_MS * 2).toInt(),
+        easing = BlockyMotion.stepped(2),
+      )
+    } else {
+      spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    }
+
   val slidingPillWidth by
     animateDpAsState(
       targetValue = targetWidth,
-      animationSpec =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+      animationSpec = pillSpec,
       label = "pillWidth",
     )
 
   val slidingPillOffset by
     animateDpAsState(
       targetValue = targetPosition,
-      animationSpec =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+      animationSpec = pillSpec,
       label = "pillOffset",
     )
 
@@ -352,9 +378,18 @@ private fun ToolbarItemsContainer(
             Modifier.offset(x = slidingPillOffset)
               .width(slidingPillWidth)
               .fillMaxHeight()
-              .background(
-                color = floatingToolbarSelectedItemContainerColor(pureBlack),
-                shape = RoundedCornerShape(24.dp),
+              .then(
+                if (isBlocky) {
+                  Modifier.drawBehind {
+                    drawRect(blockyTokens.slot.copy(alpha = 0.55f))
+                    drawBlockySelection(blockyTokens)
+                  }
+                } else {
+                  Modifier.background(
+                    color = floatingToolbarSelectedItemContainerColor(pureBlack),
+                    shape = RoundedCornerShape(24.dp),
+                  )
+                },
               ),
         )
       }
@@ -563,13 +598,20 @@ private fun FloatingNavigationToolbarItem(
   onLongClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  val shape = RoundedCornerShape(24.dp)
+  val blocky = MaterialTheme.isBlockyTheme
+  val shape = if (blocky) RectangleShape else RoundedCornerShape(24.dp)
   val showLabel = selected && showSelectedLabel
   val transition = updateTransition(targetState = selected, label = "navItem_${screen.route}")
 
   val contentColor by
     transition.animateColor(
-      transitionSpec = { spring(stiffness = Spring.StiffnessMedium) },
+      transitionSpec = {
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            stiffness = Spring.StiffnessMedium,
+          )
+      },
       label = "contentColor",
     ) { isSelected ->
       if (isSelected) floatingToolbarSelectedItemContentColor(pureBlack)
@@ -579,10 +621,12 @@ private fun FloatingNavigationToolbarItem(
   val iconScale by
     transition.animateFloat(
       transitionSpec = {
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMediumLow,
-        )
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          )
       },
       label = "iconScale",
     ) { isSelected ->
@@ -592,10 +636,12 @@ private fun FloatingNavigationToolbarItem(
   val horizontalPadding by
     transition.animateDp(
       transitionSpec = {
-        spring(
-          dampingRatio = Spring.DampingRatioNoBouncy,
-          stiffness = Spring.StiffnessMediumLow,
-        )
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          )
       },
       label = "horizontalPadding",
     ) { isSelected ->
@@ -608,10 +654,12 @@ private fun FloatingNavigationToolbarItem(
     animateFloatAsState(
       targetValue = if (isPressed) 0.91f else 1f,
       animationSpec =
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMedium,
-        ),
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+          ),
       label = "pressScale",
     )
 
@@ -639,10 +687,12 @@ private fun FloatingNavigationToolbarItem(
       Crossfade(
         targetState = selected,
         animationSpec =
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         label = "iconCrossfade",
         modifier = Modifier.scale(iconScale),
       ) { isSelected ->
@@ -664,32 +714,40 @@ private fun FloatingNavigationToolbarItem(
       visible = showLabel,
       enter =
         fadeIn(
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         ) +
           expandHorizontally(
             animationSpec =
-              spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-              ),
+              if (blocky) BlockyMotion.ticks()
+              else
+                spring(
+                  dampingRatio = Spring.DampingRatioNoBouncy,
+                  stiffness = Spring.StiffnessMediumLow,
+                ),
             expandFrom = Alignment.Start,
           ),
       exit =
         fadeOut(
-          spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-          ),
+          if (blocky) BlockyMotion.ticks()
+          else
+            spring(
+              dampingRatio = Spring.DampingRatioNoBouncy,
+              stiffness = Spring.StiffnessMediumLow,
+            ),
         ) +
           shrinkHorizontally(
             animationSpec =
-              spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-              ),
+              if (blocky) BlockyMotion.ticks()
+              else
+                spring(
+                  dampingRatio = Spring.DampingRatioNoBouncy,
+                  stiffness = Spring.StiffnessMediumLow,
+                ),
             shrinkTowards = Alignment.Start,
           ),
     ) {
@@ -758,16 +816,19 @@ private fun FloatingNavigationToolbarActionItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val blocky = MaterialTheme.isBlockyTheme
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val pressScale by
     animateFloatAsState(
       targetValue = if (isPressed) 0.91f else 1f,
       animationSpec =
-        spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessMedium,
-        ),
+        if (blocky) BlockyMotion.ticks()
+        else
+          spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+          ),
       label = "pressScale",
     )
 
@@ -775,7 +836,7 @@ private fun FloatingNavigationToolbarActionItem(
     modifier =
       modifier
         .scale(pressScale)
-        .clip(RoundedCornerShape(24.dp))
+        .clip(if (MaterialTheme.isBlockyTheme) RectangleShape else RoundedCornerShape(24.dp))
         .clickable(
           interactionSource = interactionSource,
           indication = LocalIndication.current,

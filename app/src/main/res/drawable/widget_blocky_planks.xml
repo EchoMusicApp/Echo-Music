@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget plank lines for the note-block keys -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:fillColor="#47000000"
+        android:pathData="M6,0h1v1h-1zM6,1h1v1h-1zM6,2h1v1h-1zM6,3h1v1h-1zM6,4h1v1h-1zM0,5h16v1h-16zM11,6h1v1h-1zM11,7h1v1h-1zM11,8h1v1h-1zM11,9h1v1h-1zM0,10h16v1h-16zM3,11h1v1h-1zM3,12h1v1h-1zM3,13h1v1h-1zM3,14h1v1h-1zM3,15h1v1h-1z" />
+</vector>

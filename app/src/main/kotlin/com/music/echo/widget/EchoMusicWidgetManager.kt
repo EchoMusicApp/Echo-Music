@@ -64,6 +64,8 @@ constructor(
   private var cachedBannerAlbumArt: Bitmap? = null
   private var cachedAccentColor: Int = 0xFFA855F7.toInt()
   private var lastAdaptiveWidgetState: AdaptiveWidgetRenderState? = null
+  private var cachedBlockyArtworkUri: String? = null
+  private var cachedBlockyArtwork: Bitmap? = null
 
   suspend fun updateWidgets(
     title: String,
@@ -290,6 +292,22 @@ constructor(
       vintageWidgetIds.forEach { widgetId ->
         appWidgetManager.updateAppWidget(widgetId, vintageViews)
       }
+    }
+
+    // 10. Echo Blocky (pixel-art sky, resizable: strip, square, 4x2 and large layouts)
+    val blockyWidgetIds =
+      appWidgetManager.getAppWidgetIds(ComponentName(context, EchoBlockyWidgetReceiver::class.java))
+    if (blockyWidgetIds.isNotEmpty()) {
+      updateBlockyWidgets(
+        blockyWidgetIds,
+        title,
+        artist,
+        getBlockyArtwork(artworkUri, albumArt),
+        isPlaying,
+        isLiked,
+        duration,
+        currentPosition,
+      )
     }
 
     // 9. Echo Adaptive Player (2-in-1 Compact to Expanded Queue)
@@ -1527,9 +1545,233 @@ constructor(
     return views
   }
 
+  /**
+   * Renders the Blocky widgets. [EchoBlockyWidgetReceiver] also calls it with an idle state while
+   * the player service is stopped, so the sky, layout size and buttons are right from the start.
+   */
+  fun updateBlockyWidgets(
+    widgetIds: IntArray,
+    title: String,
+    artist: String,
+    blockyArt: Bitmap?,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    duration: Long,
+    currentPosition: Long,
+  ) {
+    val appWidgetManager = AppWidgetManager.getInstance(context)
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val night = hour < 6 || hour >= 19
+    val build = { layoutId: Int ->
+      createBlockyRemoteViews(
+        layoutId,
+        title,
+        artist,
+        blockyArt,
+        isPlaying,
+        isLiked,
+        duration,
+        currentPosition,
+        night,
+      )
+    }
+    widgetIds.forEach { widgetId ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // The launcher picks the biggest layout that fits as the widget is resized.
+        val sizedViews =
+          RemoteViews(
+            mapOf(
+              SizeF(110f, 40f) to build(R.layout.widget_blocky_strip_compact),
+              SizeF(230f, 40f) to build(R.layout.widget_blocky_strip),
+              SizeF(110f, 110f) to build(R.layout.widget_blocky_small),
+              SizeF(220f, 110f) to build(R.layout.widget_blocky),
+              SizeF(250f, 200f) to build(R.layout.widget_blocky_large),
+            ),
+          )
+        if (runCatching { appWidgetManager.updateAppWidget(widgetId, sizedViews) }.isFailure) {
+          appWidgetManager.updateAppWidget(widgetId, build(R.layout.widget_blocky))
+        }
+      } else {
+        // Portrait uses min width x max height, landscape max width x min height.
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
+        val landscape = build(blockyLayoutForSize(maxW, minH))
+        val portrait = build(blockyLayoutForSize(minW, maxH))
+        appWidgetManager.updateAppWidget(widgetId, RemoteViews(landscape, portrait))
+      }
+    }
+  }
+
+  /** Pixelated copy of the artwork for the Blocky widget, cached per artwork URI. */
+  private fun getBlockyArtwork(artworkUri: String?, albumArt: Bitmap?): Bitmap? {
+    if (albumArt == null) return null
+    if (artworkUri != null && artworkUri == cachedBlockyArtworkUri) {
+      cachedBlockyArtwork?.let {
+        return it
+      }
+    }
+    val art = createPixelatedBitmap(albumArt)
+    cachedBlockyArtworkUri = artworkUri
+    cachedBlockyArtwork = art
+    return art
+  }
+
+  /**
+   * Center-crops [source] to a square, averages it down to a coarse grid and scales it back up
+   * without filtering, so the artwork reads as chunky pixel art.
+   */
+  private fun createPixelatedBitmap(source: Bitmap): Bitmap {
+    val side = minOf(source.width, source.height)
+    val square =
+      if (source.width == source.height) {
+        source
+      } else {
+        Bitmap.createBitmap(
+          source,
+          (source.width - side) / 2,
+          (source.height - side) / 2,
+          side,
+          side,
+        )
+      }
+    // Two steps down so each art pixel is an average of its area rather than a single sample.
+    val half = Bitmap.createScaledBitmap(square, BLOCKY_ART_GRID * 4, BLOCKY_ART_GRID * 4, true)
+    val grid = Bitmap.createScaledBitmap(half, BLOCKY_ART_GRID, BLOCKY_ART_GRID, true)
+    val size = BLOCKY_ART_GRID * BLOCKY_ART_SCALE
+    val output = Bitmap.createScaledBitmap(grid, size, size, false)
+    // createScaledBitmap returns its input when the size already matches, so only recycle the
+    // in-between bitmaps we made ourselves, never the shared source art.
+    val made = mutableListOf<Bitmap>()
+    for (bitmap in listOf(square, half, grid)) {
+      if (bitmap !== source && bitmap !== output && made.none { it === bitmap }) made += bitmap
+    }
+    made.forEach { it.recycle() }
+    return output
+  }
+
+  /** Layout for a widget [width] x [height] in dp, for launchers without sized RemoteViews. */
+  private fun blockyLayoutForSize(width: Int, height: Int): Int =
+    when {
+      width >= 250 && height >= 200 -> R.layout.widget_blocky_large
+      width >= 220 && height >= 110 -> R.layout.widget_blocky
+      height >= 110 -> R.layout.widget_blocky_small
+      width >= 230 -> R.layout.widget_blocky_strip
+      else -> R.layout.widget_blocky_strip_compact
+    }
+
+  /**
+   * Builds one Blocky layout. Every layout shares view ids; setters for views a layout leaves out
+   * (hearts on the square, time on the 4x2) are skipped by RemoteViews. The clouds, stars, notes
+   * and cover shimmer are ViewFlippers, so they keep moving between updates.
+   */
+  private fun createBlockyRemoteViews(
+    layoutId: Int,
+    title: String,
+    artist: String,
+    artwork: Bitmap?,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    duration: Long,
+    currentPosition: Long,
+    night: Boolean,
+  ): RemoteViews {
+    val views = RemoteViews(context.packageName, layoutId)
+
+    views.setTextViewText(R.id.widget_song_title, title)
+    views.setTextViewText(R.id.widget_artist_name, artist)
+    if (artwork != null) {
+      views.setImageViewBitmap(R.id.widget_album_art, artwork)
+    } else {
+      views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_blocky_default_art)
+    }
+
+    views.setImageViewResource(
+      R.id.widget_sky,
+      if (night) R.drawable.widget_blocky_sky_night else R.drawable.widget_blocky_sky_day,
+    )
+    views.setImageViewResource(
+      R.id.widget_celestial,
+      if (night) R.drawable.widget_blocky_moon else R.drawable.widget_blocky_sun,
+    )
+    views.setViewVisibility(R.id.widget_clouds, if (night) View.GONE else View.VISIBLE)
+    views.setViewVisibility(R.id.widget_stars, if (night) View.VISIBLE else View.GONE)
+    views.setViewVisibility(R.id.widget_notes, if (isPlaying) View.VISIBLE else View.GONE)
+
+    views.setImageViewResource(
+      R.id.widget_play_pause,
+      if (isPlaying) R.drawable.ic_widget_blocky_pause else R.drawable.ic_widget_blocky_play,
+    )
+    views.setImageViewResource(
+      R.id.widget_like_icon,
+      if (isLiked) R.drawable.ic_widget_blocky_heart_full
+      else R.drawable.ic_widget_blocky_heart_empty,
+    )
+
+    // Progress is a row of hearts filling up in half-heart steps.
+    val halves =
+      if (duration > 0) {
+        ((currentPosition.toDouble() / duration.toDouble()) * BLOCKY_HEARTS.size * 2)
+          .toInt()
+          .coerceIn(0, BLOCKY_HEARTS.size * 2)
+      } else {
+        0
+      }
+    BLOCKY_HEARTS.forEachIndexed { index, id ->
+      val heart =
+        when {
+          halves >= (index + 1) * 2 -> R.drawable.ic_widget_blocky_heart_full
+          halves == index * 2 + 1 -> R.drawable.ic_widget_blocky_heart_half
+          else -> R.drawable.ic_widget_blocky_heart_slot
+        }
+      views.setImageViewResource(id, heart)
+    }
+    views.setContentDescription(
+      R.id.widget_hearts,
+      context.getString(
+        R.string.widget_blocky_progress,
+        formatDuration(currentPosition.coerceAtLeast(0)),
+        formatDuration(duration.coerceAtLeast(0)),
+      ),
+    )
+    views.setTextViewText(
+      R.id.widget_time,
+      if (duration > 0) "${formatDuration(currentPosition)} / ${formatDuration(duration)}"
+      else "0:00 / 0:00",
+    )
+
+    views.setOnClickPendingIntent(R.id.widget_artwork_slot, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_song_title, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_artist_name, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_prev_button, getPreviousIntent())
+    views.setOnClickPendingIntent(R.id.widget_play_pause_container, getPlayPauseIntent())
+    views.setOnClickPendingIntent(R.id.widget_next_button, getNextIntent())
+    views.setOnClickPendingIntent(R.id.widget_like_button, getLikeIntent())
+
+    return views
+  }
+
   private companion object {
     // Widget artwork box is 56dp; 168px (~3x density) keeps RemoteViews well under Binder IPC caps.
     const val ADAPTIVE_ARTWORK_MAX_PX = 168
+
+    // Blocky widget artwork: a 24x24 pixel grid, each art pixel drawn 7px wide (168px total).
+    const val BLOCKY_ART_GRID = 24
+    const val BLOCKY_ART_SCALE = 7
+
+    val BLOCKY_HEARTS =
+      intArrayOf(
+        R.id.widget_heart_0,
+        R.id.widget_heart_1,
+        R.id.widget_heart_2,
+        R.id.widget_heart_3,
+        R.id.widget_heart_4,
+        R.id.widget_heart_5,
+        R.id.widget_heart_6,
+        R.id.widget_heart_7,
+      )
   }
 }
 
