@@ -1,5 +1,6 @@
 package echo.music.iad1tya.playback
 
+import android.content.ComponentCallbacks2
 import android.os.Build
 import android.os.PowerManager
 import echo.music.iad1tya.playback.mix.AnalysisQueue
@@ -98,5 +99,33 @@ class MixAnalysisPolicyTest {
       MixAnalysisPolicy.shouldYieldLookahead("a", targetIsImmediate = true, listOf("a", "b")),
     )
     assertFalse(MixAnalysisPolicy.shouldYieldLookahead("c", targetIsImmediate = false, emptyList()))
+  }
+
+  @Suppress("DEPRECATION")
+  @Test
+  fun memoryPressurePausesLookaheadWithoutMistakingUiHidden() {
+    val constrained =
+      MixAnalysisPolicy.limits(
+        batteryLevel = 100,
+        batteryScale = 100,
+        plugged = true,
+        powerSave = false,
+        metered = false,
+        thermalStatus = PowerManager.THERMAL_STATUS_NONE,
+        memoryConstrained = true,
+      )
+    assertTrue(constrained.memoryConstrained)
+    assertEquals(0, constrained.ahead)
+
+    assertFalse(MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+    assertFalse(
+      MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE),
+    )
+    assertTrue(MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+    assertTrue(
+      MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL),
+    )
+    assertTrue(MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
+    assertTrue(MixAnalysisPolicy.isLowMemoryTrimLevel(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
   }
 }

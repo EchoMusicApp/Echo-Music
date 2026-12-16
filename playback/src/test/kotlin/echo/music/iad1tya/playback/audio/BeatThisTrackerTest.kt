@@ -49,6 +49,10 @@ class BeatThisTrackerTest {
       "tail bar $tail",
       gridError(tail!!.toDouble(), song.firstDownbeatMs, song.barMs) <= 20.0,
     )
+    // Repeated inferences without arena keep working accurately across chunks.
+    val second = tracker.track(song.windows().tail!!)
+    assertNotNull(second)
+    assertTrue(second!!.beatsMs.size >= 10)
   }
 
   @Test

@@ -27,6 +27,7 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
   private val env = OrtEnvironment.getEnvironment()
   private val session = env.createSession(model, OrtSession.SessionOptions().apply {
     setIntraOpNumThreads(1)
+    setCPUArenaAllocator(false)
     addConfigEntry("session.intra_op.allow_spinning", "0")
   })
 

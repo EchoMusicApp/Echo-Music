@@ -264,4 +264,21 @@ class AnalysisQueueTest {
     // A file cut short still has its grid.
     assertTrue(AnalysisQueue.analysisIsReady(version - 1, 128f, version, cutShort = true))
   }
+
+  @Test
+  fun lowMemoryPausesLookaheadAndResumesWhenCleared() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(memoryConstrained = true)
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(10_000)
+    assertEquals(emptyList<String>(), f.analyzed)
+    assertTrue(f.logs.toString(), f.logs.any { "low memory pause" in it })
+
+    f.limits = AnalysisQueue.Limits(memoryConstrained = false)
+    q.wake()
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b", "c"), f.analyzed)
+  }
 }

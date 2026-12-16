@@ -398,6 +398,19 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
       .build()
   }
 
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (!isMainProcess()) return
+    try {
+      val cache = coil3.SingletonImageLoader.get(this).memoryCache ?: return
+      if (echo.music.iad1tya.playback.MixAnalysisPolicy.isLowMemoryTrimLevel(level)) {
+        cache.clear()
+      } else if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        cache.trimToSize(cache.maxSize / 4)
+      }
+    } catch (_: Throwable) {}
+  }
+
   companion object {
     suspend fun forgetAccount(context: Context) {
       Timber.d("forgetAccount: Starting logout process")

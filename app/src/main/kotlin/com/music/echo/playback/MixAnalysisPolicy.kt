@@ -1,5 +1,6 @@
 package echo.music.iad1tya.playback
 
+import android.content.ComponentCallbacks2
 import android.os.Build
 import android.os.PowerManager
 import echo.music.iad1tya.playback.mix.AnalysisQueue
@@ -15,6 +16,7 @@ internal object MixAnalysisPolicy {
     thermalStatus: Int,
     sdkInt: Int = Build.VERSION.SDK_INT,
     lowBatteryPercent: Int = 20,
+    memoryConstrained: Boolean = false,
   ): AnalysisQueue.Limits {
     val safeScale = batteryScale.coerceAtLeast(1)
     val lowBattery =
@@ -28,6 +30,7 @@ internal object MixAnalysisPolicy {
       metered = metered,
       plugged = plugged,
       thermalThrottled = thermalThrottled,
+      memoryConstrained = memoryConstrained,
     )
   }
 
@@ -37,4 +40,11 @@ internal object MixAnalysisPolicy {
     targetIsImmediate: Boolean,
     activeImmediateIds: Iterable<String>,
   ): Boolean = !targetIsImmediate && activeImmediateIds.any { it != targetId }
+
+  /** True when OS memory pressure warrants pausing background Mix lookahead (ignores UI_HIDDEN alone). */
+  @Suppress("DEPRECATION")
+  fun isLowMemoryTrimLevel(level: Int): Boolean =
+    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+      level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+      level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 }

@@ -35,15 +35,16 @@ class AnalysisQueue(
     val metered: Boolean = false,
     val plugged: Boolean = false,
     val thermalThrottled: Boolean = false,
+    val memoryConstrained: Boolean = false,
   ) {
     /**
      * How many upcoming tracks may be pre-analyzed now: bounded on battery, metered networks,
-     * low battery, and severe thermal pressure; unbounded while charging on an unmetered network.
+     * low battery, severe thermal pressure, and low OS memory; unbounded while charging unmetered.
      */
     val ahead: Int
       get() =
         when {
-          thermalThrottled -> 0
+          thermalThrottled || memoryConstrained -> 0
           lowBattery -> LOW_BATTERY_AHEAD
           metered -> METERED_AHEAD
           !plugged -> UNPLUGGED_AHEAD
@@ -177,6 +178,7 @@ class AnalysisQueue(
     val limitNote =
       when {
         lim.thermalThrottled -> " (thermal pause)"
+        lim.memoryConstrained -> " (low memory pause)"
         lim.lowBattery -> " (low battery: ${lim.ahead} ahead)"
         lim.metered && list.size > lim.ahead -> " (metered: ${lim.ahead} ahead)"
         !lim.plugged && list.size > lim.ahead -> " (on battery: ${lim.ahead} ahead)"

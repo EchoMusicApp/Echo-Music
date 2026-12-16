@@ -32,7 +32,13 @@ class StemSeparator(models: Map<Stem, ByteArray>) : Closeable {
   private val sessions: Map<Stem, OrtSession> =
     Stem.entries.associateWith { stem ->
       val bytes = models[stem] ?: error("missing the $stem model")
-      env.createSession(bytes, OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) })
+      env.createSession(
+        bytes,
+        OrtSession.SessionOptions().apply {
+          setIntraOpNumThreads(2)
+          setCPUArenaAllocator(false)
+        },
+      )
     }
 
   /**
