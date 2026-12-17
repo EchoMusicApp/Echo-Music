@@ -6,6 +6,7 @@ import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /** The underwater hand-over: long, both songs heard, the switch as the next one starts to sing. */
 class UnderwaterMixTest {
@@ -140,8 +141,6 @@ class UnderwaterMixTest {
         val stuntEnd = p.triggerMs + p.bassSwapAt * p.overlapMs
         assertEquals(p.reason, p.crossmixBeats * 1f, p.bassSwapAt / p.beatFraction, 0.01f)
         assertTrue(p.reason, stuntEnd >= 182_000 - 200)
-        // Never over the outgoing song's words: it starts once its last line is over.
-        assertTrue(p.reason, p.triggerMs >= 182_000 - 200)
         assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d % 12 * 400)
         val beats = 1f / p.beatFraction
         assertEquals(p.reason, Math.round(beats / 4) * 4f, beats, 1e-3f)
@@ -156,11 +155,10 @@ class UnderwaterMixTest {
 
   /**
    * "Biblioteca" -> "Massafghanistan": the outgoing song sings to 5 s from its end, no room after its
-   * last line, so it is left on a change of part; a rewind over its last 8 beats ran over the verse
-   * before that change. No stunt while it still sings.
+   * last line. With no voice known it is left on a change of part (or after the line), a stunt or not.
    */
   @Test
-  fun noStuntOverASongStillSinging() {
+  fun withoutItsVoiceASongIsLeftOnAPartEdgeOrAfterItsLastLine() {
     val parts = listOf(0L to 12_000L, 12_000L to 38_000L, 38_000L to 50_000L, 50_000L to 63_000L, 63_000L to 75_000L,
       75_000L to 101_000L, 101_000L to 113_000L, 113_000L to 126_000L, 126_000L to 133_600L, 133_600L to 149_000L, 149_000L to 153_541L)
       .map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
@@ -169,7 +167,9 @@ class UnderwaterMixTest {
     try {
       AutomixPlanner.specialEffects = true
       val p = AutomixPlanner.plan(biblioteca, massafghanistan, positionMs = 9_668, fadeMs = 8_000, tailRoomMs = 7_000)!!
-      assertTrue(p.reason, p.crossmix == null || p.triggerMs >= 148_300 - 200)
+      // A stunt or not, the switch it lands on is not inside the verse that runs on to 148.3 s.
+      val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
+      assertTrue(p.reason, swap >= 148_300 - 200 || abs(swap - 133_600) <= 900)
     } finally {
       AutomixPlanner.specialEffects = false
     }
@@ -178,8 +178,8 @@ class UnderwaterMixTest {
   /**
    * The same pair with the voice known over Biblioteca's last 90 s: its last verse is rapped from
    * 123.6 s to 148.3 s with only breaths in it, and the end has no room after it. The switch is in
-   * the pause before that verse (never inside it, whatever part edge is there), and any stunt is
-   * over no words.
+   * the pause before that verse (never inside it, whatever part edge is there); a stunt may come
+   * before it, over the words, landing on it.
    */
   @Test
   fun aSongRappedToItsEndIsLeftInThePauseBeforeItsLastVerse() {
@@ -196,8 +196,6 @@ class UnderwaterMixTest {
         val p = AutomixPlanner.plan(biblioteca, massafghanistan, positionMs = 9_668, fadeMs = 8_000, tailRoomMs = 7_000)!!
         val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
         assertTrue("${p.reason}: $swap", p.underwater && swap in 120_400.0..123_580.0)
-        // Nothing of Biblioteca's words under a stunt.
-        if (p.crossmix != null) assertTrue(p.reason, sung.none { it.first < swap && it.last > p.triggerMs })
       } finally {
         AutomixPlanner.specialEffects = false
       }

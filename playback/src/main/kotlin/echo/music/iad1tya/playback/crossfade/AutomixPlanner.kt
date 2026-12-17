@@ -1363,9 +1363,7 @@ object AutomixPlanner {
         (if (locked) "beat-matched" else "at its own tempo") +
         (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: ""),
     )
-    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) { a, b ->
-      sungIn(a, b) ?: (lastLine != null && a < lastLine - 200)
-    } ?: handOver
+    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) ?: handOver
   }
 
   /**
@@ -1388,7 +1386,6 @@ object AutomixPlanner {
     limit: Double,
     earliest: Double,
     noRoomBefore: Boolean,
-    sung: (Double, Double) -> Boolean,
   ): Plan? {
     if (!specialEffects || !out.hasBeat) return null
     if (!noRoomBefore && Math.floorMod(pairSeed(out, incoming, 0x5717), 3L) != 0L) return null
@@ -1406,10 +1403,10 @@ object AutomixPlanner {
     var pick = Math.floorMod(pairSeed(out, incoming, 0x5718), pool.sumOf { it.second }.toLong()).toInt()
     val style = pool.first { (_, weight) -> (pick < weight).also { pick -= weight } }.first
     // The stunt's beats before the switch, the next song heard under them from its own start on.
-    // Only where the outgoing song does not sing: a stunt over its words cuts its verse short, the
-    // one thing a hand-over must not do (all three of an evening's stunts ran over a verse's end).
+    // It may start over the last words, as a DJ throws a rewind over a line: what must not cut a
+    // verse is the switch it lands on, already between two sections or after the last line.
     val beats = style.lengths
-      .filter { it * p * speed <= cue + 1 && swap - it * p >= earliest && !sung(swap - it * p, swap - p / 2) }
+      .filter { it * p * speed <= cue + 1 && swap - it * p >= earliest }
       .maxOrNull() ?: return null
     val before = beats * p
     // After it: its fade and what it leaves ringing, in whole bars of the render's count.
