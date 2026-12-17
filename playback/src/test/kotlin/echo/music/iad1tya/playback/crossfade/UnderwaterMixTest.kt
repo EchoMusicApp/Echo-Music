@@ -93,6 +93,35 @@ class UnderwaterMixTest {
     }
   }
 
+  /**
+   * "Spie -> Te cacho": the outgoing song sings to its end and the next one from its first second.
+   * The switch is on the last change of part, and the outgoing song fades for seconds under the
+   * next one's first words, not over a single bar.
+   */
+  @Test
+  fun aNextSongThatSingsAtOnceStillGetsAFadeOfSeconds() {
+    val outro = 250L + 66 * 2_667
+    val parts = listOf(0L to 150_000L, 150_000L to outro, outro to 200_000L).map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 80) }
+    for (next in listOf(song(92f, 1_000, 190_000), song(120f, 1_000, 190_000))) {
+      val p = plan(song(90f, 10_000, 199_000).copy(parts = parts), next)
+      assertEquals(p.reason, outro.toFloat(), p.triggerMs + p.bassSwapAt * p.overlapMs, 900f)
+      assertTrue(p.reason, p.overlapMs * (1 - p.bassSwapAt) >= 3_900)
+    }
+  }
+
+  /** "Not in the middle of a verse": with the parts known, a switch while the outgoing song sings is between two of them. */
+  @Test
+  fun aSwitchBeforeTheLastLineIsAlwaysBetweenTwoParts() {
+    for (line in 170_000L..199_000L step 2_300) for (edge in 150_000L..190_000L step 6_100) for (next in listOf(near, far, song(92f, 1_000, 190_000))) {
+      val parts = listOf(0L to 120_000L, 120_000L to edge, edge to 200_000L).map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 70) }
+      val p = AutomixPlanner.plan(song(90f, 10_000, line).copy(parts = parts), next, positionMs = 60_000, fadeMs = 8_000, tailRoomMs = 7_000) ?: continue
+      if (!p.underwater) continue
+      val switch = p.triggerMs + p.bassSwapAt * p.overlapMs
+      if (switch >= line - 210) continue
+      assertTrue("line $line, parts at 120 s and $edge: switch at $switch, ${p.reason}", listOf(120_000L, edge).any { kotlin.math.abs(switch - it) <= 900 })
+    }
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {

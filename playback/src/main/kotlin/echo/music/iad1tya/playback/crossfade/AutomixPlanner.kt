@@ -1255,6 +1255,11 @@ object AutomixPlanner {
       }
     }
     val inSings = incoming.firstVocalMs?.let { it < BeatAnalyzer.VOICE_HEAD_MS - 1_000 && it < cue + 8_000 } == true
+    // Where the song's parts are known, a switch made while it still sings is only taken between two
+    // of them: the rest of the song may be left out, never the rest of a verse or a chorus (a quarter
+    // of the hand-overs of a rap evening came before the last line, 15 of those inside a part).
+    val knownParts = parts.size >= 2
+    fun onPartEdge(swap: Double) = parts.dropLast(1).any { abs(it.endMs - swap) <= bar / 3 }
 
     class Spot(val swap: Double, val before: Double, val after: Double, val score: Double)
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
@@ -1268,6 +1273,10 @@ object AutomixPlanner {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
+        if (knownParts && lastLine != null && swap < lastLine - 200 && !onPartEdge(swap)) {
+          swap += if (out.hasBeat) bar else 1_000.0
+          continue
+        }
         // The outgoing song is done singing here (known, not just not measured).
         val quiet = out.lastVocalMs != null && (lastLine == null || lastLine <= swap + p)
         val lyric = lastLine?.let { line ->
@@ -1278,7 +1287,11 @@ object AutomixPlanner {
         for (b in mostBefore downTo 0) {
           val before = b * step
           if (swap - before < from || before < leastBefore) continue
-          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else 2
+          // The next song singing at once leaves no overlap before the switch: one bar of the outgoing
+          // song after it was a cut, heard as abrupt ("Spie -> Te cacho", 2 s). It fades for longer,
+          // low and dulled, under the next song's first words.
+          val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
+          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade)
           for (a in mostAfter downTo 2) {
             val after = a * step
             val beats = (before + after) / p
@@ -1901,6 +1914,8 @@ object AutomixPlanner {
   private const val UNDERWATER_LEAST_MS = 5_000.0
   /** The outgoing song fading under the next one's first lines, at most. */
   private const val UNDERWATER_TAIL_MS = 10_000.0
+  /** The least the outgoing song fades for after a switch with almost nothing heard together before it. */
+  private const val UNDERWATER_SHORT_FADE_MS = 4_000.0
   /** What the player needs of the outgoing song after the blend (the render's HANDOVER_SLACK_MS). */
   private const val UNDERWATER_ROOM_MS = 4_000L
   /** A first line past this gives way to the drop before it; nothing past the deepest is a cue. */
