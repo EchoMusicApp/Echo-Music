@@ -18,6 +18,7 @@ import echo.music.iad1tya.ui.utils.resize
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,6 +40,7 @@ object SongCardExporter {
   const val MIME_GIF = "image/gif"
 
   private const val FILE_PREFIX = "echo-card-"
+  private const val KEEP_SHARED_MS = 24L * 60 * 60 * 1000
 
   /** Loads the cover and builds the renderer. Call from a background dispatcher. */
   suspend fun createRenderer(context: Context, data: SongCardData): SongCardRenderer =
@@ -74,7 +76,9 @@ object SongCardExporter {
       try {
         val file = newCacheFile(context, id, "png")
         try {
-          FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+          val written =
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+          if (!written) throw IOException("Could not write the card image")
         } catch (e: Throwable) {
           file.delete()
           throw e
@@ -144,10 +148,14 @@ object SongCardExporter {
 
   private fun newCacheFile(context: Context, id: String, extension: String): File {
     val dir = File(context.cacheDir, "images").apply { mkdirs() }
-    // Only the latest cards are worth keeping around.
-    dir.listFiles { file -> file.name.startsWith(FILE_PREFIX) }?.forEach { it.delete() }
+    // Every export gets its own file, so a card already handed to another app is never replaced.
+    // Old cards are dropped only once the receiving app has had plenty of time to read them.
+    val cutoff = System.currentTimeMillis() - KEEP_SHARED_MS
+    dir
+      .listFiles { file -> file.name.startsWith(FILE_PREFIX) && file.lastModified() < cutoff }
+      ?.forEach { it.delete() }
     val safeId = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "song" }
-    return File(dir, "$FILE_PREFIX$safeId.$extension")
+    return File(dir, "$FILE_PREFIX$safeId-${System.currentTimeMillis()}.$extension")
   }
 
   private fun uriFor(context: Context, file: File): Uri =

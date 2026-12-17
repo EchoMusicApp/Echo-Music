@@ -162,8 +162,16 @@ class SongCardRenderer(
     }
   }
 
-  /** Draws the card at [t] (0 until 1 of the loop) into [canvas], which is [width] pixels wide. */
+  /**
+   * Draws the card at [t] (0 until 1 of the loop) into [canvas], which is [width] pixels wide. The
+   * preview and an export can draw at the same time; they share [rect] and the paints, so a whole
+   * frame is drawn under one lock.
+   */
   fun draw(canvas: Canvas, width: Int, t: Float) {
+    synchronized(this) { drawFrame(canvas, width, t) }
+  }
+
+  private fun drawFrame(canvas: Canvas, width: Int, t: Float) {
     val scale = width / DESIGN_WIDTH
     val angle = (2.0 * PI * t).toFloat()
 
