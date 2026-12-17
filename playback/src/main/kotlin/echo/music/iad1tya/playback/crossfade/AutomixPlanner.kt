@@ -1260,12 +1260,16 @@ object AutomixPlanner {
     // of the hand-overs of a rap evening came before the last line, 15 of those inside a part).
     val knownParts = parts.size >= 2
     fun onPartEdge(swap: Double) = parts.dropLast(1).any { abs(it.endMs - swap) <= bar / 3 }
+    // A section's end (a verse giving way to a chorus, a chorus ending) is a surer end of what is
+    // sung than a part's: parts also split a long rap verse in two ("Biblioteca", left 15 s before its
+    // last line on a part edge inside its verse). Tried first.
+    fun onSectionEdge(swap: Double) = sections.size >= 2 && sections.dropLast(1).any { abs(it.endMs - swap) <= bar / 3 }
 
     class Spot(val swap: Double, val before: Double, val after: Double, val score: Double)
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
     val step = bar / 2
     val mostBefore = floor(minOf(target, intro) / step + 1e-6).toInt()
-    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0): Spot? {
+    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, sectionsOnly: Boolean = false): Spot? {
       var found: Spot? = null
       var swap = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
       while (swap <= limit) {
@@ -1273,7 +1277,7 @@ object AutomixPlanner {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
-        if (knownParts && lastLine != null && swap < lastLine - 200 && !onPartEdge(swap)) {
+        if (lastLine != null && swap < lastLine - 200 && (if (sectionsOnly) !onSectionEdge(swap) else knownParts && !onPartEdge(swap))) {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
@@ -1314,7 +1318,8 @@ object AutomixPlanner {
     // blend gets; only a song that sings to its very end is left on a change of part before it.
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
     val under = minOf(target, intro) / 2 - step
-    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar) ?: return null
+    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?:
+      best(20.0, false, least = bar, sectionsOnly = true) ?: best(20.0, false, least = bar) ?: return null
     val len = spot.before + spot.after
     val handOver = Plan(
       style = if (locked) Style.BEAT_MATCH else Style.SMOOTH,
@@ -1333,7 +1338,7 @@ object AutomixPlanner {
         (if (locked) "beat-matched" else "at its own tempo") +
         (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: ""),
     )
-    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) ?: handOver
+    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar, lastLine) ?: handOver
   }
 
   /**
@@ -1356,6 +1361,7 @@ object AutomixPlanner {
     limit: Double,
     earliest: Double,
     noRoomBefore: Boolean,
+    lastLine: Double?,
   ): Plan? {
     if (!specialEffects || !out.hasBeat) return null
     if (!noRoomBefore && Math.floorMod(pairSeed(out, incoming, 0x5717), 3L) != 0L) return null
@@ -1373,7 +1379,11 @@ object AutomixPlanner {
     var pick = Math.floorMod(pairSeed(out, incoming, 0x5718), pool.sumOf { it.second }.toLong()).toInt()
     val style = pool.first { (_, weight) -> (pick < weight).also { pick -= weight } }.first
     // The stunt's beats before the switch, the next song heard under them from its own start on.
-    val beats = style.lengths.filter { it * p * speed <= cue + 1 && swap - it * p >= earliest }.maxOrNull() ?: return null
+    // Only once the outgoing song is done singing: a stunt over its words cuts its verse short, the
+    // one thing a hand-over must not do (all three of an evening's stunts ran over a verse's end).
+    val beats = style.lengths
+      .filter { it * p * speed <= cue + 1 && swap - it * p >= earliest && (lastLine == null || swap - it * p >= lastLine - 200) }
+      .maxOrNull() ?: return null
     val before = beats * p
     // After it: its fade and what it leaves ringing, in whole bars of the render's count.
     var after = maxOf(4, 2 + style.tailBeats) * p

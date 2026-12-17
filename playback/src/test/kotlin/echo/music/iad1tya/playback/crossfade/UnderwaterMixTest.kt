@@ -140,16 +140,39 @@ class UnderwaterMixTest {
         val stuntEnd = p.triggerMs + p.bassSwapAt * p.overlapMs
         assertEquals(p.reason, p.crossmixBeats * 1f, p.bassSwapAt / p.beatFraction, 0.01f)
         assertTrue(p.reason, stuntEnd >= 182_000 - 200)
+        // Never over the outgoing song's words: it starts once its last line is over.
+        assertTrue(p.reason, p.triggerMs >= 182_000 - 200)
         assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d % 12 * 400)
         val beats = 1f / p.beatFraction
         assertEquals(p.reason, Math.round(beats / 4) * 4f, beats, 1e-3f)
       }
-      assertTrue("$stunts stunts, $plain plain", stunts in 8..40 && plain > 0)
+      assertTrue("$stunts stunts, $plain plain", stunts in 1..40 && plain > 0)
     } finally {
       AutomixPlanner.specialEffects = false
     }
     // Off: never.
     for (d in 0 until 24) assertEquals(null, plan(song(90f, 10_000, 182_000, 200_000 + d * 700L), song(88f + d, 12_000, 190_000)).crossmix)
+  }
+
+  /**
+   * "Biblioteca" -> "Massafghanistan": the outgoing song sings to 5 s from its end, no room after its
+   * last line, so it is left on a change of part; a rewind over its last 8 beats ran over the verse
+   * before that change. No stunt while it still sings.
+   */
+  @Test
+  fun noStuntOverASongStillSinging() {
+    val parts = listOf(0L to 12_000L, 12_000L to 38_000L, 38_000L to 50_000L, 50_000L to 63_000L, 63_000L to 75_000L,
+      75_000L to 101_000L, 101_000L to 113_000L, 113_000L to 126_000L, 126_000L to 133_600L, 133_600L to 149_000L, 149_000L to 153_541L)
+      .map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
+    val biblioteca = song(75.47f, 3_000, 148_300, 153_541).copy(parts = parts)
+    val massafghanistan = song(150.26f, 6_500, 150_000, 153_019)
+    try {
+      AutomixPlanner.specialEffects = true
+      val p = AutomixPlanner.plan(biblioteca, massafghanistan, positionMs = 9_668, fadeMs = 8_000, tailRoomMs = 7_000)!!
+      assertTrue(p.reason, p.crossmix == null || p.triggerMs >= 148_300 - 200)
+    } finally {
+      AutomixPlanner.specialEffects = false
+    }
   }
 
   /** A switch on a change of part, not on a round bar inside the verse. */
