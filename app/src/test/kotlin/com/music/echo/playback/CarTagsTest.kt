@@ -22,6 +22,7 @@ class CarTagsTest {
     player.setMediaItem(
       MediaItem.Builder()
         .setMediaId("a")
+        .setUri("https://example.com/a.mp3")
         .setMediaMetadata(MediaMetadata.Builder().setTitle("Spie").setArtist("Shiva").build())
         .build(),
     )
