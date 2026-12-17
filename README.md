@@ -359,9 +359,9 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 | **[SimpMusic](https://github.com/maxrave-dev/SimpMusic)**                                                                 | Lyrics implementation reference                     |
 | **[Music Recognizer](https://github.com/aleksey-saenko/MusicRecognizer)**                                                 | Audio recognition (Echo Find)                       |
 | **[BravePipe](https://github.com/bravepipeproject/BravePipe)**                                                            | Decryption handling and backup playback engine      |
-| **[YumaPlayer](https://github.com/MuwMx/YumaPlayer)**                                                                     | Mix (Beta): blend styles and effects, underwater hand-over, equalizer |
+| **[YumaPlayer](https://github.com/MuwMx/YumaPlayer)**                                                                     | Mix (Beta): blend styles and effects, underwater hand-over, equalizer (CrossmixStyles.kt ported unchanged) |
 | **[ClubCraft](https://github.com/beneaze/ClubCraft)**                                                                     | Mix (Beta): song structure and placement of the club blend |
-| **[automix-engine](https://github.com/VertexSelection/automix-engine)**                                                   | Mix (Beta): where the next song takes over |
+| **[automix-engine](https://github.com/VertexSelection/automix-engine)**                                                   | Mix (Beta): where the next song takes over (StemMix.kt stem curves and loudness control reimplemented) |
 | **[Mixxx](https://github.com/mixxxdj/mixxx)**                                                                             | Mix (Beta): design of the three-band DJ equalizer |
 | **[Beat This!](https://github.com/CPJKU/beat_this)**                                                                      | Mix (Beta): beat and bar detection |
 | **[Silero VAD](https://github.com/snakers4/silero-vad)**                                                                  | Mix (Beta): voice detection |

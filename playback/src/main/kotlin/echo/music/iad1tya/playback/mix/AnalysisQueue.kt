@@ -64,6 +64,8 @@ class AnalysisQueue(
   private val notReady: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
   private val tries = HashMap<String, Int>()
   private val failedAt = HashMap<String, Long>()
+  /** Attempts cancelled by a blend suspension, deferred even if suspension ends first. */
+  private val deferredIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
   private var lastProgress: String? = null
 
   /** The songs still to come, in play order, the next one first. */
@@ -128,13 +130,18 @@ class AnalysisQueue(
       // done: that takes a minute on the phone, and Mix looked as if it had not started at all.
       if (_progress.value.total != upcoming.size) progress()
       val ok = runCatching { analyze(id) }.getOrElse { e ->
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        false
+        if (e is kotlinx.coroutines.CancellationException) {
+          // A blend put the analysis off: the attempt is deferred, not failed.
+          if (suspended) {
+            deferredIds += id
+            false
+          } else throw e
+        } else false
       }
       if (ok) {
         ready += id
         notReady -= id
-      } else if (suspended) {
+      } else if (suspended || deferredIds.remove(id)) {
         // Put off for a blend, not failed: it is the first one again when that is over.
         continue
       } else {

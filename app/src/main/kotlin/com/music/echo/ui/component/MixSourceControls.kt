@@ -398,7 +398,7 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(8.dp))
         EchoSwitch(
           checked = on,
-          enabled = allowed,
+          enabled = if (on) true else allowed,
           onCheckedChange = { wanted ->
             if (wanted) confirming = true else playerConnection.service.setMixForCurrentQueue(false)
           },

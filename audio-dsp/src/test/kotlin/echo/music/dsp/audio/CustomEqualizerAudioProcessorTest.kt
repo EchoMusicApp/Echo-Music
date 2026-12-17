@@ -166,6 +166,7 @@ class CustomEqualizerAudioProcessorTest {
       }
       val lag = 240 * 2
       val gain = if (withEq) Math.pow(10.0, -3.0 / 20) else 1.0
+      assertEquals("output length", input.size, out.size)
       for (k in lag until out.size) {
         assertEquals("eq $withEq, sample $k", input[k - lag] * gain, out[k].toDouble(), 2.0)
       }

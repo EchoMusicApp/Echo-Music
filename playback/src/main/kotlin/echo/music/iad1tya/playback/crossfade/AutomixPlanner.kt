@@ -763,7 +763,7 @@ object AutomixPlanner {
    * The options of one [plan] call. Kept local to the call so that a planning thread (the
    * optimizer, MusicService) cannot change the stems or the length preset under a live plan.
    */
-  private class Ctx(val stems: Boolean = false, val length: Length = Length.MEDIUM)
+  private data class Ctx(val stems: Boolean = false, val length: Length = Length.MEDIUM)
 
   /**
    * A stretch this small is left out: the drift over a blend is a few ms, while the stretcher's
@@ -1833,7 +1833,7 @@ object AutomixPlanner {
     anchor + floor((value - anchor) / period + 0.5) * period
 
   /** Volumes and filters of both songs at a point of the blend. */
-  class Mix(
+  data class Mix(
     var outGain: Float,
     var inGain: Float,
     /** Bass cut on the outgoing song, 0..1. */
@@ -1873,62 +1873,6 @@ object AutomixPlanner {
       inHighCut = 0f
       outTapeRate = 1f
     }
-
-    fun copy(
-      outGain: Float = this.outGain,
-      inGain: Float = this.inGain,
-      outBassCut: Float = this.outBassCut,
-      inBassCut: Float = this.inBassCut,
-      outHighPass: Float = this.outHighPass,
-      outLowPass: Float = this.outLowPass,
-      inHighPass: Float = this.inHighPass,
-      outEcho: Float = this.outEcho,
-      outMidCut: Float = this.outMidCut,
-      outHighCut: Float = this.outHighCut,
-      inMidCut: Float = this.inMidCut,
-      inHighCut: Float = this.inHighCut,
-      outTapeRate: Float = this.outTapeRate,
-    ): Mix =
-      Mix(outGain, inGain, outBassCut, inBassCut, outHighPass, outLowPass, inHighPass, outEcho, outMidCut, outHighCut, inMidCut, inHighCut, outTapeRate)
-
-    override fun equals(other: Any?): Boolean =
-      other is Mix &&
-        outGain == other.outGain &&
-        inGain == other.inGain &&
-        outBassCut == other.outBassCut &&
-        inBassCut == other.inBassCut &&
-        outHighPass == other.outHighPass &&
-        outLowPass == other.outLowPass &&
-        inHighPass == other.inHighPass &&
-        outEcho == other.outEcho &&
-        outMidCut == other.outMidCut &&
-        outHighCut == other.outHighCut &&
-        inMidCut == other.inMidCut &&
-        inHighCut == other.inHighCut &&
-        outTapeRate == other.outTapeRate
-
-    override fun hashCode(): Int {
-      var h = outGain.hashCode()
-      h = 31 * h + inGain.hashCode()
-      h = 31 * h + outBassCut.hashCode()
-      h = 31 * h + inBassCut.hashCode()
-      h = 31 * h + outHighPass.hashCode()
-      h = 31 * h + outLowPass.hashCode()
-      h = 31 * h + inHighPass.hashCode()
-      h = 31 * h + outEcho.hashCode()
-      h = 31 * h + outMidCut.hashCode()
-      h = 31 * h + outHighCut.hashCode()
-      h = 31 * h + inMidCut.hashCode()
-      h = 31 * h + inHighCut.hashCode()
-      h = 31 * h + outTapeRate.hashCode()
-      return h
-    }
-
-    override fun toString(): String =
-      "Mix(outGain=$outGain, inGain=$inGain, outBassCut=$outBassCut, inBassCut=$inBassCut, " +
-        "outHighPass=$outHighPass, outLowPass=$outLowPass, inHighPass=$inHighPass, outEcho=$outEcho, " +
-        "outMidCut=$outMidCut, outHighCut=$outHighCut, inMidCut=$inMidCut, inHighCut=$inHighCut, " +
-        "outTapeRate=$outTapeRate)"
   }
 
   /**

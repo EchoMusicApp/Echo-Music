@@ -6971,12 +6971,17 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .onFailure { automixLog("mix: the render failed (${it.javaClass.simpleName}: ${it.message})") }
           .getOrNull()
       }.also { blendRender = BlendRenderJob(renderKey, it, renderStartedAt) }
-    val blend = withTimeoutOrNull(budget) { rendering.await() }
+    var blend = withTimeoutOrNull(budget) { rendering.await() }
     if (!rendering.isCompleted) {
       rendering.cancel()
       blendRender = null
     }
     val renderMs = android.os.SystemClock.elapsedRealtime() - renderStartedAt
+    // A normalization change after the render keeps the old level in its PCM: the render is stale.
+    if (blend != null && blend.nextLevel != mixLevel(plan.nextId)) {
+      automixLog("mix: the render's next level is stale (normalization changed), plain transition this time")
+      blend = null
+    }
     if (blend == null) {
       // A failed render is not kept for a re-plan to pick up: the next try renders again.
       if (blendRender?.key == renderKey) blendRender = null
@@ -7203,13 +7208,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   /** The queue position of the song [plan] mixes into, the nearest to come; null when it is gone. */
   private fun plannedIndex(plan: AutomixPlan): Int? {
-    // Repeat one mixes a song into itself; turned on during a mix into another, that one still comes.
-    if (cachedRepeatMode == REPEAT_MODE_ONE && player.currentMediaItem?.mediaId == plan.nextId) {
+    // The plan's next song may already be the one the player is on (a hand-over in progress).
+    if (player.currentMediaItem?.mediaId == plan.nextId) {
       return player.currentMediaItemIndex
     }
     val next = player.nextMediaItemIndex
     if (next != C.INDEX_UNSET && player.getMediaItemAt(next).mediaId == plan.nextId) return next
     return upcomingIndices(BEST_NEXT_SCAN).firstOrNull { player.getMediaItemAt(it).mediaId == plan.nextId }
+      ?: (0 until player.mediaItemCount).firstOrNull { i -> player.getMediaItemAt(i).mediaId == plan.nextId }
   }
 
   /** Leaves the phone to the blend: no new song is analyzed, and the one being so is put off. */
