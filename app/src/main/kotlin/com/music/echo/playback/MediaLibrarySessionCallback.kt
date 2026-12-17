@@ -105,6 +105,8 @@ constructor(
   lateinit var service: MusicService
   var toggleLike: () -> Unit = {}
   var toggleStartRadio: () -> Unit = {}
+  /** Mix on or off for the queue playing (the switch in the queue sheet), from the car. */
+  var toggleMix: () -> Unit = {}
   var toggleLibrary: () -> Unit = {}
 
   /**
@@ -112,6 +114,9 @@ constructor(
    * playing, which otherwise never goes through a media-item transition while the car is connected.
    */
   var onAutomotiveConnected: () -> Unit = {}
+
+  /** Invoked when an automotive controller leaves: what only the car showed goes away. */
+  var onAutomotiveDisconnected: () -> Unit = {}
 
   /** Cached YouTube Home snapshot (see [youtubeHome]) and when it was fetched. */
   private var cachedHome: HomePage? = null
@@ -213,6 +218,7 @@ constructor(
       echo.music.iad1tya.playback.mix.MixDiagLog.log("car", "Android Auto disconnected (${controller.packageName})")
     }
     super.onDisconnected(session, controller)
+    if (controller.packageName in trustedAutomotivePackages) onAutomotiveDisconnected()
   }
 
   private fun isVerifiedAutomotiveController(controller: MediaSession.ControllerInfo): Boolean {
@@ -271,6 +277,7 @@ constructor(
           .buildUpon()
           .add(MediaSessionConstants.CommandToggleLike)
           .add(MediaSessionConstants.CommandToggleStartRadio)
+          .add(MediaSessionConstants.CommandToggleMix)
           .add(MediaSessionConstants.CommandToggleLibrary)
           .add(MediaSessionConstants.CommandToggleShuffle)
           .add(MediaSessionConstants.CommandToggleRepeatMode)
@@ -338,6 +345,7 @@ constructor(
     val isToggleCommand =
       customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_LIKE ||
         customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_START_RADIO ||
+        customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_MIX ||
         customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_LIBRARY ||
         customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_SHUFFLE ||
         customCommand.customAction == MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE ||
@@ -380,6 +388,7 @@ constructor(
     when (customCommand.customAction) {
       MediaSessionConstants.ACTION_TOGGLE_LIKE -> toggleLike()
       MediaSessionConstants.ACTION_TOGGLE_START_RADIO -> toggleStartRadio()
+      MediaSessionConstants.ACTION_TOGGLE_MIX -> toggleMix()
       MediaSessionConstants.ACTION_TOGGLE_LIBRARY -> toggleLibrary()
       MediaSessionConstants.ACTION_TOGGLE_SHUFFLE ->
         session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
