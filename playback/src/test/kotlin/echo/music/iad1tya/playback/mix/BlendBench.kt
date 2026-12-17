@@ -42,6 +42,8 @@ class BlendBench {
     // -Pmix.classify=true: what the planner decides for each pair (no render).
     // The listener's length preset: -Pmix.length=SHORT|MEDIUM|LONG.
     benchLength = AutomixPlanner.lengthOf(System.getProperty("mix.length"))
+    // -Pmix.fx=true: the "Mix special effects" setting on (the stunts).
+    AutomixPlanner.specialEffects = System.getProperty("mix.fx") == "true"
     // The slow filter of a club blend: -Pmix.sweep=-1 (drawn per pair, the app's default), 0 none, 1..6.
     AutomixPlanner.clubSweep = System.getProperty("mix.sweep")?.toIntOrNull() ?: -1
     // One crossmix style for every club blend: -Pmix.style=<name> (YumaPlayer's, e.g. GateFade).
