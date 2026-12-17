@@ -190,3 +190,10 @@
 -keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames class ai.onnxruntime.** { native <methods>; }
 -dontwarn ai.onnxruntime.**
+
+# Native metadata cleaner (Rust/JNI) looks up these classes by name from
+# libecho_metadata.so, so R8 must not rename them or their members.
+# Without this, lyrics search crashes in release builds with
+# NoSuchMethodError from NativeMetadataCleaner.
+-keep class com.music.echo.metadata.models.** { *; }
+-keep class com.music.echo.metadata.cleaner.NativeMetadataCleaner { native <methods>; }
