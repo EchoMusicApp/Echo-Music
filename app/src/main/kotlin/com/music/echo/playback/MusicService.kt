@@ -1349,7 +1349,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       service = this@MusicService
       toggleLike = ::toggleLike
       toggleStartRadio = ::toggleStartRadio
-      toggleMix = { setMixForCurrentQueue(!mixOn.value) }
+      // From the car there is no question to answer: turned on, it also picks the best next song.
+      toggleMix = { setMixForCurrentQueue(!mixOn.value, pickBest = true) }
       toggleLibrary = ::toggleLibrary
       onAutomotiveConnected = {
         prefetchQueueArtwork()
