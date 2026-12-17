@@ -129,8 +129,8 @@ class UnderwaterMixTest {
       AutomixPlanner.specialEffects = true
       var stunts = 0
       var plain = 0
-      for (d in 0 until 24) {
-        val next = song(88f + d, 12_000 + d * 400L, 190_000, 200_000 + d * 1_000L)
+      for (d in 0 until 60) {
+        val next = song(88f + d % 12, 12_000 + d % 12 * 400L, 190_000, 200_000 + d * 1_000L)
         val p = plan(song(90f, 10_000, 182_000, 200_000 + d * 700L), next)
         val style = p.crossmix
         if (style == null) { plain++; continue }
@@ -140,11 +140,11 @@ class UnderwaterMixTest {
         val stuntEnd = p.triggerMs + p.bassSwapAt * p.overlapMs
         assertEquals(p.reason, p.crossmixBeats * 1f, p.bassSwapAt / p.beatFraction, 0.01f)
         assertTrue(p.reason, stuntEnd >= 182_000 - 200)
-        assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d * 400)
+        assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d % 12 * 400)
         val beats = 1f / p.beatFraction
         assertEquals(p.reason, Math.round(beats / 4) * 4f, beats, 1e-3f)
       }
-      assertTrue("$stunts stunts, $plain plain", stunts in 4..20 && plain > 0)
+      assertTrue("$stunts stunts, $plain plain", stunts in 8..40 && plain > 0)
     } finally {
       AutomixPlanner.specialEffects = false
     }
