@@ -7644,6 +7644,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         sections = echo.music.iad1tya.playback.audio.SongStructure.decode(entity.sections),
         parts = echo.music.iad1tya.playback.audio.SongStructure.decodeParts(entity.sections),
         drumsInMs = echo.music.iad1tya.playback.audio.SongStructure.decodeDrumsIn(entity.sections),
+        tailVoices = echo.music.iad1tya.playback.audio.SongStructure.decodeVoices(entity.sections),
       )
   }
 

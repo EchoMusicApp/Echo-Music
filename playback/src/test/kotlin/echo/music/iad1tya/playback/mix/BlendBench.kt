@@ -639,6 +639,7 @@ class BlendBench {
       sections = sp.first,
       parts = sp.second,
       drumsInMs = sp.third,
+      tailVoices = r.tailVoices,
     )
 
   /** The windows the phone analyzes: 18 s mid, the first 20 s, the last 30 s. */

@@ -175,6 +175,50 @@ class UnderwaterMixTest {
     }
   }
 
+  /**
+   * The same pair with the voice known over Biblioteca's last 90 s: its last verse is rapped from
+   * 123.6 s to 148.3 s with only breaths in it, and the end has no room after it. The switch is in
+   * the pause before that verse (never inside it, whatever part edge is there), and any stunt is
+   * over no words.
+   */
+  @Test
+  fun aSongRappedToItsEndIsLeftInThePauseBeforeItsLastVerse() {
+    val parts = listOf(0L to 12_800L, 12_800L to 31_800L, 31_800L to 44_600L, 44_600L to 57_300L, 57_300L to 70_000L,
+      70_000L to 95_400L, 95_400L to 108_200L, 108_200L to 124_000L, 124_000L to 133_600L, 133_600L to 149_500L, 149_500L to 153_541L)
+      .map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
+    val sung = listOf(63_500L..95_000L, 96_000L..120_400L, 123_580L..140_010L, 140_330L..148_330L)
+    val voices = echo.music.iad1tya.playback.audio.SongStructure.Voices(63_500, sung)
+    val biblioteca = song(75.47f, 3_000, 148_330, 153_541).copy(parts = parts, tailVoices = voices)
+    val massafghanistan = song(150.26f, 6_500, 150_000, 153_019)
+    for (fx in listOf(false, true)) {
+      try {
+        AutomixPlanner.specialEffects = fx
+        val p = AutomixPlanner.plan(biblioteca, massafghanistan, positionMs = 9_668, fadeMs = 8_000, tailRoomMs = 7_000)!!
+        val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
+        assertTrue("${p.reason}: $swap", p.underwater && swap in 120_400.0..123_580.0)
+        // Nothing of Biblioteca's words under a stunt.
+        if (p.crossmix != null) assertTrue(p.reason, sung.none { it.first < swap && it.last > p.triggerMs })
+      } finally {
+        AutomixPlanner.specialEffects = false
+      }
+    }
+  }
+
+  @Test
+  fun theVoiceSurvivesTheAnalysisRow() {
+    val v = echo.music.iad1tya.playback.audio.SongStructure.Voices(63_500, listOf(70_000L..95_000L, 123_580L..148_330L))
+    val sections = listOf(echo.music.iad1tya.playback.audio.SongStructure.Section(0, 12_800, echo.music.iad1tya.playback.audio.SongStructure.Kind.INTRO, 20),
+      echo.music.iad1tya.playback.audio.SongStructure.Section(12_800, 153_000, echo.music.iad1tya.playback.audio.SongStructure.Kind.BODY, 60))
+    val parts = listOf(echo.music.iad1tya.playback.audio.SongStructure.Part(0, 70_000, 1), echo.music.iad1tya.playback.audio.SongStructure.Part(70_000, 153_000, 2))
+    val row = echo.music.iad1tya.playback.audio.SongStructure.withVoices(echo.music.iad1tya.playback.audio.SongStructure.encode(sections, parts, 12_800), v)
+    assertEquals(v, echo.music.iad1tya.playback.audio.SongStructure.decodeVoices(row))
+    assertEquals(sections, echo.music.iad1tya.playback.audio.SongStructure.decode(row))
+    assertEquals(parts, echo.music.iad1tya.playback.audio.SongStructure.decodeParts(row))
+    assertEquals(12_800L, echo.music.iad1tya.playback.audio.SongStructure.decodeDrumsIn(row))
+    assertEquals(v, echo.music.iad1tya.playback.audio.SongStructure.decodeVoices(echo.music.iad1tya.playback.audio.SongStructure.withVoices(null, v)))
+    assertEquals(null, echo.music.iad1tya.playback.audio.SongStructure.decode(echo.music.iad1tya.playback.audio.SongStructure.withVoices(null, v)))
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {
