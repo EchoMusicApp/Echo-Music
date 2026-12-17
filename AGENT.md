@@ -246,6 +246,15 @@ widget/         Home-screen widget
 - Shimmer loading placeholders (`ui/component/shimmer/`, `libs.shimmer`) are
   the standard loading-state pattern — use them for new async-loading UI
   instead of spinners.
+- Song share card (`ui/component/SongShareCardDialog.kt`): "Share as card" in
+  the player, library and YouTube song menus (the library menu hides it for
+  local files). One
+  `SongCardRenderer` draws the 9:16 card on a `Canvas` at a 1080-wide design
+  size scaled to any width, so the live preview and both exports match exactly.
+  `SongCardExporter` saves a 1080-wide PNG or a 540x960 looping GIF (72 frames,
+  80 ms) made by the built-in `utils/GifEncoder` (shared palette, light ordered
+  dithering, changed-area frames; covered by `GifEncoderTest`), writes it to
+  the cache and shares it through the FileProvider with the song link.
 - Settings sub-pages with a live preview (Appearance › Player style uses
   `PlayerLivePreviewCard`, Liquid Glass uses `GlassLivePreviewCard`): the
   preview is pinned above the list only while the list keeps at least 240dp
