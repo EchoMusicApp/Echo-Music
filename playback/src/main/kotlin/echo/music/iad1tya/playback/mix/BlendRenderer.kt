@@ -1119,6 +1119,16 @@ object BlendRenderer {
    * [from, to) is brought under [LIMIT_CEILING] by its gain instead: lowered over 5 ms before each
    * peak, released over 150 ms (into the frames after the blend too), the waveform untouched.
    */
+  private fun amplified(v: Float, gain: Float): Float = if (gain > 1f) {
+    val x = v * gain
+    val a = abs(x)
+    if (a <= 0.85f) x else {
+      val over = (a - 0.85f) / (1f - 0.85f)
+      val bent = 0.85f + (1f - 0.85f) * kotlin.math.tanh(over)
+      if (x < 0f) -bent else bent
+    }
+  } else v * gain
+
   internal fun limit(pcm: FloatArray, from: Int, to: Int, rate: Int) {
     val frames = pcm.size / 2
     val end = minOf(to, frames)
@@ -1487,13 +1497,19 @@ object BlendRenderer {
       stripB.processAdd(bIn, 0, pcm, k * 2, n)
       k += n
     }
-    // At the levels heard, and only then limited: limited first, a next song to be raised was
-    // pressed down at each of its peaks although the output turned it down again.
-    if (src.outLevel != 1f) for (i in pcm.indices) pcm[i] *= src.outLevel
-    // A song raised by its normalization may pass full scale alone: all of it then.
-    limit(pcm, if (src.outLevel > 1f) 0 else kT, limitTo, rate)
     // The next song unmixed from a little before the blend's end: the player is matched against it.
     val tailFrom = maxOf(src.incStartFrame, kT + lFrames - 2L * rate - incOffset)
+    // At the levels heard, and only then limited: limited first, a next song to be raised was
+    // pressed down at each of its peaks although the output turned it down again.
+    if (src.outLevel != 1f) {
+      // Only the outgoing song's frames take the new level; the tail already has its own.
+      val leadFrames = minOf(pcm.size / 2, tailFrom.toInt())
+      for (i in 0 until leadFrames * 2) {
+        pcm[i] = amplified(pcm[i], src.outLevel)
+      }
+    }
+    // A song raised by its normalization may pass full scale alone: all of it then.
+    limit(pcm, if (src.outLevel > 1f) 0 else kT, limitTo, rate)
     val tailOff = (tailFrom - src.incStartFrame).toInt()
     val incTail = if (tailOff < src.incFrames) src.inc.copyOfRange(tailOff * 2, src.inc.size) else FloatArray(0)
     // Both songs as summed, unfiltered, over the blend: the blend check.
