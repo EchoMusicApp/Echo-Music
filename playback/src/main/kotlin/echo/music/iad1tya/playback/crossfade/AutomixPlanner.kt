@@ -1291,7 +1291,7 @@ object AutomixPlanner {
           // song after it was a cut, heard as abrupt ("Spie -> Te cacho", 2 s). It fades for longer,
           // low and dulled, under the next song's first words.
           val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
-          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade)
+          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
           for (a in mostAfter downTo 2) {
             val after = a * step
             val beats = (before + after) / p
@@ -1316,7 +1316,7 @@ object AutomixPlanner {
     val under = minOf(target, intro) / 2 - step
     val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar) ?: return null
     val len = spot.before + spot.after
-    return Plan(
+    val handOver = Plan(
       style = if (locked) Style.BEAT_MATCH else Style.SMOOTH,
       triggerMs = (spot.swap - spot.before).roundToLong(),
       incomingStartMs = (cue - spot.before * speed).roundToLong().coerceAtLeast(0L),
@@ -1332,6 +1332,65 @@ object AutomixPlanner {
       reason = "underwater %.0f s before the next song's %s (%.1f s), %.0f s after, ".format(java.util.Locale.US, spot.before / 1000, if (inSings) "first line" else "drop", cue / 1000, spot.after / 1000) +
         (if (locked) "beat-matched" else "at its own tempo") +
         (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: ""),
+    )
+    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) ?: handOver
+  }
+
+  /**
+   * The hand-overs of sung songs (rap above all) were all the same underwater fade. With the special
+   * effects on, some end on a stunt instead, as a DJ leaves a rap record: the outgoing song plays an
+   * echo out, a backspin, a rewind, a tape stop... over its last beats up to the switch, and the next
+   * song lands there on its cue (its first line, or its drop), coming up under the stunt. The stunts
+   * that need no common beat only: these songs are mostly not beat-matched. Always when the next
+   * song sings at once (the fade had no room before the switch, it was the abrupt one), otherwise
+   * one pair in three, drawn per pair. Null keeps the underwater hand-over.
+   */
+  private fun rapStunt(
+    plan: Plan,
+    out: Track,
+    incoming: Track,
+    swap: Double,
+    cue: Double,
+    speed: Float,
+    p: Double,
+    limit: Double,
+    earliest: Double,
+    noRoomBefore: Boolean,
+  ): Plan? {
+    if (!specialEffects || !out.hasBeat) return null
+    if (!noRoomBefore && Math.floorMod(pairSeed(out, incoming, 0x5717), 3L) != 0L) return null
+    fun energy(t: Track, ms: Double) = t.sections?.firstOrNull { ms >= it.startMs && ms < it.endMs }?.energy
+    val outE = energy(out, swap - 4 * p)
+    val inE = energy(incoming, cue + 4 * incoming.periodMs)
+    val delta = if (outE != null && inE != null) (inE - outE) / 100f else 0f
+    val pool = RAP_STUNTS.filter { (style, _) ->
+      when (style.use) {
+        StyleUse.Lift -> delta >= 0f
+        StyleUse.Fall -> delta <= 0f
+        else -> true
+      }
+    }
+    var pick = Math.floorMod(pairSeed(out, incoming, 0x5718), pool.sumOf { it.second }.toLong()).toInt()
+    val style = pool.first { (_, weight) -> (pick < weight).also { pick -= weight } }.first
+    // The stunt's beats before the switch, the next song heard under them from its own start on.
+    val beats = style.lengths.filter { it * p * speed <= cue + 1 && swap - it * p >= earliest }.maxOrNull() ?: return null
+    val before = beats * p
+    // After it: its fade and what it leaves ringing, in whole bars of the render's count.
+    var after = maxOf(4, 2 + style.tailBeats) * p
+    while (abs(((before + after) / p) / 4 - Math.round((before + after) / p / 4)) > 1e-3) after += p
+    if (swap + after > limit) return null
+    val overlap = before + after
+    return plan.copy(
+      triggerMs = (swap - before).roundToLong(),
+      incomingStartMs = (cue - before * speed).roundToLong().coerceAtLeast(0L),
+      overlapMs = overlap.roundToLong(),
+      bassSwapAt = (before / overlap).toFloat(),
+      beatFraction = (p / overlap).toFloat(),
+      crossmix = style,
+      crossmixBeats = beats,
+      midSwap = false,
+      lineEndsAt = 0f,
+      reason = "${plan.reason}; stunt ${style.label} over its last $beats beats",
     )
   }
 
@@ -1640,6 +1699,17 @@ object AutomixPlanner {
     val d = Math.floorMod(ra - rb, 12)
     return d == 0 || d == 5 || d == 7
   }
+
+  /** The stunts a sung song's hand-over may end on (see [rapStunt]): none needs a common beat. */
+  private val RAP_STUNTS: List<Pair<CrossmixStyle, Int>> = listOf(
+    CrossmixStyle.EchoOut to 3,
+    CrossmixStyle.Backspin to 2,
+    CrossmixStyle.RewindWash to 2,
+    CrossmixStyle.TapeStop to 2,
+    CrossmixStyle.VocalHandoff to 2,
+    CrossmixStyle.DubThrow to 1,
+    CrossmixStyle.PowerDown to 1,
+  )
 
   /** A stunt's next song lands no deeper than this into it (Yuma's latest landing). */
   private const val STUNT_LATEST_LANDING_MS = 60_000L

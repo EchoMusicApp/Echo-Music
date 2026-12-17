@@ -100,7 +100,7 @@ class UnderwaterMixTest {
    */
   @Test
   fun aNextSongThatSingsAtOnceStillGetsAFadeOfSeconds() {
-    val outro = 250L + 66 * 2_667
+    val outro = 250L + 68 * 2_667
     val parts = listOf(0L to 150_000L, 150_000L to outro, outro to 200_000L).map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 80) }
     for (next in listOf(song(92f, 1_000, 190_000), song(120f, 1_000, 190_000))) {
       val p = plan(song(90f, 10_000, 199_000).copy(parts = parts), next)
@@ -120,6 +120,36 @@ class UnderwaterMixTest {
       if (switch >= line - 210) continue
       assertTrue("line $line, parts at 120 s and $edge: switch at $switch, ${p.reason}", listOf(120_000L, edge).any { kotlin.math.abs(switch - it) <= 900 })
     }
+  }
+
+  /** "Why no stunts on rap?": with the special effects on, some sung hand-overs end on one, landing on the switch. */
+  @Test
+  fun someSungHandOversEndOnAStuntThatLandsOnTheSwitch() {
+    try {
+      AutomixPlanner.specialEffects = true
+      var stunts = 0
+      var plain = 0
+      for (d in 0 until 24) {
+        val next = song(88f + d, 12_000 + d * 400L, 190_000, 200_000 + d * 1_000L)
+        val p = plan(song(90f, 10_000, 182_000, 200_000 + d * 700L), next)
+        val style = p.crossmix
+        if (style == null) { plain++; continue }
+        stunts++
+        assertTrue(p.reason, style.entersAtEnd && !style.needsBeatMatch)
+        // The stunt's beats end where the next song is on its cue.
+        val stuntEnd = p.triggerMs + p.bassSwapAt * p.overlapMs
+        assertEquals(p.reason, p.crossmixBeats * 1f, p.bassSwapAt / p.beatFraction, 0.01f)
+        assertTrue(p.reason, stuntEnd >= 182_000 - 200)
+        assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d * 400)
+        val beats = 1f / p.beatFraction
+        assertEquals(p.reason, Math.round(beats / 4) * 4f, beats, 1e-3f)
+      }
+      assertTrue("$stunts stunts, $plain plain", stunts in 4..20 && plain > 0)
+    } finally {
+      AutomixPlanner.specialEffects = false
+    }
+    // Off: never.
+    for (d in 0 until 24) assertEquals(null, plan(song(90f, 10_000, 182_000, 200_000 + d * 700L), song(88f + d, 12_000, 190_000)).crossmix)
   }
 
   /** A switch on a change of part, not on a round bar inside the verse. */
