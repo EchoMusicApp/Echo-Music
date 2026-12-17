@@ -276,22 +276,29 @@ object BlendRenderer {
     if (src.outFrames < rate * 2 || src.incFrames < rate * 2) return null
     val kT = (ms(plan.triggerMs, rate) - src.outStartFrame).toInt()
     if (kT < 0 || kT >= src.outFrames) return null
-    val outMono = mono(src.out, rate)
-    val incMono = mono(src.inc, rate)
     val outStartMs = src.outStartFrame * 1000.0 / rate
     val incStartMs = src.incStartFrame * 1000.0 / rate
     val loops = plan.outLoop != null || plan.inLoop != null
     val wantsSync = !loops && (plan.style == AutomixPlanner.Style.BEAT_MATCH || plan.style == AutomixPlanner.Style.ECHO_OUT)
     if (plan.style == AutomixPlanner.Style.CUT && !loops) return asPlanned(src, plan, kT, "a cut on the beat: no common beat needed")
+    // A manual style to be played as planned needs neither the beat tracker nor the mono copies
+    // (the resampled whole clips were allocated and decoded for nothing).
+    if (!wantsSync && !loops && plan.ownCurves) return asPlanned(src, plan, kT, "the style's own curves, as planned")
 
     var outFit: Fit? = null
     var incFit: Fit? = null
     var outBeats = DoubleArray(0)
     var incBeats = DoubleArray(0)
+    var outMono: FloatArray? = null
+    var incMono: FloatArray? = null
     if (tracker != null) {
+      val om = mono(src.out, rate)
+      val im = mono(src.inc, rate)
+      outMono = om
+      incMono = im
       val incSpan = plan.overlapMs * maxOf(1f, plan.incomingSpeed) * (1 + MAX_STRETCH)
-      outBeats = beats(tracker, outMono, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0)
-      incBeats = beats(tracker, incMono, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0)
+      outBeats = beats(tracker, om, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0)
+      incBeats = beats(tracker, im, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0)
       // The tempo itself comes from the grids (folded onsets); here only roughly, so beats a little
       // uneven (a fill, a beat the network doubled) still give it by their median spacing.
       // The analysis' tempo, for when the beats are too uneven for a line: their median gap alone
@@ -311,7 +318,7 @@ object BlendRenderer {
       if (outFit == null || incFit == null) {
         return unsynced(src, plan, kT, outSongEndMs, "no clear beat on the decoded audio (${if (outFit == null) "outgoing" else "next"} song)")
       }
-      val synced = sync(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp)
+      val synced = sync(src, plan, kT, tracker, outMono!!, incMono!!, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp)
       return synced.first ?: unsynced(src, plan, kT, outSongEndMs, synced.second)
     }
     if (loops || (plan.style == AutomixPlanner.Style.SMOOTH && bothBeat && !plan.ownCurves)) {
@@ -544,6 +551,11 @@ object BlendRenderer {
     var how = ""
     var accepted = false
     var renderedR = r
+    // The beat tracker on the rendered outgoing timeline: when a retry only moves the next song
+    // (delta) the outgoing audio is the same, so its beats are reused instead of running the
+    // neural tracker again on the whole clip (seconds on the phone for every try).
+    var checkTl: FloatArray? = null
+    var checkRendered = DoubleArray(0)
     // The best try that passed, kept for when a refinement after it only made things worse.
     var best: Triple<Double, Double, Pair<DoubleArray, String>>? = null
     var bestP95 = Double.MAX_VALUE
@@ -559,8 +571,12 @@ object BlendRenderer {
       // Checked on the render itself: the beat tracker on the outgoing song as stretched and laid
       // out, against the next song's beats where they now fall, averaged four beats at a time (one
       // beat of it is ~10 ms off; four, ~5).
+      if (checkTl !== tl22) {
+        checkTl = tl22
+        checkRendered = renderedBeats(tracker, tl22, kTMs, lMs)
+      }
       val check =
-        trackerCheck(tracker, tl22, kTMs, lMs, gIn.period, inGrid.map { incIndex(it, delta) * 1000.0 / rate })
+        trackerCheck(checkRendered, kTMs, lMs, gIn.period, inGrid.map { incIndex(it, delta) * 1000.0 / rate })
           ?: return null to "too few beats in the render to check"
       residuals = check.second.map { it.second }.toDoubleArray()
       how = check.first
@@ -592,6 +608,12 @@ object BlendRenderer {
       if (attempt == TRIES - 1) break
       if ((best != null || closest != null) && timeUp()) {
         log("blend render: the transition is close, no more tries")
+        break
+      }
+      if (timeUp()) {
+        // No try close enough to keep, and none can finish before the transition is due: give
+        // up now so the fallback still has time instead of timing the whole render out.
+        log("blend render: out of time before the transition is close")
         break
       }
       // The next song late by [mean] ms: earlier by as much. Later and later through the blend (a
@@ -646,19 +668,21 @@ object BlendRenderer {
     return mix(src, plan, tl, kT, lFrames, incOffset, curves, echoFrames, synced = true, stretch = r, residuals = residuals, beatMs = pIn, report = report + rideNote, rawEnd = kT - rampOut, outStart = src.outStartFrame + rampShift) to report + rideNote
   }
 
+  /** The beat tracker's beats on the rendered outgoing timeline, around the blend (output ms). */
+  private fun renderedBeats(tracker: BeatTracker?, tl22: FloatArray, kTMs: Double, lMs: Double): DoubleArray =
+    beats(tracker, tl22, 0.0, maxOf(0.0, kTMs - 2_000), kTMs + lMs + 1_000)
+
   /**
    * The next song's beats (output ms) against the beat tracker's on the rendered outgoing song: how
    * much later each lands, averaged per 4 beats. With (segment middle from the trigger, ms late).
    */
   private fun trackerCheck(
-    tracker: BeatTracker?,
-    tl22: FloatArray,
+    rendered: DoubleArray,
     kTMs: Double,
     lMs: Double,
     beatMs: Double,
     incOut: List<Double>,
   ): Pair<String, List<Pair<Double, Double>>>? {
-    val rendered = beats(tracker, tl22, 0.0, maxOf(0.0, kTMs - 2_000), kTMs + lMs + 1_000)
     val pairs =
       incOut
         .filter { it >= kTMs && it <= kTMs + lMs }

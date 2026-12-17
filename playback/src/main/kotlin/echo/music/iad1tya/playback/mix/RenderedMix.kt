@@ -41,6 +41,15 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
   private var incDelta: Long? = null
   private var weakIn = false
 
+  // Reused audio-thread buffers: the live render playback must not allocate per block.
+  private var outBuf = FloatArray(0)
+  private val settleBuf = FloatArray(MATCH_FRAMES * channels)
+  private val matchMono = FloatArray(MATCH_FRAMES)
+
+  /** Valid frames of the buffer returned by [processIncomingReuse] / [fillReuse]. */
+  var lastFrames = 0
+    private set
+
   val position: Int
     get() = pos
 
@@ -58,9 +67,25 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     get() = if (joined && state != MixEngine.State.DONE) blend.incomingFrameAt(pos) else null
 
   fun processOutgoing(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
-    if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) return fill(frames)
-    if (state == MixEngine.State.DONE) return block
-    if (joined) return take(frames, block)
+    val out = FloatArray(frames * channels)
+    processOutgoingInto(block, frames, songFrame, out)
+    return out
+  }
+
+  /** As [processOutgoing], writing exactly [frames] frames into [dest] (no allocation). */
+  fun processOutgoingInto(block: FloatArray, frames: Int, songFrame: Long, dest: FloatArray) {
+    if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) {
+      fillInto(frames, dest)
+      return
+    }
+    if (state == MixEngine.State.DONE) {
+      System.arraycopy(block, 0, dest, 0, frames * channels)
+      return
+    }
+    if (joined) {
+      takeInto(frames, block, dest, 0)
+      return
+    }
     addRing(block, frames, songFrame)
     val labelled = songFrame - blend.outStartFrame
     if (outDelta == null && ringFrames >= MATCH_FRAMES && labelled - MATCH_FRAMES - RANGE >= 0) {
@@ -78,35 +103,46 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     val d = outDelta
     if (d == null) {
       // Not matched yet: the player's song as it is, unless the blend is about to start.
-      if (labelled + frames + JOIN_GUARD < blend.rawFrames) return block
+      if (labelled + frames + JOIN_GUARD < blend.rawFrames) {
+        System.arraycopy(block, 0, dest, 0, frames * channels)
+        return
+      }
       outDelta = -blend.outStartFrame
       weakOut = true
       note = "the render was joined unmatched (the player's audio came too late to match)"
     }
     val i0 = songFrame + outDelta!!
-    if (i0 < 0) return block
-    if (i0 + frames > blend.frames) return block
+    if (i0 < 0 || i0 + frames > blend.frames) {
+      System.arraycopy(block, 0, dest, 0, frames * channels)
+      return
+    }
     // The join: the player's frames into the render's (the same samples when matched).
     val fade = if (weakOut) minOf(frames, WEAK_FADE) else minOf(frames, FADE)
     pos = i0.toInt()
-    val ours = take(frames, block)
+    takeInto(frames, block, dest, 0)
     for (i in 0 until fade) {
       val w = (i + 1).toFloat() / (fade + 1)
       for (c in 0 until channels) {
         val k = i * channels + c
-        ours[k] = block[k] * (1 - w) + ours[k] * w
+        dest[k] = block[k] * (1 - w) + dest[k] * w
       }
     }
     joined = true
-    return ours
   }
 
-  /** [frames] frames of the render from [pos]; past its end, [fallback] (the player's own). */
-  private fun take(frames: Int, fallback: FloatArray?): FloatArray {
-    val out = FloatArray(frames * channels)
+  /** [frames] frames of the render from [pos] into [dest] at [destOff]; past its end, [fallback]. */
+  private fun takeInto(frames: Int, fallback: FloatArray?, dest: FloatArray, destOff: Int) {
     val n = (blend.frames - pos).coerceIn(0, frames)
-    if (n > 0) System.arraycopy(blend.pcm, pos * channels, out, 0, n * channels)
-    if (n < frames && fallback != null) System.arraycopy(fallback, n * channels, out, n * channels, (frames - n) * channels)
+    if (n > 0) System.arraycopy(blend.pcm, pos * channels, dest, destOff, n * channels)
+    val rest = frames - n
+    if (rest > 0) {
+      val o = destOff + n * channels
+      if (fallback != null) {
+        System.arraycopy(fallback, n * channels, dest, o, rest * channels)
+      } else {
+        java.util.Arrays.fill(dest, o, o + rest * channels, 0f)
+      }
+    }
     pos += n
     if (state == MixEngine.State.WAITING && pos >= blend.triggerIndex) {
       state = MixEngine.State.BLENDING
@@ -116,7 +152,6 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
       state = MixEngine.State.READY
       note += "; blend over, the next song alone"
     }
-    return out
   }
 
   fun switchToNext() {
@@ -131,8 +166,20 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     note += "; the player moves to the next song"
   }
 
-  fun fill(frames: Int): FloatArray =
-    if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) take(frames, null) else FloatArray(frames * channels)
+  fun fill(frames: Int): FloatArray {
+    val out = FloatArray(frames * channels)
+    fillInto(frames, out)
+    return out
+  }
+
+  /** As [fill], writing exactly [frames] frames into [dest] (no allocation). */
+  fun fillInto(frames: Int, dest: FloatArray) {
+    if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) {
+      takeInto(frames, null, dest, 0)
+    } else {
+      java.util.Arrays.fill(dest, 0, frames * channels, 0f)
+    }
+  }
 
   /**
    * The player's audio of the next song, its first frame at [songFrame]. Nothing is given back until
@@ -142,13 +189,35 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
    */
   fun processIncoming(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
     if (state != MixEngine.State.SWITCHING) return block
+    val out = processIncomingReuse(block, frames, songFrame, starving)
+    return out.copyOf(lastFrames * channels)
+  }
+
+  /**
+   * As [processIncoming], returning a reused buffer whose valid frames are in [lastFrames] (use it
+   * before the next call). Off the switch, returns [block] itself.
+   */
+  fun processIncomingReuse(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
+    if (state != MixEngine.State.SWITCHING) {
+      lastFrames = frames
+      return block
+    }
     addQueue(block, frames, songFrame)
-    fun wait() = if (starving) fill(frames) else FloatArray(0)
+    fun wait(): FloatArray {
+      if (!starving) {
+        lastFrames = 0
+        return outBuf
+      }
+      if (outBuf.size < frames * channels) outBuf = FloatArray(frames * channels)
+      fillInto(frames, outBuf)
+      lastFrames = frames
+      return outBuf
+    }
     if (incDelta == null) {
       if (queueFrames < SETTLE_FRAMES + MATCH_FRAMES) return wait()
       val guess = queueStart + SETTLE_FRAMES - blend.incTailStartFrame
-      val settled = queue.copyOfRange(SETTLE_FRAMES * channels, (SETTLE_FRAMES + MATCH_FRAMES) * channels)
-      val m = match(settled, MATCH_FRAMES, guess, blend.incTail, blend.incTail.size / channels)
+      System.arraycopy(queue, SETTLE_FRAMES * channels, settleBuf, 0, MATCH_FRAMES * channels)
+      val m = match(settleBuf, MATCH_FRAMES, guess, blend.incTail, blend.incTail.size / channels)
       if (m != null && m.second >= MIN_SCORE) {
         incDelta = m.first - guess
         note += "; the player's next song matched at %+d frames (score %.3f)".format(m.first - guess, m.second)
@@ -163,21 +232,26 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     var joinAt = maxOf(b0 + SETTLE_FRAMES, pos.toLong(), blend.blendEndIndex.toLong())
     if (joinAt + WEAK_FADE > blend.frames) joinAt = maxOf(b0, pos.toLong(), minOf(joinAt, blend.frames.toLong() - WEAK_FADE))
     if (b0 + queueFrames < joinAt + (if (weakIn) WEAK_FADE else JOIN_FADE)) return wait()
-    val result = ArrayList<FloatArray>()
     note += "; joined %+d ms after the render's place".format((joinAt - pos) * 1000 / blend.rate)
-    if (joinAt > pos) result += take((joinAt - pos).toInt(), null)
+    val before = if (joinAt > pos) (joinAt - pos).toInt() else 0
     dropQueue((joinAt - b0).toInt())
     if (pos >= blend.frames) weakIn = true
-    val fade = minOf(queueFrames, if (weakIn) WEAK_FADE else JOIN_FADE)
-    val ours = take(fade, null)
-    val joinedOut = FloatArray(queueFrames * channels)
-    for (i in 0 until queueFrames) {
+    val qFrames = queueFrames
+    val fade = minOf(qFrames, if (weakIn) WEAK_FADE else JOIN_FADE)
+    val total = before + qFrames
+    if (outBuf.size < total * channels) outBuf = FloatArray(total * channels)
+    val out = outBuf
+    if (before > 0) takeInto(before, null, out, 0)
+    if (fade > 0) takeInto(fade, null, out, before * channels)
+    // The fade: the render's last frames into the player's; then the player's own audio.
+    for (i in 0 until qFrames) {
       for (c in 0 until channels) {
         val k = i * channels + c
-        joinedOut[k] =
+        val o = before * channels + k
+        out[o] =
           if (i < fade) {
             val w = (i + 1).toFloat() / (fade + 1)
-            ours[k] * (1 - w) + queue[k] * w
+            out[o] * (1 - w) + queue[k] * w
           } else {
             queue[k]
           }
@@ -186,15 +260,8 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     queueFrames = 0
     state = MixEngine.State.DONE
     note += "; joined the player"
-    result += joinedOut
-    val total = result.sumOf { it.size }
-    val all = FloatArray(total)
-    var o = 0
-    for (r in result) {
-      System.arraycopy(r, 0, all, o, r.size)
-      o += r.size
-    }
-    return all
+    lastFrames = total
+    return out
   }
 
   private fun addRing(x: FloatArray, n: Int, songFrame: Long) {
@@ -242,7 +309,12 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
   private fun match(x: FloatArray, xFrames: Int, guess: Long, ref: FloatArray, refFrames: Int): Pair<Long, Double>? {
     val n = minOf(MATCH_FRAMES, xFrames)
     if (n < MATCH_FRAMES / 2) return null
-    val a = FloatArray(n) { i -> var v = 0f; for (c in 0 until channels) v += x[i * channels + c]; v }
+    val a = matchMono
+    for (i in 0 until n) {
+      var v = 0f
+      for (c in 0 until channels) v += x[i * channels + c]
+      a[i] = v
+    }
     fun score(at: Long, stride: Int): Double {
       if (at < 0 || at + n > refFrames) return Double.NEGATIVE_INFINITY
       var dot = 0.0

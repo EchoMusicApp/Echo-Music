@@ -73,13 +73,29 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
   /** Continuous timeline of what is written to the real output. */
   private var outputUs = 0L
 
+  // Audio-thread scratch buffers: the decode, resample and mix of every buffer must not allocate
+  // (a mix session runs them for the whole queue, and GC pauses on the audio thread are heard).
+  private var stereoBuf = FloatArray(0)
+  private var resampleBuf = FloatArray(0)
+  /** Rotating direct buffers for the output; a buffer still pending is never reused. */
+  private val outBufs = arrayOfNulls<ByteBuffer>(3)
+  private var outBufNext = 0
+
   /**
    * Output timeline -> player timeline, one entry per write: (output us, player us, next song us,
    * epoch). The next song's time is known for what the engine plays of it in sample-exact mode;
    * after a handover (a new epoch) the not yet heard output is reported in the next song's time,
    * so the player's clock moves to the next song at once and never runs on the old one's.
+   *
+   * A primitive ring (no per-write LongArray): the audio thread adds one entry per buffer.
    */
-  private val segments = ArrayDeque<LongArray>()
+  private val segmentsLock = Any()
+  private var segOut = LongArray(16)
+  private var segPlayer = LongArray(16)
+  private var segNext = LongArray(16)
+  private var segEpoch = LongArray(16)
+  private var segHead = 0
+  private var segCount = 0
   private var epoch = 0L
   /** Stream offset of the song playing since the last handover (the next one's). */
   private var nextOffsetUs = 0L
@@ -116,13 +132,13 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
   /** Told when the output enters or leaves the mix format (whose volume is set here). */
   var onMixFormat: (() -> Unit)? = null
 
-  private fun applySongGain(x: FloatArray) {
+  private fun applySongGain(x: FloatArray, frames: Int) {
     val target = songGain
     val step = 1f / (MIX_RATE * if (quickGainFrames > 0) QUICK_GAIN_S else SLOW_GAIN_S)
     // Also with nothing to change: the window is the start of the song, not its first new gain.
-    quickGainFrames = (quickGainFrames - x.size / 2).coerceAtLeast(0)
+    quickGainFrames = (quickGainFrames - frames).coerceAtLeast(0)
     if (gainNow == 1f && target == 1f) return
-    for (f in 0 until x.size / 2) {
+    for (f in 0 until frames) {
       gainNow += (target - gainNow).coerceIn(-step, step)
       x[f * 2] = amplified(x[f * 2], gainNow)
       x[f * 2 + 1] = amplified(x[f * 2 + 1], gainNow)
@@ -223,13 +239,16 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       val buffered = if (played == AudioSink.CURRENT_POSITION_NOT_SET) 0L else outputUs - played
       if (buffered < FILL_AHEAD_US) {
         var nextUs: Long? = null
+        var heldFrames = 0
         val chunk =
           synchronized(engine) {
             nextUs = engine.incomingPositionFrame?.let { it * 1_000_000L / MIX_RATE }
-            engine.processHeld(MIX_RATE / 100)
+            val c = engine.processHeldReuse(MIX_RATE / 100)
+            heldFrames = engine.lastOutFrames
+            c
           }
-        if (chunk.isNotEmpty()) {
-          writeOut(chunk, null, nextUs)
+        if (heldFrames > 0) {
+          writeOut(chunk, heldFrames, null, nextUs)
           pendingOut?.let { if (super.handleBuffer(it, pendingPtsUs, 1)) pendingOut = null }
         }
       }
@@ -257,9 +276,11 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     lastInputEndUs = songUs + frames * 1_000_000L / inRate
     val r = resampler!!
     val firstOutFrame = r.produced
-    val resampled = r.process(stereo, 0, frames)
-    val n = resampled.size / 2
+    val needResampled = (if (r.inRate == r.outRate) frames else r.maxOutputFrames(frames)) * 2
+    if (resampleBuf.size < needResampled) resampleBuf = FloatArray(needResampled)
+    val n = r.processInto(stereo, 0, frames, resampleBuf)
     if (n == 0) return true
+    val resampled = resampleBuf
     val firstSongUs = resamplerBaseUs + firstOutFrame * 1_000_000L / MIX_RATE
     // Counted in frames from the resampler's start, so consecutive buffers are exactly contiguous.
     val songFrame = resamplerBaseUs * MIX_RATE / 1_000_000L + firstOutFrame
@@ -270,24 +291,34 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     // Whether two songs may sound together in this buffer (the blend and what follows it): only
     // then can the sum pass full scale and need the limiter. A single song passes as it is.
     var limiting = false
+    var mixedFrames = n
     val mixed =
       synchronized(engine) {
         engine.incomingPositionFrame?.let { nextSongUs = it * 1_000_000L / MIX_RATE }
         val state = engine.state
         val nextSong = engine.isActive && streamId != outgoingStream
-        if (nextSong) for (i in resampled.indices) resampled[i] = amplified(resampled[i], nextGain)
-        else applySongGain(resampled)
+        if (nextSong) for (i in 0 until n * 2) resampled[i] = amplified(resampled[i], nextGain)
+        else applySongGain(resampled, n)
         when {
-          !engine.isActive -> resampled
+          !engine.isActive -> {
+            mixedFrames = n
+            resampled
+          }
           // The outgoing song: before the switch it is mixed; the few buffers it still gives after
           // the switch stand for frames of the engine's own decode of it.
-          streamId == outgoingStream -> engine.processOutgoing(resampled, n, songFrame)
+          streamId == outgoingStream -> {
+            val out = engine.processOutgoingReuse(resampled, n, songFrame)
+            mixedFrames = engine.lastOutFrames
+            out
+          }
           state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING -> {
             if (handoverAskedAt != 0L) noteHandoverArrival()
             if (inHandover) endFiller("the player's audio arrived")
             // Ours then the player's, from the next song's sample [nextSongUs] on, continuously.
             if (state == MixEngine.State.SWITCHING) playerUs = nextSongUs?.let { it + streamOffsetUs }
-            val out = engine.processIncoming(resampled, n, songFrame, starving = handler == null || bufferedUs() < FILL_AHEAD_US / 2)
+            val out =
+              engine.processIncomingReuse(resampled, n, songFrame, starving = handler == null || bufferedUs() < FILL_AHEAD_US / 2)
+            mixedFrames = engine.lastOutFrames
             if (engine.state == MixEngine.State.DONE) {
               onEvent?.invoke("handover: ${engine.note}")
               // From this buffer on the output is the player's own audio.
@@ -305,13 +336,14 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
             onEvent?.invoke("mix dropped: another stream (${streamId} vs ${outgoingStream}) before the handover, state $state (${engine.note})")
             engine.reset()
             takeNextGain()
+            mixedFrames = n
             resampled
           }
         }
       }
     limiting = synchronized(engine) { engine.state in MIXED_STATES && !engine.limitedAhead }
-    if (mixed.isEmpty()) return true
-    writeOut(mixed, playerUs, nextSongUs, limiting)
+    if (mixedFrames <= 0) return true
+    writeOut(mixed, mixedFrames, playerUs, nextSongUs, limiting)
     pendingOut?.let {
       if (!super.handleBuffer(it, pendingPtsUs, 1)) return true
       pendingOut = null
@@ -361,7 +393,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     pendingOut = null
     resampler = null
     lastInputEndUs = Long.MIN_VALUE
-    synchronized(segments) { segments.clear() }
+    synchronized(segmentsLock) { segHead = 0; segCount = 0 }
     quickGainFrames = QUICK_GAIN_FRAMES
     super.flush()
   }
@@ -440,10 +472,16 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     if (!isMixFormat) return null
     val out = super.getCurrentPositionUs(false)
     if (out == AudioSink.CURRENT_POSITION_NOT_SET) return null
-    synchronized(segments) {
-      val seg = segments.lastOrNull { it[0] <= out } ?: return null
-      if (seg[2] == UNKNOWN) return null
-      return seg[2] + (out - seg[0])
+    synchronized(segmentsLock) {
+      val cap = segOut.size
+      for (i in segCount - 1 downTo 0) {
+        val idx = (segHead + i) % cap
+        if (segOut[idx] <= out) {
+          if (segNext[idx] == UNKNOWN) return null
+          return segNext[idx] + (out - segOut[idx])
+        }
+      }
+      return null
     }
   }
 
@@ -451,19 +489,24 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     if (!isMixFormat) return super.getCurrentPositionUs(sourceEnded)
     val out = super.getCurrentPositionUs(sourceEnded)
     if (out == AudioSink.CURRENT_POSITION_NOT_SET) return out
-    val seg =
-      synchronized(segments) {
-        while (segments.size > 1 && segments[1][0] <= out) segments.removeFirst()
-        segments.firstOrNull()
-      } ?: return AudioSink.CURRENT_POSITION_NOT_SET
-    if (seg[0] > out) return AudioSink.CURRENT_POSITION_NOT_SET
-    val since = out - seg[0]
-    return when {
-      // Written in this epoch with the player's own time.
-      seg[3] == epoch && seg[1] != UNKNOWN -> seg[1] + since
-      // The next song's audio: in its time, once it is the one playing.
-      seg[2] != UNKNOWN && (seg[3] < epoch || seg[1] == UNKNOWN) -> nextOffsetUs + seg[2] + since
-      else -> AudioSink.CURRENT_POSITION_NOT_SET
+    synchronized(segmentsLock) {
+      val cap = segOut.size
+      while (segCount > 1 && segOut[(segHead + 1) % cap] <= out) {
+        segHead = (segHead + 1) % cap
+        segCount--
+      }
+      if (segCount == 0) return AudioSink.CURRENT_POSITION_NOT_SET
+      val idx = segHead
+      if (segOut[idx] > out) return AudioSink.CURRENT_POSITION_NOT_SET
+      val since = out - segOut[idx]
+      return when {
+        // Written in this epoch with the player's own time.
+        segEpoch[idx] == epoch && segPlayer[idx] != UNKNOWN -> segPlayer[idx] + since
+        // The next song's audio: in its time, once it is the one playing.
+        segNext[idx] != UNKNOWN && (segEpoch[idx] < epoch || segPlayer[idx] == UNKNOWN) ->
+          nextOffsetUs + segNext[idx] + since
+        else -> AudioSink.CURRENT_POSITION_NOT_SET
+      }
     }
   }
 
@@ -497,32 +540,92 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     pendingOut = null
     resampler = null
     lastInputEndUs = Long.MIN_VALUE
-    synchronized(segments) { segments.clear() }
+    synchronized(segmentsLock) { segHead = 0; segCount = 0 }
     inRate = 0
     inChannels = 0
     inEncoding = C.ENCODING_INVALID
   }
 
   /**
-   * Queues [x] (48 kHz stereo float) for the output; [playerUs] is its first frame's player time,
-   * [nextSongUs] its time in the next song when it is the next song's audio.
+   * Queues the first [frames] frames of [x] (48 kHz stereo float) for the output; [playerUs] is its
+   * first frame's player time, [nextSongUs] its time in the next song when it is the next song's
+   * audio.
    */
-  /**
-   * Queues [x] (48 kHz stereo float) for the output; [playerUs] is its first frame's player time,
-   * [nextSongUs] its time in the next song when it is the next song's audio.
-   */
-  private fun writeOut(x: FloatArray, playerUs: Long?, nextSongUs: Long? = null, limit: Boolean = true) {
-    val frames = x.size / 2
-    val buf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
+  private fun writeOut(x: FloatArray, frames: Int, playerUs: Long?, nextSongUs: Long? = null, limit: Boolean = true) {
+    if (frames <= 0) return
+    val bytes = frames * 4
+    var buf: ByteBuffer? = null
+    for (k in outBufs.indices) {
+      val i = (outBufNext + k) % outBufs.size
+      val c = outBufs[i]
+      if (c != null && c !== pendingOut) {
+        if (c.capacity() < bytes) {
+          val nb = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+          outBufs[i] = nb
+          buf = nb
+        } else {
+          buf = c
+        }
+        outBufNext = (i + 1) % outBufs.size
+        break
+      }
+    }
+    if (buf == null) {
+      for (i in outBufs.indices) {
+        if (outBufs[i] == null) {
+          val nb = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+          outBufs[i] = nb
+          outBufNext = (i + 1) % outBufs.size
+          buf = nb
+          break
+        }
+      }
+    }
+    val b = buf ?: ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+    b.clear()
     // The limiter only where two songs are summed: on one mastered song alone its knee (0.85) would
     // bend every loud peak of the whole listening, a saturation heard all session long.
-    if (limit) for (v in x) buf.putShort((bend(v).coerceIn(-1f, 1f) * 32767f).toInt().toShort())
-    else for (v in x) buf.putShort((v.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
-    buf.flip()
-    synchronized(segments) { segments.addLast(longArrayOf(outputUs, playerUs ?: UNKNOWN, nextSongUs ?: UNKNOWN, epoch)) }
-    pendingOut = buf
+    val n = frames * 2
+    if (limit) {
+      for (i in 0 until n) b.putShort((bend(x[i]).coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+    } else {
+      for (i in 0 until n) b.putShort((x[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+    }
+    b.flip()
+    synchronized(segmentsLock) {
+      if (segCount == segOut.size) growSegments()
+      val tail = (segHead + segCount) % segOut.size
+      segOut[tail] = outputUs
+      segPlayer[tail] = playerUs ?: UNKNOWN
+      segNext[tail] = nextSongUs ?: UNKNOWN
+      segEpoch[tail] = epoch
+      segCount++
+    }
+    pendingOut = b
     pendingPtsUs = outputUs
     outputUs += frames * 1_000_000L / MIX_RATE
+  }
+
+  /** Grows the segment ring, keeping the entries in order from [segHead]. */
+  private fun growSegments() {
+    val oldSize = segOut.size
+    val newSize = oldSize * 2
+    val no = LongArray(newSize)
+    val np = LongArray(newSize)
+    val nn = LongArray(newSize)
+    val ne = LongArray(newSize)
+    for (i in 0 until segCount) {
+      val src = (segHead + i) % oldSize
+      no[i] = segOut[src]
+      np[i] = segPlayer[src]
+      nn[i] = segNext[src]
+      ne[i] = segEpoch[src]
+    }
+    segOut = no
+    segPlayer = np
+    segNext = nn
+    segEpoch = ne
+    segHead = 0
   }
 
   /**
@@ -576,13 +679,16 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       val buffered = if (played == AudioSink.CURRENT_POSITION_NOT_SET) 0L else outputUs - played
       if (pendingOut == null && buffered < FILL_AHEAD_US) {
         var nextUs: Long? = null
+        var fillFrames = 0
         val chunk =
           synchronized(engine) {
             nextUs = engine.incomingPositionFrame?.let { it * 1_000_000L / MIX_RATE }
-            engine.fill(MIX_RATE / 100)
+            val c = engine.fillReuse(MIX_RATE / 100)
+            fillFrames = engine.lastOutFrames
+            c
           }
-        writeOut(chunk, null, nextUs)
-        if (super.handleBuffer(pendingOut!!, pendingPtsUs, 1)) pendingOut = null
+        if (fillFrames > 0) writeOut(chunk, fillFrames, null, nextUs)
+        pendingOut?.let { if (super.handleBuffer(it, pendingPtsUs, 1)) pendingOut = null }
       }
     } catch (e: Exception) {
       Timber.tag("Automix").w(e, "handover filler failed")
@@ -598,8 +704,11 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     }
 
   private fun toStereoFloat(buffer: ByteBuffer, frames: Int): FloatArray {
-    val b = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-    val out = FloatArray(frames * 2)
+    val need = frames * 2
+    if (stereoBuf.size < need) stereoBuf = FloatArray(need)
+    val out = stereoBuf
+    // Order is a view setting on this buffer (no copy): the whole buffer is consumed here.
+    val b = buffer.order(ByteOrder.LITTLE_ENDIAN)
     for (f in 0 until frames) {
       for (c in 0 until inChannels) {
         val v =

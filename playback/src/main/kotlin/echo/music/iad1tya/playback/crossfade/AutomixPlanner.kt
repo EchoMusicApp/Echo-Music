@@ -491,8 +491,8 @@ object AutomixPlanner {
     /** The listener's length preset (see [Length]). */
     length: Length = Length.MEDIUM,
   ): Plan? {
-    blendLength = length
-    val placed = place(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs, force, stems) ?: return null
+    val ctx = Ctx(stems, length)
+    val placed = place(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs, force, ctx) ?: return null
     // A seek into the last seconds is followed by a re-plan from the new position: a plain filtered
     // fade squeezed in right where the listener landed has nothing to put the two songs in time (it
     // starts at an arbitrary point of the phrase) and is heard as out of tempo — a plain crossfade
@@ -514,11 +514,10 @@ object AutomixPlanner {
     beatSync: Boolean,
     tailRoomMs: Long,
     force: Style?,
-    stems: Boolean,
+    ctx: Ctx,
   ): Plan? {
     val earliest = positionMs + 1_000
-    withStems = stems
-    if (force != null) return forced(out, incoming, earliest, fadeMs, beatSync, tailRoomMs, force)
+    if (force != null) return forced(out, incoming, earliest, fadeMs, beatSync, tailRoomMs, force, ctx)
     // Three families, in a fixed order (ClubCraft, YumaPlayer):
     // - B, two songs with a beat at close tempos: the club blend, synced, the basses swapped (the
     //   long blend from the outro mark where the sections are not known);
@@ -530,13 +529,19 @@ object AutomixPlanner {
       val ratio = if (beats) unstretched(foldRatio(out.bpm / incoming.bpm)) else 1f
       val close = beatSync && beats && abs(ratio - 1f) <= MAX_TEMPO_CHANGE
       val clubPair = out.dance && incoming.dance
-      if (out.sung && !clubPair) underwater(out, incoming, earliest, beatSync)?.let { return it }
-      if (close && out.sections != null) clubBlend(out, incoming, ratio, earliest)?.let { return it.copy(reason = "${it.reason}: no voices over each other") }
-      if (out.sung || incoming.sung) underwater(out, incoming, earliest, beatSync)?.let { return it }
+      val sung = out.sung || incoming.sung
+      if (sung && !clubPair) underwater(out, incoming, earliest, beatSync, ctx)?.let { return it }
+      // The club blend needs both songs' sections: it places the next song before its first drop
+      // and keeps the outgoing song's drops intact. Without them the beat match below places it
+      // from the outro and intro marks instead.
+      if (close && out.sections != null && incoming.sections != null) {
+        clubBlend(out, incoming, ratio, earliest, ctx)?.let { return it.copy(reason = "${it.reason}: no voices over each other") }
+      }
+      if (sung) underwater(out, incoming, earliest, beatSync, ctx)?.let { return it }
       // No sections known (or no club line left, after a seek near the end): the blend placed from
       // the outro mark, shrunk in whole bars to what is left.
-      if (close) beatMatch(out, incoming, ratio, earliest, tailRoomMs)?.let { return it.copy(sung = out.sung || incoming.sung) }
-      if (beats) fadeOut(out, incoming, earliest, tailRoomMs)?.let { return it }
+      if (close) beatMatch(out, incoming, ratio, earliest, tailRoomMs, ctx)?.let { return it.copy(sung = out.sung || incoming.sung) }
+      if (beats) fadeOut(out, incoming, earliest, tailRoomMs, ctx)?.let { return it }
     }
     // No beat, or no next song: the plain fade over the user's crossfade length.
     return smooth(out, incoming, earliest, fadeMs, beatSync, tailRoomMs)
@@ -579,10 +584,12 @@ object AutomixPlanner {
     // A cut, a roll or an echo leaves on a bar: never through a sung line. The song's last line may
     // run past where its last section ends (a verse to the end), and cutting it in half is heard as
     // a line chopped off — the cut goes after it, on the bar.
-    out.lastVocalMs?.toDouble()?.let { line ->
-      if (at < line + out.periodMs) at = snapUp(line, out.tailBars, bar)
-    }
+    val lastLine = out.lastVocalMs?.toDouble()
+    if (lastLine != null && at < lastLine + out.periodMs) at = snapUp(lastLine, out.tailBars, bar)
     if (at > end) at = snapDown(end, out.tailBars, bar * 2)
+    // Rounding back to fit before the end must not drop the exit into the last line again: no
+    // room after the line means this kind of exit does not fit, and the caller takes a hand-over.
+    if (lastLine != null && at < lastLine + out.periodMs) return null
     if (at < earliest || at < out.durationMs * 0.6) return null
     return at
   }
@@ -748,13 +755,15 @@ object AutomixPlanner {
     )
   }
 
-  /** Set by [plan] for the call (the planner is single-threaded per call; see [plan]'s stems). */
   /** The windows the voices are read in: the first 20 s and the last 30 s of a song. */
   private const val HEAD_WINDOW_MS = 20_000L
   private const val TAIL_WINDOW_MS = 30_000L
 
-  @Volatile private var withStems = false
-  @Volatile private var blendLength = Length.MEDIUM
+  /**
+   * The options of one [plan] call. Kept local to the call so that a planning thread (the
+   * optimizer, MusicService) cannot change the stems or the length preset under a live plan.
+   */
+  private class Ctx(val stems: Boolean = false, val length: Length = Length.MEDIUM)
 
   /**
    * A stretch this small is left out: the drift over a blend is a few ms, while the stretcher's
@@ -823,6 +832,9 @@ object AutomixPlanner {
     return score
   }
 
+  /** The choice of [chooseBestNext]: the candidate to move up (null keeps the order) and its scoring. */
+  data class BestNext(val index: Int?, val tiers: List<Int>, val scores: List<Float>)
+
   /**
    * Among the next few songs ([candidates], the first being the one that would play next), the one
    * to move up so it plays next: when it mixes better than that one. A compatible key over a closer
@@ -831,13 +843,28 @@ object AutomixPlanner {
    */
   fun pickBestNext(out: Track, candidates: List<Track?>): Int? {
     if (candidates.size < 2) return null
+    return chooseBestNext(out, candidates).index
+  }
+
+  /**
+   * As [pickBestNext], returning the tiers and scores too. [precomputedTiers] avoids planning every
+   * candidate a second time when the caller already asked [mixTier] for each of them.
+   */
+  fun chooseBestNext(
+    out: Track,
+    candidates: List<Track?>,
+    precomputedTiers: List<Int>? = null,
+  ): BestNext {
+    if (candidates.isEmpty()) return BestNext(null, emptyList(), emptyList())
     // What the engine can actually do comes first (a beat-matched transition the planner places
     // and the renderer can lock), then how well it fits (tempo, key, energy).
-    val tiers = candidates.map { mixTier(out, it) }
+    val tiers =
+      precomputedTiers?.takeIf { it.size == candidates.size }
+        ?: candidates.map { mixTier(out, it) }
     val scores = candidates.map { mixScore(out, it) }
-    val best = candidates.indices.maxWithOrNull(compareBy<Int>({ tiers[it] }, { scores[it] })) ?: return null
-    if (best == 0) return null
-    return if (tiers[best] > tiers[0] || scores[best] >= scores[0] + CLEARLY_BETTER) best else null
+    val best = candidates.indices.maxWithOrNull(compareBy<Int>({ tiers[it] }, { scores[it] })) ?: return BestNext(null, tiers, scores)
+    val pick = if (best != 0 && (tiers[best] > tiers[0] || scores[best] >= scores[0] + CLEARLY_BETTER)) best else null
+    return BestNext(pick, tiers, scores)
   }
 
   /** Tempos apart the renderer still beat-matches (its stretch limit, BlendRenderer.MAX_STRETCH). */
@@ -864,6 +891,7 @@ object AutomixPlanner {
     speed: Float,
     earliest: Long,
     tailRoomMs: Long = 0L,
+    ctx: Ctx = Ctx(),
   ): Plan? {
     val outPeriod = out.periodMs
     val outBar = outPeriod * 4
@@ -1002,7 +1030,7 @@ object AutomixPlanner {
         ?.coerceAtMost(MAX_MIX_IN_MS.toDouble()) ?: inFirstBar
     // Its first voice only once it has taken over (after the swap), at best after the blend
     // (with stems its vocals wait for their line anyway).
-    incoming.firstVocalMs?.toDouble()?.takeIf { !withStems }?.let { firstLine ->
+    incoming.firstVocalMs?.toDouble()?.takeIf { !ctx.stems }?.let { firstLine ->
       if (firstLine < incomingStart + swapBeatGuess * inPeriod) {
         incomingStart = snapDown(firstLine - beats * inPeriod, incoming.headBars, inBar).coerceAtLeast(inFirstBar)
       }
@@ -1019,7 +1047,7 @@ object AutomixPlanner {
       beatFraction = 1f / beats,
       filters = true,
       reason = "beat match ${beats} beats, the next song in on beat $cueBeat",
-      tailFill = tailFill(speed),
+      tailFill = tailFill(speed, ctx.stems),
       tailFillMs = TAIL_FILL_MS,
     )
   }
@@ -1087,12 +1115,12 @@ object AutomixPlanner {
   }
 
   /** One style asked for by name (the PC bench, to hear each one): null if it cannot be placed. */
-  private fun forced(out: Track, incoming: Track?, earliest: Long, fadeMs: Long, beatSync: Boolean, tailRoomMs: Long, force: Style): Plan? {
+  private fun forced(out: Track, incoming: Track?, earliest: Long, fadeMs: Long, beatSync: Boolean, tailRoomMs: Long, force: Style, ctx: Ctx = Ctx()): Plan? {
     if (incoming == null || !out.hasBeat || !incoming.hasBeat) return if (force == Style.SMOOTH) smooth(out, incoming, earliest, fadeMs, beatSync, tailRoomMs) else null
     val ratio = unstretched(foldRatio(out.bpm / incoming.bpm))
     val speed = if (abs(ratio - 1f) <= MAX_TEMPO_CHANGE) ratio else 1f
     return when (force) {
-      Style.BEAT_MATCH -> if (speed == 1f && ratio != 1f) null else clubBlend(out, incoming, ratio, earliest) ?: beatMatch(out, incoming, ratio, earliest, tailRoomMs)
+      Style.BEAT_MATCH -> if (speed == 1f && ratio != 1f) null else clubBlend(out, incoming, ratio, earliest, ctx) ?: beatMatch(out, incoming, ratio, earliest, tailRoomMs, ctx)
       Style.ECHO_OUT -> echoOut(out, incoming, speed, earliest, tailRoomMs) ?: echoOut(out, incoming, 1f, earliest, tailRoomMs)
       Style.CUT -> cut(out, incoming, earliest)
       Style.LOOP_ROLL -> if (speed == 1f && ratio != 1f) null else loopRoll(out, incoming, ratio, earliest, tailRoomMs) ?: loopedBlend(out, incoming, ratio, earliest, tailRoomMs)
@@ -1116,7 +1144,7 @@ object AutomixPlanner {
    * a drop: on the bench 3 of 16 blends started within 32 beats of a drop and one ran over the
    * song's own next drop ("it changes right after a drop"); with this rule none do.
    */
-  private fun clubBlend(out: Track, incoming: Track, speed: Float, earliest: Long): Plan? {
+  private fun clubBlend(out: Track, incoming: Track, speed: Float, earliest: Long, ctx: Ctx = Ctx()): Plan? {
     val p = out.periodMs
     val limitMs = minOf(out.audibleEndMs - HANDOVER_ROOM_MS - easeNeeded(speed), out.durationMs - CLUB_END_ROOM_MS)
     val first = (out.trustedFirstSoundMs ?: 0L).toDouble()
@@ -1142,9 +1170,9 @@ object AutomixPlanner {
     val roomIn = maxOf((firstPeak - inStart) / incoming.periodMs, 16.0)
     // The listener's length, one pair in three a step shorter (Medium and Long): not every
     // blend the same length ("different lengths").
-    val shorter = clubSweep < 0 && blendLength != Length.SHORT && Math.floorMod(pairSeed(out, incoming, 0x1E9), 3L) == 0L
+    val shorter = clubSweep < 0 && ctx.length != Length.SHORT && Math.floorMod(pairSeed(out, incoming, 0x1E9), 3L) == 0L
     val lengths =
-      when (blendLength) {
+      when (ctx.length) {
         Length.SHORT -> listOf(16.0, 8.0)
         Length.MEDIUM -> listOf(32.0, 16.0, 8.0)
         Length.LONG -> listOf(64.0, 32.0, 16.0, 8.0)
@@ -1184,14 +1212,14 @@ object AutomixPlanner {
     // Two voices over each other only if both sing in the blend: a voice on one side over the other's
     // instrumental is just a song with a vocal.
     val outSings = outLine?.let { it > trigger + p } == true
-    val inSings = !withStems && incoming.firstVocalMs?.let { it < inStart + beats * incoming.periodMs } == true
+    val inSings = !ctx.stems && incoming.firstVocalMs?.let { it < inStart + beats * incoming.periodMs } == true
     if (outSings && inSings) return null
     if (outLine?.let { it > swapOut + p } == true) return null
     // The next song singing in the blend: the mids swap with the basses, one voice at a time even
     // where the outgoing one's is missed ("Axwell -> Runaway": the next song's intro line, 5 s in,
     // over the outgoing song at full level, "an ugly overlap of voices"). Shortening the
     // blend instead left 8 beats there, 4 s.
-    val inLine = incoming.firstVocalMs?.takeIf { !withStems && it < BeatAnalyzer.VOICE_HEAD_MS - 1_000 }
+    val inLine = incoming.firstVocalMs?.takeIf { !ctx.stems && it < BeatAnalyzer.VOICE_HEAD_MS - 1_000 }
     val midSwap = inLine != null && inLine < inStart + beats * incoming.periodMs
     return Plan(
       style = Style.BEAT_MATCH,
@@ -1228,7 +1256,7 @@ object AutomixPlanner {
    * back after the blend: only the player's hand-over needs room. Asking for the easing's room left
    * no bar at all on a 64 bpm song, which then went to an echo cut. Null when nothing fits.
    */
-  private fun underwater(out: Track, incoming: Track, earliest: Long, beatSync: Boolean): Plan? {
+  private fun underwater(out: Track, incoming: Track, earliest: Long, beatSync: Boolean, ctx: Ctx = Ctx()): Plan? {
     val matched = beatSync && out.hasBeat && incoming.hasBeat
     val ratio = if (matched) unstretched(foldRatio(out.bpm / incoming.bpm)) else 1f
     val locked = matched && abs(ratio - 1f) <= MAX_TEMPO_CHANGE
@@ -1236,7 +1264,7 @@ object AutomixPlanner {
     val p = if (out.hasBeat) out.periodMs else 500.0
     val bar = barOf(p)
     val inBar = barOf(incoming.periodMs)
-    val target = when (blendLength) { Length.SHORT -> 10_000.0; Length.MEDIUM -> 18_000.0; Length.LONG -> 28_000.0 }
+    val target = when (ctx.length) { Length.SHORT -> 10_000.0; Length.MEDIUM -> 18_000.0; Length.LONG -> 28_000.0 }
 
     val inStart = (incoming.trustedFirstSoundMs ?: 0L).toDouble()
     val cue = underwaterCue(incoming, inStart, inBar, target * speed)
@@ -1373,7 +1401,7 @@ object AutomixPlanner {
    *   fight, so the outgoing song gives up its kick and bass in the bar before it, as the next one's
    *   middle opens.
    */
-  fun underwaterMix(plan: Plan, p: Float): Mix {
+  fun underwaterMix(plan: Plan, p: Float, out: Mix = Mix(0f, 0f)): Mix {
     fun ss(t: Float): Float = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
     fun between(from: Float, to: Float): Float = if (to <= from) (if (p >= to) 1f else 0f) else ss((p - from) / (to - from))
     val c = plan.bassSwapAt
@@ -1397,16 +1425,16 @@ object AutomixPlanner {
     val tail = if (c >= 1f) 0f else ((p - c) / (1f - c)).coerceIn(0f, 1f)
     val outGain = (underGain + (0.5f - underGain) * after) * cos(tail * PI / 2).toFloat()
     val inThin = if (apart) 0.62f else 0.55f - 0.2f * along(0.3f, 0.8f)
-    return Mix(
-      outGain = 1f + (outGain - 1f) * eased,
-      inGain = (if (silentFrom > 0.2f) 0.5f * along(0f, 0.25f) + 0.3f * under(0f, 0.3f) else 0.8f * along(0f, 0.25f)) + 0.2f * between(c - 2 * beat, c),
-      outBassCut = maxOf(swap, if (apart) between(c - 4 * beat, c - beat) * eased else 0f),
-      inBassCut = 1f - swap,
-      outLowPass = (0.55f * under(0.05f, 0.7f) + 0.2f * after + 0.15f * tail) * eased,
-      inHighPass = inThin * (1f - openBy),
-      outMidCut = 0.5f * after * eased,
-      inMidCut = 0.45f * (1f - maxOf(under(0.2f, 0.7f), between(c - 3 * beat, c - beat / 2))),
-    )
+    out.reset()
+    out.outGain = 1f + (outGain - 1f) * eased
+    out.inGain = (if (silentFrom > 0.2f) 0.5f * along(0f, 0.25f) + 0.3f * under(0f, 0.3f) else 0.8f * along(0f, 0.25f)) + 0.2f * between(c - 2 * beat, c)
+    out.outBassCut = maxOf(swap, if (apart) between(c - 4 * beat, c - beat) * eased else 0f)
+    out.inBassCut = 1f - swap
+    out.outLowPass = (0.55f * under(0.05f, 0.7f) + 0.2f * after + 0.15f * tail) * eased
+    out.inHighPass = inThin * (1f - openBy)
+    out.outMidCut = 0.5f * after * eased
+    out.inMidCut = 0.45f * (1f - maxOf(under(0.2f, 0.7f), between(c - 3 * beat, c - beat / 2)))
+    return out
   }
 
   /**
@@ -1415,8 +1443,8 @@ object AutomixPlanner {
    * 30 s of the music, starting as the last line ends when that fits, else as late as it can (the
    * player's hand-over room kept), on a bar; the next song from its first sound. Curves: [fadeMix].
    */
-  private fun fadeOut(out: Track, incoming: Track, earliest: Long, tailRoomMs: Long): Plan? {
-    val fadeLen = when (blendLength) { Length.SHORT -> 6_000.0; Length.MEDIUM -> FADE_MS; Length.LONG -> 12_000.0 }
+  private fun fadeOut(out: Track, incoming: Track, earliest: Long, tailRoomMs: Long, ctx: Ctx = Ctx()): Plan? {
+    val fadeLen = when (ctx.length) { Length.SHORT -> 6_000.0; Length.MEDIUM -> FADE_MS; Length.LONG -> 12_000.0 }
     val end = out.audibleEndMs
     val latest = end - roomAfter(1f, tailRoomMs) - fadeLen
     val first = maxOf(earliest.toDouble(), end - UNDERWATER_WINDOW_MS)
@@ -1448,11 +1476,14 @@ object AutomixPlanner {
    * -6 dB x sin^2: the two in phase peak at 1.21 instead of 1.41 (Yuma's test allows 1.25); the
    * limiter takes the rest.
    */
-  fun fadeMix(p: Float): Mix {
+  fun fadeMix(p: Float, out: Mix = Mix(0f, 0f)): Mix {
     val a = p.coerceIn(0f, 1f) * (PI / 2)
     val s = sin(a)
     val duck = Math.pow(10.0, -6.0 * s * s / 20.0)
-    return Mix(outGain = (cos(a) * duck).toFloat().coerceAtLeast(0f), inGain = s.toFloat())
+    out.reset()
+    out.outGain = (cos(a) * duck).toFloat().coerceAtLeast(0f)
+    out.inGain = s.toFloat()
+    return out
   }
 
   /**
@@ -1487,7 +1518,7 @@ object AutomixPlanner {
    * Before, a three-band EQ routine (highs, mids, a one-beat bass swap) with a high-pass on top on
    * half the pairs: heard as a quick switch "effects everywhere".
    */
-  private fun clubMix(plan: Plan, p: Float): Mix {
+  private fun clubMix(plan: Plan, p: Float, out: Mix): Mix {
     val swap = plan.bassSwapAt
     val beat = plan.beatFraction
     val half = plan.swapBeats * beat
@@ -1495,29 +1526,35 @@ object AutomixPlanner {
     // The mids over 8 beats around the swap and only half down: a 2-beat swap at 0.7 was heard as
     // "too abrupt and fast".
     val m = smoothstep(ramp(p, swap - 4 * beat, swap + 4 * beat))
-    val base = Mix(
-      outGain = kotlin.math.cos(PI / 2 * ramp(p, swap, 1f)).toFloat(),
-      inGain = sin(PI / 2 * ramp(p, 0f, swap)).toFloat(),
-      outBassCut = s,
-      inBassCut = 1f - s,
-      outMidCut = if (plan.midSwap) 0.5f * m else 0f,
-      inMidCut = if (plan.midSwap) 0.5f * (1f - m) else 0f,
-      // An echo out: the outgoing song's last two beats into the echo, ringing on under the next.
-      outEcho = if (plan.fx == Fx.ECHO && p >= 1f - 2 * beat) 0.6f else 0f,
-    )
-    if (plan.sweep == 0) return base
+    out.reset()
+    out.outGain = kotlin.math.cos(PI / 2 * ramp(p, swap, 1f)).toFloat()
+    out.inGain = sin(PI / 2 * ramp(p, 0f, swap)).toFloat()
+    out.outBassCut = s
+    out.inBassCut = 1f - s
+    out.outMidCut = if (plan.midSwap) 0.5f * m else 0f
+    out.inMidCut = if (plan.midSwap) 0.5f * (1f - m) else 0f
+    // An echo out: the outgoing song's last two beats into the echo, ringing on under the next.
+    out.outEcho = if (plan.fx == Fx.ECHO && p >= 1f - 2 * beat) 0.6f else 0f
+    if (plan.sweep == 0) return out
     // Beats into the blend; one cycle closes and reopens (sin^2), on the phrase.
     val b = p / beat
     fun breathe(period: Float, depth: Float) = (depth * sin(PI * b / period).let { it * it }).toFloat()
     val rise = 1f - smoothstep(ramp(p, 0f, swap))
-    return when (plan.sweep) {
-      1 -> base.copy(outLowPass = breathe(32f, 0.42f))
-      2 -> base.copy(outLowPass = breathe(32f, 0.42f), inHighPass = 0.45f * rise)
-      3 -> base.copy(outLowPass = breathe(16f, 0.30f))
-      4 -> base.copy(outLowPass = breathe(8f, 0.24f))
-      5 -> base.copy(outHighPass = breathe(32f, 0.40f))
-      else -> base.copy(inHighPass = 0.45f * rise, outHighPass = 0.7f * smoothstep(ramp(p, swap, 1f)))
+    when (plan.sweep) {
+      1 -> out.outLowPass = breathe(32f, 0.42f)
+      2 -> {
+        out.outLowPass = breathe(32f, 0.42f)
+        out.inHighPass = 0.45f * rise
+      }
+      3 -> out.outLowPass = breathe(16f, 0.30f)
+      4 -> out.outLowPass = breathe(8f, 0.24f)
+      5 -> out.outHighPass = breathe(32f, 0.40f)
+      else -> {
+        out.inHighPass = 0.45f * rise
+        out.outHighPass = 0.7f * smoothstep(ramp(p, swap, 1f))
+      }
     }
+    return out
   }
 
   /**
@@ -1796,81 +1833,161 @@ object AutomixPlanner {
     anchor + floor((value - anchor) / period + 0.5) * period
 
   /** Volumes and filters of both songs at a point of the blend. */
-  data class Mix(
-    val outGain: Float,
-    val inGain: Float,
+  class Mix(
+    var outGain: Float,
+    var inGain: Float,
     /** Bass cut on the outgoing song, 0..1. */
-    val outBassCut: Float = 0f,
+    var outBassCut: Float = 0f,
     /** Bass cut on the incoming song, 0..1. */
-    val inBassCut: Float = 0f,
+    var inBassCut: Float = 0f,
     /** High-pass sweep on the outgoing song, 0 (open) .. 1 (thin, ~900 Hz). */
-    val outHighPass: Float = 0f,
+    var outHighPass: Float = 0f,
     /** Low-pass sweep on the outgoing song, 0 (open) .. 1 (dull, ~700 Hz): its hi-hats and
      *  sibilance leave instead of piling onto the incoming song's. */
-    val outLowPass: Float = 0f,
+    var outLowPass: Float = 0f,
     /** High-pass on the incoming song, 0 (open) .. 1 (thin). */
-    val inHighPass: Float = 0f,
+    var inHighPass: Float = 0f,
     /** Echo send on the outgoing song (its repeats ring on after it): 0..1. */
-    val outEcho: Float = 0f,
+    var outEcho: Float = 0f,
     /** Mid and high band cuts of each song's EQ, 0..1 (the bass cut is the low band's). */
-    val outMidCut: Float = 0f,
-    val outHighCut: Float = 0f,
-    val inMidCut: Float = 0f,
-    val inHighCut: Float = 0f,
+    var outMidCut: Float = 0f,
+    var outHighCut: Float = 0f,
+    var inMidCut: Float = 0f,
+    var inHighCut: Float = 0f,
     /** The outgoing song's playback rate, pitch and all (a tape stop): 1 plays, 0 has stopped. */
-    val outTapeRate: Float = 1f,
-  )
+    var outTapeRate: Float = 1f,
+  ) {
+    /** Back to the defaults, to be filled again in place (no allocation on the audio thread). */
+    fun reset() {
+      outGain = 0f
+      inGain = 0f
+      outBassCut = 0f
+      inBassCut = 0f
+      outHighPass = 0f
+      outLowPass = 0f
+      inHighPass = 0f
+      outEcho = 0f
+      outMidCut = 0f
+      outHighCut = 0f
+      inMidCut = 0f
+      inHighCut = 0f
+      outTapeRate = 1f
+    }
+
+    fun copy(
+      outGain: Float = this.outGain,
+      inGain: Float = this.inGain,
+      outBassCut: Float = this.outBassCut,
+      inBassCut: Float = this.inBassCut,
+      outHighPass: Float = this.outHighPass,
+      outLowPass: Float = this.outLowPass,
+      inHighPass: Float = this.inHighPass,
+      outEcho: Float = this.outEcho,
+      outMidCut: Float = this.outMidCut,
+      outHighCut: Float = this.outHighCut,
+      inMidCut: Float = this.inMidCut,
+      inHighCut: Float = this.inHighCut,
+      outTapeRate: Float = this.outTapeRate,
+    ): Mix =
+      Mix(outGain, inGain, outBassCut, inBassCut, outHighPass, outLowPass, inHighPass, outEcho, outMidCut, outHighCut, inMidCut, inHighCut, outTapeRate)
+
+    override fun equals(other: Any?): Boolean =
+      other is Mix &&
+        outGain == other.outGain &&
+        inGain == other.inGain &&
+        outBassCut == other.outBassCut &&
+        inBassCut == other.inBassCut &&
+        outHighPass == other.outHighPass &&
+        outLowPass == other.outLowPass &&
+        inHighPass == other.inHighPass &&
+        outEcho == other.outEcho &&
+        outMidCut == other.outMidCut &&
+        outHighCut == other.outHighCut &&
+        inMidCut == other.inMidCut &&
+        inHighCut == other.inHighCut &&
+        outTapeRate == other.outTapeRate
+
+    override fun hashCode(): Int {
+      var h = outGain.hashCode()
+      h = 31 * h + inGain.hashCode()
+      h = 31 * h + outBassCut.hashCode()
+      h = 31 * h + inBassCut.hashCode()
+      h = 31 * h + outHighPass.hashCode()
+      h = 31 * h + outLowPass.hashCode()
+      h = 31 * h + inHighPass.hashCode()
+      h = 31 * h + outEcho.hashCode()
+      h = 31 * h + outMidCut.hashCode()
+      h = 31 * h + outHighCut.hashCode()
+      h = 31 * h + inMidCut.hashCode()
+      h = 31 * h + inHighCut.hashCode()
+      h = 31 * h + outTapeRate.hashCode()
+      return h
+    }
+
+    override fun toString(): String =
+      "Mix(outGain=$outGain, inGain=$inGain, outBassCut=$outBassCut, inBassCut=$inBassCut, " +
+        "outHighPass=$outHighPass, outLowPass=$outLowPass, inHighPass=$inHighPass, outEcho=$outEcho, " +
+        "outMidCut=$outMidCut, outHighCut=$outHighCut, inMidCut=$inMidCut, inHighCut=$inHighCut, " +
+        "outTapeRate=$outTapeRate)"
+  }
+
+  /**
+   * The plan [mixAt] curves are read from: the two flavours that delegate to a style are resolved
+   * once here, so the audio thread can evaluate the curves without copying the plan per block.
+   */
+  fun curvePlan(plan: Plan): Plan =
+    when (plan.flavour) {
+      // The echo is the style itself, not an effect added to it.
+      Flavour.ECHO_FADE -> plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE, fx = Fx.ECHO)
+      Flavour.CHILL_DROP -> plan.copy(style = Style.SMOOTH, filters = true, flavour = Flavour.NONE)
+      else -> plan
+    }
 
   /** A manual Smart Crossmix style's curves, its cue at [Plan.bassSwapAt]. */
-  private fun flavourMix(plan: Plan, p: Float): Mix {
+  private fun flavourMix(plan: Plan, p: Float, out: Mix): Mix {
     val c = plan.bassSwapAt
     val beat = plan.beatFraction
     val bar = 4 * beat
-    return when (plan.flavour) {
-      Flavour.NONE -> mixAt(plan, p)
-      Flavour.BASS_SWAP -> dropOnCue(plan, p)
-      // The echo is the style itself, not an effect added to it.
-      Flavour.ECHO_FADE -> mixAt(plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE, fx = Fx.ECHO), p)
-      Flavour.CHILL_DROP -> mixAt(plan.copy(style = Style.SMOOTH, filters = true, flavour = Flavour.NONE), p)
+    out.reset()
+    when (plan.flavour) {
+      Flavour.NONE -> return mixAt(plan, p, out)
+      Flavour.BASS_SWAP -> return dropOnCue(plan, p, out)
+      Flavour.ECHO_FADE -> return mixAt(curvePlan(plan), p, out)
+      Flavour.CHILL_DROP -> return mixAt(curvePlan(plan), p, out)
       Flavour.SMOOTH_BLEND -> {
-        val g = EqualPowerCurve.calculateGains(p)
+        val clamped = if (p.isFinite()) p.coerceIn(0f, 1f) else 0f
+        val angle = clamped * (PI.toFloat() / 2f)
         val swap = smoothstep(ramp(p, c - bar / 2, c + bar / 2))
-        Mix(
-          outGain = g.outgoingGain.coerceAtLeast(0f),
-          inGain = g.incomingGain.coerceAtLeast(0f),
-          outBassCut = swap,
-          inBassCut = 1f - swap,
-          // Vocal-safe: one voice at a time, by the mids.
-          outMidCut = 0.6f * smoothstep(ramp(p, 0.3f, 0.8f)),
-          inMidCut = 0.6f * (1f - smoothstep(ramp(p, 0.2f, 0.7f))),
-        )
+        out.outGain = cos(angle).coerceAtLeast(0f)
+        out.inGain = sin(angle).coerceAtLeast(0f)
+        out.outBassCut = swap
+        out.inBassCut = 1f - swap
+        // Vocal-safe: one voice at a time, by the mids.
+        out.outMidCut = 0.6f * smoothstep(ramp(p, 0.3f, 0.8f))
+        out.inMidCut = 0.6f * (1f - smoothstep(ramp(p, 0.2f, 0.7f)))
       }
       Flavour.FILTER_SWEEP -> {
         val sweep = smoothstep(ramp(p, 0f, c))
         val land = smoothstep(ramp(p, c - beat, c))
-        Mix(
-          outGain = kotlin.math.cos(PI / 2 * ramp(p, c, minOf(1f, c + bar))).toFloat(),
-          inGain = 0.7f * smoothstep(ramp(p, 0f, c - beat)) + 0.3f * land,
-          outHighPass = 0.85f * sweep,
-          outBassCut = smoothstep(ramp(p, c - bar, c)),
-          inBassCut = 1f - land,
-          inHighPass = 0.6f * (1f - smoothstep(ramp(p, c - bar, c))),
-          inMidCut = 0.5f * (1f - land),
-        )
+        out.outGain = kotlin.math.cos(PI / 2 * ramp(p, c, minOf(1f, c + bar))).toFloat()
+        out.inGain = 0.7f * smoothstep(ramp(p, 0f, c - beat)) + 0.3f * land
+        out.outHighPass = 0.85f * sweep
+        out.outBassCut = smoothstep(ramp(p, c - bar, c))
+        out.inBassCut = 1f - land
+        out.inHighPass = 0.6f * (1f - smoothstep(ramp(p, c - bar, c)))
+        out.inMidCut = 0.5f * (1f - land)
       }
       Flavour.ENERGY_LIFT -> {
         val build = smoothstep(ramp(p, c - 2 * bar, c))
         val land = smoothstep(ramp(p, c - 0.05f * beat, c + 0.05f * beat))
-        Mix(
-          outGain = (1f + 0.12f * build) * (1f - smoothstep(ramp(p, c, minOf(1f, c + bar / 2)))),
-          inGain = 0.5f * smoothstep(ramp(p, 0f, c - 2 * bar)) + 0.5f * land,
-          outBassCut = smoothstep(ramp(p, c - 2 * bar, c - bar)),
-          outHighPass = 0.9f * build,
-          inBassCut = 1f - land,
-          inHighPass = 0.7f * (1f - 0.5f * build) * (1f - land),
-          inHighCut = 0.3f * (1f - build),
-          inMidCut = 0.6f * (1f - land),
-        )
+        out.outGain = (1f + 0.12f * build) * (1f - smoothstep(ramp(p, c, minOf(1f, c + bar / 2))))
+        out.inGain = 0.5f * smoothstep(ramp(p, 0f, c - 2 * bar)) + 0.5f * land
+        out.outBassCut = smoothstep(ramp(p, c - 2 * bar, c - bar))
+        out.outHighPass = 0.9f * build
+        out.inBassCut = 1f - land
+        out.inHighPass = 0.7f * (1f - 0.5f * build) * (1f - land)
+        out.inHighCut = 0.3f * (1f - build)
+        out.inMidCut = 0.6f * (1f - land)
       }
       Flavour.TAPE_STOP -> {
         // A bar before the one the outgoing song starts to slow (a turntable's platter stopping),
@@ -1878,14 +1995,13 @@ object AutomixPlanner {
         val stop = ramp(p, c - bar, c)
         val rate = (1f - stop).let { it * it }
         val land = smoothstep(ramp(p, c - 0.03f * beat, c + 0.05f * beat))
-        Mix(
-          outGain = if (p >= c) 0f else 1f - smoothstep(ramp(p, c - 0.25f * beat, c)),
-          inGain = land,
-          outTapeRate = if (p >= c) 0f else rate,
-          outBassCut = 0.3f * stop,
-        )
+        out.outGain = if (p >= c) 0f else 1f - smoothstep(ramp(p, c - 0.25f * beat, c))
+        out.inGain = land
+        out.outTapeRate = if (p >= c) 0f else rate
+        out.outBassCut = 0.3f * stop
       }
     }
+    return out
   }
 
   /** 3.6 kHz on the outgoing low-pass, 320 Hz on the incoming high-pass (their scales). */
@@ -1940,13 +2056,20 @@ object AutomixPlanner {
   /** Incoming high-pass before the bass swap: about 200 Hz, its kick and bass held back. */
   private const val IN_HIGH_PASS = 0.6f
 
-  fun mixAt(plan: Plan, progress: Float): Mix {
+  fun mixAt(plan: Plan, progress: Float): Mix = mixAt(plan, progress, Mix(0f, 0f))
+
+  /**
+   * Evaluates the curves into [out], reused: no allocation, so the audio thread can keep calling
+   * this at every sub-block. [plan] is best passed through [curvePlan] once per transition.
+   */
+  fun mixAt(plan: Plan, progress: Float, out: Mix): Mix {
     val p = progress.coerceIn(0f, 1f)
-    if (plan.underwater) return underwaterMix(plan, p)
-    if (plan.fade) return fadeMix(p)
-    if (plan.flavour != Flavour.NONE) return flavourMix(plan, p)
-    if (plan.club) return clubMix(plan, p)
-    if (plan.style == Style.BEAT_MATCH && plan.dropOnCue) return dropOnCue(plan, p)
+    if (plan.underwater) return underwaterMix(plan, p, out)
+    if (plan.fade) return fadeMix(p, out)
+    if (plan.flavour != Flavour.NONE) return flavourMix(plan, p, out)
+    if (plan.club) return clubMix(plan, p, out)
+    if (plan.style == Style.BEAT_MATCH && plan.dropOnCue) return dropOnCue(plan, p, out)
+    out.reset()
     if (plan.style == Style.ECHO_OUT) {
       // Bars 1-3: the next song rises thin under the outgoing phrase, which thins out. The last
       // beat before the one: the outgoing song into the echo, its dry sound gone with it. On the
@@ -1954,44 +2077,44 @@ object AutomixPlanner {
       val beat = plan.beatFraction
       val one = plan.bassSwapAt
       val echoFrom = one - beat
-      return Mix(
-        outGain = 1f - smoothstep(ramp(p, echoFrom + 0.8f * beat, one + 0.1f * beat)),
-        inGain = 0.6f * smoothstep(ramp(p, 0f, echoFrom)) + 0.4f * smoothstep(ramp(p, echoFrom, one + 0.05f * beat)),
-        // The echo only as a special effect (see [specialEffects]): otherwise it leaves dry on the one.
-        outEcho = if (plan.fx in SPECIAL_FX && p in echoFrom..one) 0.8f else 0f,
-        outBassCut = smoothstep(ramp(p, 0.3f, echoFrom)),
-        inBassCut = 1f - smoothstep(ramp(p, one - 0.02f * beat, one + 0.05f * beat)),
-        outHighPass = 0.45f * smoothstep(ramp(p, 0.2f, one)),
-        outLowPass = 0.5f * smoothstep(ramp(p, one, 1f)),
-        inHighPass = 0.6f * (1f - smoothstep(ramp(p, echoFrom, one + 0.05f * beat))),
-        inHighCut = 0.4f * (1f - smoothstep(ramp(p, 0f, one))),
-      )
+      out.outGain = 1f - smoothstep(ramp(p, echoFrom + 0.8f * beat, one + 0.1f * beat))
+      out.inGain = 0.6f * smoothstep(ramp(p, 0f, echoFrom)) + 0.4f * smoothstep(ramp(p, echoFrom, one + 0.05f * beat))
+      // The echo only as a special effect (see [specialEffects]): otherwise it leaves dry on the one.
+      out.outEcho = if (plan.fx in SPECIAL_FX && p in echoFrom..one) 0.8f else 0f
+      out.outBassCut = smoothstep(ramp(p, 0.3f, echoFrom))
+      out.inBassCut = 1f - smoothstep(ramp(p, one - 0.02f * beat, one + 0.05f * beat))
+      out.outHighPass = 0.45f * smoothstep(ramp(p, 0.2f, one))
+      out.outLowPass = 0.5f * smoothstep(ramp(p, one, 1f))
+      out.inHighPass = 0.6f * (1f - smoothstep(ramp(p, echoFrom, one + 0.05f * beat)))
+      out.inHighCut = 0.4f * (1f - smoothstep(ramp(p, 0f, one)))
+      return out
     }
     if (plan.style == Style.CUT) {
       // On the one: the outgoing song stops (a few ms, no click), the next one starts.
-      return Mix(
-        outGain = 1f - smoothstep(ramp(p, 0f, 0.06f)),
-        inGain = smoothstep(ramp(p, 0f, 0.02f)),
-      )
+      out.outGain = 1f - smoothstep(ramp(p, 0f, 0.06f))
+      out.inGain = smoothstep(ramp(p, 0f, 0.02f))
+      return out
     }
     if (plan.style == Style.LOOP_ROLL) {
       // Bar 1: the next song's build comes up thin under the outgoing phrase's last bar.
       // Bar 2 (the roll): the outgoing song thins out (bass gone, high-pass rising), the next one
       // rises, and lands whole, bass and all, on the one after the roll.
       val roll = ramp(p, 0.5f, 1f)
-      return Mix(
-        outGain = 1f - 0.45f * smoothstep(roll),
-        inGain = 0.55f * smoothstep(ramp(p, 0f, 0.5f)) + 0.45f * smoothstep(ramp(p, 0.5f, 1f)),
-        outBassCut = smoothstep(ramp(p, 0.5f, 0.7f)),
-        inBassCut = if (p < 0.995f) 1f else 0f,
-        outHighPass = 0.85f * smoothstep(roll),
-        inHighPass = if (p < 0.995f) 0.7f * (1f - 0.6f * smoothstep(roll)) else 0f,
-        inHighCut = 0.4f * (1f - smoothstep(ramp(p, 0.2f, 0.99f))),
-      )
+      out.outGain = 1f - 0.45f * smoothstep(roll)
+      out.inGain = 0.55f * smoothstep(ramp(p, 0f, 0.5f)) + 0.45f * smoothstep(ramp(p, 0.5f, 1f))
+      out.outBassCut = smoothstep(ramp(p, 0.5f, 0.7f))
+      out.inBassCut = if (p < 0.995f) 1f else 0f
+      out.outHighPass = 0.85f * smoothstep(roll)
+      out.inHighPass = if (p < 0.995f) 0.7f * (1f - 0.6f * smoothstep(roll)) else 0f
+      out.inHighCut = 0.4f * (1f - smoothstep(ramp(p, 0.2f, 0.99f)))
+      return out
     }
     if (plan.style == Style.SMOOTH) {
-      val g = EqualPowerCurve.calculateGains(p)
-      if (!plan.filters) return Mix(g.outgoingGain, g.incomingGain)
+      val clamped = if (p.isFinite()) p.coerceIn(0f, 1f) else 0f
+      val angle = clamped * (PI.toFloat() / 2f)
+      out.outGain = cos(angle)
+      out.inGain = sin(angle)
+      if (!plan.filters) return out
       // Two beats that do not line up must not be heard at full range together: the outgoing
       // song dulls first (its drums and highs go under a low-pass), the incoming one comes up
       // after it, thin, and fills out; one bassline at a time, swapped on a bar.
@@ -2001,18 +2124,17 @@ object AutomixPlanner {
       // at full level over each other is what made these fades unlistenable on a rap pair.
       val outVoice = smoothstep(ramp(p, 0.15f, 0.75f))
       val inVoice = 1f - smoothstep(ramp(p, 0.45f, 0.95f))
-      return Mix(
-        outGain = kotlin.math.cos(PI / 2 * ramp(p, 0.35f, 1f)).toFloat(),
-        inGain = sin(PI / 2 * ramp(p, 0.25f, 0.85f)).toFloat(),
-        outBassCut = swap,
-        inBassCut = 1f - swap,
-        outLowPass = 0.9f * smoothstep(ramp(p, 0f, 0.5f)),
-        inHighPass = 0.55f * (1f - smoothstep(ramp(p, 0.3f, 0.8f))),
-        outMidCut = 0.85f * outVoice,
-        inMidCut = 0.7f * inVoice,
-      )
+      out.outGain = kotlin.math.cos(PI / 2 * ramp(p, 0.35f, 1f)).toFloat()
+      out.inGain = sin(PI / 2 * ramp(p, 0.25f, 0.85f)).toFloat()
+      out.outBassCut = swap
+      out.inBassCut = 1f - swap
+      out.outLowPass = 0.9f * smoothstep(ramp(p, 0f, 0.5f))
+      out.inHighPass = 0.55f * (1f - smoothstep(ramp(p, 0.3f, 0.8f)))
+      out.outMidCut = 0.85f * outVoice
+      out.inMidCut = 0.7f * inVoice
+      return out
     }
-    return handOver(plan, p)
+    return handOver(plan, p, out)
   }
 
   /**
@@ -2026,7 +2148,7 @@ object AutomixPlanner {
    *   dulled (3.6 kHz low-pass) in the second half and open again by the end;
    * - one bassline at a time around the cue.
    */
-  private fun handOver(plan: Plan, p: Float): Mix {
+  private fun handOver(plan: Plan, p: Float, out: Mix): Mix {
     val total = 0.25f / plan.beatFraction // bars
     val k = total / 8f
     val bars = p * total
@@ -2057,22 +2179,22 @@ object AutomixPlanner {
     // rather than a level going down; after the cue what is left of it is air over the next song.
     val lift = 0.35f * smoothstep(ramp(bars, cue - 1.2f * k, cue - 0.15f * k))
     val leave = OUT_LEAVE * fi(cue + 0.1f * k, minOf(cue + 2.5f * k, total))
-    return Mix(
-      outGain = outGain,
-      inGain = inGain,
-      // The bass band as a share of each song's gain: one bassline at a time, none under the floor.
-      outBassCut = maxOf((1f - outBass / outGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f), dip),
-      inBassCut = maxOf((1f - inBass / inGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f), dip),
-      outMidCut = (1f - outMids / outGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f),
-      // The same band on the next song, the other way round: its mids (its voice) are held back
-      // until it has taken over. One mid band, one voice at a time — the EQ a DJ rides.
-      inMidCut = (1f - inMids / inGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f),
-      // Its drums are dulled a bar earlier than they used to be, then its highs close: what is left
-      // of it by the cue is air over the next song, not a second drum kit.
-      outLowPass = OUT_DARK * fi(3f * k, 6.5f * k) * fo(7f * k, total),
-      outHighPass = maxOf(lift, leave),
-      inHighPass = IN_BED_HIGH_PASS * (1f - fi(1.5f * k, cue + 0.25f * k)),
-    )
+    out.reset()
+    out.outGain = outGain
+    out.inGain = inGain
+    // The bass band as a share of each song's gain: one bassline at a time, none under the floor.
+    out.outBassCut = maxOf((1f - outBass / outGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f), dip)
+    out.inBassCut = maxOf((1f - inBass / inGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f), dip)
+    out.outMidCut = (1f - outMids / outGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
+    // The same band on the next song, the other way round: its mids (its voice) are held back
+    // until it has taken over. One mid band, one voice at a time — the EQ a DJ rides.
+    out.inMidCut = (1f - inMids / inGain.coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
+    // Its drums are dulled a bar earlier than they used to be, then its highs close: what is left
+    // of it by the cue is air over the next song, not a second drum kit.
+    out.outLowPass = OUT_DARK * fi(3f * k, 6.5f * k) * fo(7f * k, total)
+    out.outHighPass = maxOf(lift, leave)
+    out.inHighPass = IN_BED_HIGH_PASS * (1f - fi(1.5f * k, cue + 0.25f * k))
+    return out
   }
 
   /**
@@ -2081,7 +2203,7 @@ object AutomixPlanner {
    * the drop the outgoing highs go (the hats pass to the next song) and the next song's mids come
    * up; on the drop the basslines swap within a beat and the outgoing song leaves within a bar.
    */
-  private fun dropOnCue(plan: Plan, p: Float): Mix {
+  private fun dropOnCue(plan: Plan, p: Float, out: Mix): Mix {
     val beat = plan.beatFraction
     val bar = 4 * beat
     val cue = plan.bassSwapAt
@@ -2090,25 +2212,25 @@ object AutomixPlanner {
     val inGain = 0.85f * sin(PI / 2 * ramp(p, 0f, lead)).toFloat() + 0.15f * smoothstep(ramp(p, lead, cue))
     val outGain =
       (1f - 0.15f * smoothstep(ramp(p, lead, cue))) * kotlin.math.cos(PI / 2 * ramp(p, cue, minOf(1f, cue + bar))).toFloat()
-    return Mix(
-      outGain = outGain,
-      inGain = inGain,
-      outBassCut = swap,
-      inBassCut = 1f - swap,
-      outHighCut = 0.7f * smoothstep(ramp(p, lead, cue)),
-      // Two voices are never heard at once: the next song's mids stay well down until the lead, the
-      // outgoing ones (its voice) go over the last two bars, not only the last one.
-      outMidCut = 0.6f * smoothstep(ramp(p, lead, cue)),
-      inMidCut = 0.8f * (1f - smoothstep(ramp(p, lead, cue))),
-    )
+    out.reset()
+    out.outGain = outGain
+    out.inGain = inGain
+    out.outBassCut = swap
+    out.inBassCut = 1f - swap
+    out.outHighCut = 0.7f * smoothstep(ramp(p, lead, cue))
+    // Two voices are never heard at once: the next song's mids stay well down until the lead, the
+    // outgoing ones (its voice) go over the last two bars, not only the last one.
+    out.outMidCut = 0.6f * smoothstep(ramp(p, lead, cue))
+    out.inMidCut = 0.8f * (1f - smoothstep(ramp(p, lead, cue)))
+    return out
   }
 
   /** The outgoing song's floor at the end of a blend: only when nothing is stretched (no drift). */
-  private fun tailFill(speed: Float): Float = if (withStems && abs(speed - 1f) < 0.015f) TAIL_FILL else 0f
+  private fun tailFill(speed: Float, stems: Boolean): Float = if (stems && abs(speed - 1f) < 0.015f) TAIL_FILL else 0f
 
   /** The old band-by-band hand-over (kept for reference in tests of other styles). */
   @Suppress("unused")
-  private fun legacyHandOver(plan: Plan, p: Float): Mix {
+  private fun legacyHandOver(plan: Plan, p: Float, out: Mix): Mix {
     // A DJ's hand-over, band by band, so no band ever sounds twice:
     // - highs: the outgoing song's go (low-pass sweep) while the incoming one comes up, by the swap;
     // - bass: one bassline at a time, swapped over one bar on the phrase boundary;
@@ -2122,17 +2244,17 @@ object AutomixPlanner {
     val outGain = kotlin.math.cos(PI / 2 * (0.25f * ramp(p, 0f, swapAt) + 0.75f * ramp(p, swapAt, 1f))).toFloat()
     // Its highs out by the swap (cutoff about 2 kHz), then the rest of the way.
     val outLowPass = 0.65f * smoothstep(ramp(p, 0.1f * swapAt, swapAt)) + 0.35f * smoothstep(ramp(p, swapAt, 1f))
-    return Mix(
-      outGain = outGain,
-      inGain = inGain,
-      outBassCut = swap,
-      inBassCut = 1f - swap,
-      outLowPass = outLowPass,
-      inHighPass = IN_HIGH_PASS * (1f - open),
-      // The mids handed over around the swap, like a DJ's mid knobs: one lead, one voice at a time.
-      outMidCut = 0.7f * smoothstep(ramp(p, swapAt, swapAt + 2 * bar)),
-      inMidCut = 0.5f * (1f - smoothstep(ramp(p, swapAt - bar, swapAt + bar))),
-    )
+    out.reset()
+    out.outGain = outGain
+    out.inGain = inGain
+    out.outBassCut = swap
+    out.inBassCut = 1f - swap
+    out.outLowPass = outLowPass
+    out.inHighPass = IN_HIGH_PASS * (1f - open)
+    // The mids handed over around the swap, like a DJ's mid knobs: one lead, one voice at a time.
+    out.outMidCut = 0.7f * smoothstep(ramp(p, swapAt, swapAt + 2 * bar))
+    out.inMidCut = 0.5f * (1f - smoothstep(ramp(p, swapAt - bar, swapAt + bar)))
+    return out
   }
 
   private fun smoothstep(t: Float): Float = t * t * (3 - 2 * t)

@@ -112,6 +112,66 @@ class TransitionChoiceTest {
   }
 
   @Test
+  fun aSungIncomingSongGetsTheUnderwaterHandOverEvenOverADanceOutgoing() {
+    // Outgoing: a club track that does not sing. Incoming: a sung song whose sections have no drop
+    // (so it is not a dance track and the pair is not a club pair), same tempo as the outgoing.
+    val out = track(sections = radioEdit)
+    val sungNext =
+      track(
+        sections = listOf(Section(0, 24_250, Kind.INTRO, 40), Section(24_250, 180_000, Kind.BODY, 90)),
+        firstVocal = 9_000,
+        lastVocal = 170_000,
+      )
+    val plan = AutomixPlanner.plan(out, sungNext, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue("expected underwater, got ${plan.reason}", plan.underwater)
+    assertTrue(plan.reason, plan.reason.startsWith("underwater"))
+  }
+
+  @Test
+  fun aClubBlendNeedsSectionsOnBothSongs() {
+    // The next song has no sections (no first drop to mix towards): the planner falls back to the
+    // beat match placed from the outro mark instead of calling the club blend with a null section list.
+    val out = track(sections = radioEdit)
+    val next = track(bpm = 120f)
+    val plan = AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertEquals(false, plan.club)
+    assertTrue(plan.reason, plan.reason.startsWith("beat match"))
+  }
+
+  @Test
+  fun aCutNeverDropsIntoTheLastLineWhenRoundingBackToFit() {
+    // The last line runs to 196.5 s and the exit would have to be after 197 s, but the outgoing
+    // song's hand-over room ends at 198 s and the bar grid below it is 196.25 s (inside the line):
+    // there is no room for a cut after the line, so the cut is refused rather than chopping it.
+    val out =
+      Track(
+        bpm = 120f,
+        confidence = 0.9f,
+        firstBeatOffsetMs = 250,
+        durationMs = 200_000,
+        downbeatOffsetMs = 250,
+        headAnchorMs = 250,
+        tailAnchorMs = 250,
+        mixOutMs = 168_250,
+        firstSoundMs = 0,
+        lastSoundMs = 199_800,
+        lastVocalMs = 196_500,
+        sections =
+          listOf(
+            Section(0, 16_250, Kind.INTRO, 40),
+            Section(16_250, 32_250, Kind.DROP, 95),
+            Section(32_250, 96_250, Kind.BODY, 90),
+            Section(96_250, 128_250, Kind.BREAKDOWN, 45),
+            Section(128_250, 144_250, Kind.DROP, 95),
+            Section(144_250, 195_000, Kind.BODY, 92),
+            Section(195_000, 200_000, Kind.OUTRO, 10),
+          ),
+      )
+    val next = track(sections = radioEdit)
+    assertEquals(null, AutomixPlanner.plan(out, next, 100_000, 8_000, tailRoomMs = 7_000, force = Style.CUT))
+  }
+
+  @Test
   fun theSectionsOfASyntheticSong() {
     // 120 BPM, 100 ms blocks: intro (no bass) 16 bars, body 32, breakdown 16, body 16, outro 8.
     val barBlocks = 20

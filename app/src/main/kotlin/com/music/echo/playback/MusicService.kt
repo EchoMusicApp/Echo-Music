@@ -7699,12 +7699,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     val scored = ids.indices.filter { tracks[it] != null }
     // Tier: 2 beat-matched transition placed, 1 tempos close but none placed, 0 neither.
-    val tierOf = scored.associateWith { AutomixPlanner.mixTier(outTrack, tracks[it]) }
-    fun describe(i: Int) = "${ids[i]} " + "%.0f bpm t%d %.1f".format(tracks[i]!!.bpm, tierOf[i] ?: 0, AutomixPlanner.mixScore(outTrack, tracks[i]))
+    val choice = AutomixPlanner.chooseBestNext(outTrack, tracks, tracks.map { AutomixPlanner.mixTier(outTrack, it) })
+    val tierOf = choice.tiers
+    fun describe(i: Int) = "${ids[i]} " + "%.0f bpm t%d %.1f".format(tracks[i]!!.bpm, tierOf[i], choice.scores[i])
     val scores =
-      scored.sortedWith(compareByDescending<Int> { tierOf[it] ?: 0 }.thenByDescending { AutomixPlanner.mixScore(outTrack, tracks[it]) })
+      scored.sortedWith(compareByDescending<Int> { tierOf[it] }.thenByDescending { choice.scores[it] })
         .take(4).joinToString(", ") { describe(it) }
-    val best = AutomixPlanner.pickBestNext(outTrack, tracks)
+    val best = choice.index
     if (best == null) {
       automixLog(
         "best next for $currentId (%.0f bpm) out of ${ids.size}: order kept [%s]".format(outTrack.bpm, scores),

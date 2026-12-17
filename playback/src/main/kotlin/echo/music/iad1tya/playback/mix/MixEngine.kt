@@ -125,6 +125,33 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
   private var checkAccN = 0
   private var checkBeatMs = 0.0
 
+  // Reused audio-thread buffers: the live mixer runs for the whole queue, and allocations on the
+  // audio thread become GC pauses heard as dropouts. The public process* methods still return
+  // exact-size arrays; the *Reuse ones return these buffers with the valid frames in [lastOutFrames].
+  private var outScratch = FloatArray(0)
+  private var nextBuf = FloatArray(0)
+  private var rawBuf = FloatArray(0)
+  private var subA = FloatArray(0)
+  private var subB = FloatArray(0)
+  private var stemReplBuf = FloatArray(0)
+  private var tapeBuf = FloatArray(0)
+  private var heldSrcBuf = FloatArray(0)
+  private val mixScratch = AutomixPlanner.Mix(0f, 0f)
+  private var curvePlan: AutomixPlanner.Plan? = null
+
+  /** Valid frames in the array returned by a *Reuse call (use it before the next call). */
+  var lastOutFrames = 0
+    private set
+
+  private fun scratch(frames: Int): FloatArray {
+    val need = frames * channels
+    if (outScratch.size < need) outScratch = FloatArray(need)
+    return outScratch
+  }
+
+  private fun ensure(buffer: FloatArray, samples: Int): FloatArray =
+    if (buffer.size < samples) FloatArray(maxOf(samples, buffer.size * 2)) else buffer
+
   /**
    * The blend as it was mixed: the outgoing and the next song (mono, [CHECK_RATE]) from the trigger
    * on, and the beat in ms. Taken once; null when no blend was recorded.
@@ -197,7 +224,8 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     if (need > tapeHist.size) tapeHist = tapeHist.copyOf(maxOf(need, tapeHist.size * 2, rate * channels))
     System.arraycopy(src, off, tapeHist, tapeHistFrames * channels, frames * channels)
     tapeHistFrames += frames
-    val out = FloatArray(frames * channels)
+    tapeBuf = ensure(tapeBuf, frames * channels)
+    val out = tapeBuf
     for (i in 0 until frames) {
       val ip = tapePos.toInt()
       val fr = (tapePos - ip).toFloat()
@@ -207,6 +235,8 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
           val b = tapeHist[(ip + 1) * channels + c]
           out[i * channels + c] = a + (b - a) * fr
         }
+      } else {
+        for (c in 0 until channels) out[i * channels + c] = 0f
       }
       tapePos += tapeRate
     }
@@ -265,6 +295,7 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     this.outgoingId = outgoingId
     this.incomingId = incomingId
     this.plan = plan
+    curvePlan = AutomixPlanner.curvePlan(plan)
     triggerFrame = msToFrames(plan.triggerMs)
     blendFrames = msToFrames(plan.overlapMs).coerceAtLeast(1)
     handoverAtFrame = triggerFrame + msToFrames(handoverAfterMs).coerceIn(0L, blendFrames - 1)
@@ -352,6 +383,7 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     this.outgoingId = outgoingId
     this.incomingId = incomingId
     this.plan = plan
+    curvePlan = AutomixPlanner.curvePlan(plan)
     speed = 1.0
     triggerFrame = blend.outStartFrame + blend.triggerIndex
     blendFrames = (blend.blendEndIndex - blend.triggerIndex).toLong().coerceAtLeast(1)
@@ -382,6 +414,7 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     rendered = null
     state = State.IDLE
     plan = null
+    curvePlan = null
     outgoingId = null
     incomingId = null
     inc.clear()
@@ -497,14 +530,35 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
    * the player may still hand over a few of them: they stand for frames of our own decode.
    */
   fun processOutgoing(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
-    rendered?.let { r -> return r.processOutgoing(block, frames, songFrame).also { syncRendered(r) } }
-    val p = plan ?: return block
-    if (state == State.SWITCHING || state == State.MIXING) return fill(frames)
-    if (state == State.DONE || state == State.IDLE) return block
+    val out = processOutgoingReuse(block, frames, songFrame)
+    val n = lastOutFrames
+    return if (out === block && n == frames) block else out.copyOf(n * channels)
+  }
+
+  /** As [processOutgoing], returning a reused buffer with the valid frames in [lastOutFrames]. */
+  fun processOutgoingReuse(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
+    rendered?.let { r ->
+      val out = scratch(frames)
+      r.processOutgoingInto(block, frames, songFrame, out)
+      lastOutFrames = frames
+      syncRendered(r)
+      return out
+    }
+    val p = plan
+    if (p == null) {
+      lastOutFrames = frames
+      return block
+    }
+    if (state == State.SWITCHING || state == State.MIXING) return fillReuse(frames)
+    if (state == State.DONE || state == State.IDLE) {
+      lastOutFrames = frames
+      return block
+    }
     if (holding) {
       // Given while held (should not be): it plays after the loop, with the rest held.
       appendHeld(block, 0, frames)
-      return FloatArray(0)
+      lastOutFrames = 0
+      return outScratch
     }
     playerA.add(block, frames, songFrame, channels)
     if (loopPieces.isNotEmpty() && !loopDone) {
@@ -519,17 +573,22 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
         if (songFrame + frames > loopEndF) {
           // The loop end is in this block: mixed up to it, the rest held until the loop has played.
           val k = (loopEndF - songFrame).toInt()
-          val first = mixOutgoing(p, block, 0, k, songFrame)
+          val dest = scratch(maxOf(frames, k))
+          mixOutgoingInto(p, block, 0, k, songFrame, dest, 0)
           heldFrames = 0
           appendHeld(block, k, frames - k)
           holding = true
           note += "; outgoing loop from frame $loopEndF"
-          return first
+          lastOutFrames = k
+          return dest
         }
       }
     }
     val v = if (loopDone && songFrame >= loopEndF) songFrame + loopExtra else songFrame
-    return mixOutgoing(p, block, 0, frames, v)
+    val dest = scratch(frames)
+    mixOutgoingInto(p, block, 0, frames, v, dest, 0)
+    lastOutFrames = frames
+    return dest
   }
 
   /**
@@ -537,9 +596,19 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
    * frames follow and [holdingPlayer] goes false.
    */
   fun processHeld(frames: Int): FloatArray {
-    val p = plan ?: return FloatArray(0)
-    if (!holding) return FloatArray(0)
-    val src = FloatArray(frames * channels)
+    val out = processHeldReuse(frames)
+    return out.copyOf(lastOutFrames * channels)
+  }
+
+  /** As [processHeld], returning a reused buffer with the valid frames in [lastOutFrames]. */
+  fun processHeldReuse(frames: Int): FloatArray {
+    val p = plan
+    if (p == null || !holding) {
+      lastOutFrames = 0
+      return outScratch
+    }
+    heldSrcBuf = ensure(heldSrcBuf, frames * channels)
+    val src = heldSrcBuf
     var n = 0
     while (n < frames && loopPiece < loopPieces.size) {
       val (len, repeats) = loopPieces[loopPiece]
@@ -564,15 +633,21 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
         }
       }
     }
-    val out = mixOutgoing(p, src, 0, n, loopEndF + loopPlayed)
+    val dest = scratch(frames + heldFrames)
+    mixOutgoingInto(p, src, 0, n, loopEndF + loopPlayed, dest, 0)
     loopPlayed += n
-    if (loopPiece < loopPieces.size) return out
+    if (loopPiece < loopPieces.size) {
+      lastOutFrames = n
+      return dest
+    }
     holding = false
     loopDone = true
     note += "; outgoing loop played (${loopPlayed * 1000 / rate} ms)"
-    val rest = mixOutgoing(p, held, 0, heldFrames, loopEndF + loopExtra)
+    val rest = heldFrames
+    mixOutgoingInto(p, held, 0, rest, loopEndF + loopExtra, dest, n * channels)
     heldFrames = 0
-    return out + rest
+    lastOutFrames = n + rest
+    return dest
   }
 
   private fun record(block: FloatArray, frames: Int, songFrame: Long) {
@@ -602,16 +677,33 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
    * transition's timeline (the song's, later by the loop once it has played), mixed.
    */
   private fun mixOutgoing(p: AutomixPlanner.Plan, src: FloatArray, srcFrame: Int, frames: Int, vStart: Long): FloatArray {
-    nextA = vStart + frames
     val result = FloatArray(frames * channels)
+    mixOutgoingInto(p, src, srcFrame, frames, vStart, result, 0)
+    return result
+  }
+
+  /** As [mixOutgoing], writing into [dest] at [destOff] (samples), no allocation. */
+  private fun mixOutgoingInto(
+    p: AutomixPlanner.Plan,
+    src: FloatArray,
+    srcFrame: Int,
+    frames: Int,
+    vStart: Long,
+    dest: FloatArray,
+    destOff: Int,
+  ) {
+    nextA = vStart + frames
+    java.util.Arrays.fill(dest, destOff, destOff + frames * channels, 0f)
+    subB = ensure(subB, SUB_BLOCK * channels)
     var f = 0
     while (f < frames) {
       val t = vStart + f
       val n = minOf(SUB_BLOCK, frames - f).let { if (t < triggerFrame) minOf(it, (triggerFrame - t).toInt()) else it }
       val o = (srcFrame + f) * channels
+      val d = destOff + f * channels
       if (t < triggerFrame) {
         stripA.gain = 1f
-        stripA.processAdd(src, o, result, f * channels, n)
+        stripA.processAdd(src, o, dest, d, n)
       } else {
         if (state == State.WAITING) {
           state = State.BLENDING
@@ -647,14 +739,16 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
           // Stem by stem: the gains and filters are in the stems' mix, the strips only level.
           val bar = ((t - triggerFrame).toDouble() / blendFrames * stemBars).toFloat()
           val fillLeft = if (fillFrames > 0) (1f - (easedFrames.toFloat() / fillFrames).coerceIn(0f, 1f)).let { it * it * (3 - 2 * it) } else 0f
-          val repl = src.copyOfRange(o, o + n * channels)
+          stemReplBuf = ensure(stemReplBuf, SUB_BLOCK * channels)
+          val repl = stemReplBuf
+          System.arraycopy(src, o, repl, 0, n * channels)
           // Past its window the outgoing song is over: nothing of the player's audio comes back.
           so.block(t, n, bar, fillLeft, repl, 0)
           stemStrips(t - triggerFrame)
           if (stripA.gain > AUDIBLE && stripB.gain > AUDIBLE) bothAudibleFrames += n
-          stripA.processAdd(repl, 0, result, f * channels, n)
-          val b = inc.take(n, channels)
-          stripB.processAdd(b, 0, result, f * channels, n)
+          stripA.processAdd(repl, 0, dest, d, n)
+          inc.takeInto(n, channels, subB, 0)
+          stripB.processAdd(subB, 0, dest, d, n)
           f += n
           continue
         }
@@ -665,19 +759,18 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
           stripA.lowPass = 0f
         }
         if (stripA.gain > AUDIBLE && stripB.gain > AUDIBLE) bothAudibleFrames += n
-        val b = inc.take(n, channels)
+        inc.takeInto(n, channels, subB, 0)
         // A tape stop plays the outgoing song slowed down, from what it gave since the stop began.
         val tape = tapeRate < 1f || tapeStartFrame >= 0
         val aSrc = if (tape) tapeBlock(src, o, n, t) else src
         val aOff = if (tape) 0 else o
         // Before the strips: they may filter in place.
-        if (state == State.BLENDING) recordCheck(aSrc, aOff, b, n)
-        stripA.processAdd(aSrc, aOff, result, f * channels, n)
-        stripB.processAdd(b, 0, result, f * channels, n)
+        if (state == State.BLENDING) recordCheck(aSrc, aOff, subB, n)
+        stripA.processAdd(aSrc, aOff, dest, d, n)
+        stripB.processAdd(subB, 0, dest, d, n)
       }
       f += n
     }
-    return result
   }
 
   /**
@@ -714,9 +807,31 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
 
   /** Mixed output when the player gives nothing of the next song yet (its seek, a gap). */
   fun fill(frames: Int): FloatArray {
-    rendered?.let { r -> return r.fill(frames).also { syncRendered(r) } }
-    if (state != State.SWITCHING && state != State.MIXING) return FloatArray(frames * channels)
-    return mixAfterSwitch(inc.take(frames, channels), frames)
+    val out = fillReuse(frames)
+    return out.copyOf(lastOutFrames * channels)
+  }
+
+  /** As [fill], returning a reused buffer with the valid frames in [lastOutFrames]. */
+  fun fillReuse(frames: Int): FloatArray {
+    rendered?.let { r ->
+      val out = scratch(frames)
+      r.fillInto(frames, out)
+      lastOutFrames = frames
+      syncRendered(r)
+      return out
+    }
+    if (state != State.SWITCHING && state != State.MIXING) {
+      val out = scratch(frames)
+      java.util.Arrays.fill(out, 0, frames * channels, 0f)
+      lastOutFrames = frames
+      return out
+    }
+    nextBuf = ensure(nextBuf, frames * channels)
+    inc.takeInto(frames, channels, nextBuf, 0)
+    val out = scratch(frames)
+    mixAfterSwitchInto(nextBuf, frames, out, 0)
+    lastOutFrames = frames
+    return out
   }
 
   /**
@@ -726,15 +841,35 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
    * that landed behind catches up, more when the player's audio is joined after ours.
    */
   fun processIncoming(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
-    rendered?.let { r -> return r.processIncoming(block, frames, songFrame, starving).also { syncRendered(r) } }
+    val out = processIncomingReuse(block, frames, songFrame, starving)
+    val n = lastOutFrames
+    return if (out === block && n == frames) block else out.copyOf(n * channels)
+  }
+
+  /** As [processIncoming], returning a reused buffer with the valid frames in [lastOutFrames]. */
+  fun processIncomingReuse(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
+    rendered?.let { r ->
+      val out = r.processIncomingReuse(block, frames, songFrame, starving)
+      lastOutFrames = r.lastFrames
+      syncRendered(r)
+      return out
+    }
     when (state) {
-      State.MIXING -> return mixAfterSwitch(block, frames)
+      State.MIXING -> {
+        val dest = scratch(frames)
+        mixAfterSwitchInto(block, frames, dest, 0)
+        lastOutFrames = frames
+        return dest
+      }
       State.SWITCHING -> Unit
-      else -> return block
+      else -> {
+        lastOutFrames = frames
+        return block
+      }
     }
     appendPlayer(block, frames, incVirtual(songFrame))
     if (matchOffset == null) {
-      if (playerBufferFrames < MATCH_FRAMES + MATCH_RANGE) return fill(frames)
+      if (playerBufferFrames < MATCH_FRAMES + MATCH_RANGE) return fillReuse(frames)
       inc.readAheadTo(playerBufferStart + MATCH_FRAMES + MATCH_RANGE + 1, channels)
       val m = inc.findOffset(playerBuffer, playerBufferStart, channels)
       matchOffset = m.first
@@ -745,18 +880,24 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
         note += ": the player plays different audio, crossfaded over to it"
       }
     }
-    if (differentAudio && playerBufferFrames < WEAK_FADE_FRAMES) return fill(frames)
+    if (differentAudio && playerBufferFrames < WEAK_FADE_FRAMES) return fillReuse(frames)
     val offset = matchOffset!!
     val q = inc.exactPosition()
     val wantPlayer = if (differentAudio) playerBufferStart + (q - firstPlayerQ) else q - offset
     // The next song's raw frames to output now: ours until the player's, then the player's.
-    val raw = FloatArray((playerBufferFrames + frames) * channels)
+    rawBuf = ensure(rawBuf, (playerBufferFrames + frames) * channels)
+    val raw = rawBuf
     var produced = 0
     if (wantPlayer < playerBufferStart) {
       val gap = (playerBufferStart - wantPlayer).toInt().coerceAtMost(frames)
-      System.arraycopy(inc.take(gap, channels), 0, raw, 0, gap * channels)
+      inc.takeInto(gap, channels, raw, 0)
       produced = gap
-      if (gap == frames) return mixAfterSwitch(raw.copyOf(produced * channels), produced)
+      if (gap == frames) {
+        val dest = scratch(produced)
+        mixAfterSwitchInto(raw, produced, dest, 0)
+        lastOutFrames = produced
+        return dest
+      }
     } else {
       val behind = wantPlayer - playerBufferStart
       if (behind > playerBufferFrames - rate / 100) {
@@ -770,12 +911,15 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
           behindNoted = true
           note += "; the player landed ${behind - playerBufferFrames} frames behind, waiting for it"
         }
-        return FloatArray(0)
+        lastOutFrames = 0
+        return outScratch
       }
       dropPlayer(behind.toInt())
     }
     val fade = (if (differentAudio) WEAK_FADE_FRAMES else rate / 200).coerceAtMost(playerBufferFrames)
-    val ours = inc.take(fade, channels)
+    nextBuf = ensure(nextBuf, maxOf(fade, 1) * channels)
+    val ours = nextBuf
+    inc.takeInto(fade, channels, ours, 0)
     for (i in 0 until fade) {
       val t = (i + 1).toFloat() / (fade + 1)
       val wIn = if (differentAudio) kotlin.math.sin(t * Math.PI / 2).toFloat() else t
@@ -791,7 +935,10 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     playerBufferFrames = 0
     state = State.MIXING
     note += "; joined the player"
-    return mixAfterSwitch(raw.copyOf(produced * channels), produced)
+    val dest = scratch(produced)
+    mixAfterSwitchInto(raw, produced, dest, 0)
+    lastOutFrames = produced
+    return dest
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -817,7 +964,7 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     get() = state == State.SWITCHING || state == State.MIXING || state == State.DONE
 
   private fun applyMix(p: AutomixPlanner.Plan, progress: Float) {
-    val mix = AutomixPlanner.mixAt(p, progress)
+    val mix = AutomixPlanner.mixAt(curvePlan ?: p, progress, mixScratch)
     stripA.gain = (if (progress >= 1f) 0f else mix.outGain) * (if (switched) outgoingLevel else 1f)
     stripA.bassCut = mix.outBassCut
     stripA.midCut = mix.outMidCut
@@ -839,31 +986,47 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     val corr = loudness?.let { l -> l.getOrElse((sinceTrigger / StemLoudness.STEP).toInt()) { 1f } } ?: 1f
     stripA.gain = (if (switched) outgoingLevel else 1f) * corr
     stripB.gain = (if (switched) 1f else nextLevel) * corr
-    for (s in arrayOf(stripA, stripB)) {
-      s.bassCut = 0f
-      s.midCut = 0f
-      s.highCut = 0f
-      s.highPass = 0f
-      s.lowPass = 0f
-      s.echo = 0f
-    }
+    stripA.bassCut = 0f
+    stripA.midCut = 0f
+    stripA.highCut = 0f
+    stripA.highPass = 0f
+    stripA.lowPass = 0f
+    stripA.echo = 0f
+    stripB.bassCut = 0f
+    stripB.midCut = 0f
+    stripB.highCut = 0f
+    stripB.highPass = 0f
+    stripB.lowPass = 0f
+    stripB.echo = 0f
   }
 
   /** [nextSong] (raw, [frames]) through its strip, with the outgoing tail over it. */
   private fun mixAfterSwitch(nextSong: FloatArray, frames: Int): FloatArray {
-    val p = plan ?: return nextSong
     val result = FloatArray(frames * channels)
+    mixAfterSwitchInto(nextSong, frames, result, 0)
+    return result
+  }
+
+  /** As [mixAfterSwitch], writing into [dest] at [destOff] (samples), no allocation. */
+  private fun mixAfterSwitchInto(nextSong: FloatArray, frames: Int, dest: FloatArray, destOff: Int) {
+    val p = plan
+    if (p == null) {
+      System.arraycopy(nextSong, 0, dest, destOff, frames * channels)
+      return
+    }
+    java.util.Arrays.fill(dest, destOff, destOff + frames * channels, 0f)
+    subA = ensure(subA, SUB_BLOCK * channels)
     var f = 0
     var tailDone = false
     while (f < frames) {
       val n = minOf(SUB_BLOCK, frames - f)
       val progress = progressAt(outPosition)
       applyMix(p, progress)
-      stripB.processAdd(nextSong, f * channels, result, f * channels, n)
+      stripB.processAdd(nextSong, f * channels, dest, destOff + f * channels, n)
       if (progress < 1f && out.enabled) {
         if (stripA.gain > AUDIBLE && stripB.gain > AUDIBLE) bothAudibleFrames += n
-        val a = out.take(n, channels)
-        stripA.processAdd(a, 0, result, f * channels, n)
+        out.takeInto(n, channels, subA, 0)
+        stripA.processAdd(subA, 0, dest, destOff + f * channels, n)
       } else if (progress >= 1f) {
         tailDone = true
       }
@@ -875,7 +1038,6 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
       out.clear()
       note += "; blend over"
     }
-    return result
   }
 
   private fun appendPlayer(x: FloatArray, frames: Int, songFrame: Long) {
@@ -1001,8 +1163,15 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
 
     fun take(frames: Int, ch: Int): FloatArray {
       val result = FloatArray(frames * ch)
+      takeInto(frames, ch, result, 0)
+      return result
+    }
+
+    /** As [take], writing into [dest] at [destOff] (samples), no allocation. */
+    fun takeInto(frames: Int, ch: Int, dest: FloatArray, destOff: Int) {
+      java.util.Arrays.fill(dest, destOff, destOff + frames * ch, 0f)
       val s = stretcher
-      if (!enabled || s == null) return result
+      if (!enabled || s == null) return
       while (pendingFrames < frames) {
         // Feed the stretcher from the history first (read ahead), then fresh from the source.
         var fed = false
@@ -1010,9 +1179,9 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
           val from = maxOf(feedFrom, historyStart)
           val n = minOf(PULL_FRAMES.toLong(), historyStart + historyFrames - from).toInt()
           val o = ((from - historyStart) * ch).toInt()
-          val stretched = s.process(history, o, n)
+          val stretched = s.processReuse(history, o, n)
           feedFrom = from + n
-          appendPending(stretched, stretched.size / ch, ch)
+          appendPending(stretched, s.lastFrames, ch)
           fed = true
         } else if (readMore(ch) > 0) {
           continue
@@ -1020,14 +1189,13 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
         if (!fed) break
       }
       val n = minOf(frames, pendingFrames)
-      System.arraycopy(pending, 0, result, 0, n * ch)
+      System.arraycopy(pending, 0, dest, destOff, n * ch)
       System.arraycopy(pending, n * ch, pending, 0, (pendingFrames - n) * ch)
       pendingFrames -= n
       if (n < frames && !underrun) {
         underrun = true
         note += "; a song was not decoded in time (underrun)"
       }
-      return result
     }
 
     fun readAheadTo(until: Long, ch: Int) {
@@ -1096,14 +1264,16 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
     }
 
     /** The match of the player's last samples ([ring], up to frame [end]) with our decode. */
+    private val matchSlice = FloatArray(MATCH_FRAMES * channels)
+
     fun matchOffset(ring: Ring, end: Long, ch: Int): Pair<Long, Double>? {
       if (!enabled || ring.frames < MATCH_FRAMES) return null
       readAheadTo(end + MATCH_RANGE + 1, ch)
       val from = end - MATCH_FRAMES
       val o = ((from - ring.start) * ch).toInt()
       if (o < 0) return null
-      val slice = ring.data.copyOfRange(o, o + MATCH_FRAMES * ch)
-      val m = findOffset(slice, from, ch)
+      System.arraycopy(ring.data, o, matchSlice, 0, MATCH_FRAMES * ch)
+      val m = findOffset(matchSlice, from, ch)
       return if (m.second >= MIN_MATCH_SCORE) m else null
     }
   }

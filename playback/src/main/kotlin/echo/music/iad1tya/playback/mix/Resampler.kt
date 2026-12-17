@@ -59,12 +59,31 @@ class Resampler(val inRate: Int, val outRate: Int, private val channels: Int) {
       position += frames
       return input.copyOfRange(offset, offset + frames * channels)
     }
+    val out = FloatArray(maxOutputFrames(frames) * channels)
+    val count = processInto(input, offset, frames, out)
+    return if (count * channels == out.size) out else out.copyOf(count * channels)
+  }
+
+  /** Worst-case output frames of a [processInto] call for [frames] input frames. */
+  fun maxOutputFrames(frames: Int): Int =
+    if (passthrough) frames else ((frames + HALF + 2) / step).toInt() + 2
+
+  /**
+   * As [process], writing into [dest] (its first destination frames; at least [maxOutputFrames]
+   * frames long) and returning how many frames were written. No allocation on the audio thread.
+   */
+  fun processInto(input: FloatArray, offset: Int, frames: Int, dest: FloatArray): Int {
+    if (passthrough) {
+      outputFrames += frames
+      position += frames
+      System.arraycopy(input, offset, dest, 0, frames * channels)
+      return frames
+    }
     append(input, offset, frames)
     val lastUsable = bufferStart + bufferFrames - HALF - 1
     val count = maxOf(0, floor((lastUsable - position) / step).toInt() + 1).let { n ->
       if (position > lastUsable) 0 else n
     }
-    val out = FloatArray(count * channels)
     for (j in 0 until count) {
       val base = floor(position).toLong()
       val frac = position - base
@@ -84,7 +103,7 @@ class Resampler(val inRate: Int, val outRate: Int, private val channels: Int) {
           }
           idx += channels
         }
-        out[j * channels + c] = acc
+        dest[j * channels + c] = acc
       }
       position += step
     }
@@ -97,7 +116,7 @@ class Resampler(val inRate: Int, val outRate: Int, private val channels: Int) {
       bufferFrames -= drop
       bufferStart += drop
     }
-    return out
+    return count
   }
 
   private fun append(input: FloatArray, offset: Int, frames: Int) {

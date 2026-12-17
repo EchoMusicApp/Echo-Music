@@ -30,6 +30,13 @@ class TimeStretcher(
   private val hop = frameLen / 2
   private val tolerance = (sampleRate * toleranceMs / 1000.0).toInt()
   private val window = FloatArray(frameLen) { i -> (0.5 - 0.5 * cos(2 * PI * i / frameLen)).toFloat() }
+  /** Reused buffers: the live mixer stretches on the audio thread and must not allocate. */
+  private val monoBuf = FloatArray(hop)
+  private var outBuf = FloatArray(0)
+
+  /** Output frames of the last [processReuse] call, valid in the array it returned. */
+  var lastFrames = 0
+    private set
 
   /** Input frames per output frame: above 1 plays faster. */
   var speed = 1.0
@@ -61,8 +68,16 @@ class TimeStretcher(
     get() = if (prevStart < 0) nominal.roundToLong() else prevStart + hop
 
   fun process(input: FloatArray, offset: Int, frames: Int): FloatArray {
+    val out = processReuse(input, offset, frames)
+    return out.copyOf(lastFrames * channels)
+  }
+
+  /**
+   * As [process], writing into a reused buffer returned here (valid frames in [lastFrames]);
+   * the caller must use it before the next call.
+   */
+  fun processReuse(input: FloatArray, offset: Int, frames: Int): FloatArray {
     append(input, offset, frames)
-    var out = FloatArray(0)
     var outFrames = 0
     while (true) {
       val first = prevStart < 0
@@ -82,7 +97,8 @@ class TimeStretcher(
           exact -> natural
           else -> bestStart(natural, searchFrom.coerceAtLeast(bufferStart), searchTo)
         }
-      if (out.size < (outFrames + hop) * channels) out = out.copyOf(maxOf((outFrames + hop) * channels, out.size * 2))
+      if (outBuf.size < (outFrames + hop) * channels) outBuf = outBuf.copyOf(maxOf((outFrames + hop) * channels, outBuf.size * 2))
+      val out = outBuf
       val s = ((start - bufferStart) * channels).toInt()
       for (i in 0 until hop) {
         for (c in 0 until channels) {
@@ -99,7 +115,8 @@ class TimeStretcher(
       dropBefore(minOf(nominal.roundToLong() - tolerance, prevStart + hop) - 1)
     }
     produced += outFrames
-    return if (out.size == outFrames * channels) out else out.copyOf(outFrames * channels)
+    lastFrames = outFrames
+    return outBuf
   }
 
   /** The start in [from]..[to] whose first half best continues the input at [natural]. */
@@ -132,11 +149,13 @@ class TimeStretcher(
 
   private fun mono(at: Long, len: Int): FloatArray {
     val s = ((at - bufferStart) * channels).toInt()
-    return FloatArray(len) { i ->
+    val ref = monoBuf
+    for (i in 0 until len) {
       var v = 0f
       for (c in 0 until channels) v += buffer[s + i * channels + c]
-      v
+      ref[i] = v
     }
+    return ref
   }
 
   private fun similarity(ref: FloatArray, at: Long, stride: Int): Double {

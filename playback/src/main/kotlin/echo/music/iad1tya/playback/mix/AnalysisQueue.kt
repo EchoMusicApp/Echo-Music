@@ -28,17 +28,18 @@ class AnalysisQueue(
     val metered: Boolean = false,
   ) {
     /**
-     * How many of the songs to come may be analyzed now: all of them when the phone is charging on
-     * an unmetered network, fewer when power or data is short. Analyzing a song decodes megabytes
-     * and runs a neural beat tracker for a minute, so a whole queue on a low battery or mobile data
-     * drained the battery and the data plan while the user was only listening to the current song.
+     * How many of the songs to come may be analyzed now: the next few even when the phone is
+     * charging on an unmetered network, fewer when power or data is short. Analyzing a song decodes
+     * megabytes and runs a neural beat tracker for a minute, so pre-analyzing a whole queue drained
+     * the battery and starved the audio path even on a charger; the queue moves forward as playback
+     * advances and the next songs are analyzed on demand well before they play.
      */
     val ahead: Int
       get() =
         when {
           lowBattery || dataSaver -> LOW_POWER_AHEAD
           metered -> METERED_AHEAD
-          else -> Int.MAX_VALUE
+          else -> UNMETERED_AHEAD
         }
   }
 
@@ -56,6 +57,11 @@ class AnalysisQueue(
   @Volatile private var upcoming: List<String> = emptyList()
   private val wakeUp = Channel<Unit>(Channel.CONFLATED)
   private val ready = HashSet<String>()
+  /**
+   * Songs looked up and not ready yet: avoids a database lookup per song per queue pass. Read and
+   * cleared from caller threads too ([setUpcoming], [wake]), so it must be thread-safe.
+   */
+  private val notReady: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
   private val tries = HashMap<String, Int>()
   private val failedAt = HashMap<String, Long>()
   private var lastProgress: String? = null
@@ -65,6 +71,7 @@ class AnalysisQueue(
     val distinct = ids.distinct()
     if (distinct == upcoming) return
     upcoming = distinct
+    notReady.clear()
     wakeUp.trySend(Unit)
   }
 
@@ -79,6 +86,7 @@ class AnalysisQueue(
 
   /** The limits may have changed (charger plugged in, network changed): look again now. */
   fun wake() {
+    notReady.clear()
     wakeUp.trySend(Unit)
   }
 
@@ -109,6 +117,7 @@ class AnalysisQueue(
       if (readyOutdated) {
         readyOutdated = false
         ready.clear()
+        notReady.clear()
       }
       val id = nextToAnalyze()
       if (id == null) {
@@ -124,6 +133,7 @@ class AnalysisQueue(
       }
       if (ok) {
         ready += id
+        notReady -= id
       } else if (suspended) {
         // Put off for a blend, not failed: it is the first one again when that is over.
         continue
@@ -150,10 +160,13 @@ class AnalysisQueue(
         if (now() - (failedAt[id] ?: 0L) < RETRY_AFTER_MS) continue
         tries[id] = 0
       }
+      if (id in notReady) return id
       if (isReady(id)) {
         ready += id
+        notReady -= id
         continue
       }
+      notReady += id
       return id
     }
     progress()
@@ -166,9 +179,16 @@ class AnalysisQueue(
     // how much of the queue is analysed, and a song analysed in a previous session is analysed.
     var readyNow = 0
     for (id in list) {
-      if (id in ready || isReady(id)) {
+      if (id in ready) {
+        readyNow++
+        continue
+      }
+      if (id in notReady) continue
+      if (isReady(id)) {
         ready += id
         readyNow++
+      } else {
+        notReady += id
       }
     }
     _progress.value = Progress(readyNow, list.size)
@@ -193,6 +213,11 @@ class AnalysisQueue(
     const val LOW_POWER_AHEAD = 1
     /** On a metered network the next few songs are analyzed; the rest waits for Wi-Fi. */
     const val METERED_AHEAD = 2
+    /**
+     * Even charging on Wi-Fi the look-ahead stays finite: the queue moves forward as playback
+     * advances, so the next songs are still ready before they play without decoding the whole queue.
+     */
+    const val UNMETERED_AHEAD = 5
     /** How long a song that failed waits before it is tried again (still once per session rounds). */
     const val RETRY_AFTER_MS = 10 * 60_000L
 
