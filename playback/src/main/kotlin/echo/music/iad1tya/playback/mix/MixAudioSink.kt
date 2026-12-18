@@ -786,15 +786,16 @@ internal fun amplifiedSample(v: Float, gain: Float): Float {
   if (gain <= 1f) return v * gain
   val x = v * gain
   val a = abs(x)
-  if (a <= LIMIT_KNEE) return x
-  val over = (a - LIMIT_KNEE) / (1f - LIMIT_KNEE)
-  val bent = LIMIT_KNEE + (1f - LIMIT_KNEE) * kotlin.math.tanh(over)
-  val b = if (x < 0f) -bent else bent
-  // At gain 1 the sample passed linear; a gain ramp crossing 1.0 must not step the waveform, so the
-  // bend fades in over a short window above unity (quiet samples never reach the knee: unchanged).
+  // A gain ramp crossing 1.0 must not step the waveform: above unity the knee moves from full
+  // scale (linear) to LIMIT_KNEE over a short window. Moving the knee rather than mixing the
+  // linear and bent outputs keeps the result below full scale for every input.
   val w = ((gain - 1f) / GAIN_BEND_WINDOW).coerceAtMost(1f)
-  return if (w >= 1f) b else x + (b - x) * w
+  val knee = 1f - w * (1f - LIMIT_KNEE)
+  if (a <= knee) return x
+  val over = (a - knee) / (1f - knee)
+  val bent = knee + (1f - knee) * kotlin.math.tanh(over)
+  return if (x < 0f) -bent else bent
 }
 
-/** Gain above unity over which [amplifiedSample] fades from linear to the bend (about 0.4 dB). */
+/** Gain above unity over which [amplifiedSample] moves its knee from full scale to [LIMIT_KNEE]. */
 private const val GAIN_BEND_WINDOW = 0.05f

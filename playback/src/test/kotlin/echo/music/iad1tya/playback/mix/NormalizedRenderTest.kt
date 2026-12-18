@@ -98,6 +98,20 @@ class NormalizedRenderTest {
   }
 
   @Test
+  fun theUnityCrossingStaysBelowFullScale() {
+    // A loud sample raised by a gain just over unity must not exceed full scale while the knee
+    // moves down: the old mixed output overshot to ~1.0016 here.
+    val v = 32767f / 32768f
+    for (g in listOf(1.001f, 1.01f, 1.02f, 1.04f, 1.05f, 1.2f, 3f)) {
+      val y = amplifiedSample(v, g)
+      assertTrue("overshoot at gain $g: $y", y <= 1f)
+      assertEquals("negative sign at gain $g", -y, amplifiedSample(-v, g), 0f)
+    }
+    // Quiet samples under the moving knee stay exactly linear.
+    assertEquals(0.5f * 1.01f, amplifiedSample(0.5f, 1.01f), 0f)
+  }
+
+  @Test
   fun aCutSongIsLinearOnBothSides() {
     // A normalization cut (gain below unity) is plain linear gain, never bent.
     val p = plan()

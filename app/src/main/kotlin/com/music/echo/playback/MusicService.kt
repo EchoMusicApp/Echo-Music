@@ -1811,6 +1811,31 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       .collectLatest(scope) { setupLoudnessEnhancer() }
 
+    // A normalization change bumps the generation, so a render whose levels were read before it
+    // (or while it happened) is seen as stale before it is armed (see runMix).
+    combine(
+        dataStore.data
+          .map {
+            (try {
+              it[AudioNormalizationKey]
+            } catch (e: Exception) {
+              null
+            }) ?: true
+          }
+          .distinctUntilChanged(),
+        dataStore.data
+          .map {
+            (try {
+              it[echo.music.iad1tya.constants.AudioLoudnessPresetKey]
+            } catch (e: Exception) {
+              null
+            })
+          }
+          .distinctUntilChanged(),
+      ) { _, _ -> }
+      .drop(1)
+      .collect(scope) { normalizationGeneration.incrementAndGet() }
+
     combine(
         dataStore.data.map {
           (try {
@@ -3904,6 +3929,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   /** The latest [setupLoudnessEnhancer] call: an earlier one still reading its gain must not win. */
   private val loudnessSetup = java.util.concurrent.atomic.AtomicInteger()
+
+  /** Incremented when the normalization settings change: a render checked before is stale. */
+  private val normalizationGeneration = java.util.concurrent.atomic.AtomicInteger()
 
   private fun releaseNormalizationHold(hold: NormalizationHold) {
     if (normalizationHold !== hold) return
@@ -7079,8 +7107,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val renderMs = android.os.SystemClock.elapsedRealtime() - renderStartedAt
     // A normalization change after the render keeps the old level in its PCM: the render is stale.
     if (blend != null) {
+      // A change while the levels are being read returns a pair that was never the live setting:
+      // the generation tells, so the render is not armed with a level live playback already left.
+      val generation = normalizationGeneration.get()
       val (outNow, nextNow) = mixLevels(plan.currentId, plan.nextId)
-      if (!sameLevel(blend.outLevel, outNow) || !sameLevel(blend.nextLevel, nextNow)) {
+      if (
+        generation != normalizationGeneration.get() ||
+          !sameLevel(blend.outLevel, outNow) ||
+          !sameLevel(blend.nextLevel, nextNow)
+      ) {
         automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
         blend = null
       }
