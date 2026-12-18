@@ -255,6 +255,16 @@ class UnderwaterMixTest {
     assertEquals(p.reason, 174_000.0, swap.toDouble(), 900.0)
   }
 
+  /** "Whip Whip" -> "Suzuki": 100 and 96 bpm, too far apart for a voice; the outgoing drums go in a bar. */
+  @Test
+  fun twoBeatsThatCannotLockLeaveInABar() {
+    val whip = song(100f, 2_000, 104_000, 116_541)
+    val suzuki = song(96f, 1_400, 100_000, 114_741)
+    val p = AutomixPlanner.plan(whip, suzuki, positionMs = 11_412, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    val after = p.overlapMs * (1 - p.bassSwapAt)
+    assertTrue("${p.reason}: $after", p.underwater && after <= 4 * 600 + 1)
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {

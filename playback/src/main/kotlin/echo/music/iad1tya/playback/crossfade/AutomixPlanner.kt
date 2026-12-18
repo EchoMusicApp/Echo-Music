@@ -1222,6 +1222,10 @@ object AutomixPlanner {
     // Played faster like a record, a voice changes key: a sung hand-over keeps within a third of a semitone.
     val locked = matched && abs(ratio - 1f) <= SUNG_TEMPO_CHANGE
     val speed = if (locked) ratio else 1f
+    // Two steady beats at tempos too far apart to lock with a voice in it: after the switch the
+    // outgoing one goes in a bar, its drums under the next one's drifted apart for seconds ("Whip
+    // Whip" -> "Suzuki", 100 and 96 bpm, 6 s after the switch, 70 ms off by the end).
+    val clash = beatSync && out.hasBeat && incoming.hasBeat && !locked && abs(foldRatio(out.bpm / incoming.bpm) - 1f) > 0.005f
     val p = if (out.hasBeat) out.periodMs else 500.0
     val bar = barOf(p)
     val inBar = barOf(incoming.periodMs)
@@ -1335,7 +1339,7 @@ object AutomixPlanner {
           // song after it was a cut, heard as abrupt ("Spie -> Te cacho", 2 s). It fades for longer,
           // low and dulled, under the next song's first words.
           val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
-          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
+          val mostAfter = if (clash) 2 else if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
           // At a part's end, the outgoing song may also leave in two beats: the end of its last chorus
           // with seconds of the song left only for that ("Malamente": its chorus ends 2 s before the room).
           val edge = knownParts && onPartEdge(swap)
