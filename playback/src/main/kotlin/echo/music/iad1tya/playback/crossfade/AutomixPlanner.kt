@@ -1333,6 +1333,9 @@ object AutomixPlanner {
           val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
           for (a in mostAfter downTo 2) {
             val after = a * step
+            // Its fade after the switch must end before its next line: in a pause between two lines,
+            // a 3 s fade cut the next one's first words ("Malamente", switched 1.8 s before a line).
+            if (sungIn(swap + p / 2, swap + after) == true) continue
             val beats = (before + after) / p
             if (abs(beats / 4 - Math.round(beats / 4)) > 1e-3 || before + after < least) continue
             // Rendered at the next song's tempo, the blend lasts longer when that one is slower.

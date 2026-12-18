@@ -238,6 +238,21 @@ class UnderwaterMixTest {
     assertTrue("${p.reason}: $swap", abs(swap - 150_000) <= 900 || abs(swap - 174_000) <= 900)
   }
 
+  /** The same with its voice known: the switch in a pause, and its fade over before the next line. */
+  @Test
+  fun inAPauseTheFadeEndsBeforeTheNextLine() {
+    val edges = listOf(0L, 6_000L, 30_000L, 54_000L, 72_000L, 96_000L, 111_000L, 126_000L, 150_000L, 174_000L, 182_001L)
+    val parts = edges.zipWithNext { a, b -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
+    val sung = listOf(92_000L..149_500L, 151_460L..152_900L, 154_780L..156_260L, 160_800L..161_980L, 162_300L..164_290L, 165_920L..166_560L)
+    val voices = echo.music.iad1tya.playback.audio.SongStructure.Voices(92_000, sung)
+    val malamente = song(80.14f, 6_000, 165_100, 182_001).copy(parts = parts, lastSoundMs = 177_860, tailVoices = voices)
+    val argento = song(78.48f, 200, 160_000, 168_948)
+    val p = AutomixPlanner.plan(malamente, argento, positionMs = 8_514, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
+    val end = p.triggerMs + p.overlapMs
+    assertTrue("${p.reason}: $swap..$end", sung.none { it.first < end && it.last > swap + 400 })
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {
