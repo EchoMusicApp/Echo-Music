@@ -4022,6 +4022,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    retryCarArtwork(mediaItem)
     // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
     if (!inOwnSkip) {
       val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
@@ -4278,6 +4279,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val url = artworkUri?.toString()?.takeIf { it.startsWith("http") } ?: return
     scope.launch(Dispatchers.IO) {
       echo.music.iad1tya.utils.AutomotiveArtwork.artworkFile(this@MusicService, url)
+    }
+  }
+
+  /**
+   * With a car connected, the new song's cover fetched into the car's cache, then offered to it again
+   * (see [SessionArtworkPlayer.retryArtwork]): the cockpit's request may have come before it was there.
+   */
+  private fun retryCarArtwork(mediaItem: MediaItem?) {
+    if (!isCarConnected()) return
+    val id = mediaItem?.mediaId ?: return
+    val url = mediaItem.mediaMetadata.artworkUri?.toString()?.takeIf { it.startsWith("http") } ?: return
+    scope.launch {
+      val cached = withContext(Dispatchers.IO) { echo.music.iad1tya.utils.AutomotiveArtwork.artworkFile(this@MusicService, url) } != null
+      // Still the song playing, with its cover in the cache: once more, a moment after the car's first try.
+      if (!cached || player.currentMediaItem?.mediaId != id) return@launch
+      delay(1_500)
+      if (player.currentMediaItem?.mediaId == id) (mediaSession.player as? SessionArtworkPlayer)?.retryArtwork()
     }
   }
 
