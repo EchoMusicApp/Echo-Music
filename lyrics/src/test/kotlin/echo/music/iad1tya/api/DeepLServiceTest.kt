@@ -21,7 +21,7 @@ class DeepLServiceTest {
     val client =
       mockClient(
         code = 200,
-        body = """{"translations":[{"text":"Hola\nMundo"}]}""",
+        body = """{"translations":[{"text":"Hola"},{"text":"Mundo"}]}""",
         onClose = { bodyClosed.set(true) },
       )
 
