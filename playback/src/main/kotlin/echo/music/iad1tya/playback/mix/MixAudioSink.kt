@@ -783,7 +783,9 @@ internal const val LIMIT_KNEE = 0.85f
  * song sounds the same on either side of a join.
  */
 internal fun amplifiedSample(v: Float, gain: Float): Float {
-  if (gain <= 1f) return v * gain
+  // Past full scale (a float decoder's overshoot) the sample is clamped here too: the law then
+  // meets the bend branch at unity instead of stepping, and never leaves the output above full scale.
+  if (gain <= 1f) return v.coerceIn(-1f, 1f) * gain
   val x = v * gain
   val a = abs(x)
   // A gain ramp crossing 1.0 must not step the waveform: above unity the knee moves from full

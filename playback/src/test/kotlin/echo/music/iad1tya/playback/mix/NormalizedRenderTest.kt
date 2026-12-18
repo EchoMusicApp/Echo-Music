@@ -109,6 +109,11 @@ class NormalizedRenderTest {
     }
     // Quiet samples under the moving knee stay exactly linear.
     assertEquals(0.5f * 1.01f, amplifiedSample(0.5f, 1.01f), 0f)
+    // A float decoder's overshoot is clamped at unity too, so a sub-unity gain stays under full
+    // scale and the law is continuous across unity for it.
+    assertEquals(0.9f, amplifiedSample(1.05f, 0.9f), 0f)
+    assertEquals(1f, amplifiedSample(1.05f, 1f), 0f)
+    assertEquals(amplifiedSample(1.05f, 1f), amplifiedSample(1.05f, 1.00001f), 1e-3f)
   }
 
   @Test

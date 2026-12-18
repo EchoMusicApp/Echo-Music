@@ -6805,7 +6805,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     Math.pow(10.0, (songMb - maxOf(0, presetMb)) / 2000.0).toFloat()
 
   /** The normalization settings, read once for a pair of songs. */
-  private class MixSettings(val normalize: Boolean, val presetMb: Int)
+  private data class MixSettings(val normalize: Boolean, val presetMb: Int)
 
   private suspend fun mixSettings(): MixSettings {
     val normalize = dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
@@ -6831,10 +6831,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * off: both from one snapshot of the settings, so a change between the two reads cannot give a
    * pair that never existed (and that a render would bake in).
    */
-  private suspend fun mixLevels(first: String, second: String): Pair<Float, Float> =
+  private suspend fun mixLevels(
+    first: String,
+    second: String,
+    settings: MixSettings? = null,
+  ): Pair<Float, Float> =
     try {
-      val settings = mixSettings()
-      mixLevel(first, settings) to mixLevel(second, settings)
+      val s = settings ?: mixSettings()
+      mixLevel(first, s) to mixLevel(second, s)
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -7106,11 +7110,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     val renderMs = android.os.SystemClock.elapsedRealtime() - renderStartedAt
     // A normalization change after the render keeps the old level in its PCM: the render is stale.
+    var renderSettings: MixSettings? = null
     if (blend != null) {
       // A change while the levels are being read returns a pair that was never the live setting:
       // the generation tells, so the render is not armed with a level live playback already left.
       val generation = normalizationGeneration.get()
-      val (outNow, nextNow) = mixLevels(plan.currentId, plan.nextId)
+      val settings = mixSettings()
+      val (outNow, nextNow) = mixLevels(plan.currentId, plan.nextId, settings)
       if (
         generation != normalizationGeneration.get() ||
           !sameLevel(blend.outLevel, outNow) ||
@@ -7118,6 +7124,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       ) {
         automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
         blend = null
+      } else {
+        renderSettings = settings
       }
     }
     if (blend == null) {
@@ -7146,6 +7154,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       )
       // Too late for this pair: its fade, not another render that comes too late again.
       if (isAutomixPlanCurrent(plan)) mixSkippedPair = plan.currentId to plan.nextId
+      scope.launch { scheduleCrossfade() }
+      return
+    }
+    // A settings commit can land after the level read and before the observer bumps the generation:
+    // compare once more, with no suspension left between this read and the arm.
+    val armSettings =
+      try {
+        mixSettings()
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        null
+      }
+    if (renderSettings == null || armSettings != renderSettings) {
+      automixLog("mix: normalization changed before arming, plain transition this time")
+      mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
