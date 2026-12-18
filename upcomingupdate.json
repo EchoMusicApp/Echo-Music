@@ -46,7 +46,7 @@
     "Widgets: fix Echo Adaptive Player widget title and cover art failing to update on song changes by reducing multi-layout RemoteViews bitmap size under Binder limits, falling back to live metadata, and refreshing immediately on track transitions (#921)",
     "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
-    "AI Hub: Gemini now defaults to gemini-3.5-flash-lite instead of gemini-2.5-flash-lite, which returns HTTP 404 for new Google AI Studio projects, so Test Connection works out of the box with a fresh API key"
+    "AI Hub: Gemini now defaults to gemini-3.5-flash-lite instead of gemini-2.5-flash-lite, which returns HTTP 404 for new Google AI Studio projects, so Test Connection works out of the box with a fresh API key. Existing users who already have gemini-2.5-flash-lite saved keep that model after updating and should select gemini-3.5-flash-lite in the model picker if they use a fresh API key."
   ],
   "contributors": [
     "PurveshShinde"
