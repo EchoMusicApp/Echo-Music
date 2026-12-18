@@ -33,9 +33,14 @@ object BeatAnalyzer {
    * sound, which a rap song needs to be left between two of them. 12: the sections are labelled
    * the way ClubCraft labels them (a drop needs the drums, the bass and 85 % of the loudest part;
    * build-ups before drops; the outro is what follows the last drop with less in it). 13: the voice
-   * is looked for over the first 60 s and the last 90 s, where blends now start and end.
+   * is looked for over the first 60 s and the last 90 s, where blends now start and end. 15: where
+   * the voice is over those last 90 s is kept (not only where it ends): a sung song is left in a
+   * pause between two verses, never inside one ("Biblioteca" was left on a change of part in the
+   * middle of its last verse). 14 was the tracked grid of 13. 17: a short line just before the
+   * first one counts as its start ("WAP WAP" was blended in with its first words under the outgoing
+   * voice). 16 was the tracked grid of 15.
    */
-  const val VERSION = 13
+  const val VERSION = 17
 
   /**
    * The version of a grid found by Beat This! — the analysis the PC bench mixes on. A grid from the
@@ -74,8 +79,11 @@ object BeatAnalyzer {
     val firstVocalMs: Long? = null,
     /** Where the last voice ends, when the end was analysed for it. */
     val lastVocalMs: Long? = null,
-    /** The whole song's sections, encoded ([SongStructure.encode]), when all of it was read. */
+    /** The whole song's sections, encoded ([SongStructure.encode]), when all of it was read; the
+     *  voice over its end after them ([SongStructure.withVoices]). */
     val sections: String? = null,
+    /** Where the voice is over the song's end (song ms), and from where it was looked for. */
+    val tailVoices: SongStructure.Voices? = null,
     /** Whether Beat This! found this grid (else onset statistics did): the two are not the same
      *  analysis, and the mix wants the model's when the model is there. */
     val tracked: Boolean = false,
@@ -470,7 +478,7 @@ object BeatAnalyzer {
         (if (single) "decode %.1f s, beats %.1f s" else "windows %.1f s, beats %.1f s").format((beatsStart - decodeStart) / 1e9, (sectionsStart - beatsStart) / 1e9) +
           if (sectionsToo) ", sections %.1f s".format((System.nanoTime() - sectionsStart) / 1e9) else ""
       // Its sections, from the loudness per band measured in the same decode, on the grid just found.
-      if (!single || tail == null || result.bpm <= 0f) return result
+      if (!single || tail == null || result.bpm <= 0f) return result.copy(sections = SongStructure.withVoices(result.sections, result.tailVoices))
       val sections =
         if (single) {
           runCatching {
@@ -484,7 +492,7 @@ object BeatAnalyzer {
             .onFailure { Timber.tag(TAG).d("Sections not measured (%s)", it.message) }
             .getOrNull()
         } else null
-      return result.copy(sections = sections, phaseNote = listOf(result.phaseNote, timing(true), decodeNote).filter { it.isNotBlank() }.joinToString("; "))
+      return result.copy(sections = SongStructure.withVoices(sections, result.tailVoices), phaseNote = listOf(result.phaseNote, timing(true), decodeNote).filter { it.isNotBlank() }.joinToString("; "))
     } catch (e: Exception) {
       Timber.tag(TAG).w(e, "Beat analysis failed")
       return null
@@ -705,17 +713,24 @@ object BeatAnalyzer {
       (windows.voiceHead ?: windows.head)?.let { head ->
         detector?.let { d ->
           runCatching { d.vocals(head) }.getOrNull()?.let { v ->
-            // A shout or a sample in the intro is not the first line: one of 1.5 s at least.
-            v.firstOrNull { it.last - it.first >= 1_500 }?.first?.plus(voiceHeadStart)
-              ?: (voiceHeadStart + head.durationMs)
+            // A shout or a sample in the intro is not the first line: one of 1.5 s at least. Shorter
+            // lines just before it (4 s or less apart) are its start: "WAP WAP" sings from 17.3 s, a
+            // line of 1.47 s, and the blend took its first line for 21.3 s, over the outgoing voice.
+            v.indexOfFirst { it.last - it.first >= 1_500 }.takeIf { it >= 0 }?.let { i ->
+              var j = i
+              while (j > 0 && v[j].first - v[j - 1].last <= 4_000 && v[j - 1].last - v[j - 1].first >= 700) j--
+              v[j].first + voiceHeadStart
+            } ?: (voiceHeadStart + head.durationMs)
           }
         }
       }
     val voiceTailStart = if (windows.voiceTail != null) windows.voiceTailStartMs else windows.tailStartMs
+    var tailVoices: SongStructure.Voices? = null
     val lastVocal =
       (windows.voiceTail ?: windows.tail)?.let { tail ->
         detector?.let { d ->
           runCatching { d.vocals(tail) }.getOrNull()?.let { v ->
+            tailVoices = SongStructure.Voices(voiceTailStart, v.filter { it.last - it.first >= 200 }.map { (it.first + voiceTailStart)..(it.last + voiceTailStart) })
             // Like the first line: a shout or a sample of a second (a techno vocal chop) is not a verse.
             v.lastOrNull { it.last - it.first >= 1_500 }?.last?.plus(voiceTailStart) ?: voiceTailStart
           }
@@ -769,6 +784,7 @@ object BeatAnalyzer {
       phaseNote = listOf(phaseNote, windows.note, voiceNote).filter { it.isNotBlank() }.joinToString("; "),
       firstVocalMs = firstVocal,
       lastVocalMs = lastVocal,
+      tailVoices = tailVoices,
       tracked = tracked,
     )
   }

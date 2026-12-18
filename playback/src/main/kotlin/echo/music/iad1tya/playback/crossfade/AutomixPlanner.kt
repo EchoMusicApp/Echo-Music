@@ -29,6 +29,8 @@ object AutomixPlanner {
 
   /** Largest time stretch of the incoming song; beyond it the change of tempo is audible. */
   const val MAX_TEMPO_CHANGE = 0.06f
+  /** The most a song is sped up or slowed down in a hand-over of sung songs (BlendRenderer.SUNG_MAX_STRETCH). */
+  const val SUNG_TEMPO_CHANGE = 0.02f
   /**
    * The least confidence a grid needs to be mixed on. The analyser caps it at 0.2 when the beats
    * are right but it cannot tell the beat from the off-beat (a half-beat ambiguity); those songs
@@ -98,6 +100,8 @@ object AutomixPlanner {
     val parts: List<SongStructure.Part>? = null,
     /** Where its drums are established ([SongStructure.drumsInMs]), when its whole length was analysed. */
     val drumsInMs: Long? = null,
+    /** Where the voice is over its last 90 s ([SongStructure.Voices]); null when not known. */
+    val tailVoices: echo.music.iad1tya.playback.audio.SongStructure.Voices? = null,
   ) {
     /**
      * The first drop near the start: where its intro (or the breakdown after a short hot opening)
@@ -1215,7 +1219,8 @@ object AutomixPlanner {
   private fun underwater(out: Track, incoming: Track, earliest: Long, beatSync: Boolean): Plan? {
     val matched = beatSync && out.hasBeat && incoming.hasBeat
     val ratio = if (matched) unstretched(foldRatio(out.bpm / incoming.bpm)) else 1f
-    val locked = matched && abs(ratio - 1f) <= MAX_TEMPO_CHANGE
+    // Played faster like a record, a voice changes key: a sung hand-over keeps within a third of a semitone.
+    val locked = matched && abs(ratio - 1f) <= SUNG_TEMPO_CHANGE
     val speed = if (locked) ratio else 1f
     val p = if (out.hasBeat) out.periodMs else 500.0
     val bar = barOf(p)
@@ -1228,9 +1233,29 @@ object AutomixPlanner {
 
     val end = out.audibleEndMs
     val limit = minOf(end - HANDOVER_ROOM_MS, (out.durationMs - UNDERWATER_ROOM_MS).toDouble()) - END_MARGIN_MS
-    val from = maxOf(earliest.toDouble(), end - maxOf(UNDERWATER_WINDOW_MS, target + 12_000.0))
+    val near = maxOf(earliest.toDouble(), end - maxOf(UNDERWATER_WINDOW_MS, target + 12_000.0))
+    var from = near
     val sections = out.sections.orEmpty()
-    val lastLine = out.lastVocalMs?.takeIf { it > out.durationMs - BeatAnalyzer.VOICE_TAIL_MS + 1_000 }?.toDouble()
+    // Where the voice is known (its last 90 s): its verses, the lines with breaths under a beat
+    // between them joined. A switch inside one cuts the verse, part edge or not ("Biblioteca": a
+    // change of part at 133.6 s, its last verse rapped on from 123.6 s to 148.3 s).
+    val voices = out.tailVoices
+    val verses = voices?.let { v ->
+      val gap = maxOf(p, 700.0)
+      val joined = ArrayList<LongRange>()
+      for (r in v.ranges.sortedBy { it.first }) {
+        val last = joined.lastOrNull()
+        if (last != null && r.first - last.last < gap) joined[joined.lastIndex] = last.first..maxOf(last.last, r.last) else joined += r
+      }
+      // One heard from where the voice was first looked for may have started before it.
+      joined.map { if (it.first <= v.fromMs + 300) Long.MIN_VALUE..it.last else it }
+    }
+    // The last line: the analysis keeps the last voice of 1.5 s or more, so a chorus of short shouted
+    // lines after it was not counted ("Malamente", left 3 s after it, inside its last chorus); with the
+    // voice known, the end of its last verse (short lines joined) of 1.5 s or more.
+    val heardLast = voices?.let { v -> verses?.filter { it.last - maxOf(it.first, v.fromMs) >= 1_500 }?.maxOfOrNull { it.last }?.toDouble() }
+    val lastLine = listOfNotNull(out.lastVocalMs?.toDouble(), heardLast).maxOrNull()
+      ?.takeIf { it > out.durationMs - BeatAnalyzer.VOICE_TAIL_MS + 1_000 }
     fun energyAt(t: Double) = sections.firstOrNull { t >= it.startMs && t < it.endMs }?.energy?.div(100.0)
     // A change between two parts (a verse ending, a chorus starting) counts as a phrase line: the
     // user heard exits in the middle of verses.
@@ -1255,17 +1280,45 @@ object AutomixPlanner {
       }
     }
     val inSings = incoming.firstVocalMs?.let { it < BeatAnalyzer.VOICE_HEAD_MS - 1_000 && it < cue + 8_000 } == true
+    // Where the song's parts are known, a switch made while it still sings is only taken between two
+    // of them: the rest of the song may be left out, never the rest of a verse or a chorus (a quarter
+    // of the hand-overs of a rap evening came before the last line, 15 of those inside a part).
+    val knownParts = parts.size >= 2
+    fun onPartEdge(swap: Double) = parts.dropLast(1).any { abs(it.endMs - swap) <= bar / 3 }
+    /** Whether a voice is heard between [a] and [b]: null when not known there. */
+    fun sungIn(a: Double, b: Double): Boolean? {
+      if (verses == null || a < voices.fromMs) return null
+      return verses.any { it.first < b && it.last > a }
+    }
+    fun inVerse(swap: Double) = sungIn(swap - p / 4, swap + p / 2)
 
     class Spot(val swap: Double, val before: Double, val after: Double, val score: Double)
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
     val step = bar / 2
     val mostBefore = floor(minOf(target, intro) / step + 1e-6).toInt()
-    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0): Spot? {
+    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true, pauses: Boolean = false): Spot? {
       var found: Spot? = null
-      var swap = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
-      while (swap <= limit) {
+      // The bars, and the part edges themselves: an edge off the bar grid was missed by up to half a bar.
+      val swaps = sortedSetOf<Double>()
+      var g = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
+      while (g <= limit) { swaps += g; g += if (out.hasBeat) bar else 1_000.0 }
+      parts.dropLast(1).forEach { if (it.endMs >= from && it.endMs <= limit) swaps += it.endMs.toDouble() }
+      for (swap in swaps) {
         if (afterLine && lastLine != null && swap < lastLine - 200) {
-          swap += if (out.hasBeat) bar else 1_000.0
+          continue
+        }
+        // After the last line, not inside the part it is in: its chorus may go on in words the voice
+        // detector does not hear ("Malamente", left 3 s after its last line heard, 6 s before the end
+        // of its last chorus), so the switch waits for the part's end or comes at the one before.
+        if (wholeParts && knownParts && lastLine != null && swap >= lastLine - 200 &&
+          parts.any { it.startMs < lastLine && swap > it.startMs + bar / 3 && swap < it.endMs - bar / 3 }) {
+          continue
+        }
+        // While it still sings: at the end of a part (a verse, a chorus), and not across a line there.
+        // A pause between two lines inside a chorus is still the middle of it, to the ear ("Malamente"):
+        // taken only when no part's end fits ([pauses]).
+        val midPart = knownParts && !onPartEdge(swap)
+        if (lastLine != null && swap < lastLine - 200 && (if (pauses) inVerse(swap) ?: midPart else midPart || inVerse(swap) == true)) {
           continue
         }
         // The outgoing song is done singing here (known, not just not measured).
@@ -1278,11 +1331,22 @@ object AutomixPlanner {
         for (b in mostBefore downTo 0) {
           val before = b * step
           if (swap - before < from || before < leastBefore) continue
-          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else 2
-          for (a in mostAfter downTo 2) {
+          // The next song singing at once leaves no overlap before the switch: one bar of the outgoing
+          // song after it was a cut, heard as abrupt ("Spie -> Te cacho", 2 s). It fades for longer,
+          // low and dulled, under the next song's first words.
+          val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
+          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
+          // At a part's end, the outgoing song may also leave in two beats: the end of its last chorus
+          // with seconds of the song left only for that ("Malamente": its chorus ends 2 s before the room).
+          val edge = knownParts && onPartEdge(swap)
+          for (a in mostAfter downTo 1) {
             val after = a * step
+            // Its fade after the switch must end before its next line: in a pause between two lines,
+            // a 3 s fade cut the next one's first words ("Malamente", switched 1.8 s before a line).
+            if (sungIn(swap + p / 2, swap + after) == true) continue
             val beats = (before + after) / p
-            if (abs(beats / 4 - Math.round(beats / 4)) > 1e-3 || before + after < least) continue
+            val whole = if (edge) 2.0 else 4.0
+            if (abs(beats / whole - Math.round(beats / whole)) > 1e-3 || before + after < least) continue
             // Rendered at the next song's tempo, the blend lasts longer when that one is slower.
             if (swap - before + (before + after) * maxOf(1f, speed) > limit) continue
             val skipped = (end - (swap + after)) / 1000
@@ -1293,7 +1357,6 @@ object AutomixPlanner {
             if (found == null || score > found.score + 1e-9) found = Spot(swap, before, after, score)
           }
         }
-        swap += if (out.hasBeat) bar else 1_000.0
       }
       return found
     }
@@ -1301,9 +1364,20 @@ object AutomixPlanner {
     // blend gets; only a song that sings to its very end is left on a change of part before it.
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
     val under = minOf(target, intro) / 2 - step
-    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar) ?: return null
+    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
+      // No part's end fits: in a pause between two lines, as long as the fade is over before the next.
+      ?: best(12.0, true, pauses = true) ?: best(20.0, true, least = bar, pauses = true) ?: best(20.0, false, least = bar, pauses = true)
+      // A song that raps to its end with no pause in its last 30 s: left in the pause before its
+      // last verse, as far back as its voice is known; the end of the song is left out, not a verse.
+      ?: voices?.let { v ->
+        from = maxOf(earliest.toDouble(), v.fromMs.toDouble() + bar)
+        best(90.0, false, least = bar) ?: best(90.0, false, least = bar, pauses = true)
+      }
+      // Nothing between two parts at all: after the last line heard, as before.
+      ?: run { from = near; best(20.0, true, least = bar, wholeParts = false) }
+      ?: return null
     val len = spot.before + spot.after
-    return Plan(
+    val handOver = Plan(
       style = if (locked) Style.BEAT_MATCH else Style.SMOOTH,
       triggerMs = (spot.swap - spot.before).roundToLong(),
       incomingStartMs = (cue - spot.before * speed).roundToLong().coerceAtLeast(0L),
@@ -1319,6 +1393,92 @@ object AutomixPlanner {
       reason = "underwater %.0f s before the next song's %s (%.1f s), %.0f s after, ".format(java.util.Locale.US, spot.before / 1000, if (inSings) "first line" else "drop", cue / 1000, spot.after / 1000) +
         (if (locked) "beat-matched" else "at its own tempo") +
         (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: ""),
+    )
+    return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) ?: handOver
+  }
+
+  /**
+   * The hand-overs of sung songs (rap above all) were all the same underwater fade. With the special
+   * effects on, some end on a stunt, as a DJ leaves a rap record: the long underwater blend as it was,
+   * then over its last beats up to the switch the outgoing song plays an echo out, a backspin, a
+   * rewind, a tape stop..., and the next song is whole there on its cue. Added to the blend, not in
+   * place of it: in place of it the rap mixes came out a few seconds long. The stunts that need no
+   * common beat only: these songs are mostly not beat-matched. Always when the next song sings at
+   * once (no blend before the switch: the stunt brings it in), otherwise one pair in three, drawn per
+   * pair. Null keeps the underwater hand-over.
+   */
+  private fun rapStunt(
+    plan: Plan,
+    out: Track,
+    incoming: Track,
+    swap: Double,
+    cue: Double,
+    speed: Float,
+    p: Double,
+    limit: Double,
+    earliest: Double,
+    noRoomBefore: Boolean,
+  ): Plan? {
+    if (!specialEffects || !out.hasBeat) return null
+    if (!noRoomBefore && Math.floorMod(pairSeed(out, incoming, 0x5717), 3L) != 0L) return null
+    fun energy(t: Track, ms: Double) = t.sections?.firstOrNull { ms >= it.startMs && ms < it.endMs }?.energy
+    val outE = energy(out, swap - 4 * p)
+    val inE = energy(incoming, cue + 4 * incoming.periodMs)
+    val delta = if (outE != null && inE != null) (inE - outE) / 100f else 0f
+    val pool = RAP_STUNTS.filter { (style, _) ->
+      when (style.use) {
+        StyleUse.Lift -> delta >= 0f
+        StyleUse.Fall -> delta <= 0f
+        else -> true
+      }
+    }
+    var pick = Math.floorMod(pairSeed(out, incoming, 0x5718), pool.sumOf { it.second }.toLong()).toInt()
+    val style = pool.first { (_, weight) -> (pick < weight).also { pick -= weight } }.first
+    // It may start over the last words, as a DJ throws a rewind over a line: what must not cut a
+    // verse is the switch it lands on, already between two sections or after the last line.
+    val handBefore = swap - plan.triggerMs
+    val inside = style.lengths.filter { it * p <= handBefore + 1 }.maxOrNull()
+    if (inside != null) {
+      // Over the blend's last beats; after the switch, at least its fade and what it leaves ringing.
+      var after = plan.overlapMs - handBefore
+      val need = maxOf(4, 2 + style.tailBeats) * p
+      if (after < need - 1) {
+        after = need
+        while (abs(((handBefore + after) / p) / 4 - Math.round((handBefore + after) / p / 4)) > 1e-3) after += p
+        if (swap + after > limit) return null
+      }
+      val overlap = handBefore + after
+      return plan.copy(
+        overlapMs = overlap.roundToLong(),
+        bassSwapAt = (handBefore / overlap).toFloat(),
+        beatFraction = (p / overlap).toFloat(),
+        crossmix = style,
+        crossmixBeats = inside,
+        reason = "${plan.reason}; stunt ${style.label} over its last $inside beats",
+      )
+    }
+    // No blend before the switch (the next song sings at once): the stunt's beats before it, the next
+    // song heard under them from its own start on.
+    val beats = style.lengths
+      .filter { it * p * speed <= cue + 1 && swap - it * p >= earliest }
+      .maxOrNull() ?: return null
+    val before = beats * p
+    // After it: its fade and what it leaves ringing, in whole bars of the render's count.
+    var after = maxOf(4, 2 + style.tailBeats) * p
+    while (abs(((before + after) / p) / 4 - Math.round((before + after) / p / 4)) > 1e-3) after += p
+    if (swap + after > limit) return null
+    val overlap = before + after
+    return plan.copy(
+      triggerMs = (swap - before).roundToLong(),
+      incomingStartMs = (cue - before * speed).roundToLong().coerceAtLeast(0L),
+      overlapMs = overlap.roundToLong(),
+      bassSwapAt = (before / overlap).toFloat(),
+      beatFraction = (p / overlap).toFloat(),
+      crossmix = style,
+      crossmixBeats = beats,
+      midSwap = false,
+      lineEndsAt = 0f,
+      reason = "${plan.reason}; stunt ${style.label} over its last $beats beats",
     )
   }
 
@@ -1628,6 +1788,17 @@ object AutomixPlanner {
     return d == 0 || d == 5 || d == 7
   }
 
+  /** The stunts a sung song's hand-over may end on (see [rapStunt]): none needs a common beat. */
+  private val RAP_STUNTS: List<Pair<CrossmixStyle, Int>> = listOf(
+    CrossmixStyle.EchoOut to 3,
+    CrossmixStyle.Backspin to 2,
+    CrossmixStyle.RewindWash to 2,
+    CrossmixStyle.TapeStop to 2,
+    CrossmixStyle.VocalHandoff to 2,
+    CrossmixStyle.DubThrow to 1,
+    CrossmixStyle.PowerDown to 1,
+  )
+
   /** A stunt's next song lands no deeper than this into it (Yuma's latest landing). */
   private const val STUNT_LATEST_LANDING_MS = 60_000L
 
@@ -1901,6 +2072,8 @@ object AutomixPlanner {
   private const val UNDERWATER_LEAST_MS = 5_000.0
   /** The outgoing song fading under the next one's first lines, at most. */
   private const val UNDERWATER_TAIL_MS = 10_000.0
+  /** The least the outgoing song fades for after a switch with almost nothing heard together before it. */
+  private const val UNDERWATER_SHORT_FADE_MS = 4_000.0
   /** What the player needs of the outgoing song after the blend (the render's HANDOVER_SLACK_MS). */
   private const val UNDERWATER_ROOM_MS = 4_000L
   /** A first line past this gives way to the drop before it; nothing past the deepest is a cue. */

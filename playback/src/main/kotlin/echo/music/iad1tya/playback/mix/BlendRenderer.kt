@@ -133,6 +133,15 @@ object BlendRenderer {
   @Volatile var voices: (() -> echo.music.iad1tya.playback.audio.VocalDetector?) = { BeatAnalyzer.vocals }
 
   const val MAX_STRETCH = 0.06
+
+  /**
+   * The most a song that sings is played faster or slower: like a record, its voice goes up or down
+   * with it, and 5 % (near a semitone) made the end of rap songs sound strange. A third of a
+   * semitone is not heard as a change of key; beyond it the two play at their own tempos.
+   */
+  const val SUNG_MAX_STRETCH = 0.02
+
+  private fun maxStretch(plan: AutomixPlanner.Plan) = if (plan.sung || plan.underwater) SUNG_MAX_STRETCH else MAX_STRETCH
   const val TARGET_P95_MS = 14.0
   /** Bench only (-Pmix.force=true): keep the closest try whatever it measures, to hear it. */
   @Volatile var benchKeepClosest = false
@@ -340,7 +349,8 @@ object BlendRenderer {
     val m = listOf(0.5, 1.0, 2.0).minByOrNull { abs(outFit.period / (incFit.period * it) - 1) }!!
     val pIn = incFit.period * m
     var r = outFit.period / pIn
-    if (abs(r - 1) > MAX_STRETCH) return null to "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, MAX_STRETCH * 100)
+    val most = maxStretch(plan)
+    if (abs(r - 1) > most) return null to "tempos %.1f %% apart (over %.0f %%%s)".format(abs(r - 1) * 100, most * 100, if (most < MAX_STRETCH) ", a voice played faster" else "")
     var beats = ((plan.overlapMs / outFit.period).roundToInt() / 4 * 4).coerceAtLeast(8)
     // The player keeps playing the outgoing song through the blend at its own tempo: it must not
     // reach the end before it is moved to the next one.
@@ -468,7 +478,8 @@ object BlendRenderer {
     }
     fun incIndex(cMs: Double, delta: Double): Double = kT + (cMs * rate / 1000 - sFrame) + delta
     r = gOut.period / gIn.period
-    if (abs(r - 1) > MAX_STRETCH) return null to "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, MAX_STRETCH * 100)
+    val most = maxStretch(plan)
+    if (abs(r - 1) > most) return null to "tempos %.1f %% apart (over %.0f %%%s)".format(abs(r - 1) * 100, most * 100, if (most < MAX_STRETCH) ", a voice played faster" else "")
     // The phase is the beat tracker's, not the folded low band's steepest rise: on a rolling bass
     // ("Rampage") that rise is the off-beat bass note, half a beat from the kick, and kick on "kick"
     // put the blends 20-50 ms further off by both independent measures (tried, Dec 2026).
@@ -600,7 +611,7 @@ object BlendRenderer {
       if (abs(drift) >= MIN_DRIFT_MS && residuals.size >= 3) {
         // Half of it: the drift read over three or four segments is noisy, and the whole of it
         // overshot, flipping its sign from one try to the next.
-        r = (r * (1 - b / 2)).coerceIn(1 - MAX_STRETCH, 1 + MAX_STRETCH)
+        r = (r * (1 - b / 2)).coerceIn(1 - maxStretch(plan), 1 + maxStretch(plan))
       }
     }
     if (!accepted) best?.let { (bR, bDelta, bRes) ->
@@ -1312,6 +1323,18 @@ object BlendRenderer {
         style.yieldVocals(CrossmixRole.Outgoing, beat, length, swap, YIELD, outFx)
         style.yieldVocals(CrossmixRole.Incoming, beat, length, swap, YIELD, inFx)
       }
+      // A stunt at the end of a sung hand-over: the underwater blend plays up to it (the next song
+      // hinted under the outgoing one, filtered), the stunt only over its own last beats. It was in
+      // place of the blend, and the rap mixes came out a few seconds long.
+      if (plan.underwater) {
+        val uw = AutomixPlanner.underwaterMix(plan, ((k - kT).toDouble() / lFrames).coerceIn(0.0, 1.0).toFloat())
+        if (beat < 0f) {
+          underwaterSide(outFx, uw.outGain, uw.outBassCut, uw.outHighPass, uw.outLowPass, uw.outMidCut, uw.outHighCut)
+          underwaterSide(inFx, uw.inGain, uw.inBassCut, uw.inHighPass, 0f, uw.inMidCut, uw.inHighCut)
+        } else if (inFx.gain < uw.inGain) {
+          underwaterSide(inFx, uw.inGain, uw.inBassCut, uw.inHighPass, 0f, uw.inMidCut, uw.inHighCut)
+        }
+      }
       val outGain = outFx.gain
       outFx.gain *= headroom(outGain, inFx.gain)
       inFx.gain *= headroom(inFx.gain, outGain)
@@ -1340,6 +1363,16 @@ object BlendRenderer {
       k += n
     }
     return both to aloneFrom
+  }
+
+  /** One side of an underwater blend's curves ([AutomixPlanner.Mix]) as a stunt side's settings. */
+  private fun underwaterSide(fx: FxParams, gain: Float, bassCut: Float, highPass: Float, lowPass: Float, midCut: Float, highCut: Float) {
+    fx.gain = gain
+    fx.bassCut = bassCut
+    fx.lowCutHz = if (highPass <= 0f) 0f else (20.0 * Math.pow(900.0 / 20.0, highPass.toDouble())).toFloat()
+    fx.highCutHz = if (lowPass <= 0f) FxParams.OpenHz else (FxParams.OpenHz * Math.pow(700.0 / FxParams.OpenHz, lowPass.toDouble())).toFloat()
+    fx.midBand = 1f - midCut
+    fx.highBand = 1f - highCut
   }
 
   /**

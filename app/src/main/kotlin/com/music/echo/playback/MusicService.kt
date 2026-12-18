@@ -7058,9 +7058,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           // Nor does a cut or a roll: one song after the other, on the beat.
           val style = plan.transition.style
           val echo = style == AutomixPlanner.Style.ECHO_OUT || style == AutomixPlanner.Style.CUT || style == AutomixPlanner.Style.LOOP_ROLL
-          val whole = echo || heardMs >= plan.overlapMs / 2
+          // A stunt stops the outgoing song on purpose (a tape stop, a backspin): it was counted as a
+          // fallback for the seconds the two were not heard together, and all of them read "failed".
+          val stunt = plan.transition.crossmix
+          val whole = echo || stunt != null || heardMs >= plan.overlapMs / 2
           reportVerdict(
-            (if (!whole) "FALLBACK cut short: " else if (echo) "$style ok: " else if (plan.isBeatMatch) "BEAT MATCH ok (one clock): " else "SMOOTH mix (one clock): ") +
+            (if (!whole) "FALLBACK cut short: " else if (stunt != null) "STUNT ${stunt.label} ok: " else if (echo) "$style ok: " else if (plan.isBeatMatch) "BEAT MATCH ok (one clock): " else "SMOOTH mix (one clock): ") +
               "both songs heard together %.1f s of a %.1f s blend; ${engine.note}".format(heardMs / 1000.0, plan.overlapMs / 1000.0),
             when {
               !whole -> AutomixDebugInfo.VERDICT_FALLBACK
@@ -7644,6 +7647,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         sections = echo.music.iad1tya.playback.audio.SongStructure.decode(entity.sections),
         parts = echo.music.iad1tya.playback.audio.SongStructure.decodeParts(entity.sections),
         drumsInMs = echo.music.iad1tya.playback.audio.SongStructure.decodeDrumsIn(entity.sections),
+        tailVoices = echo.music.iad1tya.playback.audio.SongStructure.decodeVoices(entity.sections),
       )
   }
 

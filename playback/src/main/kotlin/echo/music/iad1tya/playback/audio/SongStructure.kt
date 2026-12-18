@@ -500,18 +500,32 @@ object SongStructure {
       (drumsInMs?.let { ";M:$it" } ?: "") +
       (parts?.let { p -> "|" + p.joinToString(";") { "${it.startMs}:${it.endMs}:${it.repeat}" } } ?: "")
 
+  /** Where the voice is (song ms) from [fromMs] to the song's end: what was looked at, and what was heard. */
+  data class Voices(val fromMs: Long, val ranges: List<LongRange>)
+
+  /** [voices] after the sections ([encode]): "#from;a-b;a-b". */
+  fun withVoices(encoded: String?, voices: Voices?): String? =
+    if (voices == null) encoded
+    else (encoded ?: "") + "#" + (listOf(voices.fromMs.toString()) + voices.ranges.map { "${it.first}-${it.last}" }).joinToString(";")
+
+  fun decodeVoices(s: String?): Voices? {
+    val f = s?.substringAfter('#', "")?.takeIf { it.isNotBlank() }?.split(';') ?: return null
+    val from = f[0].toLongOrNull() ?: return null
+    return Voices(from, f.drop(1).mapNotNull { r -> r.split('-').takeIf { it.size == 2 }?.let { (a, b) -> (a.toLongOrNull() ?: return@mapNotNull null)..(b.toLongOrNull() ?: return@mapNotNull null) } })
+  }
+
   fun decodeParts(s: String?): List<Part>? =
-    s?.substringAfter('|', "")?.takeIf { it.isNotBlank() }?.split(';')?.mapNotNull { part ->
+    s?.substringBefore('#')?.substringAfter('|', "")?.takeIf { it.isNotBlank() }?.split(';')?.mapNotNull { part ->
       val f = part.split(':')
       if (f.size != 3) return@mapNotNull null
       Part(f[0].toLongOrNull() ?: return@mapNotNull null, f[1].toLongOrNull() ?: return@mapNotNull null, f[2].toIntOrNull() ?: 0)
     }?.takeIf { it.size >= 2 }
 
   fun decodeDrumsIn(s: String?): Long? =
-    s?.substringBefore('|')?.split(';')?.firstOrNull { it.startsWith("M:") }?.substring(2)?.toLongOrNull()
+    s?.substringBefore('#')?.substringBefore('|')?.split(';')?.firstOrNull { it.startsWith("M:") }?.substring(2)?.toLongOrNull()
 
   fun decode(s: String?): List<Section>? =
-    s?.substringBefore('|')?.takeIf { it.isNotBlank() }?.split(';')?.mapNotNull { part ->
+    s?.substringBefore('#')?.substringBefore('|')?.takeIf { it.isNotBlank() }?.split(';')?.mapNotNull { part ->
       val f = part.split(':')
       if (f.size != 4) return@mapNotNull null
       Section(f[1].toLongOrNull() ?: return@mapNotNull null, f[2].toLongOrNull() ?: return@mapNotNull null, Kind.of(f[0].firstOrNull() ?: ' ') ?: return@mapNotNull null, f[3].toIntOrNull() ?: 0)
