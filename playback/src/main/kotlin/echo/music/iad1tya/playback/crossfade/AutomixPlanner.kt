@@ -1312,7 +1312,9 @@ object AutomixPlanner {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
-        if (lastLine != null && swap < lastLine - 200 && (inVerse(swap) ?: (knownParts && !onPartEdge(swap)))) {
+        // While it still sings: only at the end of a part (a verse, a chorus), and not across a line
+        // there. A pause between two lines inside a chorus is still the middle of it ("Malamente").
+        if (lastLine != null && swap < lastLine - 200 && ((knownParts && !onPartEdge(swap)) || inVerse(swap) == true)) {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
@@ -1331,13 +1333,16 @@ object AutomixPlanner {
           // low and dulled, under the next song's first words.
           val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
           val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
-          for (a in mostAfter downTo 2) {
+          // At a part's end, the outgoing song may also leave in half a bar: the end of its last chorus
+          // with seconds of the song left only for that ("Malamente": its chorus ends 2 s before the room).
+          for (a in mostAfter downTo (if (knownParts && onPartEdge(swap)) 1 else 2)) {
             val after = a * step
             // Its fade after the switch must end before its next line: in a pause between two lines,
             // a 3 s fade cut the next one's first words ("Malamente", switched 1.8 s before a line).
             if (sungIn(swap + p / 2, swap + after) == true) continue
             val beats = (before + after) / p
-            if (abs(beats / 4 - Math.round(beats / 4)) > 1e-3 || before + after < least) continue
+            val whole = if (a == 1) 2.0 else 4.0
+            if (abs(beats / whole - Math.round(beats / whole)) > 1e-3 || before + after < least) continue
             // Rendered at the next song's tempo, the blend lasts longer when that one is slower.
             if (swap - before + (before + after) * maxOf(1f, speed) > limit) continue
             val skipped = (end - (swap + after)) / 1000
@@ -1356,7 +1361,7 @@ object AutomixPlanner {
     // blend gets; only a song that sings to its very end is left on a change of part before it.
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
     val under = minOf(target, intro) / 2 - step
-    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
+    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
       // A song that raps to its end with no pause in its last 30 s: left in the pause before its
       // last verse, as far back as its voice is known; the end of the song is left out, not a verse.
       ?: voices?.let { v ->

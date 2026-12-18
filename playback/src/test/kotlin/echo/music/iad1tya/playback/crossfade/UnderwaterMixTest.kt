@@ -238,7 +238,7 @@ class UnderwaterMixTest {
     assertTrue("${p.reason}: $swap", abs(swap - 150_000) <= 900 || abs(swap - 174_000) <= 900)
   }
 
-  /** The same with its voice known: the switch in a pause, and its fade over before the next line. */
+  /** The same with its voice known: at the end of its last chorus, and no fade over its words. */
   @Test
   fun inAPauseTheFadeEndsBeforeTheNextLine() {
     val edges = listOf(0L, 6_000L, 30_000L, 54_000L, 72_000L, 96_000L, 111_000L, 126_000L, 150_000L, 174_000L, 182_001L)
@@ -251,6 +251,8 @@ class UnderwaterMixTest {
     val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
     val end = p.triggerMs + p.overlapMs
     assertTrue("${p.reason}: $swap..$end", sung.none { it.first < end && it.last > swap + 400 })
+    // At the end of its last chorus, not in a pause inside it.
+    assertEquals(p.reason, 174_000.0, swap.toDouble(), 900.0)
   }
 
   /** A switch on a change of part, not on a round bar inside the verse. */
