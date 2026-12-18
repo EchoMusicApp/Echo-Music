@@ -1296,11 +1296,19 @@ object AutomixPlanner {
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
     val step = bar / 2
     val mostBefore = floor(minOf(target, intro) / step + 1e-6).toInt()
-    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0): Spot? {
+    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true): Spot? {
       var found: Spot? = null
       var swap = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
       while (swap <= limit) {
         if (afterLine && lastLine != null && swap < lastLine - 200) {
+          swap += if (out.hasBeat) bar else 1_000.0
+          continue
+        }
+        // After the last line, not inside the part it is in: its chorus may go on in words the voice
+        // detector does not hear ("Malamente", left 3 s after its last line heard, 6 s before the end
+        // of its last chorus), so the switch waits for the part's end or comes at the one before.
+        if (wholeParts && knownParts && lastLine != null && swap >= lastLine - 200 &&
+          parts.any { it.startMs < lastLine && swap > it.startMs + bar / 3 && swap < it.endMs - bar / 3 }) {
           swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
@@ -1352,6 +1360,8 @@ object AutomixPlanner {
         from = maxOf(earliest.toDouble(), v.fromMs.toDouble() + bar)
         best(90.0, false, least = bar)
       }
+      // Nothing between two parts at all: after the last line heard, as before.
+      ?: run { from = near; best(20.0, true, least = bar, wholeParts = false) }
       ?: return null
     val len = spot.before + spot.after
     val handOver = Plan(

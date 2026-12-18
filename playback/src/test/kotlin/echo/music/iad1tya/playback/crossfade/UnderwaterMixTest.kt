@@ -222,6 +222,22 @@ class UnderwaterMixTest {
     assertEquals(null, echo.music.iad1tya.playback.audio.SongStructure.decode(echo.music.iad1tya.playback.audio.SongStructure.withVoices(null, v)))
   }
 
+  /**
+   * "Malamente" -> "Argento": its last line heard ends at 165.1 s, inside a chorus part that runs to
+   * 174 s, and the next song sings at once. The switch was 3 s after that line, in the middle of the
+   * chorus: it is at a part's end now, the chorus's (if it fits) or the one before it.
+   */
+  @Test
+  fun afterTheLastLineTheSwitchWaitsForItsPartToEnd() {
+    val edges = listOf(0L, 6_000L, 30_000L, 54_000L, 72_000L, 96_000L, 111_000L, 126_000L, 150_000L, 174_000L, 182_001L)
+    val parts = edges.zipWithNext { a, b -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
+    val malamente = song(80.14f, 6_000, 165_100, 182_001).copy(parts = parts, lastSoundMs = 177_860)
+    val argento = song(78.48f, 200, 160_000, 168_948)
+    val p = AutomixPlanner.plan(malamente, argento, positionMs = 8_514, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
+    assertTrue("${p.reason}: $swap", abs(swap - 150_000) <= 900 || abs(swap - 174_000) <= 900)
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {
