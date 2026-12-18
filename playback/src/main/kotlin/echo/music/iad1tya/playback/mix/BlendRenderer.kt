@@ -165,6 +165,12 @@ object BlendRenderer {
    */
   private const val MAX_PHASE_WARP_MS = 12.0
   private const val MIN_PHASE_WARP_MS = 2.5
+  /**
+   * How fast the phase warp may move the outgoing timeline: 0.4 % of speed (4 ms a second). At most
+   * 0.07 of a semitone, under where a pitch bend is heard; the residual is followed over a second or
+   * two instead of jumping the song's speed at an anchor.
+   */
+  internal const val MAX_WARP_RATE = 0.004
   const val TARGET_P95_MS = 14.0
   /** Bench only (-Pmix.force=true): keep the closest try whatever it measures, to hear it. */
   @Volatile var benchKeepClosest = false
@@ -208,6 +214,13 @@ object BlendRenderer {
    * enough more to move it back to the start of a line it fell in the middle of (a verse of 20 s).
    */
   fun preMs(plan: AutomixPlanner.Plan): Long = PRE_MS + if (plan.style == AutomixPlanner.Style.ECHO_OUT) EXIT_PRE_EXTRA_MS else 0L
+
+  /**
+   * How long the outgoing song rides to the next one's tempo before the trigger, in ms at
+   * [periodMs] (the ride [rampedTimeline] stretches over: [RAMP_BEATS] beats, at most the room
+   * between the decoded lead and the player's join).
+   */
+  fun rideMs(periodMs: Double): Double = minOf(RAMP_BEATS * periodMs, (PRE_MS - MATCH_ROOM_MS).toDouble())
 
   /** How much of the outgoing song the caller decodes, from [AutomixPlanner.Plan.triggerMs] - [preMs]. */
   fun outLengthMs(plan: AutomixPlanner.Plan): Long =
@@ -310,6 +323,16 @@ object BlendRenderer {
     val incStartMs = src.incStartFrame * 1000.0 / rate
     val loops = plan.outLoop != null || plan.inLoop != null
     val wantsSync = !loops && (plan.style == AutomixPlanner.Style.BEAT_MATCH || plan.style == AutomixPlanner.Style.ECHO_OUT)
+    // A voice in the outgoing blend keeps the stretch under VOCAL_MAX_STRETCH: when the plan
+    // already stretches it further, the beat tracker (seconds on the phone) would only find beats
+    // for a sync that cannot pass, so fall back before it runs (sync() checks the measured tempo).
+    val plannedStretch = if (plan.incomingSpeed > 0f) 1.0 / plan.incomingSpeed else 1.0
+    if (wantsSync && plan.vocalBlend && abs(plannedStretch - 1.0) > VOCAL_MAX_STRETCH + 0.002) {
+      return unsynced(
+        src, plan, kT, outSongEndMs,
+        "voice in the blend, tempos %.1f %% apart (over %.1f %%)".format(abs(plannedStretch - 1.0) * 100, VOCAL_MAX_STRETCH * 100),
+      )
+    }
     if (plan.style == AutomixPlanner.Style.CUT && !loops) return asPlanned(src, plan, kT, "a cut on the beat: no common beat needed")
     // A manual style to be played as planned needs neither the beat tracker nor the mono copies
     // (the resampled whole clips were allocated and decoded for nothing).
@@ -888,6 +911,21 @@ object BlendRenderer {
 
 
   /**
+   * The frame of the outgoing song's decoded audio ([BlendSources.out]) that output frame [j] of
+   * the outgoing timeline reads at stretch [r], with the tempo ride over [rampIn] frames before the
+   * trigger [kT]: the one mapping [rampedTimeline] and [outgoingTimeline] draw from, so the phase
+   * warp reads the unwarped source at a shifted position without a second formula.
+   */
+  internal fun outgoingSourceAt(j: Double, kT: Int, r: Double, rampIn: Int): Double {
+    if (rampIn <= 0 || abs(r - 1) < 1e-9) return if (j < kT) j else kT + (j - kT) * r
+    if (j >= kT) return kT + (j - kT) * r
+    val g = (r - 1) / rampIn
+    val rampOut = (ln(r) / g).roundToInt()
+    val rideStart = kT - rampOut
+    return if (j >= rideStart) (kT - rampIn) + (r * kotlin.math.exp(g * (j - kT)) - 1) / g else j + (rampOut - rampIn)
+  }
+
+  /**
    * [outgoingTimeline] with the tempo ridden from 1 to [r] over the [rampIn] song frames before the
    * trigger, which still lands on buffer frame [kT]. Returns the buffer and the ride's length in it;
    * the untouched part before is moved by the difference (its first frames, when the ride is shorter
@@ -898,7 +936,6 @@ object BlendRenderer {
     // The speed grows evenly with the song frames read, 1 to r: that makes the position read an
     // exponential of the output frame, r at the trigger, and the ride this long in the output.
     val g = (r - 1) / rampIn
-    val from = kT - rampIn
     val rampOut = (ln(r) / g).roundToInt()
     val shift = rampOut - rampIn
     val tl = FloatArray((kT + after) * 2)
@@ -909,8 +946,7 @@ object BlendRenderer {
       tl[j * 2] = src.out[sIdx * 2]
       tl[j * 2 + 1] = src.out[sIdx * 2 + 1]
     }
-    for (j in rideStart until kT) Varispeed.frame(src.out, from + (r * kotlin.math.exp(g * (j - kT)) - 1) / g, tl, j)
-    for (j in kT until kT + after) Varispeed.frame(src.out, kT + (j - kT) * r, tl, j)
+    for (j in rideStart until kT + after) Varispeed.frame(src.out, outgoingSourceAt(j.toDouble(), kT, r, rampIn), tl, j)
     return tl to rampOut
   }
 
@@ -924,7 +960,7 @@ object BlendRenderer {
       if (n > 0) System.arraycopy(src.out, kT * 2, tl, kT * 2, n * 2)
       return tl
     }
-    for (j in kT until total) Varispeed.frame(src.out, kT + (j - kT) * r, tl, j)
+    for (j in kT until total) Varispeed.frame(src.out, outgoingSourceAt(j.toDouble(), kT, r, 0), tl, j)
     return tl
   }
 
@@ -1480,21 +1516,38 @@ object BlendRenderer {
     fun trimFor(p: DoubleArray, other: DoubleArray): ToneTrims {
       val q = DoubleArray(3) { sqrt(p[it] * other[it]) }
       val qSum = q[0] + q[1] + q[2]
-      val g = DoubleArray(3) {
-        val want = (q[it] / qSum) / p[it]
-        val db = (10.0 * kotlin.math.log10(want)).coerceIn(-MAX_TILT_DB.toDouble(), MAX_TILT_DB.toDouble())
-        Math.pow(10.0, db / 20.0)
+      // Per-band power trims (dB) that move this song's band shares to the target (their geometric
+      // mean): they add up to the song's own power (sum of p_i * want_i = 1). The target power
+      // shares are q_i / qSum, so the trims are 10 log10((q_i / qSum) / p_i).
+      val wantDb = DoubleArray(3) { 10.0 * kotlin.math.log10((q[it] / qSum) / p[it]) }
+      val cap = MAX_TILT_DB.toDouble()
+      fun settled(alpha: Double): DoubleArray {
+        val d = DoubleArray(3) { (wantDb[it] * alpha).coerceIn(-cap, cap) }
+        var power = 0.0
+        for (i in 0..2) power += p[i] * Math.pow(10.0, d[i] / 10.0)
+        // The common offset restoring the song's total power exactly: the trims move the tone, not
+        // the level. Uncapped, the power is already 1 and the offset is 0.
+        val offset = -10.0 * kotlin.math.log10(power)
+        for (i in 0..2) d[i] += offset
+        return d
       }
-      // Keep the song's total power: the trims move the tone, not the level.
-      val power = (0 until 3).sumOf { p[it] * g[it] * g[it] }
-      val norm = if (power > 1e-9) 1.0 / sqrt(power) else 1.0
       val db =
-        FloatArray(3) {
-          (20.0 * kotlin.math.log10((g[it] * norm).coerceAtLeast(1e-9)))
-            .coerceIn(-MAX_TILT_DB.toDouble(), MAX_TILT_DB.toDouble())
-            .toFloat()
+        if (wantDb.all { abs(it) <= cap }) {
+          wantDb
+        } else {
+          // A band would hit the cap before the power comes back (the cap takes more from the
+          // loudest band than the rest gain): ease the whole tilt back until every band fits the
+          // cap with its power restored exactly.
+          var lo = 0.0
+          var hi = 1.0
+          repeat(48) {
+            val mid = (lo + hi) / 2
+            if (settled(mid).all { abs(it) <= cap }) lo = mid else hi = mid
+          }
+          settled(lo)
         }
-      return ToneTrims(db[0], db[1], db[2])
+      val out = FloatArray(3) { db[it].toFloat().coerceIn(-MAX_TILT_DB, MAX_TILT_DB) }
+      return ToneTrims(out[0], out[1], out[2])
     }
     val a = trimFor(pOut, pIn)
     val b = trimFor(pIn, pOut)
@@ -1647,10 +1700,12 @@ object BlendRenderer {
 
   /**
    * The anchored phase warp applied to [tl] from the trigger [kT] on: the outgoing timeline is read
-   * at `j - shift(j)`, delaying or advancing it smoothly by a few milliseconds. Before the trigger
-   * [tl] is left untouched, so the player's join and the tempo ride stay exactly as they were.
+   * at `j - shift(j)`, delaying or advancing it smoothly by a few milliseconds. The shift follows
+   * [warp] at no more than [MAX_WARP_RATE] of speed (a bend no one hears, not a step in pitch at
+   * an anchor). Before the trigger [tl] is left untouched, so the player's join and the tempo ride
+   * stay exactly as they were.
    */
-  private fun applyPhaseWarp(
+  internal fun applyPhaseWarp(
     src: BlendSources,
     kT: Int,
     r: Double,
@@ -1660,24 +1715,13 @@ object BlendRenderer {
     rate: Int,
     warp: PhaseWarp,
   ) {
-    val g = (r - 1) / rampIn
-    val from = (kT - rampIn).toDouble()
-    val rampOut = if (rampIn > 0 && abs(r - 1) >= 1e-9) (ln(r) / g).roundToInt() else 0
-    val shift = rampOut - rampIn
-    val rideStart = (kT - rampOut).toDouble()
-    fun sourcePosition(u: Double): Double =
-      when {
-        rampOut <= 0 || abs(r - 1) < 1e-9 -> if (u < kT.toDouble()) u else kT + (u - kT) * r
-        u < rideStart -> u + shift
-        u < kT.toDouble() -> from + (r * kotlin.math.exp(g * (u - kT)) - 1) / g
-        else -> kT + (u - kT) * r
-      }
     val end = minOf(total, tl.size / 2)
+    val maxStepMs = MAX_WARP_RATE * 1000.0 / rate
+    var shiftMs = 0.0
     for (j in kT until end) {
       val tMs = (j - kT) * 1000.0 / rate
-      val shiftFrames = warp.shiftMsAt(tMs) * rate / 1000.0
-      val u = j - shiftFrames
-      Varispeed.frame(src.out, sourcePosition(u), tl, j)
+      shiftMs += (warp.shiftMsAt(tMs) - shiftMs).coerceIn(-maxStepMs, maxStepMs)
+      Varispeed.frame(src.out, outgoingSourceAt(j - shiftMs * rate / 1000.0, kT, r, rampIn), tl, j)
     }
   }
 

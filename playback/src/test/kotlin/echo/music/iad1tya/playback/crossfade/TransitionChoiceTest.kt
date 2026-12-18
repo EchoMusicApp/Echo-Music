@@ -5,8 +5,10 @@ import echo.music.iad1tya.playback.audio.SongStructure.Kind
 import echo.music.iad1tya.playback.audio.SongStructure.Section
 import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Style
 import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Track
+import echo.music.iad1tya.playback.mix.BlendRenderer
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -210,6 +212,122 @@ class TransitionChoiceTest {
     assertEquals(128_000L, s[4].startMs)
     assertEquals(160_000L, s.last().startMs)
     assertEquals(SongStructure.decode(SongStructure.encode(s)), s)
+  }
+
+  private fun voicedOut(voiceEnd: Long = 205_000) =
+    Track(
+      bpm = 120f,
+      confidence = 0.9f,
+      firstBeatOffsetMs = 250,
+      durationMs = 240_000,
+      downbeatOffsetMs = 250,
+      headAnchorMs = 250,
+      tailAnchorMs = 250,
+      mixOutMs = 200_250,
+      firstSoundMs = 0,
+      lastSoundMs = 239_900,
+      firstVocalMs = 40_000,
+      lastVocalMs = voiceEnd,
+    )
+
+  private fun apartNext() =
+    Track(
+      bpm = 126f,
+      confidence = 0.9f,
+      firstBeatOffsetMs = 250,
+      durationMs = 200_250,
+      downbeatOffsetMs = 250,
+      headAnchorMs = 250,
+      tailAnchorMs = 250,
+      mixInMs = 8_250,
+      firstSoundMs = 0,
+      lastSoundMs = 200_050,
+    )
+
+  @Test
+  fun thePlannerDropsABeatMatchWhoseVocalStretchTheRendererWouldRefuse() {
+    val out = voicedOut()
+    val next = apartNext()
+    val plan = AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    // 120 vs 126 bpm is 5 % stretch, over the 3.5 % vocal cap: auto plans the plain fade instead
+    // of a beat match the renderer would only refuse after spending the beat tracker on it.
+    assertEquals(plan.reason, Style.SMOOTH, plan.style)
+    assertTrue(plan.fade)
+    assertFalse(plan.club)
+    assertEquals(1f, plan.incomingSpeed, 0f)
+    assertFalse(plan.vocalBlend)
+    // The same placement beat sync off makes directly.
+    assertEquals(
+      AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, beatSync = false, tailRoomMs = 7_000),
+      plan,
+    )
+  }
+
+  @Test
+  fun aClubBlendKeepsItsPlacementOverAWideVocalStretch() {
+    // A voice flagged at the start (no last line measured) keeps the club blend: its own renderer
+    // fallback (the long fade) is the safety net, not a placement change here.
+    val out = track(sections = radioEdit, firstVocal = 20_000)
+    val next = track(bpm = 126f, sections = radioEdit, firstVocal = 40_000)
+    val plan = AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue("expected club blend, got ${plan.reason}", plan.club)
+    assertEquals(Style.BEAT_MATCH, plan.style)
+    assertTrue(plan.vocalBlend)
+    assertTrue("stretch ${plan.incomingSpeed}", kotlin.math.abs(plan.incomingSpeed - 1f) > BlendRenderer.VOCAL_MAX_STRETCH)
+  }
+
+  @Test
+  fun aForcedStyleIsKeptEvenOverTheVocalStretchCap() {
+    val out = voicedOut(voiceEnd = 230_000)
+    val next = apartNext()
+    val plan =
+      AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000, force = Style.BEAT_MATCH)!!
+    assertEquals(Style.BEAT_MATCH, plan.style)
+    assertTrue(plan.vocalBlend)
+    assertTrue("stretch ${plan.incomingSpeed}", kotlin.math.abs(plan.incomingSpeed - 1f) > BlendRenderer.VOCAL_MAX_STRETCH)
+  }
+
+  @Test
+  fun aVoiceEndingInTheTempoRideCountsAsOverTheBlend() {
+    val out = track(bpm = 120f)
+    val plan =
+      AutomixPlanner.Plan(
+        style = Style.BEAT_MATCH,
+        triggerMs = 100_000,
+        incomingStartMs = 2_000,
+        overlapMs = 8_000,
+        beatFraction = 1f / 16,
+        incomingSpeed = 120f / 126f,
+      )
+    // The 16-beat ride at 500 ms per beat is 8 s before the trigger.
+    assertEquals(8_000.0, BlendRenderer.rideMs(out.periodMs), 1e-6)
+    assertTrue(AutomixPlanner.outgoingVoiceInBlend(out.copy(lastVocalMs = 92_000), plan))
+    assertFalse(AutomixPlanner.outgoingVoiceInBlend(out.copy(lastVocalMs = 91_999), plan))
+    // The ride is capped at the room between the lead and the join (9 s).
+    assertEquals(9_000.0, BlendRenderer.rideMs(600.0), 1e-6)
+    // A plan whose actual outgoing stretch is under 0.3 % does not ride, even if the incoming
+    // speed itself is 0.3 % off (the reciprocal the renderer uses).
+    val still = plan.copy(incomingSpeed = 1.003f)
+    assertFalse(AutomixPlanner.outgoingVoiceInBlend(out.copy(lastVocalMs = 99_000), still))
+  }
+
+  @Test
+  fun aManualStyleMovedEarlierIntoTheVoiceRecomputesTheFlag() {
+    val out = track(durationMs = 200_250, lastVocal = 170_000)
+    // The next song's entry sits late enough that the manual phrase shift back keeps its start
+    // after 0 s (a shift subtracts 32 beats from both sides).
+    val next = track(bpm = 120f).copy(mixInMs = 40_000)
+    val auto = AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000)!!
+    assertEquals(Style.BEAT_MATCH, auto.style)
+    assertFalse("auto trigger ${auto.triggerMs}, voice to 170 s", auto.vocalBlend)
+    // A 64-beat manual style starts earlier than the automatic blend, into the last line.
+    val styled =
+      AutomixPlanner.planStyled(
+        out, next, positionMs = 100_000, fadeMs = 8_000,
+        flavour = AutomixPlanner.Flavour.FILTER_SWEEP, lengthBeats = 64,
+      )!!
+    assertTrue("styled trigger ${styled.triggerMs}", styled.triggerMs < 170_000)
+    assertTrue("style flag for trigger ${styled.triggerMs}", styled.vocalBlend)
   }
 }
 

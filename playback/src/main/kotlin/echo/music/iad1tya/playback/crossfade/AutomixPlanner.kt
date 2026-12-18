@@ -2,6 +2,7 @@ package echo.music.iad1tya.playback.crossfade
 
 import echo.music.iad1tya.playback.audio.BeatAnalyzer
 import echo.music.iad1tya.playback.audio.SongStructure
+import echo.music.iad1tya.playback.mix.BlendRenderer
 import echo.music.iad1tya.playback.mix.styles.CrossmixStyle
 import echo.music.iad1tya.playback.mix.styles.StyleUse
 import kotlin.math.PI
@@ -404,7 +405,7 @@ object AutomixPlanner {
         filters = true,
         dropOnCue = false,
         reason = "${auto.reason}; manual: $flavour",
-      )
+      ).withVoice(out)
     }
     val speed = auto.incomingSpeed.toDouble()
     // The landing point: where the next song's drop meets the outgoing phrase boundary (a phrase
@@ -432,13 +433,15 @@ object AutomixPlanner {
           shift++
           beats = lengthBeats.coerceIn(8, 64)
         }
-        else -> return auto.copy(flavour = flavour, reason = "${auto.reason}; manual: $flavour on the planner's placement")
+        else -> return auto.copy(flavour = flavour, reason = "${auto.reason}; manual: $flavour on the planner's placement").withVoice(out)
       }
     }
     val c = cueFor(flavour, beats.toFloat())
     val land = landOut - shift * 32 * beatMs
     val start = land - c * beats * beatMs
     val inStart = landIn - shift * 32 * beatMs * speed - c * beats * beatMs * speed
+    // The manual blend can start earlier than the automatic one, reaching a voice that ends
+    // before the automatic trigger: recompute the voice flag for its own placement.
     return auto.copy(
       style = Style.BEAT_MATCH,
       triggerMs = start.roundToLong(),
@@ -455,8 +458,10 @@ object AutomixPlanner {
       flavour = flavour,
       reason = "manual $flavour, $beats beats, landing on the planner's cue" +
         (if (shift > 0) " a phrase earlier" else "") + " (${auto.reason})",
-    )
+    ).withVoice(out)
   }
+
+  private fun Plan.withVoice(out: Track): Plan = copy(vocalBlend = outgoingVoiceInBlend(out, this))
 
   /** Where a manual style lands the next song in a blend of [beats] beats (0..1). */
   private fun cueFor(flavour: Flavour, beats: Float): Float =
@@ -509,16 +514,46 @@ object AutomixPlanner {
       if (placed.triggerMs - positionMs < maxOf(room, MIN_BLEND_ROOM_MS.toDouble())) return null
     }
     val withVoice = placed.copy(vocalBlend = outgoingVoiceInBlend(out, placed))
+    // A voice in the blend keeps the outgoing song's stretch under BlendRenderer.VOCAL_MAX_STRETCH,
+    // which the renderer enforces by refusing a wider one. For a pair further apart than that, a
+    // beat-matched plan cannot be rendered: plan the hand-over without sync directly instead of
+    // spending the render attempt on a sync that is refused (a club plan keeps its own fallback,
+    // the long fade, in the renderer; a forced style is the listener's choice).
+    if (
+      force == null && !withVoice.club && withVoice.vocalBlend &&
+      (withVoice.style == Style.BEAT_MATCH || withVoice.style == Style.ECHO_OUT) &&
+      abs(rendererStretch(out, incoming) - 1f) > BlendRenderer.VOCAL_MAX_STRETCH
+    ) {
+      val plain = place(out, incoming, positionMs, fadeMs, beatSync = false, tailRoomMs = tailRoomMs, force = null, ctx = ctx)
+      val room = if (out.hasBeat) out.periodMs * 4 else MIN_BLEND_ROOM_MS.toDouble()
+      if (plain != null && (plain.style != Style.SMOOTH || plain.triggerMs - positionMs >= maxOf(room, MIN_BLEND_ROOM_MS.toDouble()))) {
+        return plain.copy(vocalBlend = outgoingVoiceInBlend(out, plain))
+      }
+    }
     if (withVoice.club) return clubRecipe(withVoice, out, incoming)
     return withVoice.copy(fx = pickFx(withVoice, out, incoming))
   }
 
-  /** Whether the outgoing song's voice runs into its blend, the side the renderer stretches to stay in time. */
-  private fun outgoingVoiceInBlend(out: Track, plan: Plan): Boolean =
-    when {
-      out.lastVocalMs != null -> out.lastVocalMs!! >= plan.triggerMs
-      else -> out.firstVocalMs != null
-    }
+  /**
+   * The renderer's stretch of the outgoing song to beat-match [incoming]: its beat period over the
+   * next one's (folded by octaves, the same choice of 0.5x/1x/2x the sync makes); 1 with no beat.
+   */
+  private fun rendererStretch(out: Track, incoming: Track?): Float =
+    if (out.hasBeat && incoming != null && incoming.hasBeat) foldRatio(incoming.bpm / out.bpm) else 1f
+
+  /**
+   * Whether the outgoing song's voice runs into its blend, the side the renderer stretches to stay
+   * in time. The renderer rides the outgoing song to the next one's tempo over the beats before the
+   * trigger too ([BlendRenderer.rideMs]), so a voice that ends in that ride is pitched as well.
+   */
+  internal fun outgoingVoiceInBlend(out: Track, plan: Plan): Boolean {
+    val last = out.lastVocalMs ?: return out.firstVocalMs != null
+    // The renderer stretches the outgoing song by the next one's tempo over the outgoing one's
+    // (the reciprocal of incomingSpeed) and rides only past that same 0.3 % threshold.
+    val r = if (plan.incomingSpeed > 0f) 1.0 / plan.incomingSpeed else 1.0
+    val ride = if (abs(r - 1.0) >= 0.003) BlendRenderer.rideMs(out.periodMs) else 0.0
+    return last >= plan.triggerMs - ride
+  }
 
   private fun place(
     out: Track,
