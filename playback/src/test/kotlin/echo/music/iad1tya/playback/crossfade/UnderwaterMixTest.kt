@@ -137,9 +137,14 @@ class UnderwaterMixTest {
         if (style == null) { plain++; continue }
         stunts++
         assertTrue(p.reason, style.entersAtEnd && !style.needsBeatMatch)
-        // The stunt's beats end where the next song is on its cue.
+        // The stunt's beats end where the next song is on its cue, at the end of the blend before it.
         val stuntEnd = p.triggerMs + p.bassSwapAt * p.overlapMs
-        assertEquals(p.reason, p.crossmixBeats * 1f, p.bassSwapAt / p.beatFraction, 0.01f)
+        assertTrue(p.reason, p.crossmixBeats <= p.bassSwapAt / p.beatFraction + 0.01f)
+        // Added to the hand-over, not in place of it: as long as the blend without it.
+        AutomixPlanner.specialEffects = false
+        val plainOne = plan(song(90f, 10_000, 182_000, 200_000 + d * 700L), next)
+        AutomixPlanner.specialEffects = true
+        assertTrue("${p.reason} vs ${plainOne.reason}", p.overlapMs >= plainOne.overlapMs - 1 && p.triggerMs == plainOne.triggerMs)
         assertTrue(p.reason, stuntEnd >= 182_000 - 200)
         assertTrue(p.reason, p.incomingStartMs >= 0 && landIn(p) in 9_000f..13_500f + d % 12 * 400)
         val beats = 1f / p.beatFraction
