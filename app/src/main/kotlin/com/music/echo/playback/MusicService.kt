@@ -8800,9 +8800,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private const val MIX_RENDER_FINISH_MS = 6_000L
   /**
    * After the render the look-ahead may run again while the blend is further than this: one
-   * analysis takes 30-60 s on the phone, and none may still be running in the blend.
+   * analysis takes 12-20 s on the phone now, and none may still be running in the blend. 75 s left
+   * a song of two minutes about one analysis, and the queue fell behind after a re-analysis; 25 s
+   * still covers the longest one started just before it.
    */
-  private const val MIX_QUIET_LEAD_MS = 75_000L
+  private const val MIX_QUIET_LEAD_MS = 25_000L
   /** The fade when a mix could not be rendered: long, not the quick crossfade at the very end. */
   private const val MIX_FALLBACK_FADE_MS = 16_000L
   /** The fade at the end of a song that could not be planned: nothing is known about its voices. */
