@@ -8,9 +8,10 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
- * One song's side of the mixer, like a DJ mixer's channel: gain, a 3-band kill EQ, and high-pass /
- * low-pass sweeps. Settings ease per sample toward their targets, and the swept filters are
- * topology-preserving state-variable filters (Zavalishin), so nothing clicks while they move.
+ * One song's side of the mixer, like a DJ mixer's channel: gain, a 3-band kill EQ, slow tone trims,
+ * and high-pass / low-pass sweeps. Settings ease per sample toward their targets, and the swept
+ * filters are topology-preserving state-variable filters (Zavalishin), so nothing clicks while they
+ * move.
  *
  * The EQ is a DJ isolator, as in Mixxx's Linkwitz-Riley EQ (GPL-2.0-or-later; the design, not its
  * code): 4th-order Linkwitz-Riley crossovers at 246 Hz and 2.5 kHz split the song in three bands
@@ -27,6 +28,14 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
   var midCut = 0f
   /** High band (above ~2.5 kHz: hats, cymbals, sibilance) cut, 0..1. */
   var highCut = 0f
+  /**
+   * Slow tone trims per band, in dB (positive: boost, negative: cut): the transition's matching of
+   * the two songs' spectral tilt, e.g. a bright song against a dull one. Applied through the same
+   * isolator path as the cuts, so when all are zero the song stays untouched.
+   */
+  var lowTrimDb = 0f
+  var midTrimDb = 0f
+  var highTrimDb = 0f
   var highPass = 0f
   var lowPass = 0f
   /**
@@ -53,6 +62,12 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
   private var curBass = 0f
   private var curMid = 0f
   private var curHigh = 0f
+  private var curLowTrim = 0f
+  private var curMidTrim = 0f
+  private var curHighTrim = 0f
+  private var trimLowGain = 1.0
+  private var trimMidGain = 1.0
+  private var trimHighGain = 1.0
   /** How much of the EQ path is heard (0: the dry song, exactly). */
   private var curEq = 0f
   private var curHp = 0f
@@ -90,6 +105,9 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
     curBass = bassCut
     curMid = midCut
     curHigh = highCut
+    curLowTrim = lowTrimDb
+    curMidTrim = midTrimDb
+    curHighTrim = highTrimDb
     curEq = if (eqWanted) 1f else 0f
     curHp = highPass
     curLp = lowPass
@@ -109,6 +127,9 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
       curBass += (bassCut - curBass) * ease
       curMid += (midCut - curMid) * ease
       curHigh += (highCut - curHigh) * ease
+      curLowTrim += (lowTrimDb - curLowTrim) * ease
+      curMidTrim += (midTrimDb - curMidTrim) * ease
+      curHighTrim += (highTrimDb - curHighTrim) * ease
       curEq += ((if (eqWanted) 1f else 0f) - curEq) * eqEase
       curHp += (highPass - curHp) * ease
       curLp += (lowPass - curLp) * ease
@@ -131,7 +152,10 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
           // The bass is killed outright (two basslines must never sound together); the mids and
           // highs are shelved, down to -26 dB, along a curve in dB: a mixer's EQ, which sounds
           // natural where a linear kill thinned the song and still let a voice through half-way.
-          val eq = lo * (1 - curBass) + mid * shelf(curMid) + hi * shelf(curHigh)
+          val eq =
+            lo * ((1 - curBass) * trimLowGain) +
+              mid * (shelf(curMid) * trimMidGain) +
+              hi * (shelf(curHigh) * trimHighGain)
           v = x + (eq - x) * curEq
         } else if (eqRunning[c]) {
           eqRunning[c] = false
@@ -174,9 +198,11 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
   /** A band's gain for a cut of [cut] (0..1): 0 dB to [SHELF_DB], even in dB. */
   private fun shelf(cut: Float): Double = if (cut <= 0f) 1.0 else Math.pow(10.0, SHELF_DB * cut / 20.0)
 
-  /** The EQ is heard only while a band is cut (and eased out after). */
+  /** The EQ is heard only while a band is cut or trimmed (and eased out after). */
   private val eqWanted: Boolean
-    get() = bassCut > 0.001f || midCut > 0.001f || highCut > 0.001f
+    get() =
+      bassCut > 0.001f || midCut > 0.001f || highCut > 0.001f ||
+        kotlin.math.abs(lowTrimDb) > 0.01f || kotlin.math.abs(midTrimDb) > 0.01f || kotlin.math.abs(highTrimDb) > 0.01f
 
   private val eqEase = (1000.0 / (EQ_EASE_MS * sampleRate)).toFloat().coerceIn(0f, 1f)
   private val eqRunning = BooleanArray(channels)
@@ -201,7 +227,12 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
     lpA1 = 1.0 / (1.0 + g * (g + SVF_K))
     lpA2 = g * lpA1
     lpA3 = g * lpA2
+    trimLowGain = dbToLinear(curLowTrim)
+    trimMidGain = dbToLinear(curMidTrim)
+    trimHighGain = dbToLinear(curHighTrim)
   }
+
+  private fun dbToLinear(db: Float): Double = Math.pow(10.0, db / 20.0)
 
   companion object {
     private const val EASE_MS = 15.0

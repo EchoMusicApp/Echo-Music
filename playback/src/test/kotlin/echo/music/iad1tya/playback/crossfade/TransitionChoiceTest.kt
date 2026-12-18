@@ -52,6 +52,22 @@ class TransitionChoiceTest {
     )
 
   @Test
+  fun aBlendOverTheOutgoingVoiceIsMarkedForTheTighterStretch() {
+    val next = track(sections = radioEdit, firstVocal = 40_000)
+    val overVoice = track(sections = radioEdit, firstVocal = 20_000, lastVocal = 199_000)
+    val sungPlan = AutomixPlanner.plan(overVoice, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue("voice at ${sungPlan.triggerMs}: ${sungPlan.reason}", sungPlan.vocalBlend)
+    // A voice that ends well before the blend does not tighten the limit: the outgoing song is
+    // instrumental when it is stretched to the next song's tempo.
+    val finishedVoice = track(sections = radioEdit, firstVocal = 20_000, lastVocal = 60_000)
+    val instrumentalPlan = AutomixPlanner.plan(finishedVoice, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue("${instrumentalPlan.triggerMs}: ${instrumentalPlan.reason}", !instrumentalPlan.vocalBlend)
+    val plain = track(sections = radioEdit)
+    val plainPlan = AutomixPlanner.plan(plain, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue(plainPlan.reason, !plainPlan.vocalBlend)
+  }
+
+  @Test
   fun aCleanOutroStillGetsTheLongBlend() {
     val sections = radioEdit.dropLast(2) + Section(144_250, 168_250, Kind.BODY, 92) + Section(168_250, 200_250, Kind.OUTRO, 50)
     val out = track(sections = sections, lastVocal = 160_000, mixOut = 168_250)

@@ -287,6 +287,12 @@ object AutomixPlanner {
     val crossmixBeats: Int = 0,
     /** The DJ effect over an automatic transition (see pickFx). */
     val fx: Fx = Fx.NONE,
+    /**
+     * The outgoing song sings during the blend: the renderer stretches that side to reach the next
+     * song's tempo, and a stretched voice changes key, so its stretch is kept under
+     * BlendRenderer.VOCAL_MAX_STRETCH.
+     */
+    val vocalBlend: Boolean = false,
   ) {
     /**
      * A hand-over with curves of its own, synced or not: one that keeps the two songs apart, or
@@ -502,9 +508,17 @@ object AutomixPlanner {
       val room = if (out.hasBeat) out.periodMs * 4 else MIN_BLEND_ROOM_MS.toDouble()
       if (placed.triggerMs - positionMs < maxOf(room, MIN_BLEND_ROOM_MS.toDouble())) return null
     }
-    if (placed.club) return clubRecipe(placed, out, incoming)
-    return placed.copy(fx = pickFx(placed, out, incoming))
+    val withVoice = placed.copy(vocalBlend = outgoingVoiceInBlend(out, placed))
+    if (withVoice.club) return clubRecipe(withVoice, out, incoming)
+    return withVoice.copy(fx = pickFx(withVoice, out, incoming))
   }
+
+  /** Whether the outgoing song's voice runs into its blend, the side the renderer stretches to stay in time. */
+  private fun outgoingVoiceInBlend(out: Track, plan: Plan): Boolean =
+    when {
+      out.lastVocalMs != null -> out.lastVocalMs!! >= plan.triggerMs
+      else -> out.firstVocalMs != null
+    }
 
   private fun place(
     out: Track,

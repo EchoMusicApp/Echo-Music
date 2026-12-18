@@ -150,7 +150,21 @@ object BlendRenderer {
   /** The voice detector for exits (the phone's Silero); null leaves the plan's points as they are. */
   @Volatile var voices: (() -> echo.music.iad1tya.playback.audio.VocalDetector?) = { BeatAnalyzer.vocals }
 
+  /** The same: a voice-expected blend keeps the stretch tighter so the stretched voice does not move key audibly. */
+  const val VOCAL_MAX_STRETCH = 0.035
   const val MAX_STRETCH = 0.06
+  /** Tone matching: the most each band is trimmed toward the other song, and the least worth applying. */
+  private const val MAX_TILT_DB = 2.5f
+  private const val MIN_TILT_DB = 0.15f
+  /** Loudness matching: the most the two songs' levels are drawn together over the blend (total dB). */
+  private const val MAX_LOUD_MATCH_DB = 3.0
+  private const val MIN_LOUD_MATCH_DB = 0.25
+  /**
+   * Phase lock: the most the outgoing timeline is warped to follow a drifting beat, and the least
+   * worth paying a second resampling pass for (under it the beats are already under 3 ms apart).
+   */
+  private const val MAX_PHASE_WARP_MS = 12.0
+  private const val MIN_PHASE_WARP_MS = 2.5
   const val TARGET_P95_MS = 14.0
   /** Bench only (-Pmix.force=true): keep the closest try whatever it measures, to hear it. */
   @Volatile var benchKeepClosest = false
@@ -365,7 +379,12 @@ object BlendRenderer {
     val m = listOf(0.5, 1.0, 2.0).minByOrNull { abs(outFit.period / (incFit.period * it) - 1) }!!
     val pIn = incFit.period * m
     var r = outFit.period / pIn
-    if (abs(r - 1) > MAX_STRETCH) return null to "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, MAX_STRETCH * 100)
+    val stretchCap = if (plan.vocalBlend) VOCAL_MAX_STRETCH else MAX_STRETCH
+    if (abs(r - 1) > stretchCap) {
+      return null to
+        if (plan.vocalBlend) "tempos %.1f %% apart (over %.1f %% with a voice in the blend)".format(abs(r - 1) * 100, stretchCap * 100)
+        else "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, stretchCap * 100)
+    }
     var beats = ((plan.overlapMs / outFit.period).roundToInt() / 4 * 4).coerceAtLeast(8)
     // The player keeps playing the outgoing song through the blend at its own tempo: it must not
     // reach the end before it is moved to the next one.
@@ -493,7 +512,12 @@ object BlendRenderer {
     }
     fun incIndex(cMs: Double, delta: Double): Double = kT + (cMs * rate / 1000 - sFrame) + delta
     r = gOut.period / gIn.period
-    if (abs(r - 1) > MAX_STRETCH) return null to "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, MAX_STRETCH * 100)
+    val stretchCap = if (plan.vocalBlend) VOCAL_MAX_STRETCH else MAX_STRETCH
+    if (abs(r - 1) > stretchCap) {
+      return null to
+        if (plan.vocalBlend) "tempos %.1f %% apart (over %.1f %% with a voice in the blend)".format(abs(r - 1) * 100, stretchCap * 100)
+        else "tempos %.1f %% apart (over %.0f %%)".format(abs(r - 1) * 100, stretchCap * 100)
+    }
     // The phase is the beat tracker's, not the folded low band's steepest rise: on a rolling bass
     // ("Rampage") that rise is the off-beat bass note, half a beat from the kick, and kick on "kick"
     // put the blends 20-50 ms further off by both independent measures (tried, Dec 2026).
@@ -574,9 +598,12 @@ object BlendRenderer {
     var checkRendered = DoubleArray(0)
     // The best try that passed, kept for when a refinement after it only made things worse.
     var best: Triple<Double, Double, Pair<DoubleArray, String>>? = null
+    var bestPoints: List<Pair<Double, Double>> = emptyList()
     var bestP95 = Double.MAX_VALUE
     // The best try close to the target, kept only when time runs out before one passes.
     var closest: Triple<Double, Double, Pair<DoubleArray, String>>? = null
+    var closestPoints: List<Pair<Double, Double>> = emptyList()
+    var acceptedPoints: List<Pair<Double, Double>> = emptyList()
     var nearP95 = Double.MAX_VALUE
     for (attempt in 0 until TRIES) {
       if (renderedR != r) {
@@ -612,13 +639,16 @@ object BlendRenderer {
       if (pass && p95 < bestP95) {
         bestP95 = p95
         best = Triple(r, delta, residuals to how)
+        bestPoints = check.second
       }
       if ((benchKeepClosest || (p95 <= NEAR_P95_MS && max <= NEAR_MAX_MS)) && p95 < nearP95) {
         nearP95 = p95
         closest = Triple(r, delta, residuals to how)
+        closestPoints = check.second
       }
       if (pass && (abs(mean) < 2.0 && (abs(drift) < MIN_DRIFT_MS || residuals.size < 3) || attempt == TRIES - 1)) {
         accepted = true
+        acceptedPoints = check.second
         break
       }
       if (attempt == TRIES - 1) break
@@ -640,7 +670,7 @@ object BlendRenderer {
       if (abs(drift) >= MIN_DRIFT_MS && residuals.size >= 3) {
         // Half of it: the drift read over three or four segments is noisy, and the whole of it
         // overshot, flipping its sign from one try to the next.
-        r = (r * (1 - b / 2)).coerceIn(1 - MAX_STRETCH, 1 + MAX_STRETCH)
+        r = (r * (1 - b / 2)).coerceIn(1 - stretchCap, 1 + stretchCap)
       }
     }
     if (!accepted) best?.let { (bR, bDelta, bRes) ->
@@ -648,6 +678,7 @@ object BlendRenderer {
       delta = bDelta
       residuals = bRes.first
       how = bRes.second
+      acceptedPoints = bestPoints
       if (renderedR != r) tl = timeline(r)
       accepted = true
       log("blend render: kept the best try that passed, p95 %.1f ms".format(bestP95))
@@ -657,6 +688,7 @@ object BlendRenderer {
       delta = bDelta
       residuals = bRes.first
       how = bRes.second
+      acceptedPoints = closestPoints
       if (renderedR != r) tl = timeline(r)
       accepted = true
       log("blend render: out of time, kept the closest try, p95 %.1f ms".format(nearP95))
@@ -670,18 +702,30 @@ object BlendRenderer {
     if (abs(movedMs) > gIn.period / 4) {
       return null to "the next song moved %+.0f ms from where the beat tracker put it (over a quarter beat)".format(movedMs)
     }
+    // A beat that wavers within the blend (tempo breathing, a fill, a slightly uneven grid) leaves
+    // a residual curve after the fixed stretch: warp the outgoing timeline a few ms along the
+    // measured segments so it stays on the next song's beat all the way through. The anchors zero
+    // the residuals they were measured at, linearly in between; no second beat-tracker pass.
+    val sorted = residuals.map { abs(it) }
+    val residualMax = sorted.maxOrNull() ?: 0.0
+    var warpNote = ""
+    val warp = buildPhaseWarp(acceptedPoints, lMs)
+    if (warp != null) {
+      applyPhaseWarp(src, kT, r, tl, kT + lFrames + 3 * rate, rampIn, rate, warp)
+      warpNote = "; phase warp %.1f ms joined (was up to %.1f ms off)".format(warp.maxShiftMs, residualMax)
+      log("blend render: phase warp applied, max %.1f ms (was %.1f ms off)".format(warp.maxShiftMs, residualMax))
+    }
     val incOffset = (kT - sFrame + delta).roundToLong()
     val curves = { p: Float -> AutomixPlanner.mixAt(plan, p) }
     val echoFrames =
       if (plan.style == AutomixPlanner.Style.ECHO_OUT || plan.flavour == AutomixPlanner.Flavour.ECHO_FADE || plan.fx == AutomixPlanner.Fx.ECHO) (pIn * rate / 1000 / 2).toInt() else 0
-    val sorted = residuals.map { abs(it) }
     val report =
       "synced on the decoded audio: outgoing x%.4f, next song x1.0000; placed by the beat tracker, then %+.1f ms onto the kick grids; $beats beats; %d segments ($how): p50 %.1f p95 %.1f max %.1f ms".format(
         r, (delta - planned) * 1000.0 / rate,
-        residuals.size, percentile(sorted, 0.5), percentile(sorted, 0.95), sorted.maxOrNull() ?: 0.0,
+        residuals.size, percentile(sorted, 0.5), percentile(sorted, 0.95), residualMax,
       ) + "; fx ${plan.fx.name.lowercase()}" + (plan.crossmix?.let { "; style ${it.label}" } ?: "")
     val rideNote = if (rampIn > 0) "; tempo ridden over the %d beats before".format(benchRampBeats) else ""
-    return mix(src, plan, tl, kT, lFrames, incOffset, curves, echoFrames, synced = true, stretch = r, residuals = residuals, beatMs = pIn, report = report + rideNote, rawEnd = kT - rampOut, outStart = src.outStartFrame + rampShift) to report + rideNote
+    return mix(src, plan, tl, kT, lFrames, incOffset, curves, echoFrames, synced = true, stretch = r, residuals = residuals, beatMs = pIn, report = report + warpNote + rideNote, rawEnd = kT - rampOut, outStart = src.outStartFrame + rampShift) to report + warpNote + rideNote
   }
 
   /** The beat tracker's beats on the rendered outgoing timeline, around the blend (output ms). */
@@ -1413,6 +1457,230 @@ object BlendRenderer {
 
   private const val SETTLE_MS = 400f
 
+  /** One side's slow tone match of the other song, in dB per isolator band (low, mid, high). */
+  internal data class ToneTrims(val lowDb: Float, val midDb: Float, val highDb: Float) {
+    val maxAbsDb: Float
+      get() = maxOf(abs(lowDb), abs(midDb), abs(highDb))
+  }
+
+  /**
+   * The two songs' per-band power shares (low below 246 Hz, high above 2.5 kHz) converted to the
+   * gentle tone trims that move both toward a common tilt, each capped at [MAX_TILT_DB] and
+   * normalized so a song's broadband power is unchanged. Null when there is too little signal, a
+   * band is missing on one side, or the two are already within [MIN_TILT_DB] of each other.
+   */
+  internal fun tonalTrims(outBands: DoubleArray, inBands: DoubleArray): Pair<ToneTrims, ToneTrims>? {
+    if (outBands.size != 3 || inBands.size != 3) return null
+    val sumOut = outBands[0] + outBands[1] + outBands[2]
+    val sumIn = inBands[0] + inBands[1] + inBands[2]
+    if (!(sumOut > 1e-9) || !(sumIn > 1e-9)) return null
+    val pOut = DoubleArray(3) { outBands[it] / sumOut }
+    val pIn = DoubleArray(3) { inBands[it] / sumIn }
+    if ((0 until 3).any { pOut[it] < 1e-4 || pIn[it] < 1e-4 }) return null
+    fun trimFor(p: DoubleArray, other: DoubleArray): ToneTrims {
+      val q = DoubleArray(3) { sqrt(p[it] * other[it]) }
+      val qSum = q[0] + q[1] + q[2]
+      val g = DoubleArray(3) {
+        val want = (q[it] / qSum) / p[it]
+        val db = (10.0 * kotlin.math.log10(want)).coerceIn(-MAX_TILT_DB.toDouble(), MAX_TILT_DB.toDouble())
+        Math.pow(10.0, db / 20.0)
+      }
+      // Keep the song's total power: the trims move the tone, not the level.
+      val power = (0 until 3).sumOf { p[it] * g[it] * g[it] }
+      val norm = if (power > 1e-9) 1.0 / sqrt(power) else 1.0
+      val db =
+        FloatArray(3) {
+          (20.0 * kotlin.math.log10((g[it] * norm).coerceAtLeast(1e-9)))
+            .coerceIn(-MAX_TILT_DB.toDouble(), MAX_TILT_DB.toDouble())
+            .toFloat()
+        }
+      return ToneTrims(db[0], db[1], db[2])
+    }
+    val a = trimFor(pOut, pIn)
+    val b = trimFor(pIn, pOut)
+    if (a.maxAbsDb < MIN_TILT_DB && b.maxAbsDb < MIN_TILT_DB) return null
+    return a to b
+  }
+
+  /**
+   * Three band energies of the mono mix over [frames] stereo frames from [fromFrame], split with
+   * the channel strip's own Linkwitz-Riley 4 crossovers (246 Hz and 2.5 kHz) so a band's gain
+   * moves the same energy this measures.
+   */
+  private fun bandEnergies(pcm: FloatArray, fromFrame: Int, frames: Int, rate: Int): DoubleArray? {
+    val total = pcm.size / 2
+    val start = maxOf(0, fromFrame)
+    val end = minOf(total, fromFrame + frames)
+    if (end - start < rate / 2) return null
+    val lowLp1 = Biquad.lowPass(rate, 246.0)
+    val lowLp2 = Biquad.lowPass(rate, 246.0)
+    val lowHp1 = Biquad.highPass(rate, 246.0)
+    val lowHp2 = Biquad.highPass(rate, 246.0)
+    val highLp1 = Biquad.lowPass(rate, 2_484.0)
+    val highLp2 = Biquad.lowPass(rate, 2_484.0)
+    val highHp1 = Biquad.highPass(rate, 2_484.0)
+    val highHp2 = Biquad.highPass(rate, 2_484.0)
+    val lowAp = Biquad.allPass(rate, 2_484.0)
+    val e = DoubleArray(3)
+    val warm = (rate * 0.1).toInt()
+    for (i in start until end) {
+      val x = ((pcm[i * 2] + pcm[i * 2 + 1]) * 0.5).toDouble()
+      val lo = lowAp.run(lowLp2.run(lowLp1.run(x)))
+      val rest = lowHp2.run(lowHp1.run(x))
+      val mid = highLp2.run(highLp1.run(rest))
+      val hi = highHp2.run(highHp1.run(rest))
+      if (i - start < warm) continue
+      e[0] += lo * lo
+      e[1] += mid * mid
+      e[2] += hi * hi
+    }
+    return e
+  }
+
+  /** The gentle gain trims that draw the louder song down and the quieter one up by up to 1.5 dB each. */
+  internal data class LoudnessTrims(val outDb: Float, val inDb: Float)
+
+  /**
+   * How far each side's level is moved to meet the other over the blend: the two songs' power
+   * ratio split evenly between them, capped at [MAX_LOUD_MATCH_DB] in total, and null when they
+   * are already within [MIN_LOUD_MATCH_DB]. The trims are weighted to 0 at the joins by the caller
+   * so each song's own audio still joins at its own level.
+   */
+  internal fun loudnessTrims(outPower: Double, inPower: Double): LoudnessTrims? {
+    if (!(outPower > 1e-12) || !(inPower > 1e-12) || !outPower.isFinite() || !inPower.isFinite()) return null
+    val diff = 10.0 * kotlin.math.log10(outPower / inPower)
+    if (abs(diff) < MIN_LOUD_MATCH_DB) return null
+    val move = diff.coerceIn(-MAX_LOUD_MATCH_DB, MAX_LOUD_MATCH_DB) / 2.0
+    return LoudnessTrims((-move).toFloat(), move.toFloat())
+  }
+
+  /** Mean stereo power of [pcm] over [frames] stereo frames from [fromFrame] (clamped). */
+  private fun windowPower(pcm: FloatArray, fromFrame: Int, frames: Int): Double {
+    val total = pcm.size / 2
+    val start = maxOf(0, fromFrame)
+    val end = minOf(total, fromFrame + frames)
+    if (end - start < 100) return 0.0
+    var e = 0.0
+    for (i in start until end) {
+      val l = pcm[i * 2].toDouble()
+      val r = pcm[i * 2 + 1].toDouble()
+      e += (l * l + r * r) * 0.5
+    }
+    return e / (end - start)
+  }
+
+  /** A transition's tone trims and loudness trims, each null when the songs already match. */
+  private data class BlendMatch(val tilt: Pair<ToneTrims, ToneTrims>?, val loudness: LoudnessTrims?)
+
+  /** Both songs' tone and loudness trims, from the outgoing's solo before the blend and the next song's solo after it. */
+  private fun tonalMatch(
+    src: BlendSources,
+    tl: FloatArray,
+    kT: Int,
+    lFrames: Int,
+    incOffset: Long,
+    rate: Int,
+  ): BlendMatch {
+    val window = minOf(5 * rate, maxOf(rate, kT - rate / 4))
+    val outFrom = kT - rate / 4 - window
+    val inFrom = (kT + lFrames + rate / 2 - incOffset - src.incStartFrame).toInt()
+    val outBands = bandEnergies(tl, outFrom, window, rate)
+    val inBands = bandEnergies(src.inc, inFrom, window, rate)
+    val tilt = if (outBands != null && inBands != null) tonalTrims(outBands, inBands) else null
+    // Loudness is measured at the levels actually heard: each side's own normalization gain counts.
+    val outPower = windowPower(tl, outFrom, window) * src.outLevel.toDouble().let { it * it }
+    val inPower = windowPower(src.inc, inFrom, window) * src.incGain.toDouble().let { it * it }
+    return BlendMatch(tilt, loudnessTrims(outPower, inPower))
+  }
+
+  /** How visible the tone match is on the outgoing / incoming side while both play (0 at the joins). */
+  private fun toneWeightOut(p: Float): Float =
+    smoothstep(ramp(p, 0f, 0.12f)) * (1f - smoothstep(ramp(p, 0.75f, 1f)))
+
+  private fun toneWeightIn(p: Float): Float =
+    smoothstep(ramp(p, 0f, 0.12f)) * (1f - smoothstep(ramp(p, 0.86f, 1f)))
+
+  /**
+   * A phase correction along the blend: the measured residual (ms) of each 8-beat segment of the
+   * rendered outgoing against the next song's grid, turned into a smooth delay of the outgoing
+   * timeline. Zero at the trigger (the player's join is untouched) and linear between the segment
+   * anchors; a song whose tempo breathes or wavers is kept on the beat instead of only being given
+   * one fixed stretch. Null when the residuals are already flat enough or too few to trust.
+   */
+  internal class PhaseWarp(
+    private val timesMs: DoubleArray,
+    private val shiftsMs: DoubleArray,
+    val maxShiftMs: Double,
+  ) {
+    fun shiftMsAt(tMs: Double): Double {
+      if (timesMs.isEmpty() || tMs <= timesMs[0]) return 0.0
+      if (tMs >= timesMs.last()) return shiftsMs.last()
+      var i = 0
+      while (i + 1 < timesMs.size && tMs > timesMs[i + 1]) i++
+      if (i + 1 >= timesMs.size) return shiftsMs.last()
+      val t0 = timesMs[i]
+      val t1 = timesMs[i + 1]
+      val u = if (t1 > t0) (tMs - t0) / (t1 - t0) else 1.0
+      return shiftsMs[i] + (shiftsMs[i + 1] - shiftsMs[i]) * u
+    }
+  }
+
+  internal fun buildPhaseWarp(points: List<Pair<Double, Double>>, blendMs: Double): PhaseWarp? {
+    if (points.size < 2 || blendMs <= 0.0) return null
+    val clean =
+      points
+        .filter { it.first.isFinite() && it.second.isFinite() && it.first > 0.0 && it.first < blendMs }
+        .sortedBy { it.first }
+    if (clean.size < 2) return null
+    val maxAbs = clean.maxOf { abs(it.second) }
+    if (maxAbs < MIN_PHASE_WARP_MS) return null
+    val times = DoubleArray(clean.size + 1)
+    val shifts = DoubleArray(clean.size + 1)
+    times[0] = 0.0
+    shifts[0] = 0.0
+    for (i in clean.indices) {
+      times[i + 1] = clean[i].first
+      shifts[i + 1] = clean[i].second.coerceIn(-MAX_PHASE_WARP_MS, MAX_PHASE_WARP_MS)
+    }
+    return PhaseWarp(times, shifts, shifts.maxOf { abs(it) })
+  }
+
+  /**
+   * The anchored phase warp applied to [tl] from the trigger [kT] on: the outgoing timeline is read
+   * at `j - shift(j)`, delaying or advancing it smoothly by a few milliseconds. Before the trigger
+   * [tl] is left untouched, so the player's join and the tempo ride stay exactly as they were.
+   */
+  private fun applyPhaseWarp(
+    src: BlendSources,
+    kT: Int,
+    r: Double,
+    tl: FloatArray,
+    total: Int,
+    rampIn: Int,
+    rate: Int,
+    warp: PhaseWarp,
+  ) {
+    val g = (r - 1) / rampIn
+    val from = (kT - rampIn).toDouble()
+    val rampOut = if (rampIn > 0 && abs(r - 1) >= 1e-9) (ln(r) / g).roundToInt() else 0
+    val shift = rampOut - rampIn
+    val rideStart = (kT - rampOut).toDouble()
+    fun sourcePosition(u: Double): Double =
+      when {
+        rampOut <= 0 || abs(r - 1) < 1e-9 -> if (u < kT.toDouble()) u else kT + (u - kT) * r
+        u < rideStart -> u + shift
+        u < kT.toDouble() -> from + (r * kotlin.math.exp(g * (u - kT)) - 1) / g
+        else -> kT + (u - kT) * r
+      }
+    val end = minOf(total, tl.size / 2)
+    for (j in kT until end) {
+      val tMs = (j - kT) * 1000.0 / rate
+      val shiftFrames = warp.shiftMsAt(tMs) * rate / 1000.0
+      val u = j - shiftFrames
+      Varispeed.frame(src.out, sourcePosition(u), tl, j)
+    }
+  }
+
   /**
    * The whole transition summed: the outgoing timeline [tl] (untouched before [kT]), the next song
    * (its frame f at output frame f + [incOffset]), each through its channel strip with [curves] over
@@ -1451,6 +1719,12 @@ object BlendRenderer {
     val stripA = ChannelStrip(rate, 2)
     val stripB = ChannelStrip(rate, 2)
     if (echoFrames > 0) stripA.setEchoDelay(echoFrames, 0.55f)
+    // The two songs' tonal tilt and loudness matched over the blend (none for the crossmix path,
+    // which has its own per-band filters and level laws): slow, capped, and eased to zero at both
+    // ends so the joins stay exact.
+    val match = if (plan.crossmix == null) tonalMatch(src, tl, kT, lFrames, incOffset, rate) else BlendMatch(null, null)
+    val tilt = match.tilt
+    val loud = match.loudness
     val a = FloatArray(BLOCK * 2)
     val bIn = FloatArray(BLOCK * 2)
     var both = 0L
@@ -1472,20 +1746,38 @@ object BlendRenderer {
       val n = minOf(BLOCK, total - k)
       val p = ((k - kT).toDouble() / lFrames).coerceIn(0.0, 1.0).toFloat()
       val mix = settled(curves(p), k - (kT + lFrames), rate)
-      stripA.gain = if (p >= 1f) 0f else mix.outGain
+      var gainA = if (p >= 1f) 0f else mix.outGain
+      var gainB = mix.inGain
       stripA.bassCut = mix.outBassCut
       stripA.midCut = mix.outMidCut
       stripA.highCut = mix.outHighCut
       stripA.highPass = mix.outHighPass
       stripA.lowPass = mix.outLowPass
       stripA.echo = mix.outEcho
-      stripB.gain = mix.inGain
       stripB.bassCut = mix.inBassCut
       stripB.midCut = mix.inMidCut
       stripB.highCut = mix.inHighCut
       stripB.highPass = mix.inHighPass
       stripB.lowPass = 0f
-      if (mix.outGain > AUDIBLE && mix.inGain > AUDIBLE && p < 1f) both += n
+      if (tilt != null || loud != null) {
+        val wo = toneWeightOut(p)
+        val wi = toneWeightIn(p)
+        if (tilt != null) {
+          stripA.lowTrimDb = tilt.first.lowDb * wo
+          stripA.midTrimDb = tilt.first.midDb * wo
+          stripA.highTrimDb = tilt.first.highDb * wo
+          stripB.lowTrimDb = tilt.second.lowDb * wi
+          stripB.midTrimDb = tilt.second.midDb * wi
+          stripB.highTrimDb = tilt.second.highDb * wi
+        }
+        if (loud != null) {
+          gainA *= Math.pow(10.0, (loud.outDb * wo / 20.0).toDouble()).toFloat()
+          gainB *= Math.pow(10.0, (loud.inDb * wi / 20.0).toDouble()).toFloat()
+        }
+      }
+      stripA.gain = gainA
+      stripB.gain = gainB
+      if (gainA > AUDIBLE && gainB > AUDIBLE && p < 1f) both += n
       for (i in 0 until n) {
         val idx = k + i
         if (mix.outTapeRate < 1f || tapePos >= 0) {
@@ -1560,7 +1852,11 @@ object BlendRenderer {
       checkOut = if (step >= 1) MonoPcm(checkOut, CHECK_RATE) else null,
       checkIn = if (step >= 1) MonoPcm(checkIn, CHECK_RATE) else null,
       beatMs = beatMs,
-      report = report + " (style ${plan.style}${if (plan.flavour != AutomixPlanner.Flavour.NONE) " ${plan.flavour}" else ""})",
+      report = report +
+        " (style ${plan.style}${if (plan.flavour != AutomixPlanner.Flavour.NONE) " ${plan.flavour}" else ""}" +
+        (tilt?.let { "; tone matched out %.1f/%.1f/%.1f in %.1f/%.1f/%.1f dB".format(it.first.lowDb, it.first.midDb, it.first.highDb, it.second.lowDb, it.second.midDb, it.second.highDb) } ?: "") +
+        (loud?.let { "; loudness matched out %+.1f in %+.1f dB".format(it.outDb, it.inDb) } ?: "") +
+        ")",
       nextLevel = src.incGain,
       outLevel = src.outLevel,
     )
