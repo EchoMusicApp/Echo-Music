@@ -136,10 +136,11 @@ object BlendRenderer {
 
   /**
    * The most a song that sings is played faster or slower: like a record, its voice goes up or down
-   * with it, and 5 % (near a semitone) made the end of rap songs sound strange. A third of a
-   * semitone is not heard as a change of key; beyond it the two play at their own tempos.
+   * with it, and 5 % (near a semitone) made the end of rap songs sound strange. Up to 3.5 % (about
+   * half a semitone) is hardly heard as a change of key; beyond it the two play at their own tempos.
+   * A stretch that keeps the pitch is not used: under a held 808 it crackled (see Varispeed).
    */
-  const val SUNG_MAX_STRETCH = 0.02
+  const val SUNG_MAX_STRETCH = 0.035
 
   private fun maxStretch(plan: AutomixPlanner.Plan) = if (plan.sung || plan.underwater) SUNG_MAX_STRETCH else MAX_STRETCH
   const val TARGET_P95_MS = 14.0

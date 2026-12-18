@@ -30,7 +30,7 @@ object AutomixPlanner {
   /** Largest time stretch of the incoming song; beyond it the change of tempo is audible. */
   const val MAX_TEMPO_CHANGE = 0.06f
   /** The most a song is sped up or slowed down in a hand-over of sung songs (BlendRenderer.SUNG_MAX_STRETCH). */
-  const val SUNG_TEMPO_CHANGE = 0.02f
+  const val SUNG_TEMPO_CHANGE = 0.035f
   /**
    * The least confidence a grid needs to be mixed on. The analyser caps it at 0.2 when the beats
    * are right but it cannot tell the beat from the off-beat (a half-beat ambiguity); those songs
