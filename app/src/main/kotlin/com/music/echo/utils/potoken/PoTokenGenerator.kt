@@ -85,17 +85,26 @@ class PoTokenGenerator {
       Timber.tag(TAG)
         .w("poToken generation timed out after ${POTOKEN_TIMEOUT_MS}ms; proceeding without PoToken")
       runBlocking {
-        withTimeoutOrNull(1_000L) {
-          webPoTokenGenLock.withLock {
-            try {
-              withContext(Dispatchers.Main) { webPoTokenGenerator?.close() }
-            } catch (closeEx: Exception) {
-              Timber.tag(TAG).e(closeEx, "Exception closing PoTokenWebView during timeout cleanup")
+        val generatorToClose =
+          withTimeoutOrNull(1_000L) {
+            webPoTokenGenLock.withLock {
+              val current = webPoTokenGenerator
+              webPoTokenGenerator = null
+              webPoTokenStreamingPot = null
+              webPoTokenSessionId = null
+              current
             }
-            webPoTokenGenerator = null
-            webPoTokenStreamingPot = null
-            webPoTokenSessionId = null
           }
+        if (generatorToClose != null) {
+          val closeJob =
+            scope.launch(Dispatchers.Main) {
+              try {
+                generatorToClose.close()
+              } catch (closeEx: Exception) {
+                Timber.tag(TAG).e(closeEx, "Exception closing PoTokenWebView during timeout cleanup")
+              }
+            }
+          withTimeoutOrNull(1_000L) { closeJob.join() }
         }
       }
       null
