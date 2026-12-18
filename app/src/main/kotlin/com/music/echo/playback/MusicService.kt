@@ -8355,6 +8355,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     if (bestNextRechecks >= MAX_BEST_NEXT_RECHECKS) return
     if (isAutomixing.value || activeAutomixPlan != null) return
+    // Near the end of the song a new next one could not be rendered in time (the look-ahead now runs
+    // up to 25 s before a blend): it is left for the transition after.
+    val left = player.duration.takeIf { it != C.TIME_UNSET }?.minus(player.currentPosition)
+    if (left != null && left < BEST_NEXT_LATEST_MS) return
     bestNextRechecks++
     automixLog("best next for $currentId: looking again, $analysedId was just analyzed")
     bestNextPickedFor = null
@@ -8805,6 +8809,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * still covers the longest one started just before it.
    */
   private const val MIX_QUIET_LEAD_MS = 25_000L
+  /** The next song is not chosen again once the song playing has less than this left. */
+  private const val BEST_NEXT_LATEST_MS = 90_000L
   /** The fade when a mix could not be rendered: long, not the quick crossfade at the very end. */
   private const val MIX_FALLBACK_FADE_MS = 16_000L
   /** The fade at the end of a song that could not be planned: nothing is known about its voices. */
