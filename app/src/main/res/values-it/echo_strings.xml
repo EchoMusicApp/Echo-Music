@@ -653,6 +653,9 @@
     <string name="home_mood_and_genres_desc">Mostra nella Home le scorciatoie per mood e generi</string>
     <string name="mix_source">Mix</string>
     <string name="mix_source_beta">Mix (Beta)</string>
+    <string name="car_tag_lossless">Lossless</string>
+    <string name="car_mix_turn_on">Attiva il Mix</string>
+    <string name="car_mix_turn_off">Disattiva il Mix</string>
     <string name="mix_beta_notice">Il Mix è in beta: alcune transizioni potrebbero non suonare ancora bene.</string>
     <string name="mix_source_settings_desc">Transizioni da DJ, a tempo quando i BPM sono vicini. Premi Mix su una playlist, un album o una radio per ascoltarla mixata; avviata normalmente suona senza mix</string>
     <string name="mix_ask_pick_best">Mix attivo. Vuoi anche che tra i prossimi brani suoni prima quello che si mixa meglio (tempo e tonalità)?</string>

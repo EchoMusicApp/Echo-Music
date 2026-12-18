@@ -128,6 +128,7 @@ import echo.music.iad1tya.constants.MediaSessionConstants
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleLike
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleRepeatMode
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleShuffle
+import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleMix
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleStartRadio
 import echo.music.iad1tya.constants.PauseListenHistoryKey
 import echo.music.iad1tya.constants.PauseOnMute
@@ -1393,8 +1394,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       service = this@MusicService
       toggleLike = ::toggleLike
       toggleStartRadio = ::toggleStartRadio
+      // From the car there is no question to answer: turned on, it also picks the best next song.
+      toggleMix = { setMixForCurrentQueue(!mixOn.value, pickBest = true) }
       toggleLibrary = ::toggleLibrary
-      onAutomotiveConnected = { prefetchQueueArtwork() }
+      onAutomotiveConnected = {
+        prefetchQueueArtwork()
+        // Once the session counts the car among its controllers (after this call returns).
+        scope.launch {
+          delay(500)
+          refreshCarTags()
+        }
+      }
+      onAutomotiveDisconnected = { refreshCarTags() }
     }
     mediaSession =
       MediaLibrarySession.Builder(
@@ -1405,6 +1416,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             sessionLyricInfo,
             ::runWithSkipFade,
             ::settlePendingSkip,
+            ::carTags,
           ),
           mediaLibrarySessionCallback,
         )
@@ -1692,6 +1704,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     currentSong.debounce(1000).collect(scope) { song ->
       updateNotification()
       updateWidgetUI(player.isPlaying)
+    }
+
+    // The car's Mix button and the "· Mix" after the artist follow the switch, wherever it was turned.
+    mixOn.drop(1).collect(scope) {
+      updateNotification()
+      refreshCarTags()
     }
 
     combine(
@@ -2539,6 +2557,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
       addAnalyticsListener(diagAnalytics)
+      // A lossless stream starting or ending changes what the car shows after the artist.
+      addAnalyticsListener(
+        object : AnalyticsListener {
+          override fun onAudioInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: androidx.media3.common.Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+          ) = refreshCarTags()
+        },
+      )
     }
     return player
   }
@@ -2777,6 +2805,26 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player.pause()
   }
 
+  /**
+   * What the car shows after the artist, as a car player does (Spotify's "Lossless"): whether the
+   * song plays lossless and whether the Mix is on. Only while a car is connected: the phone's
+   * notification and lock screen show the song as it is.
+   */
+  private fun carTags(): String? {
+    if (!isCarConnected()) return null
+    val mime = player.audioFormat?.sampleMimeType
+    val lossless = mime == androidx.media3.common.MimeTypes.AUDIO_FLAC || mime == androidx.media3.common.MimeTypes.AUDIO_ALAC
+    return listOfNotNull(
+      getString(R.string.car_tag_lossless).takeIf { lossless },
+      getString(R.string.mix_source).takeIf { mixOn.value },
+    ).joinToString(" · ").ifEmpty { null }
+  }
+
+  /** Sends the session's song again, its car tags changed (see [carTags]). */
+  private fun refreshCarTags() {
+    if (::mediaSession.isInitialized) (mediaSession.player as? SessionArtworkPlayer)?.refreshMetadata()
+  }
+
   /** Whether Android Auto / Automotive OS is currently connected to the session. */
   private fun isCarConnected(): Boolean =
     ::mediaSession.isInitialized &&
@@ -2823,7 +2871,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /**
    * Player buttons for the notification, Android Auto and the cluster. Order matters: Auto shows
    * the first ones next to the transport controls and moves the rest to its overflow menu, so like
-   * and shuffle come first.
+   * and radio come first, then the Mix switch.
    */
   private fun updateNotification() {
     if (isCurrentEpisode) {
@@ -2847,6 +2895,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             else R.drawable.ic_heart_outline,
           )
           .setSessionCommand(CommandToggleLike)
+          .setEnabled(currentSong.value != null)
+          .build(),
+        // Radio next to like: the car's small player shows only the first buttons.
+        CommandButton.Builder()
+          .setDisplayName(getString(R.string.start_radio))
+          .setIconResId(R.drawable.radio)
+          .setSessionCommand(CommandToggleStartRadio)
+          .setEnabled(currentSong.value != null)
+          .build(),
+        CommandButton.Builder()
+          .setDisplayName(getString(if (mixOn.value) R.string.car_mix_turn_off else R.string.car_mix_turn_on))
+          .setIconResId(if (mixOn.value) R.drawable.ic_mix_beta else R.drawable.ic_mix_off)
+          .setSessionCommand(CommandToggleMix)
           .setEnabled(currentSong.value != null)
           .build(),
         CommandButton.Builder()
@@ -2881,12 +2942,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             },
           )
           .setSessionCommand(CommandToggleRepeatMode)
-          .build(),
-        CommandButton.Builder()
-          .setDisplayName(getString(R.string.start_radio))
-          .setIconResId(R.drawable.radio)
-          .setSessionCommand(CommandToggleStartRadio)
-          .setEnabled(currentSong.value != null)
           .build(),
       ),
     )
@@ -4023,6 +4078,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    retryCarArtwork(mediaItem)
     // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves. The mix's move to
     // the song already heard is no skip: faded as one, the volume went to 0 and back up over half a
     // second right at the end of every blend.
@@ -4281,6 +4337,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val url = artworkUri?.toString()?.takeIf { it.startsWith("http") } ?: return
     scope.launch(Dispatchers.IO) {
       echo.music.iad1tya.utils.AutomotiveArtwork.artworkFile(this@MusicService, url)
+    }
+  }
+
+  /**
+   * With a car connected, the new song's cover fetched into the car's cache, then offered to it again
+   * (see [SessionArtworkPlayer.retryArtwork]): the cockpit's request may have come before it was there.
+   */
+  private fun retryCarArtwork(mediaItem: MediaItem?) {
+    if (!isCarConnected()) return
+    val id = mediaItem?.mediaId ?: return
+    val url = mediaItem.mediaMetadata.artworkUri?.toString()?.takeIf { it.startsWith("http") } ?: return
+    scope.launch {
+      val cached = withContext(Dispatchers.IO) { echo.music.iad1tya.utils.AutomotiveArtwork.artworkFile(this@MusicService, url) } != null
+      // Still the song playing, with its cover in the cache: once more, a moment after the car's first try.
+      if (!cached || player.currentMediaItem?.mediaId != id) return@launch
+      delay(1_500)
+      if (player.currentMediaItem?.mediaId == id) (mediaSession.player as? SessionArtworkPlayer)?.retryArtwork()
     }
   }
 
@@ -8620,6 +8693,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           sessionLyricInfo,
           ::runWithSkipFade,
           ::settlePendingSkip,
+          ::carTags,
         )
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
