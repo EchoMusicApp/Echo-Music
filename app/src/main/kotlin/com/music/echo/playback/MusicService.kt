@@ -8787,6 +8787,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val ANALYSIS_RESOLVE_TIMEOUT_MS = 20_000L
     /** The head of the next song fetched for a blend the prefetcher had not reached yet. */
     private const val MIX_PREFETCH_BYTES = 6L * 1024 * 1024
+    /** The end of a song fetched for a blend: a WebM's cues, which its decoder reads first. */
+    private const val MIX_TAIL_BYTES = 512L * 1024
     /** An armed render is planned again on a new analysis only this far from its blend (a render takes ~20 s). */
     private const val MIX_REPLAN_ARMED_MS = 45_000L
     /** The outgoing song fetched for its render: its blend is near its end, past what the player buffered. */
@@ -9061,9 +9063,35 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val ok = withContext(Dispatchers.IO) { prefetchStreamBytes(resolved, mediaId, bytes) }
     // A link kept from an earlier resolution can be expired, and YouTube answers it with a 403 at
     // once: the player would resolve it again anyway, so this is done once here too.
-    if (!ok) resolveNow()?.let { fresh ->
+    val fetched = ok || resolveNow()?.let { fresh ->
       automixLog("mix: fetching $mediaId again on a fresh link, the cached one was refused")
       withContext(Dispatchers.IO) { prefetchStreamBytes(fresh, mediaId, bytes) }
+    } == true
+    // The end of the file too: a WebM keeps its index (its cues) at its end, and the decoder reads it
+    // before any audio. A song longer than the bytes fetched could not be opened ("Failed to
+    // instantiate extractor"): 15 club blends of an evening turned into plain fades for it.
+    if (fetched) withContext(Dispatchers.IO) { prefetchStreamTail(resolved, mediaId) }
+  }
+
+  /** The last [MIX_TAIL_BYTES] of a song already started in the player's cache (see prepareNextForMix). */
+  private fun prefetchStreamTail(stream: ResolvedStream, mediaId: String) {
+    val length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(playerCache.getContentMetadata(mediaId))
+    if (length <= 0) return
+    val from = maxOf(0L, length - MIX_TAIL_BYTES)
+    if (playerCache.isCached(mediaId, from, length - from)) return
+    try {
+      val source = createCacheDataSource().createDataSource()
+      try {
+        source.open(
+          DataSpec.Builder().setUri(stream.url.toUri()).setHttpRequestHeaders(stream.headers).setKey(mediaId).setPosition(from).build(),
+        )
+        val buffer = ByteArray(64 * 1024)
+        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) Unit
+      } finally {
+        runCatching { source.close() }
+      }
+    } catch (e: Exception) {
+      automixLog("mix: fetching the end of $mediaId failed (${e.javaClass.simpleName}: ${e.message})")
     }
   }
 
