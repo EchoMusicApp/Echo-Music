@@ -31,6 +31,17 @@ class UsbDacAudioSink(
   private var startMediaTimeUs: Long = AudioSink.CURRENT_POSITION_NOT_SET
   private var inputFormat: Format? = null
   private var volume = 1.0f
+  @Volatile private var deviceVolumeMultiplier = 1.0
+
+  private fun applyEffectiveVolume() {
+    val effective = (volume.toDouble().coerceIn(0.0, 1.0) * deviceVolumeMultiplier).coerceIn(0.0, 1.0)
+    driver.setSoftwareVolumeMultiplier(effective)
+  }
+
+  fun setDeviceVolumeMultiplier(multiplier: Double) {
+    deviceVolumeMultiplier = multiplier.coerceIn(0.0, 1.0)
+    applyEffectiveVolume()
+  }
   private var framesWrittenJvm: Long = 0L
   private var scratchBuffer = ByteArray(0)
 
@@ -381,7 +392,7 @@ class UsbDacAudioSink(
 
   override fun setVolume(volume: Float) {
     this.volume = volume
-    driver.setSoftwareVolumeMultiplier(volume.toDouble().coerceIn(0.0, 1.0))
+    applyEffectiveVolume()
   }
 
   override fun pause() {
