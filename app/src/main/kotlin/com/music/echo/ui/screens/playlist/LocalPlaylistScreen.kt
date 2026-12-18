@@ -1382,6 +1382,9 @@ fun LocalPlaylistHeader(
                   val playlistPage =
                     YouTube.playlist(playlist.playlist.browseId!!).completed().getOrNull()
                       ?: return@launch
+                  // An empty page is a failed fetch, not an empty playlist: clearing here would
+                  // wipe everything the user has.
+                  if (playlistPage.songs.isEmpty()) return@launch
                   database.transaction {
                     clearPlaylist(playlist.id)
                     playlistPage.songs
