@@ -1339,7 +1339,7 @@ object AutomixPlanner {
           // song after it was a cut, heard as abrupt ("Spie -> Te cacho", 2 s). It fades for longer,
           // low and dulled, under the next song's first words.
           val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
-          val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
+          val mostAfter = (if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1))
             .let { if (clash) minOf(it, maxOf(2, floor(UNDERWATER_CLASH_TAIL_MS / step).toInt())) else it }
           // At a part's end, the outgoing song may also leave in two beats: the end of its last chorus
           // with seconds of the song left only for that ("Malamente": its chorus ends 2 s before the room).
