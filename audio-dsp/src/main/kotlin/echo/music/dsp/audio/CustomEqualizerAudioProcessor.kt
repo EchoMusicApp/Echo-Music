@@ -47,6 +47,8 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     private var outputBuffer: ByteBuffer = EMPTY_BUFFER
     private var inputEnded = false
     private var tailPending = false
+    /** Output still to leave out: the look-ahead's empty start, when the sound goes on from before. */
+    private var skipBytes = 0
 
     fun applyProfile(parametricEQ: ParametricEQ) {
         design = parametricEQ
@@ -85,6 +87,7 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         if (bank == null && !fading && limiter.isResting) {
             limiter.delayPcm(inputBuffer, replaceOutputBuffer(bytes))
             outputBuffer.flip()
+            skipEmptyStart()
             return
         }
         val frames = bytes / (2 * channels)
@@ -95,6 +98,14 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         inputBuffer.position(inputBuffer.position() + count * 2)
         for (i in 0 until count) work[i] = pcm[i] * scale
         render(frames, replaceOutputBuffer(bytes))
+        skipEmptyStart()
+    }
+
+    private fun skipEmptyStart() {
+        if (skipBytes == 0) return
+        val n = minOf(skipBytes, outputBuffer.remaining())
+        outputBuffer.position(outputBuffer.position() + n)
+        skipBytes -= n
     }
 
     private fun render(frames: Int, out: ByteBuffer) {
@@ -127,6 +138,8 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         out.position(out.position() + count * 2)
         out.flip()
         tailPending = false
+        // Ended before the empty start was all dropped: the rest of it is in here.
+        skipEmptyStart()
     }
 
     private fun mixFade(frames: Int) {
@@ -201,9 +214,14 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
 
     @Deprecated("Deprecated in Java")
     override fun flush() {
+        // Drained, then flushed: the sink restarts its processors in the middle of the sound (a new
+        // song, a change of speed). What was held has been given out, so the look-ahead starts
+        // empty: given out too, it was 5 ms of silence inside the music.
+        val goesOn = inputEnded && !tailPending
         outputBuffer = EMPTY_BUFFER
         inputEnded = false
         tailPending = false
+        skipBytes = 0
         val format = pendingFormat
         if (format != AudioProcessor.AudioFormat.NOT_SET &&
             (format.sampleRate != sampleRate || format.channelCount != channels)
@@ -213,6 +231,9 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
             bank = null
             builtVersion = -1
             limiter.configure(sampleRate, channels)
+        } else if (goesOn && channels > 0) {
+            skipBytes = limiter.latencyFrames * channels * 2
+            return
         }
         bank?.reset()
         limiter.reset()

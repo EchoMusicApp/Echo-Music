@@ -1147,6 +1147,10 @@ fun BottomSheetPlayer(
     }
   }
 
+  // Another song on screen (a mix shows the next one before the player is on it): a drag begun on
+  // the one before is dropped, its position means nothing on this one.
+  LaunchedEffect(mediaMetadata?.id) { sliderPosition = null }
+
   // The bar follows the song being played: position and length are re-read together whenever the
   // player's state or song changes, and twice a second while it plays. Before, the length was only
   // refreshed while playing, so a new song kept the previous one's until the next state change.
@@ -2541,7 +2545,7 @@ fun BottomSheetPlayer(
                   lanSync.seekRemote(it)
                   lastManualSeekTime = System.currentTimeMillis()
                 } else {
-                  playerConnection.player.seekTo(it)
+                  playerConnection.seekTo(it)
                 }
                 position = it
               }
@@ -2572,7 +2576,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2605,7 +2609,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2636,7 +2640,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }
@@ -2690,7 +2694,7 @@ fun BottomSheetPlayer(
                       lanSync.seekRemote(it)
                       lastManualSeekTime = System.currentTimeMillis()
                     } else {
-                      playerConnection.player.seekTo(it)
+                      playerConnection.seekTo(it)
                     }
                     position = it
                   }

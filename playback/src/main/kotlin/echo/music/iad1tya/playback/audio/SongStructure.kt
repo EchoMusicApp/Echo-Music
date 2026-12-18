@@ -409,6 +409,8 @@ object SongStructure {
 
   /** Parts are 12 s at least (a rap hook is 8 bars, 20 s at 95 bpm). */
   private const val MIN_PART_FRAMES = 24
+  /** 20 minutes at two frames a second. */
+  private const val MAX_PART_FRAMES = 2_400
 
   /** A change counts from this share of the song's strongest. */
   private const val MIN_CHANGE = 0.15
@@ -428,6 +430,8 @@ object SongStructure {
     val raw = features.frames()
     val n = raw.size
     if (n < 4 * MIN_PART_FRAMES) return null
+    // The matrix grows with the square of the length: an hour-long file took 200 MB for it alone.
+    if (n > MAX_PART_FRAMES) return null
     // Smoothed (timbre over 2 s, harmony over 4 s) and z-normalised per dimension; harmony weighs
     // 0.8 of timbre.
     fun column(d: Int, w: Int): DoubleArray {
