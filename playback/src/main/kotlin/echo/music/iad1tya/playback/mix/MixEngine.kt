@@ -376,6 +376,7 @@ class MixEngine(val rate: Int, val channels: Int = 2) {
   private fun syncRendered(r: RenderedMix) {
     state = r.state
     if (r.note.isNotEmpty()) note = r.note
+    if (r.state == State.DONE) rendered = null
   }
 
   fun reset() {
