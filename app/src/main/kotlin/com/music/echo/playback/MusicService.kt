@@ -3829,6 +3829,65 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /** Held by the mix that is armed or playing; each mix lets go only of its own hold. */
   @Volatile private var normalizationHold: NormalizationHold? = null
 
+  /**
+   * The levels a render baked into its PCM: a normalization change after the render (or after it
+   * was armed) leaves the old level in the render while live playback goes to the new one, so the
+   * render is dropped (see [dropStaleRenderForNormalization]).
+   */
+  private class RenderLevels(
+    val outgoingId: String,
+    val nextId: String,
+    val outLevel: Float,
+    val nextLevel: Float,
+  )
+
+  /** The armed render's levels; null when no render is armed or playing. */
+  @Volatile private var renderLevels: RenderLevels? = null
+
+  /** Whether two linear levels are the same: float rounding is not a normalization change. */
+  private fun sameLevel(a: Float, b: Float): Boolean =
+    kotlin.math.abs(a - b) <= 1e-4f * maxOf(kotlin.math.abs(a), kotlin.math.abs(b))
+
+  /**
+   * A render is played sample for sample at the levels it was made with. If the normalization
+   * changes after it was rendered, its PCM would bring the old level back at the join (live
+   * playback has already gone to the new one): an armed render whose blend has not started is
+   * dropped and the player goes on at the new levels, and one already playing (its blend or its
+   * hand-over under way) keeps its PCM but the next song's own audio — what takes over at the
+   * join — is moved to its new level now, so the change is heard at the join, not after the hold
+   * is released.
+   */
+  private suspend fun dropStaleRenderForNormalization() {
+    val armed = renderLevels ?: return
+    val newOut = mixLevel(armed.outgoingId)
+    val newNext = mixLevel(armed.nextId)
+    if (sameLevel(newOut, armed.outLevel) && sameLevel(newNext, armed.nextLevel)) return
+    if (renderLevels !== armed) return
+    val sink = playerMixSinks[player]
+    if (sink == null) {
+      renderLevels = null
+      return
+    }
+    val state = synchronized(sink.engine) { sink.engine.state }
+    if (state != echo.music.iad1tya.playback.mix.MixEngine.State.WAITING || sink.handoverStarted) {
+      if (!sameLevel(newNext, armed.nextLevel)) {
+        sink.setNextGain(newNext)
+        automixLog("mix: normalization changed while the render played, next song at the new level")
+      }
+      // The render's own PCM is fixed: what is checked from here on is the sink's live next gain.
+      renderLevels = RenderLevels(armed.outgoingId, armed.nextId, armed.outLevel, newNext)
+      return
+    }
+    // Still armed, the blend not started: the render keeps the old levels in its PCM, so it is
+    // dropped here and the player's own audio (normalized to the new levels) goes on; a plain
+    // transition follows.
+    renderLevels = null
+    if (normalizationHold?.outgoingId == armed.outgoingId) normalizationHold = null
+    synchronized(sink.engine) { sink.engine.reset() }
+    sink.setNextGain(newNext)
+    automixLog("mix: normalization changed while the render was armed, dropped the render")
+  }
+
   /** The latest [setupLoudnessEnhancer] call: an earlier one still reading its gain must not win. */
   private val loudnessSetup = java.util.concurrent.atomic.AtomicInteger()
 
@@ -3852,6 +3911,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     scope.launch {
       try {
+        // A normalization change after a mix was rendered leaves the old level in its PCM.
+        dropStaleRenderForNormalization()
         // With a mix armed this still runs, for the outgoing song: a pause releases the effect, and
         // skipped here the song came back without normalization, then dropped when it was set again.
         fun songHeard(): String? =
@@ -6978,8 +7039,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     val renderMs = android.os.SystemClock.elapsedRealtime() - renderStartedAt
     // A normalization change after the render keeps the old level in its PCM: the render is stale.
-    if (blend != null && blend.nextLevel != mixLevel(plan.nextId)) {
-      automixLog("mix: the render's next level is stale (normalization changed), plain transition this time")
+    if (
+      blend != null &&
+        (!sameLevel(blend.outLevel, mixLevel(plan.currentId)) ||
+          !sameLevel(blend.nextLevel, mixLevel(plan.nextId)))
+    ) {
+      automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
       blend = null
     }
     if (blend == null) {
@@ -7017,11 +7082,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val hold = NormalizationHold(plan.currentId, plan.nextId)
     normalizationHold = hold
     var handedOver = false
+    val armed = RenderLevels(plan.currentId, plan.nextId, blend.outLevel, blend.nextLevel)
     synchronized(engine) {
       engine.armRendered(plan.currentId, plan.nextId, t, blend)
       engine.setLevels(1f, 1f)
       sink.setNextGain(blend.nextLevel)
       sink.markOutgoingStream()
+      // Set under the engine lock, once the render is armed: a normalization change that comes in
+      // now sees the armed render and its engine state together.
+      renderLevels = armed
     }
     activeAutomixPlan = plan
     isAutomixing.value = plan.isBeatMatch && blend.synced
@@ -7165,6 +7234,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       reportVerdict("FALLBACK the player did not take over in time: ${engine.note}", AutomixDebugInfo.VERDICT_FALLBACK)
     } finally {
+      // The render is no longer armed: its levels are no longer the ones being checked.
+      if (renderLevels === armed) renderLevels = null
       // The shown song goes before anything else can throw: a leftover show keeps the screen and
       // the car on a song that is not the one playing.
       clearMixedNext()

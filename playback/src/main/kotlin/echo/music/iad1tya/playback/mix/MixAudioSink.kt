@@ -145,7 +145,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     }
   }
 
-  private fun amplified(v: Float, gain: Float): Float = if (gain > 1f) bend(v * gain) else v * gain
+  private fun amplified(v: Float, gain: Float): Float = amplifiedSample(v, gain)
 
   fun markOutgoingStream() {
     outgoingStream = streamId
@@ -422,6 +422,10 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       (inHandover ||
         handoverExpected ||
         synchronized(engine) { engine.state == MixEngine.State.SWITCHING })
+
+  /** Whether the hand-over to the next song has started (asked for or under way). */
+  val handoverStarted: Boolean
+    get() = handoverExpected || handoverUnderWay()
 
   /** Whether playback itself is paused, told apart from the renderer stopping for a hand-over. */
   @Volatile var pausedByUser = false
@@ -740,8 +744,6 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     private const val MAX_HANDOVER_LEAD_MS = 2_000L
     /** How far ahead of the measured arrival the player is kept, so it is never behind. */
     private const val HANDOVER_LEAD_MARGIN_MS = 80L
-    /** Below this a mixed sample passes untouched; above it the soft limiter bends it. */
-    private const val LIMIT_KNEE = 0.85f
     /** The engine's states in which both songs can sound. */
     private val MIXED_STATES =
       setOf(MixEngine.State.BLENDING, MixEngine.State.EASING, MixEngine.State.READY, MixEngine.State.SWITCHING, MixEngine.State.MIXING)
@@ -761,4 +763,23 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
         .setSampleRate(MIX_RATE)
         .build()
   }
+}
+
+/** Below this a sample passes untouched; above it the soft bend applies (a raised song, or the output limiter). */
+internal const val LIMIT_KNEE = 0.85f
+
+/**
+ * One song's samples at its normalization [gain] (linear): linear up to full scale, and above unity
+ * bent smoothly so a raised song stays under full scale sample by sample. The mix sink applies it
+ * to the player's own audio and the render to the rendered songs (see [BlendRenderer]), so a solo
+ * song sounds the same on either side of a join.
+ */
+internal fun amplifiedSample(v: Float, gain: Float): Float {
+  if (gain <= 1f) return v * gain
+  val x = v * gain
+  val a = abs(x)
+  if (a <= LIMIT_KNEE) return x
+  val over = (a - LIMIT_KNEE) / (1f - LIMIT_KNEE)
+  val bent = LIMIT_KNEE + (1f - LIMIT_KNEE) * kotlin.math.tanh(over)
+  return if (x < 0f) -bent else bent
 }

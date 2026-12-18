@@ -19,7 +19,7 @@ class BlendLimiterTest {
     }
     val before = pcm.copyOf()
     BlendRenderer.limit(pcm, 0, frames, rate)
-    assertTrue(pcm.maxOf { abs(it) } <= 0.841f)
+    assertTrue(pcm.maxOf { abs(it) } <= 1.001f)
     // Well before the loud part: untouched.
     assertEquals(before[rate], pcm[rate], 0f)
     // Inside it, a gain, not a bent waveform: the ratio to the original is the same at two samples

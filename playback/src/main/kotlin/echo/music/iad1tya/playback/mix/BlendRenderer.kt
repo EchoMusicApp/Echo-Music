@@ -34,6 +34,14 @@ class BlendSources(
   /** The outgoing song's own level (linear) in the output: the whole render is at the levels heard. */
   val outLevel: Float = 1f,
 ) {
+  /**
+   * The next song's own level (linear) in the output: [outLevel] times its level against the
+   * outgoing one's. This, not [incLevel], is what the mix sink's own audio of the next song takes
+   * (its `nextGain`): a song raised above full scale is bent there, whatever the other song's level.
+   */
+  val incGain: Float
+    get() = outLevel * incLevel
+
   val outFrames: Int
     get() = out.size / 2
   val incFrames: Int
@@ -45,8 +53,9 @@ class BlendSources(
  * outgoing song (as decoded) to some seconds of the next song alone after the blend. The audio
  * thread only copies it out.
  *
- * - Frames before [rawFrames] are the outgoing song untouched: the player's own audio is joined to
- *   them (matched by correlation, so how the player labels its samples does not matter).
+ * - Frames before [rawFrames] are the outgoing song untouched by the blend, at [outLevel]: the
+ *   player's own audio is joined to them (matched by correlation, so how the player labels its
+ *   samples does not matter).
  * - The next song plays at its own tempo (1.0x) throughout: buffer frame b is its frame
  *   b - [incIndexOffset]. After [blendEndIndex] it is alone, and the player, moved to it, is joined
  *   on it (matched against [incTail], the same decode unmixed).
@@ -75,6 +84,8 @@ class RenderedBlend(
   val report: String,
   /** The level (linear) the next song is left at: the player's own audio goes on at it. */
   val nextLevel: Float = 1f,
+  /** The outgoing song's level (linear) baked into the render: the player's is at it before the join. */
+  val outLevel: Float = 1f,
 ) {
   val frames: Int
     get() = pcm.size / 2
@@ -84,7 +95,7 @@ class RenderedBlend(
 
   fun withNote(note: String) = RenderedBlend(
     pcm, rate, outStartFrame, rawFrames, triggerIndex, blendEndIndex, incIndexOffset, incTail, incTailStartFrame,
-    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note, nextLevel,
+    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note, nextLevel, outLevel,
   )
 }
 
@@ -124,8 +135,13 @@ object BlendRenderer {
   private const val ONSET_LAG_MS = 120L
   /** Beats further apart than this (6 %) never sound together in an echo cut. */
   private const val FAR_TEMPO = 0.06
-  /** Under the output's soft clip (its knee at 0.85): the blend never reaches it. */
-  private const val LIMIT_CEILING = 0.84f
+  /**
+   * Full scale: while a render plays, the render is the output (the sink skips its own limiter on
+   * it, [MixAudioSink]'s `limitedAhead`), so the limiter here only has to keep a *summed* blend
+   * from passing full scale. A song alone is already bent by [amplified] at its own level and stays
+   * under full scale, so it must never be turned down: its level at the joins is the player's.
+   */
+  private const val LIMIT_CEILING = 1f
   private const val END_LAG_MS = 150L
   private const val EXIT_PRE_EXTRA_MS = 14_000L
   private const val EXIT_POST_EXTRA_MS = 22_000L
@@ -1116,20 +1132,14 @@ object BlendRenderer {
   /**
    * Two songs summed pass full scale, and the output's own limiter is a soft clip sample by sample
    * (a waveshaper: "saturated sound, poor quality" in loud blends). Here, ahead of time, the blend
-   * [from, to) is brought under [LIMIT_CEILING] by its gain instead: lowered over 5 ms before each
-   * peak, released over 150 ms (into the frames after the blend too), the waveform untouched.
+   * [from, to) is brought under [ceiling] by its gain instead: lowered over 5 ms before each peak,
+   * released over 150 ms (into the frames after the blend too), the waveform untouched. A single
+   * song alone never passes the ceiling (its own bend keeps it under full scale), so its level is
+   * left exactly as it is: only where the two sum is the gain moved.
    */
-  private fun amplified(v: Float, gain: Float): Float = if (gain > 1f) {
-    val x = v * gain
-    val a = abs(x)
-    if (a <= 0.85f) x else {
-      val over = (a - 0.85f) / (1f - 0.85f)
-      val bent = 0.85f + (1f - 0.85f) * kotlin.math.tanh(over)
-      if (x < 0f) -bent else bent
-    }
-  } else v * gain
+  private fun amplified(v: Float, gain: Float): Float = amplifiedSample(v, gain)
 
-  internal fun limit(pcm: FloatArray, from: Int, to: Int, rate: Int) {
+  internal fun limit(pcm: FloatArray, from: Int, to: Int, rate: Int, ceiling: Float = LIMIT_CEILING) {
     val frames = pcm.size / 2
     val end = minOf(to, frames)
     if (end <= from) return
@@ -1141,7 +1151,7 @@ object BlendRenderer {
       if (k >= end) 1f
       else {
         val peak = maxOf(abs(pcm[k * 2]), abs(pcm[k * 2 + 1]))
-        if (peak > LIMIT_CEILING) LIMIT_CEILING / peak else 1f
+        if (peak > ceiling) ceiling / peak else 1f
       }
     }
     if (need.all { it >= 1f }) return
@@ -1334,7 +1344,12 @@ object BlendRenderer {
     val tlFrames = tl.size / 2
     // the deck's memory: a loop roll or a spin-back reaches back into the bars before the blend
     val primed = minOf(kT, tlFrames, 6 * src.rate)
-    outSide.prime(tl, (kT - primed) * 2, primed)
+    if (primed > 0) {
+      val pre = FloatArray(primed * 2)
+      val off = (kT - primed) * 2
+      for (i in pre.indices) pre[i] = amplified(tl[off + i], src.outLevel)
+      outSide.prime(pre, 0, primed)
+    }
     var both = 0L
     var aloneFrom = total
     var k = kT
@@ -1355,12 +1370,14 @@ object BlendRenderer {
       val alone = aloneFrom < total || (beat > length + 2 && !outSide.ringing && !inSide.ringing && outSide.peak < 1e-4f)
       for (i in 0 until n) {
         val idx = k + i
-        a[i * 2] = if (idx < tlFrames) tl[idx * 2] else 0f
-        a[i * 2 + 1] = if (idx < tlFrames) tl[idx * 2 + 1] else 0f
+        // Each song enters its side at its own absolute level, with the same gain law the player's
+        // own samples take in the sink: a solo side sounds exactly like the player it joins.
+        a[i * 2] = if (idx < tlFrames) amplified(tl[idx * 2], src.outLevel) else 0f
+        a[i * 2 + 1] = if (idx < tlFrames) amplified(tl[idx * 2 + 1], src.outLevel) else 0f
         val f = idx - incOffset - src.incStartFrame
         if (f >= 0 && f < src.incFrames) {
-          b[i * 2] = src.inc[(f * 2).toInt()] * src.incLevel
-          b[i * 2 + 1] = src.inc[(f * 2 + 1).toInt()] * src.incLevel
+          b[i * 2] = amplified(src.inc[(f * 2).toInt()], src.incGain)
+          b[i * 2 + 1] = amplified(src.inc[(f * 2 + 1).toInt()], src.incGain)
         } else {
           b[i * 2] = 0f
           b[i * 2 + 1] = 0f
@@ -1428,7 +1445,9 @@ object BlendRenderer {
     val total = minOf((kT + lFrames + ms(TAIL_MS, rate)).toLong(), incLast).toInt()
     if (total <= kT + lFrames) return null
     val pcm = FloatArray(total * 2)
-    System.arraycopy(tl, 0, pcm, 0, minOf(kT, tl.size / 2) * 2)
+    // The outgoing song alone before the blend, at the level the player's own audio is at there.
+    val leadFrames = minOf(kT, tl.size / 2)
+    for (i in 0 until leadFrames * 2) pcm[i] = amplified(tl[i], src.outLevel)
     val stripA = ChannelStrip(rate, 2)
     val stripB = ChannelStrip(rate, 2)
     if (echoFrames > 0) stripA.setEchoDelay(echoFrames, 0.55f)
@@ -1441,12 +1460,12 @@ object BlendRenderer {
     // Yuma's styles only once both songs are in time; a blend that fell back keeps its own curves.
     // A stunt that needs no beat match plays on the plan's own geometry too (styleUnsynced).
     val style = plan.crossmix?.takeIf { synced || (styleUnsynced && it.entersAtEnd && !it.needsBeatMatch) }
-    var limitTo = if (src.incLevel * src.outLevel > 1f) total else kT + lFrames
+    var limitTo = total
     if (style != null) {
       val (b, aloneFrom) = crossmix(src, plan, style, tl, pcm, kT, lFrames, total, incOffset)
       both = b
-      // the outgoing song's echoes and room ring past the blend: limited until they are out
-      if (aloneFrom > limitTo) limitTo = aloneFrom
+      // the outgoing song's echoes and room ring past the blend: protected until they are out
+      limitTo = maxOf(kT + lFrames, aloneFrom)
       k = total
     }
     while (k < total) {
@@ -1475,19 +1494,21 @@ object BlendRenderer {
           val ip = tapePos.toInt()
           val fr = (tapePos - ip).toFloat()
           for (c in 0 until 2) {
-            val x0 = if (ip < tlFrames) tl[ip * 2 + c] else 0f
-            val x1 = if (ip + 1 < tlFrames) tl[(ip + 1) * 2 + c] else 0f
+            val x0 = if (ip < tlFrames) amplified(tl[ip * 2 + c], src.outLevel) else 0f
+            val x1 = if (ip + 1 < tlFrames) amplified(tl[(ip + 1) * 2 + c], src.outLevel) else 0f
             a[i * 2 + c] = x0 + (x1 - x0) * fr
           }
           tapePos += mix.outTapeRate
         } else {
-          a[i * 2] = if (idx < tlFrames) tl[idx * 2] else 0f
-          a[i * 2 + 1] = if (idx < tlFrames) tl[idx * 2 + 1] else 0f
+          a[i * 2] = if (idx < tlFrames) amplified(tl[idx * 2], src.outLevel) else 0f
+          a[i * 2 + 1] = if (idx < tlFrames) amplified(tl[idx * 2 + 1], src.outLevel) else 0f
         }
         val f = idx - incOffset - src.incStartFrame
         if (f >= 0 && f < src.incFrames) {
-          bIn[i * 2] = src.inc[(f * 2).toInt()] * src.incLevel
-          bIn[i * 2 + 1] = src.inc[(f * 2 + 1).toInt()] * src.incLevel
+          // The next song at its own absolute level, exactly as the player's own audio of it is
+          // gained in the sink: a song raised above full scale is bent there too, not by a gain.
+          bIn[i * 2] = amplified(src.inc[(f * 2).toInt()], src.incGain)
+          bIn[i * 2 + 1] = amplified(src.inc[(f * 2 + 1).toInt()], src.incGain)
         } else {
           bIn[i * 2] = 0f
           bIn[i * 2 + 1] = 0f
@@ -1499,17 +1520,10 @@ object BlendRenderer {
     }
     // The next song unmixed from a little before the blend's end: the player is matched against it.
     val tailFrom = maxOf(src.incStartFrame, kT + lFrames - 2L * rate - incOffset)
-    // At the levels heard, and only then limited: limited first, a next song to be raised was
-    // pressed down at each of its peaks although the output turned it down again.
-    if (src.outLevel != 1f) {
-      // Only the outgoing song's frames take the new level; the tail already has its own.
-      val leadFrames = minOf(pcm.size / 2, tailFrom.toInt())
-      for (i in 0 until leadFrames * 2) {
-        pcm[i] = amplified(pcm[i], src.outLevel)
-      }
-    }
-    // A song raised by its normalization may pass full scale alone: all of it then.
-    limit(pcm, if (src.outLevel > 1f) 0 else kT, limitTo, rate)
+    // Both songs are already at the levels heard, each through the same gain law the sink applies
+    // to the player's own audio (a raised song bends above full scale sample by sample, not by gain):
+    // the joins match. Where the two sum, the envelope limiter keeps the sum under full scale.
+    limit(pcm, kT, limitTo, rate)
     val tailOff = (tailFrom - src.incStartFrame).toInt()
     val incTail = if (tailOff < src.incFrames) src.inc.copyOfRange(tailOff * 2, src.inc.size) else FloatArray(0)
     // Both songs as summed, unfiltered, over the blend: the blend check.
@@ -1547,7 +1561,8 @@ object BlendRenderer {
       checkIn = if (step >= 1) MonoPcm(checkIn, CHECK_RATE) else null,
       beatMs = beatMs,
       report = report + " (style ${plan.style}${if (plan.flavour != AutomixPlanner.Flavour.NONE) " ${plan.flavour}" else ""})",
-      nextLevel = src.outLevel * src.incLevel,
+      nextLevel = src.incGain,
+      outLevel = src.outLevel,
     )
   }
 

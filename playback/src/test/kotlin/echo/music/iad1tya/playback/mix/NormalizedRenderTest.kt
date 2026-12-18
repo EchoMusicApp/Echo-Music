@@ -1,0 +1,101 @@
+package echo.music.iad1tya.playback.mix
+
+import echo.music.iad1tya.playback.crossfade.AutomixPlanner
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A song raised by its normalization is bent sample by sample in the render exactly as the mix sink
+ * bends the player's own audio, so neither join changes the level.
+ */
+class NormalizedRenderTest {
+  private val rate = 48_000
+
+  private fun plan() =
+    AutomixPlanner.Plan(
+      style = AutomixPlanner.Style.BEAT_MATCH,
+      triggerMs = 100_000,
+      incomingStartMs = 2_000,
+      overlapMs = 27_000,
+      beatFraction = 1f / 64,
+      club = false,
+      sung = false,
+    )
+
+  @Test
+  fun aRaisedSongKeepsTheSinksGainLawOnTheSoloSideOfEachJoin() {
+    val p = plan()
+    val outFrom = p.triggerMs - BlendRenderer.preMs(p)
+    val incFrom = p.incomingStartMs - BlendRenderer.INCOMING_LEAD_MS
+    val out = FloatArray((((BlendRenderer.outLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.6f }
+    val inc = FloatArray((((BlendRenderer.incLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.5f }
+    // Both songs raised above unity: the lead at 2x, the next at 3x (incLevel = 1.5 against 2x).
+    val outLevel = 2f
+    val incLevel = 1.5f
+    val src = BlendSources(out, outFrom * rate / 1000, inc, incFrom * rate / 1000, rate, incLevel, outLevel)
+    val r = BlendRenderer.render(src, p, null, 400_000)
+    assertNotNull("the blend should render", r)
+    r!!
+    assertEquals(outLevel, r.outLevel, 0f)
+    assertEquals(outLevel * incLevel, r.nextLevel, 1e-6f)
+    // The lead before the blend: the outgoing song through the sink's bend (not the old ceiling).
+    val lead = amplifiedSample(0.6f, outLevel)
+    assertTrue("the bend is above the limiter ceiling", lead > 0.99f)
+    assertEquals(lead, r.pcm[0], 1e-4f)
+    assertEquals(lead, r.pcm[(r.triggerIndex - 1) * 2 + 1], 1e-4f)
+    // The tail after the blend: the next song at its own raised level, same bend.
+    val next = amplifiedSample(0.5f, outLevel * incLevel)
+    assertTrue("the raised next song is bent, not clipped", next > 0.99f && next < 1f)
+    val tail = r.blendEndIndex + rate
+    assertTrue("the render has a tail past the blend", tail < r.frames)
+    assertEquals(next, r.pcm[tail * 2], 1e-3f)
+    assertEquals(next, r.pcm[tail * 2 + 1], 1e-3f)
+  }
+
+  @Test
+  fun aCutOutgoingSongLeavesTheRaisedNextSongBentLikeThePlayers() {
+    // Outgoing cut to 0.5, next raised to 1.5: the render's next song must be bent at 1.5 exactly as
+    // the player's own audio of it is, not scaled linearly against the outgoing's cut level.
+    val p = plan()
+    val outFrom = p.triggerMs - BlendRenderer.preMs(p)
+    val incFrom = p.incomingStartMs - BlendRenderer.INCOMING_LEAD_MS
+    val out = FloatArray((((BlendRenderer.outLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.6f }
+    val inc = FloatArray((((BlendRenderer.incLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.7f }
+    val outLevel = 0.5f
+    val nextLevel = 1.5f
+    val src = BlendSources(out, outFrom * rate / 1000, inc, incFrom * rate / 1000, rate, nextLevel / outLevel, outLevel)
+    val r = BlendRenderer.render(src, p, null, 400_000)
+    assertNotNull(r)
+    r!!
+    assertEquals(nextLevel, r.nextLevel, 1e-6f)
+    assertEquals(amplifiedSample(0.6f, outLevel), r.pcm[0], 1e-4f)
+    val tail = r.blendEndIndex + rate
+    assertTrue(tail < r.frames)
+    val next = amplifiedSample(0.7f, nextLevel)
+    // Bent below full scale (a linear 1.05 would clip), not left at 1.05 and not bent at 0.5.
+    assertEquals(next, r.pcm[tail * 2], 1e-3f)
+    assertTrue(next < 1f)
+  }
+
+  @Test
+  fun aCutSongIsLinearOnBothSides() {
+    // A normalization cut (gain below unity) is plain linear gain, never bent.
+    val p = plan()
+    val outFrom = p.triggerMs - BlendRenderer.preMs(p)
+    val incFrom = p.incomingStartMs - BlendRenderer.INCOMING_LEAD_MS
+    val out = FloatArray((((BlendRenderer.outLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.6f }
+    val inc = FloatArray((((BlendRenderer.incLengthMs(p) / 1000).toInt()) + 2) * rate * 2) { 0.6f }
+    val src = BlendSources(out, outFrom * rate / 1000, inc, incFrom * rate / 1000, rate, 0.5f, 0.5f)
+    val r = BlendRenderer.render(src, p, null, 400_000)
+    assertNotNull(r)
+    r!!
+    assertEquals(0.3f, r.pcm[0], 1e-4f)
+    val tail = r.blendEndIndex + rate
+    assertTrue(tail < r.frames)
+    assertEquals(0.15f, r.pcm[tail * 2], 1e-4f)
+    assertTrue(abs(r.pcm[tail * 2] - amplifiedSample(0.6f * 0.5f, 0.5f)) < 1e-4f)
+  }
+}
