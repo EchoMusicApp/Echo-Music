@@ -248,7 +248,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
             c
           }
         if (heldFrames > 0) {
-          writeOut(chunk, heldFrames, null, nextUs)
+          writeOut(chunk, heldFrames, null, nextUs, limitingNow())
           pendingOut?.let { if (super.handleBuffer(it, pendingPtsUs, 1)) pendingOut = null }
         }
       }
@@ -341,7 +341,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
           }
         }
       }
-    limiting = synchronized(engine) { engine.state in MIXED_STATES && !engine.limitedAhead }
+    limiting = limitingNow()
     if (mixedFrames <= 0) return true
     writeOut(mixed, mixedFrames, playerUs, nextSongUs, limiting)
     pendingOut?.let {
@@ -662,6 +662,14 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
 
   private fun switching(): Boolean = synchronized(engine) { engine.state == MixEngine.State.SWITCHING }
 
+  /**
+   * Whether the output goes through the sink's own limiter: only where two songs are summed and no
+   * render (already limited by its own gain envelope) is playing. The filler during a hand-over
+   * writes the render's tail too, so it asks the same question.
+   */
+  private fun limitingNow(): Boolean =
+    synchronized(engine) { engine.state in MIXED_STATES && !engine.limitedAhead }
+
   private fun fillDuringHandover() {
     if (!inHandover && !switching()) return
     if (pausedByUser) {
@@ -691,7 +699,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
             fillFrames = engine.lastOutFrames
             c
           }
-        if (fillFrames > 0) writeOut(chunk, fillFrames, null, nextUs)
+        if (fillFrames > 0) writeOut(chunk, fillFrames, null, nextUs, limitingNow())
         pendingOut?.let { if (super.handleBuffer(it, pendingPtsUs, 1)) pendingOut = null }
       }
     } catch (e: Exception) {
@@ -781,5 +789,12 @@ internal fun amplifiedSample(v: Float, gain: Float): Float {
   if (a <= LIMIT_KNEE) return x
   val over = (a - LIMIT_KNEE) / (1f - LIMIT_KNEE)
   val bent = LIMIT_KNEE + (1f - LIMIT_KNEE) * kotlin.math.tanh(over)
-  return if (x < 0f) -bent else bent
+  val b = if (x < 0f) -bent else bent
+  // At gain 1 the sample passed linear; a gain ramp crossing 1.0 must not step the waveform, so the
+  // bend fades in over a short window above unity (quiet samples never reach the knee: unchanged).
+  val w = ((gain - 1f) / GAIN_BEND_WINDOW).coerceAtMost(1f)
+  return if (w >= 1f) b else x + (b - x) * w
 }
+
+/** Gain above unity over which [amplifiedSample] fades from linear to the bend (about 0.4 dB). */
+private const val GAIN_BEND_WINDOW = 0.05f

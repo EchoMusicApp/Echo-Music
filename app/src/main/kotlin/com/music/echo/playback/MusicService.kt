@@ -3857,10 +3857,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * join — is moved to its new level now, so the change is heard at the join, not after the hold
    * is released.
    */
-  private suspend fun dropStaleRenderForNormalization() {
+  private suspend fun dropStaleRenderForNormalization(setup: Int) {
     val armed = renderLevels ?: return
-    val newOut = mixLevel(armed.outgoingId)
-    val newNext = mixLevel(armed.nextId)
+    val (newOut, newNext) = mixLevels(armed.outgoingId, armed.nextId)
+    // A setup superseded while the levels were read (they suspend) has nothing to write: the one
+    // that replaced it reads the settings again and makes the same call with the current values.
+    if (setup != loudnessSetup.get()) return
     if (sameLevel(newOut, armed.outLevel) && sameLevel(newNext, armed.nextLevel)) return
     if (renderLevels !== armed) return
     val sink = playerMixSinks[player]
@@ -3868,8 +3870,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       renderLevels = null
       return
     }
-    val state = synchronized(sink.engine) { sink.engine.state }
-    if (state != echo.music.iad1tya.playback.mix.MixEngine.State.WAITING || sink.handoverStarted) {
+    // The decision and the reset are one under the engine's lock: the audio thread advances the
+    // engine (WAITING to BLENDING) under the same monitor, so a started blend is never reset here.
+    val dropped =
+      synchronized(sink.engine) {
+        if (
+          sink.engine.state == echo.music.iad1tya.playback.mix.MixEngine.State.WAITING &&
+            !sink.handoverStarted
+        ) {
+          sink.engine.reset()
+          true
+        } else {
+          false
+        }
+      }
+    if (!dropped) {
       if (!sameLevel(newNext, armed.nextLevel)) {
         sink.setNextGain(newNext)
         automixLog("mix: normalization changed while the render played, next song at the new level")
@@ -3878,12 +3893,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       renderLevels = RenderLevels(armed.outgoingId, armed.nextId, armed.outLevel, newNext)
       return
     }
-    // Still armed, the blend not started: the render keeps the old levels in its PCM, so it is
+    // The render was armed and the blend had not started: its PCM keeps the old levels, so it is
     // dropped here and the player's own audio (normalized to the new levels) goes on; a plain
     // transition follows.
     renderLevels = null
     if (normalizationHold?.outgoingId == armed.outgoingId) normalizationHold = null
-    synchronized(sink.engine) { sink.engine.reset() }
     sink.setNextGain(newNext)
     automixLog("mix: normalization changed while the render was armed, dropped the render")
   }
@@ -3912,7 +3926,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     scope.launch {
       try {
         // A normalization change after a mix was rendered leaves the old level in its PCM.
-        dropStaleRenderForNormalization()
+        dropStaleRenderForNormalization(setup)
         // With a mix armed this still runs, for the outgoing song: a pause releases the effect, and
         // skipped here the song came back without normalization, then dropped when it was set again.
         fun songHeard(): String? =
@@ -6762,21 +6776,47 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun mixGain(songMb: Int, presetMb: Int): Float =
     Math.pow(10.0, (songMb - maxOf(0, presetMb)) / 2000.0).toFloat()
 
+  /** The normalization settings, read once for a pair of songs. */
+  private class MixSettings(val normalize: Boolean, val presetMb: Int)
+
+  private suspend fun mixSettings(): MixSettings {
+    val normalize = dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
+    val preset =
+      dataStore.data
+        .map { it[echo.music.iad1tya.constants.AudioLoudnessPresetKey] }
+        .first()
+        .toEnum(echo.music.iad1tya.constants.AudioLoudnessPreset.NORMAL)
+    return MixSettings(normalize, preset.gainOffsetMb)
+  }
+
+  private suspend fun mixLevel(mediaId: String, settings: MixSettings): Float {
+    val format = if (settings.normalize) withContext(Dispatchers.IO) { database.format(mediaId).first() } else null
+    val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
+    val songMb =
+      ((loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0) + settings.presetMb)
+        .coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+    return mixGain(songMb, settings.presetMb)
+  }
+
+  /**
+   * The levels the mix sink gives [first] and [second] (see [mixGain]), 1 with the normalization
+   * off: both from one snapshot of the settings, so a change between the two reads cannot give a
+   * pair that never existed (and that a render would bake in).
+   */
+  private suspend fun mixLevels(first: String, second: String): Pair<Float, Float> =
+    try {
+      val settings = mixSettings()
+      mixLevel(first, settings) to mixLevel(second, settings)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      1f to 1f
+    }
+
   /** The level the mix sink gives [mediaId] (see [mixGain]), 1 with the normalization off. */
   private suspend fun mixLevel(mediaId: String): Float =
     try {
-      val normalize = dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
-      val preset =
-        dataStore.data
-          .map { it[echo.music.iad1tya.constants.AudioLoudnessPresetKey] }
-          .first()
-          .toEnum(echo.music.iad1tya.constants.AudioLoudnessPreset.NORMAL)
-      val format = if (normalize) withContext(Dispatchers.IO) { database.format(mediaId).first() } else null
-      val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
-      val songMb =
-        ((loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0) + preset.gainOffsetMb)
-          .coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
-      mixGain(songMb, preset.gainOffsetMb)
+      mixLevel(mediaId, mixSettings())
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -7015,8 +7055,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               null
             } else {
               // Both songs at the level the mix sink plays them at, before and after the blend.
-              val outLevel = mixLevel(plan.currentId)
-              val nextLevel = mixLevel(plan.nextId)
+              val (outLevel, nextLevel) = mixLevels(plan.currentId, plan.nextId)
               automixLog(
                 "mix: levels %.1f dB, next %.1f dB (normalization)"
                   .format(20 * kotlin.math.log10(outLevel), 20 * kotlin.math.log10(nextLevel)),
@@ -7039,13 +7078,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     val renderMs = android.os.SystemClock.elapsedRealtime() - renderStartedAt
     // A normalization change after the render keeps the old level in its PCM: the render is stale.
-    if (
-      blend != null &&
-        (!sameLevel(blend.outLevel, mixLevel(plan.currentId)) ||
-          !sameLevel(blend.nextLevel, mixLevel(plan.nextId)))
-    ) {
-      automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
-      blend = null
+    if (blend != null) {
+      val (outNow, nextNow) = mixLevels(plan.currentId, plan.nextId)
+      if (!sameLevel(blend.outLevel, outNow) || !sameLevel(blend.nextLevel, nextNow)) {
+        automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
+        blend = null
+      }
     }
     if (blend == null) {
       // A failed render is not kept for a re-plan to pick up: the next try renders again.

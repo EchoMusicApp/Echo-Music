@@ -81,6 +81,23 @@ class NormalizedRenderTest {
   }
 
   @Test
+  fun theGainLawIsContinuousAcrossUnity() {
+    // A gain ramp crossing 1.0 must not step a loud sample: at unity the bent and linear branches meet.
+    var prev = amplifiedSample(0.95f, 0.999f)
+    var g = 0.999f
+    while (g < 1.06f) {
+      g += 0.0005f
+      val cur = amplifiedSample(0.95f, g)
+      assertTrue("step at gain $g: $prev -> $cur", abs(cur - prev) < 0.01f)
+      prev = cur
+    }
+    assertEquals(amplifiedSample(0.95f, 1f), amplifiedSample(0.95f, 1.00001f), 1e-3f)
+    // Well past the window the bend is the full one again: the same curve the sink bends with.
+    val full = 0.85f + 0.15f * kotlin.math.tanh(((0.95f * 1.2f - 0.85f) / 0.15f))
+    assertEquals(full, amplifiedSample(0.95f, 1.2f), 1e-6f)
+  }
+
+  @Test
   fun aCutSongIsLinearOnBothSides() {
     // A normalization cut (gain below unity) is plain linear gain, never bent.
     val p = plan()
