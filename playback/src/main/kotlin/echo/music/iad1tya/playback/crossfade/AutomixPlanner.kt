@@ -1296,12 +1296,15 @@ object AutomixPlanner {
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
     val step = bar / 2
     val mostBefore = floor(minOf(target, intro) / step + 1e-6).toInt()
-    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true): Spot? {
+    fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true, pauses: Boolean = false): Spot? {
       var found: Spot? = null
-      var swap = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
-      while (swap <= limit) {
+      // The bars, and the part edges themselves: an edge off the bar grid was missed by up to half a bar.
+      val swaps = sortedSetOf<Double>()
+      var g = if (out.hasBeat) snapUp(from, out.tailBars, bar) else from
+      while (g <= limit) { swaps += g; g += if (out.hasBeat) bar else 1_000.0 }
+      parts.dropLast(1).forEach { if (it.endMs >= from && it.endMs <= limit) swaps += it.endMs.toDouble() }
+      for (swap in swaps) {
         if (afterLine && lastLine != null && swap < lastLine - 200) {
-          swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
         // After the last line, not inside the part it is in: its chorus may go on in words the voice
@@ -1309,13 +1312,13 @@ object AutomixPlanner {
         // of its last chorus), so the switch waits for the part's end or comes at the one before.
         if (wholeParts && knownParts && lastLine != null && swap >= lastLine - 200 &&
           parts.any { it.startMs < lastLine && swap > it.startMs + bar / 3 && swap < it.endMs - bar / 3 }) {
-          swap += if (out.hasBeat) bar else 1_000.0
           continue
         }
-        // While it still sings: only at the end of a part (a verse, a chorus), and not across a line
-        // there. A pause between two lines inside a chorus is still the middle of it ("Malamente").
-        if (lastLine != null && swap < lastLine - 200 && ((knownParts && !onPartEdge(swap)) || inVerse(swap) == true)) {
-          swap += if (out.hasBeat) bar else 1_000.0
+        // While it still sings: at the end of a part (a verse, a chorus), and not across a line there.
+        // A pause between two lines inside a chorus is still the middle of it, to the ear ("Malamente"):
+        // taken only when no part's end fits ([pauses]).
+        val midPart = knownParts && !onPartEdge(swap)
+        if (lastLine != null && swap < lastLine - 200 && (if (pauses) inVerse(swap) ?: midPart else midPart || inVerse(swap) == true)) {
           continue
         }
         // The outgoing song is done singing here (known, not just not measured).
@@ -1353,7 +1356,6 @@ object AutomixPlanner {
             if (found == null || score > found.score + 1e-9) found = Spot(swap, before, after, score)
           }
         }
-        swap += if (out.hasBeat) bar else 1_000.0
       }
       return found
     }
@@ -1362,11 +1364,13 @@ object AutomixPlanner {
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
     val under = minOf(target, intro) / 2 - step
     val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
+      // No part's end fits: in a pause between two lines, as long as the fade is over before the next.
+      ?: best(12.0, true, pauses = true) ?: best(20.0, true, least = bar, pauses = true) ?: best(20.0, false, least = bar, pauses = true)
       // A song that raps to its end with no pause in its last 30 s: left in the pause before its
       // last verse, as far back as its voice is known; the end of the song is left out, not a verse.
       ?: voices?.let { v ->
         from = maxOf(earliest.toDouble(), v.fromMs.toDouble() + bar)
-        best(90.0, false, least = bar)
+        best(90.0, false, least = bar) ?: best(90.0, false, least = bar, pauses = true)
       }
       // Nothing between two parts at all: after the last line heard, as before.
       ?: run { from = near; best(20.0, true, least = bar, wholeParts = false) }
