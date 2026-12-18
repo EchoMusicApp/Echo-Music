@@ -106,7 +106,9 @@ import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
 import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
+import echo.music.iad1tya.ui.component.SongShareCardDialog
 import echo.music.iad1tya.utils.PodcastProgress
+import echo.music.iad1tya.utils.SongCardData
 import echo.music.iad1tya.utils.rememberPreference
 import kotlin.math.log2
 import kotlin.math.pow
@@ -199,6 +201,7 @@ fun PlayerMenu(
   val artists = remember(mediaMetadata.artists) { mediaMetadata.artists.filter { it.id != null } }
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showShareCardDialog by remember { mutableStateOf(false) }
 
   val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
@@ -333,6 +336,22 @@ fun PlayerMenu(
     },
     onDismiss = { showChoosePlaylistDialog = false },
   )
+
+  if (showShareCardDialog) {
+    SongShareCardDialog(
+      song =
+        SongCardData(
+          id = mediaMetadata.id,
+          title = mediaMetadata.title,
+          artist = mediaMetadata.artists.joinToString { it.name },
+          thumbnailUrl = mediaMetadata.thumbnailUrl,
+        ),
+      onDismiss = {
+        showShareCardDialog = false
+        onDismiss()
+      },
+    )
+  }
 
   ListenTogetherDialog(
     visible = showListenTogetherDialog,
@@ -494,6 +513,18 @@ fun PlayerMenu(
                 context.startActivity(android.content.Intent.createChooser(intent, null))
                 onDismiss()
               },
+            ),
+            NewAction(
+              icon = {
+                Icon(
+                  painter = painterResource(R.drawable.image),
+                  contentDescription = null,
+                  modifier = Modifier.size(32.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              },
+              text = stringResource(R.string.share_card_title),
+              onClick = { showShareCardDialog = true },
             ),
           ),
         columns = if (isListenTogetherGuest) 2 else 3,
