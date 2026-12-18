@@ -36,9 +36,11 @@ object BeatAnalyzer {
    * is looked for over the first 60 s and the last 90 s, where blends now start and end. 15: where
    * the voice is over those last 90 s is kept (not only where it ends): a sung song is left in a
    * pause between two verses, never inside one ("Biblioteca" was left on a change of part in the
-   * middle of its last verse). 14 was the tracked grid of 13.
+   * middle of its last verse). 14 was the tracked grid of 13. 17: a short line just before the
+   * first one counts as its start ("WAP WAP" was blended in with its first words under the outgoing
+   * voice). 16 was the tracked grid of 15.
    */
-  const val VERSION = 15
+  const val VERSION = 17
 
   /**
    * The version of a grid found by Beat This! — the analysis the PC bench mixes on. A grid from the
@@ -711,9 +713,14 @@ object BeatAnalyzer {
       (windows.voiceHead ?: windows.head)?.let { head ->
         detector?.let { d ->
           runCatching { d.vocals(head) }.getOrNull()?.let { v ->
-            // A shout or a sample in the intro is not the first line: one of 1.5 s at least.
-            v.firstOrNull { it.last - it.first >= 1_500 }?.first?.plus(voiceHeadStart)
-              ?: (voiceHeadStart + head.durationMs)
+            // A shout or a sample in the intro is not the first line: one of 1.5 s at least. Shorter
+            // lines just before it (4 s or less apart) are its start: "WAP WAP" sings from 17.3 s, a
+            // line of 1.47 s, and the blend took its first line for 21.3 s, over the outgoing voice.
+            v.indexOfFirst { it.last - it.first >= 1_500 }.takeIf { it >= 0 }?.let { i ->
+              var j = i
+              while (j > 0 && v[j].first - v[j - 1].last <= 4_000 && v[j - 1].last - v[j - 1].first >= 700) j--
+              v[j].first + voiceHeadStart
+            } ?: (voiceHeadStart + head.durationMs)
           }
         }
       }
