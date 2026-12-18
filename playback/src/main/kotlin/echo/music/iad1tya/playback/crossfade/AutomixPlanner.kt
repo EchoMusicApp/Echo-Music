@@ -1336,15 +1336,16 @@ object AutomixPlanner {
           // low and dulled, under the next song's first words.
           val shortFade = if (before < 2 * bar) ceil(UNDERWATER_SHORT_FADE_MS / step).toInt() else 2
           val mostAfter = if (quiet) maxOf(2, floor(minOf(target - before, UNDERWATER_TAIL_MS) / step).toInt()) else maxOf(2, shortFade + 1)
-          // At a part's end, the outgoing song may also leave in half a bar: the end of its last chorus
+          // At a part's end, the outgoing song may also leave in two beats: the end of its last chorus
           // with seconds of the song left only for that ("Malamente": its chorus ends 2 s before the room).
-          for (a in mostAfter downTo (if (knownParts && onPartEdge(swap)) 1 else 2)) {
+          val edge = knownParts && onPartEdge(swap)
+          for (a in mostAfter downTo 1) {
             val after = a * step
             // Its fade after the switch must end before its next line: in a pause between two lines,
             // a 3 s fade cut the next one's first words ("Malamente", switched 1.8 s before a line).
             if (sungIn(swap + p / 2, swap + after) == true) continue
             val beats = (before + after) / p
-            val whole = if (a == 1) 2.0 else 4.0
+            val whole = if (edge) 2.0 else 4.0
             if (abs(beats / whole - Math.round(beats / whole)) > 1e-3 || before + after < least) continue
             // Rendered at the next song's tempo, the blend lasts longer when that one is slower.
             if (swap - before + (before + after) * maxOf(1f, speed) > limit) continue
