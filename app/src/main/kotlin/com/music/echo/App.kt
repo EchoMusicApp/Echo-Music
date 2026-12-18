@@ -151,6 +151,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
 
       echo.music.iad1tya.utils.InnerTubeXResolver.init(this@App)
       observeSettingsChanges()
+      // The first search of a session opened the connection and loaded its parsers while the user
+      // was already typing.
+      launch(Dispatchers.IO) { YouTube.searchSuggestions("a") }
     }
   }
 

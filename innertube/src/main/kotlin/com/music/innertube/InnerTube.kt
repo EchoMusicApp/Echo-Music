@@ -90,6 +90,16 @@ class InnerTube {
             ),
           )
 
+          // OkHttp runs 5 requests per host at a time: when the app opens the home feed takes them
+          // all, and what is typed in the search waited seconds in line behind it. HTTP/2 carries
+          // them on one connection.
+          dispatcher(
+            okhttp3.Dispatcher().apply {
+              maxRequests = 64
+              maxRequestsPerHost = 32
+            },
+          )
+
           // Timeout configurations
           connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
           readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)

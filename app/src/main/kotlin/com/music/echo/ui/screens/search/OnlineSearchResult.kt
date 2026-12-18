@@ -395,18 +395,43 @@ fun OnlineSearchResult(
           modifier = Modifier.fillMaxWidth(),
         ) {
           if (searchFilter == null) {
-            searchSummary?.summaries?.forEach { summary ->
-              item { NavigationTitle(summary.title) }
+            // What the search is most likely for, of any kind, then everything by kind.
+            val top = searchSummary?.ranked.orEmpty().take(TOP_RESULTS)
+            if (top.isNotEmpty()) {
+              item(key = "top_title") { NavigationTitle(stringResource(R.string.top_result)) }
+
+              itemsIndexed(items = top, key = { _, item -> "top/${item.id}" }) { index, item ->
+                ytItemContent(item, index, top.size)
+              }
+            }
+
+            // Keyed by position: two sections can have the same title, and a repeated key crashes the list.
+            searchSummary?.summaries?.forEachIndexed { section, summary ->
+              item(key = "title/$section") {
+                NavigationTitle(
+                  when (summary.title) {
+                    "Songs" -> stringResource(R.string.filter_songs)
+                    "Videos" -> stringResource(R.string.filter_videos)
+                    "Albums" -> stringResource(R.string.filter_albums)
+                    "Artists" -> stringResource(R.string.filter_artists)
+                    "Playlists" -> stringResource(R.string.filter_playlists)
+                    "Episodes" -> stringResource(R.string.filter_episodes)
+                    else -> summary.title
+                  },
+                )
+              }
 
               itemsIndexed(
                 items = summary.items,
-                key = { index, item -> "${summary.title}/${item.id}/$index" },
+                key = { index, item -> "section$section/${item.id}/$index" },
               ) { index, item ->
                 ytItemContent(item, index, summary.items.size)
               }
             }
 
-            if (searchSummary?.summaries?.isEmpty() == true) {
+            if (viewModel.summaryLoading && searchSummary != null) {
+              item(key = "more_coming") { ShimmerHost { repeat(5) { ListItemPlaceHolder() } } }
+            } else if (searchSummary?.summaries?.isEmpty() == true && top.isEmpty()) {
               item {
                 EmptyPlaceholder(
                   icon = R.drawable.search,
@@ -468,3 +493,6 @@ fun OnlineSearchResult(
     }
   }
 }
+
+/** How many results of any kind come before the sections by kind. */
+private const val TOP_RESULTS = 6
