@@ -7115,12 +7115,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       // A change while the levels are being read returns a pair that was never the live setting:
       // the generation tells, so the render is not armed with a level live playback already left.
       val generation = normalizationGeneration.get()
-      val settings = mixSettings()
-      val (outNow, nextNow) = mixLevels(plan.currentId, plan.nextId, settings)
+      val settings =
+        try {
+          mixSettings()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          null
+        }
+      val levelsNow = settings?.let { mixLevels(plan.currentId, plan.nextId, it) }
       if (
-        generation != normalizationGeneration.get() ||
-          !sameLevel(blend.outLevel, outNow) ||
-          !sameLevel(blend.nextLevel, nextNow)
+        settings == null ||
+          levelsNow == null ||
+          generation != normalizationGeneration.get() ||
+          !sameLevel(blend.outLevel, levelsNow.first) ||
+          !sameLevel(blend.nextLevel, levelsNow.second)
       ) {
         automixLog("mix: the render's levels are stale (normalization changed), plain transition this time")
         blend = null
@@ -7145,18 +7154,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       scope.launch { scheduleCrossfade() }
       return
     }
-    // Last check: the song may have been seeked while the transition was rendered; the player must
-    // still be before the blend to be joined to the render.
-    if (player.currentMediaItem?.mediaId != outgoingId || plan.triggerTimeMs - player.currentPosition < MIX_ARM_MARGIN_MS) {
-      automixLog(
-        "mix: not armed, the blend point is ${plan.triggerTimeMs - player.currentPosition} ms away " +
-          "(pos ${player.currentPosition}, mix at ${plan.triggerTimeMs})",
-      )
-      // Too late for this pair: its fade, not another render that comes too late again.
-      if (isAutomixPlanCurrent(plan)) mixSkippedPair = plan.currentId to plan.nextId
-      scope.launch { scheduleCrossfade() }
-      return
-    }
     // A settings commit can land after the level read and before the observer bumps the generation:
     // compare once more, with no suspension left between this read and the arm.
     val armSettings =
@@ -7170,6 +7167,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (renderSettings == null || armSettings != renderSettings) {
       automixLog("mix: normalization changed before arming, plain transition this time")
       mixSkippedPair = plan.currentId to plan.nextId
+      scope.launch { scheduleCrossfade() }
+      return
+    }
+    // Last check, after the settings lookup: the song may have been seeked while the transition
+    // was rendered; the player must still be before the blend to be joined to the render.
+    if (player.currentMediaItem?.mediaId != outgoingId || plan.triggerTimeMs - player.currentPosition < MIX_ARM_MARGIN_MS) {
+      automixLog(
+        "mix: not armed, the blend point is ${plan.triggerTimeMs - player.currentPosition} ms away " +
+          "(pos ${player.currentPosition}, mix at ${plan.triggerTimeMs})",
+      )
+      // Too late for this pair: its fade, not another render that comes too late again.
+      if (isAutomixPlanCurrent(plan)) mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
