@@ -139,6 +139,7 @@ class BottomSheetState(
   draggableState: DraggableState,
   private val coroutineScope: CoroutineScope,
   private val animatable: Animatable<Dp, AnimationVector1D>,
+  private val anchor: () -> Int,
   private val onAnchorChanged: (Int) -> Unit,
   initialDismissedBound: Dp,
   initialExpandedBound: Dp,
@@ -156,6 +157,10 @@ class BottomSheetState(
   val value by animatable.asState()
 
   val isDismissed by derivedStateOf { value == dismissedBound }
+
+  /** Dismissed, or on its way there: [isDismissed] is only true once the animation is over. */
+  val isDismissedOrDismissing: Boolean
+    get() = isDismissed || anchor() == dismissedAnchor
 
   val isCollapsed by derivedStateOf { value == collapsedBound }
 
@@ -319,6 +324,7 @@ fun rememberBottomSheetState(
               animatable.snapTo(animatable.value - with(density) { delta.toDp() })
             }
           },
+        anchor = { previousAnchor },
         onAnchorChanged = { previousAnchor = it },
         coroutineScope = coroutineScope,
         animatable = animatable,

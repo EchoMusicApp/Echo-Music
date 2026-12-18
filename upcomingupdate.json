@@ -21,6 +21,7 @@
   ],
   "bug_fixes": [
     "Lyrics: fix the crash on every online lyrics search in release builds, where R8 renamed the Rust metadata cleaner's model classes and narrowed a constructor signature so the JNI call failed with NoSuchMethodError; keep com.music.echo.metadata.models intact (#1119, #1128, #1140)",
+    "Player: the mini player no longer stays hidden when the app is reopened while the car has already started the music",
     "Song Editor: fix imported TTML lyrics losing every word after a line break in pretty-printed files or at <br/>, by collapsing each <p> cue onto a single LRC line",
     "Queue: fix snackbar saying a song was removed from the playlist when swiping it out of the playback queue (#866)",
     "Stats: fix NullPointerException crash when opening Stats by making SongWithStats thumbnailUrl and play counts safely nullable, removing unsafe forced unwraps, and guarding date sequence boundaries (#646)",
