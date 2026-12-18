@@ -1353,7 +1353,7 @@ object AutomixPlanner {
     // blend gets; only a song that sings to its very end is left on a change of part before it.
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
     val under = minOf(target, intro) / 2 - step
-    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar)
+    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
       // A song that raps to its end with no pause in its last 30 s: left in the pause before its
       // last verse, as far back as its voice is known; the end of the song is left out, not a verse.
       ?: voices?.let { v ->
