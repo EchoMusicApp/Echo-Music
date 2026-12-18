@@ -364,7 +364,7 @@ Run tests with:
 
 ## CI
 
-- `.github/workflows/android-build.yml` — runs `:core:testDebugUnitTest :app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
+- `.github/workflows/android-build.yml` — runs `:domain:test`, `:dsp-core:test`, `:metadata:test`, `:canvas:test`, `:lrclib:testDebugUnitTest`, `:audio-dsp:testDebugUnitTest`, `:playback:testGmsDebugUnitTest`, `:core:testDebugUnitTest`, `:lyrics:testDebugUnitTest`, and `:app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
 - `.github/workflows/codeql.yml` — static analysis / security scanning.
 
 ## Local Taste Engine
