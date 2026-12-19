@@ -359,6 +359,7 @@ fun TopPlaylistScreen(
                           title = name,
                           items = songs!!.map { it.toMediaItem() },
                           startIndex = songs!!.indexOfFirst { it.id == song.id },
+                          sourceKey = "top-playlist:$name",
                         ),
                       )
                     }
@@ -578,6 +579,7 @@ private fun TopPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.shuffled().map { it.toMediaItem() },
+                sourceKey = "top-playlist:$name",
               ),
             )
           },
@@ -622,6 +624,7 @@ private fun TopPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.map { it.toMediaItem() },
+                sourceKey = "top-playlist:$name",
               ),
             )
           },
