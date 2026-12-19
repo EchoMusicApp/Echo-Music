@@ -357,6 +357,9 @@
     <string name="automix_debug_desc">Afficher l\'analyse du rythme en direct et le plan de transition sur le lecteur</string>
 	<string name="mix_source">Mix</string>
     <string name="mix_source_beta">Mix (Bêta)</string>
+	<string name="car_tag_lossless">Sans perte</string>
+    <string name="car_mix_turn_on">Activer le mix</string>
+    <string name="car_mix_turn_off">Désactiver le mix</string>
     <string name="mix_beta_notice">Le Mix est en bêta : certaines transitions peuvent ne pas encore sonner juste.</string>
     <string name="mix_source_settings_desc">Transitions style DJ, calées sur le rythme lorsque les tempos sont proches. Appuyez sur Mix sur une playlist, un album ou une radio pour la lire mixée ; lancé normalement, le contenu est lu sans mixage</string>
     <string name="mix_ask_pick_best">Mix activé. Lire ensuite, parmi les morceaux à venir, celui qui s\&apos;enchaîne le mieux (tempo et tonalité) ?</string>
