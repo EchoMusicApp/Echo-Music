@@ -125,6 +125,9 @@ constructor(
     private const val MAX_RETRIES = 3
     private const val INITIAL_RETRY_DELAY_MS = 1000L
     private const val DB_OPERATION_DELAY_MS = 50L
+
+    /** Ids per `IN (...)` query, under SQLite's 999 bound variables on older Android. */
+    private const val SQL_BATCH_SIZE = 900
   }
 
   init {
@@ -1089,6 +1092,20 @@ constructor(
                 var wrote = false
 
                 database.withTransaction {
+                  // A song a download saved before its metadata was known shows as "Unknown 0:00";
+                  // the fetched metadata fills it in, whether or not the order changes below.
+                  remoteIds.distinct().chunked(SQL_BATCH_SIZE).forEach { ids ->
+                    database
+                      .getSongsByIds(ids)
+                      .filter { it.isMetadataPlaceholder }
+                      .mapNotNull { songsById[it.id] }
+                      .filter { it.artists.isNotEmpty() || it.thumbnailUrl != null }
+                      .forEach {
+                        database.insert(it)
+                        wrote = true
+                      }
+                  }
+
                   // Read inside the transaction: a song added while the fetch was in flight is part
                   // of the plan instead of being wiped by the rebuild below.
                   val localMaps = database.playlistSongMaps(playlistId, 0)

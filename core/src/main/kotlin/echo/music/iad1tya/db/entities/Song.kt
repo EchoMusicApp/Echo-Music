@@ -56,4 +56,12 @@ constructor(
 
   val romanizeLyrics: Boolean
     get() = song.romanizeLyrics
+
+  /**
+   * A row saved before the song's metadata was known, as a download does when it starts before the
+   * song is in the library: no artists, artwork or duration, and the title a stand-in. It shows as
+   * "Unknown 0:00" until real metadata replaces it.
+   */
+  val isMetadataPlaceholder: Boolean
+    get() = !song.isLocal && artists.isEmpty() && song.thumbnailUrl == null && song.duration <= 0
 }
