@@ -605,13 +605,14 @@ private fun SharedTransitionScope.ExpandedBar(
   val hasTabGroup = scope.tabs.isNotEmpty()
 
   // The accessory spans the full width above the tab row; the tab pill and the
-  // standalone tab are packed together and centered (iOS 26 style).
+  // standalone tab are packed together and centered (iOS 26 style). Without it the
+  // column takes the row's one-line width, so a two-word label is not cut short.
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(sizes.componentSpacing),
     modifier =
       if (accessory != null) Modifier.widthIn(max = 480.dp).fillMaxWidth()
-      else Modifier.width(IntrinsicSize.Min),
+      else Modifier.width(IntrinsicSize.Max),
   ) {
     if (accessory != null) {
       ExpandedAccessory(
@@ -631,6 +632,8 @@ private fun SharedTransitionScope.ExpandedBar(
       modifier = Modifier.height(56.dp),
     ) {
       if (hasTabGroup) {
+        // Measured after the standalone tab, so a long label (Bibliothek) shortens the tab
+        // group instead of pushing the standalone tab off the screen.
         ExpandedTabs(
           scope = scope,
           selectedTabKey = selectedTabKey,
@@ -640,7 +643,7 @@ private fun SharedTransitionScope.ExpandedBar(
           elevations = elevations,
           animatedVisibilityScope = animatedVisibilityScope,
           tabBarContentModifier = tabBarContentModifier,
-          modifier = Modifier.fillMaxHeight(),
+          modifier = Modifier.weight(1f, fill = false).fillMaxHeight(),
         )
       }
 
@@ -750,7 +753,7 @@ private fun SharedTransitionScope.ExpandedTabs(
         .clip(shapes.tabBarShape)
         .then(tabBarContentModifier)
         .padding(sizes.tabBarContentPadding)
-        .wrapContentWidth(align = Alignment.Start, unbounded = true)
+        .wrapContentWidth(align = Alignment.Start)
         .animateContentSize(),
   ) {
     if (targetWidth > 0.dp) {
@@ -768,8 +771,9 @@ private fun SharedTransitionScope.ExpandedTabs(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       scope.tabs.forEachIndexed { index, tab ->
+        val isSelected = tab.key == selectedTabKey
         Tab(
-          isSelected = (tab.key == selectedTabKey),
+          isSelected = isSelected,
           icon = {
             Box(
               modifier =
@@ -800,8 +804,11 @@ private fun SharedTransitionScope.ExpandedTabs(
             }
           },
           isInline = false,
+          // The selected tab is measured last, so when the labels do not fit only its title
+          // is shortened (with an ellipsis) and the other tabs keep their size.
           modifier =
-            Modifier.onGloballyPositioned { coords ->
+            (if (isSelected) Modifier.weight(1f, fill = false) else Modifier)
+              .onGloballyPositioned { coords ->
                 tabWidths[index] = with(density) { coords.size.width.toDp() }
                 tabHeights[index] = with(density) { coords.size.height.toDp() }
                 tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
