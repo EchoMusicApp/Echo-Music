@@ -32,6 +32,7 @@ import echo.music.iad1tya.di.DownloadCache
 import echo.music.iad1tya.di.PlayerCache
 import echo.music.iad1tya.lyrics.LyricsProviderRegistry
 import echo.music.iad1tya.lyrics.LyricsUtils
+import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.ui.utils.resize
 import echo.music.iad1tya.utils.YTPlayerUtils
 import echo.music.iad1tya.utils.dataStore
@@ -46,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import timber.log.Timber
 
 @Singleton
 class DownloadUtil
@@ -255,6 +258,10 @@ constructor(
 
         upsert(updatedSong)
 
+        if (existingSongInfo == null || existingSongInfo.artists.isEmpty()) {
+          scope.launch { saveSongMetadata(mediaId) }
+        }
+
         updatedSong.thumbnailUrl?.let { url ->
           val request =
             ImageRequest.Builder(context)
@@ -446,6 +453,33 @@ constructor(
   }
 
   fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
+
+  /**
+   * Saves the title, artists, artwork and duration of a song whose download started before it was
+   * in the library. InnerTubeX streams carry no video details, so the row the download writes would
+   * otherwise stay "Unknown 0:00" with no artists.
+   */
+  private suspend fun saveSongMetadata(mediaId: String) {
+    val metadata =
+      YouTube.queue(listOf(mediaId))
+        .getOrNull()
+        ?.firstOrNull { it.id == mediaId }
+        ?.toMediaMetadata() ?: return
+    try {
+      database.withTransaction {
+        val saved = getSongById(mediaId)
+        if (saved == null) {
+          insert(metadata)
+        } else if (saved.artists.isEmpty()) {
+          update(saved, metadata)
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Timber.w(e, "Could not save the metadata of download %s", mediaId)
+    }
+  }
 
   fun release() {
     scope.cancel()

@@ -1499,7 +1499,19 @@ interface DatabaseDao {
     mediaMetadata: MediaMetadata,
     block: (SongEntity) -> SongEntity = { it },
   ) {
-    if (insert(mediaMetadata.toSongEntity().let(block)) == -1L) return
+    if (insert(mediaMetadata.toSongEntity().let(block)) == -1L) {
+      // Already saved. A download's placeholder row takes the metadata (its likes, library and
+      // download state kept); any other row stays as it is.
+      val saved = getSongByIdBlocking(mediaMetadata.id)
+      if (
+        saved != null &&
+          saved.isMetadataPlaceholder &&
+          (mediaMetadata.artists.isNotEmpty() || mediaMetadata.thumbnailUrl != null)
+      ) {
+        update(saved, mediaMetadata)
+      }
+      return
+    }
 
     mediaMetadata.artists.forEachIndexed { index, artist ->
       val artistId = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId()
