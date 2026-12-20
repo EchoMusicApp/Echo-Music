@@ -22,6 +22,7 @@ val EnableLegacyIconKey = booleanPreferencesKey("enableLegacyIcon")
 val AppIconTypeKey = stringPreferencesKey("app_icon_type")
 
 val EnableHighRefreshRateKey = booleanPreferencesKey("enableHighRefreshRate")
+val LaunchIntroKey = booleanPreferencesKey("launch_intro")
 val EnableHapticsKey = booleanPreferencesKey("enableHaptics")
 val HapticIntensityKey = stringPreferencesKey("haptic_intensity")
 val EnableClickHapticsKey = booleanPreferencesKey("enable_click_haptics")

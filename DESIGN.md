@@ -79,6 +79,9 @@ Do NOT strictly force Material 3 components if they break the app's custom aesth
 *   **Account first:** the Account row leads the Settings page and shows who is signed in (name, then email underneath). Signed out, or when the name is not known, it falls back to the plain "Account" title and description.
 *   **No duplicates on the main list:** entries with a home elsewhere (Echo Wrapped, Listen Together) only show up when the user searches Settings.
 
+### Launch Intro
+*   **Brand moment, then out of the way:** opening Echo from its icon plays a short logo intro (rings ripple out, a light burst, the logo settles) on a near-black screen, then fades into the app, which has loaded underneath. Tap or press back to skip it; Settings → Appearance → Launch intro turns it off. It never plays when the app is opened from a link, widget, shortcut or notification, and its sound stays off while music plays or the phone is on silent.
+
 ### Settings Live Previews
 *   **Show, don't describe:** Settings that change how the player or the Liquid Glass surfaces look get a small live preview card at the top of their page (`PlayerLivePreviewCard`, `GlassLivePreviewCard`) that redraws as values change, including slider drafts while dragging.
 *   **Tap to setting:** Each preview part is tappable; it gets a primary ring and the matching row is highlighted and scrolled into view below the preview. Parts carry an accessible name and a "Go to …" click label.
