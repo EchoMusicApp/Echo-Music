@@ -1622,15 +1622,17 @@ interface DatabaseDao {
   /**
    * Fills in what [song] is missing from [mediaMetadata]: its artists when it has none, and its
    * artwork, duration and album when unknown. Values it already has stay, as do its likes, library
-   * and download state; only a placeholder's stand-in title is replaced. Returns whether it
-   * changed.
+   * and download state; the title is replaced only while it is the placeholder's stand-in. Returns
+   * whether it changed.
    */
   @Transaction
   fun fillMissingMetadata(song: Song, mediaMetadata: MediaMetadata): Boolean {
     val saved = song.song
     val filled =
       saved.copy(
-        title = if (song.isMetadataPlaceholder) mediaMetadata.title else saved.title,
+        title =
+          if (song.hasPlaceholderTitle && mediaMetadata.title.isNotBlank()) mediaMetadata.title
+          else saved.title,
         duration =
           if (saved.duration <= 0 && mediaMetadata.duration > 0) mediaMetadata.duration
           else saved.duration,
