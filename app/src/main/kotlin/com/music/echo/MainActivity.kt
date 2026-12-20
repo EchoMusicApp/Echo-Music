@@ -18,6 +18,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -294,8 +295,15 @@ class MainActivity : ComponentActivity() {
 
   private var playerConnection by mutableStateOf<PlayerConnection?>(null)
 
-  /** Whether the launch intro is on screen; startup dialogs and prompts wait until it is gone. */
-  private var launchIntroShowing by mutableStateOf(false)
+  /** Shows and hides the launch intro; set in onCreate. */
+  private var launchIntroState = MutableTransitionState(false)
+
+  /**
+   * Whether the launch intro is on screen, also while it fades out. Startup dialogs and prompts
+   * wait until it is false.
+   */
+  private val launchIntroShowing: Boolean
+    get() = launchIntroState.currentState || launchIntroState.targetState
 
   /** Voice requests seen so far; only the latest one may start playback. */
   private var voiceRequestCount = 0
@@ -380,9 +388,7 @@ class MainActivity : ComponentActivity() {
     return animatorScale > 0f
   }
 
-  private fun onLaunchIntroFinished() {
-    if (!launchIntroShowing) return
-    launchIntroShowing = false
+  private fun onLaunchIntroGone() {
     // When the app was left during the intro, onStart asks once it is back.
     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) requestNotificationPermission()
   }
@@ -544,7 +550,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    launchIntroShowing = savedInstanceState == null && shouldPlayLaunchIntro(intent)
+    val playLaunchIntro = savedInstanceState == null && shouldPlayLaunchIntro(intent)
+    launchIntroState = MutableTransitionState(playLaunchIntro)
 
     setContent {
       Box(modifier = Modifier.fillMaxSize()) {
@@ -556,11 +563,17 @@ class MainActivity : ComponentActivity() {
         )
         // Over the app, which loads underneath, then fades out to show it.
         AnimatedVisibility(
-          visible = launchIntroShowing,
+          visibleState = launchIntroState,
           enter = fadeIn(),
           exit = fadeOut(animationSpec = tween(durationMillis = 300)),
         ) {
-          LaunchIntro(onFinished = ::onLaunchIntroFinished)
+          LaunchIntro(onFinished = { launchIntroState.targetState = false })
+        }
+        if (playLaunchIntro) {
+          LaunchedEffect(Unit) {
+            snapshotFlow { launchIntroShowing }.first { !it }
+            onLaunchIntroGone()
+          }
         }
       }
     }

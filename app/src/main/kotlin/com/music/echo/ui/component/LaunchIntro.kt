@@ -1,5 +1,9 @@
 package echo.music.iad1tya.ui.component
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -28,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,8 +58,8 @@ private const val LaunchIntroCoverFadeMs = 250
 
 /**
  * Plays the Echo logo intro over the app as it opens. Tapping it, pressing back or leaving the app
- * skips it. The sound stays off while other audio plays or the phone is not on ring. [onFinished]
- * is called once, when the video ends, is skipped or cannot play.
+ * skips it. The sound is off when other audio plays as it starts, and turns off when the phone
+ * leaves ring mode. [onFinished] is called once, when the video ends, is skipped or cannot play.
  *
  * The video plays on a [SurfaceView], which keeps drawing frames while the app loads underneath,
  * and starts only once its first frame is on screen, so its start is never skipped. A SurfaceView
@@ -64,14 +69,16 @@ private const val LaunchIntroCoverFadeMs = 250
 fun LaunchIntro(onFinished: () -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val currentOnFinished by rememberUpdatedState(onFinished)
+  val audioManager = remember { context.getSystemService(AudioManager::class.java) }
+  // Other audio is checked only before the intro plays: once it does, its own sound is active too.
+  val mustBeSilent = { beforePlaying: Boolean ->
+    audioManager == null ||
+      audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL ||
+      (beforePlaying && audioManager.isMusicActive)
+  }
   val player = remember {
-    val audioManager = context.getSystemService(AudioManager::class.java)
-    val muted =
-      audioManager == null ||
-        audioManager.isMusicActive ||
-        audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL
     ExoPlayer.Builder(context).build().apply {
-      volume = if (muted) 0f else 1f
+      volume = if (mustBeSilent(true)) 0f else 1f
       setMediaItem(
         MediaItem.fromUri("android.resource://${context.packageName}/${R.raw.launch_intro}")
       )
@@ -95,6 +102,8 @@ fun LaunchIntro(onFinished: () -> Unit, modifier: Modifier = Modifier) {
         override fun onRenderedFirstFrame() {
           if (!started && !finishing) {
             started = true
+            // Music may have started while the first frame was on its way.
+            if (mustBeSilent(true)) player.volume = 0f
             player.play()
           }
         }
@@ -107,8 +116,21 @@ fun LaunchIntro(onFinished: () -> Unit, modifier: Modifier = Modifier) {
           finish()
         }
       }
+    val ringerReceiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          if (mustBeSilent(false)) player.volume = 0f
+        }
+      }
     player.addListener(listener)
+    ContextCompat.registerReceiver(
+      context,
+      ringerReceiver,
+      IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION),
+      ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     onDispose {
+      context.unregisterReceiver(ringerReceiver)
       player.removeListener(listener)
       player.release()
     }
