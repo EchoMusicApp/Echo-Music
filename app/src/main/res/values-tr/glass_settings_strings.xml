@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance page row -->
+    <string name="liquid_glass_hub_desc">Mini oynatıcı ve gezinme çubuğu için buzlu cam görünümü</string>
+
+    <!-- Live preview -->
+    <string name="glass_preview_hint">Ayarına gitmek için mini oynatıcıya veya gezinme çubuğuna dokunun.</string>
+    <string name="glass_preview_off">Liquid Glass kapalı. Efekti görmek için etkinleştirin.</string>
+    <string name="glass_preview_unsupported">Liquid Glass için Android 12 veya üzeri gereklidir.</string>
+
+    <!-- Clearer descriptions -->
+    <string name="liquid_glass_mini_player_hint">Mini oynatıcıda cam efekti kullan</string>
+    <string name="liquid_glass_nav_bar_hint">Gezinme çubuğunda cam efekti kullan</string>
+    <string name="liquid_glass_lens_height_hint">Camın görüntüyü kenarlardan içeriye doğru ne kadar bükeceği</string>
+    <string name="liquid_glass_lens_amount_hint">Kenarların arkasındaki görüntüyü ne kadar güçlü kıracağı</string>
+
+    <!-- Reset -->
+    <string name="liquid_glass_reset">Cam görünümünü sıfırla</string>
+    <string name="liquid_glass_reset_desc">Bulanıklık, mercek, canlılık, renk tonu ve metin rengini varsayılanlara döndür</string>
+</resources>
