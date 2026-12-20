@@ -241,7 +241,7 @@ constructor(
           } else {
             SongEntity(
               id = mediaId,
-              title = playbackData.videoDetails?.title ?: "Unknown",
+              title = playbackData.videoDetails?.title ?: SongEntity.PLACEHOLDER_TITLE,
               duration = playbackData.videoDetails?.lengthSeconds?.toIntOrNull() ?: 0,
               thumbnailUrl =
                 playbackData.videoDetails
@@ -498,7 +498,7 @@ constructor(
     fun decodeDownloadTitle(data: ByteArray): String =
       androidx.media3.common.util.Util.fromUtf8Bytes(data)
         .removePrefix(AUTO_DOWNLOAD_DATA_PREFIX)
-        .takeIf { it.isNotBlank() } ?: "Unknown"
+        .takeIf { it.isNotBlank() } ?: SongEntity.PLACEHOLDER_TITLE
 
     /**
      * Computes the aggregated download state for a collection of song IDs.

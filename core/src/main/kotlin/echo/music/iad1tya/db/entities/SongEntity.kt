@@ -42,6 +42,9 @@ data class SongEntity(
   companion object {
     /** App-private folder holding the covers picked in the song editor. */
     const val CUSTOM_COVERS_FOLDER = "song_covers"
+
+    /** The title a row gets before its real one is known, as a download's placeholder does. */
+    const val PLACEHOLDER_TITLE = "Unknown"
   }
 
   /** The cover the user picked in the song editor, or null when the song has its original one. */
