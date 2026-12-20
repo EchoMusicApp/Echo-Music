@@ -353,6 +353,11 @@ class MainActivity : ComponentActivity() {
     super.onStop()
   }
 
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    com.dpi.DensityScaler.onConfigurationChanged(this, newConfig)
+    super.onConfigurationChanged(newConfig)
+  }
+
   override fun onDestroy() {
     super.onDestroy()
     val wasPlaying = playerConnection?.isPlaying?.value == true

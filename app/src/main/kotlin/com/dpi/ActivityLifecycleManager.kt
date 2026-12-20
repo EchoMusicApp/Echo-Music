@@ -15,6 +15,10 @@ abstract class ActivityLifecycleManager : BaseLifecycleContentProvider() {
   private val activeActivities: MutableSet<Activity> =
     Collections.newSetFromMap(ConcurrentHashMap())
 
+  protected fun forEachActiveActivity(action: (Activity) -> Unit) {
+    activeActivities.forEach(action)
+  }
+
   private val handler = Handler(Looper.getMainLooper())
 
   private val activityTimerRunnable: Runnable =
