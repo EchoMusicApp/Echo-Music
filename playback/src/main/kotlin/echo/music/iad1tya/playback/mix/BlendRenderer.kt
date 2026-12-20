@@ -322,7 +322,11 @@ object BlendRenderer {
       val synced = sync(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp)
       return synced.first ?: unsynced(src, plan, kT, outSongEndMs, synced.second)
     }
-    if (loops || (plan.style == AutomixPlanner.Style.SMOOTH && bothBeat && !plan.ownCurves)) {
+    // The echo cut keeps two beats apart only where the analysis found both: a fade the planner chose
+    // because a song has no clear beat (no filters) stays a fade. The beats read off a few seconds of
+    // such a song are not to be trusted ("Mu' Ammar Gheddafi", grid confidence 0.19, read as 200 bpm
+    // here, went to an echo cut of 1.7 s).
+    if (loops || (plan.style == AutomixPlanner.Style.SMOOTH && bothBeat && !plan.ownCurves && plan.filters)) {
       return echoCut(src, plan, outSongEndMs, if (loops) "a looped transition is not rendered: echo cut" else "two beats not to be laid over each other: echo cut")
     }
     return asPlanned(src, plan, kT, "no common beat to keep: as planned, at its own tempo")
