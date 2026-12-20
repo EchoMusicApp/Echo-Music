@@ -47,7 +47,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -258,7 +257,7 @@ constructor(
 
         upsert(updatedSong)
 
-        if (existingSongInfo == null || existingSongInfo.artists.isEmpty()) {
+        if (existingSongInfo == null || existingSongInfo.isMissingMetadata) {
           scope.launch { saveSongMetadata(mediaId) }
         }
 
@@ -455,9 +454,9 @@ constructor(
   fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
 
   /**
-   * Saves the title, artists, artwork and duration of a song whose download started before it was
-   * in the library. InnerTubeX streams carry no video details, so the row the download writes would
-   * otherwise stay "Unknown 0:00" with no artists.
+   * Saves the metadata of a song whose download started before it was in the library, or fills in
+   * what its row is missing. InnerTubeX streams carry no video details, so the row the download
+   * writes would otherwise stay "Unknown 0:00" with no artists.
    */
   private suspend fun saveSongMetadata(mediaId: String) {
     val metadata =
@@ -466,16 +465,8 @@ constructor(
         ?.firstOrNull { it.id == mediaId }
         ?.toMediaMetadata() ?: return
     try {
-      database.withTransaction {
-        val saved = getSongById(mediaId)
-        if (saved == null) {
-          insert(metadata)
-        } else if (saved.artists.isEmpty()) {
-          update(saved, metadata)
-        }
-      }
-    } catch (e: CancellationException) {
-      throw e
+      // Saves a new row, or fills in only what a saved one is missing.
+      database.insert(metadata)
     } catch (e: Exception) {
       Timber.w(e, "Could not save the metadata of download %s", mediaId)
     }

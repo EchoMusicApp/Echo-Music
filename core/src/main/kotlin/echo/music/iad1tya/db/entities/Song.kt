@@ -64,4 +64,11 @@ constructor(
    */
   val isMetadataPlaceholder: Boolean
     get() = !song.isLocal && artists.isEmpty() && song.thumbnailUrl == null && song.duration <= 0
+
+  /**
+   * Not a local file and still missing artists, artwork or duration, such as a placeholder that
+   * metadata only partly filled in, so later metadata can fill in the rest.
+   */
+  val isMissingMetadata: Boolean
+    get() = !song.isLocal && (artists.isEmpty() || song.thumbnailUrl == null || song.duration <= 0)
 }
