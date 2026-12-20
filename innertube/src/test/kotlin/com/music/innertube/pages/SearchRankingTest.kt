@@ -55,4 +55,26 @@ class SearchRankingTest {
     val items = List(12) { song("Song $it", "A") } + song("lazza", "Nobody")
     assertEquals("Song 0", SearchRanking.bestFirst("lazza", items).first().title)
   }
+
+  @Test
+  fun featuredAndOfficialTagsDoNotHideExactSongMatches() {
+    assertEquals(
+      "Follow You (Official Audio)",
+      first(
+          "follow you",
+          song("Follow You Remix Pack", "Other"),
+          song("Follow You (Official Audio)", "Nozi"),
+        )
+        .first(),
+    )
+    assertEquals(
+      "PIOVE (feat. Sfera Ebbasta)",
+      first(
+          "piove lazza",
+          song("Unrelated", "Lazza"),
+          song("PIOVE (feat. Sfera Ebbasta)", "Lazza"),
+        )
+        .first(),
+    )
+  }
 }
