@@ -132,6 +132,7 @@ class BlendBench {
           log("$tag: analysis failed")
           continue
         }
+        log("$tag: grids, outgoing %.2f bpm conf %.2f (%s); next %.2f bpm conf %.2f (%s)".format(ra.bpm, ra.confidence, ra.phaseNote.substringBefore(';'), rb.bpm, rb.confidence, rb.phaseNote.substringBefore(';')))
         val lastOut = ra.lastVocalMs?.let { "%.1f s before its end".format((aMs - it) / 1000.0) } ?: "-"
         val firstIn = rb.firstVocalMs?.let { "%.1f s".format(it / 1000.0) } ?: "-"
         log("$tag: voice, outgoing ${voice(a, aMs)}; next ${voice(b, bMs)}; last line out $lastOut, first line next $firstIn")
