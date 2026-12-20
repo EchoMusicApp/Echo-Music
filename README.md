@@ -105,6 +105,23 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 - **Offline Mode** — Download tracks, albums, and playlists via a dedicated download manager.
 - **Crossfade** — Smooth transitions between tracks.
 - **Canvas Animations** — Visual animations while playing music.
+- **Gapless Playback** — Turn crossfade off for gapless albums, with next-song preloading for stall-free transitions.
+- **Android Auto** — Browse and play your library safely from your car display, with voice search support.
+- **Google Cast** — Cast playback to TVs and speakers with a built-in device picker.
+- **Local Media** — Play audio files already on your device alongside your streaming library.
+- **Sleep Timer** — Fall asleep to your music and let playback stop on its own.
+- **Skip Silence & Audio Normalization** — Skip silent intros/outros and keep volume consistent across tracks.
+- **SponsorBlock** — Automatically skip non-music segments in video-sourced tracks.
+
+</details>
+
+<details>
+<summary><b>Audio Lab</b></summary>
+<br>
+
+- **Equalizer & AutoEq** — Tune your sound with saved EQ profiles and AutoEq headphone correction profiles.
+- **Spatial Audio** — 8D spatial reverb, stereo widening, crossfeed, bass boost and virtualizer effects.
+- **USB DAC & Bit-Perfect Output** — Bit-perfect pass-through to USB DACs for audiophile listening.
 
 </details>
 
@@ -126,6 +143,7 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 - **Multiple Lyric Animations** — Choose from various lyric display styles.
 - **Word-by-Word Lyrics** — Precise per-word synchronization.
 - **Lyrics+** — New lyrics provider for improved accuracy and coverage.
+- **Multiple Lyrics Providers** — LRCLIB, BetterLyrics, KuGou, Paxsenix, YouLyPlus, Unison and SimpMusic lyrics, with romanization for non-Latin scripts.
 - **AI Translation** — Built-in Google Translate integration for lyrics in any language.
 
   For AI lyrics translation, select **API Route** in the AI settings, enter your [API key](https://www.api-route.com/api-keys), and choose a model available to that key. The preset uses `https://global.api-route.com/v1/chat/completions` with `claude-fable-5-1`; you can enter another exact model ID from the authenticated `/v1/models` catalog using the custom model option. Model availability depends on your key's group and permissions. See the [quickstart](https://www.api-route.com/docs/quickstart).
@@ -140,6 +158,23 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 - **Music Sharing via Odesli** — Share songs as Song.link for cross-platform listening.
 - **Set as Ringtone** — Directly set any song as your device ringtone.
+- **Last.fm & ListenBrainz Scrobbling** — Automatically scrobble your listening history, with now-playing and like sync.
+- **Discord Rich Presence** — Show what you're listening to on your Discord profile.
+- **Listen Together** — Host or join synced group listening sessions with invite links.
+- **Spotify Import** — Import your Spotify playlists directly into Echo Music.
+- **Backup, Restore & Playlist Import** — Back up your library and import playlists from M3U and CSV files.
+
+</details>
+
+<details>
+<summary><b>Library & Personalization</b></summary>
+<br>
+
+- **Listening Stats & Wrapped** — On-device listening statistics and a shareable Wrapped recap of your year in music.
+- **Home-Screen Widgets** — Multiple widget designs with live playback controls, including vinyl and turntable styles.
+- **Blocked Artists** — Hide artists you never want to hear from recommendations and browsing.
+- **Ambient Mode & MusicFlow** — Immersive ambient visuals and a flowing, queue-driven listening experience.
+- **Quick Settings Recognition** — Identify songs around you straight from the Quick Settings tile.
 
 </details>
 
