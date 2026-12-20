@@ -82,9 +82,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -766,63 +769,89 @@ private fun SharedTransitionScope.ExpandedTabs(
       )
     }
 
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      scope.tabs.forEachIndexed { index, tab ->
-        val isSelected = tab.key == selectedTabKey
-        Tab(
-          isSelected = isSelected,
-          icon = {
-            Box(
-              modifier =
-                if (tab.key == inlineTab?.key) {
-                  Modifier.sharedElement(
-                    sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    zIndexInOverlay = 1f,
-                  )
-                } else {
-                  Modifier.animateEnterExitTab(
-                    sharedTransitionScope = this@ExpandedTabs,
-                    animatedVisibilityScope = animatedVisibilityScope,
-                  )
-                },
-            ) {
-              tab.icon()
-            }
-          },
-          title = {
-            Box(
-              Modifier.animateEnterExitTab(
-                sharedTransitionScope = this@ExpandedTabs,
-                animatedVisibilityScope = animatedVisibilityScope,
-              ),
-            ) {
-              tab.title()
-            }
-          },
-          isInline = false,
-          // The selected tab is measured last, so when the labels do not fit only its title
-          // is shortened (with an ellipsis) and the other tabs keep their size.
-          modifier =
-            (if (isSelected) Modifier.weight(1f, fill = false) else Modifier)
-              .onGloballyPositioned { coords ->
-                tabWidths[index] = with(density) { coords.size.width.toDp() }
-                tabHeights[index] = with(density) { coords.size.height.toDp() }
-                tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
+    // Laid out like a Row, except that the selected tab is measured last, with the width the other
+    // tabs leave but never less than theirs: when the labels do not fit only its title is
+    // shortened (with an ellipsis), and its icon stays even when the bar is too narrow for every
+    // icon.
+    Layout(
+      content = {
+        scope.tabs.forEachIndexed { index, tab ->
+          Tab(
+            isSelected = tab.key == selectedTabKey,
+            icon = {
+              Box(
+                modifier =
+                  if (tab.key == inlineTab?.key) {
+                    Modifier.sharedElement(
+                      sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
+                      animatedVisibilityScope = animatedVisibilityScope,
+                      zIndexInOverlay = 1f,
+                    )
+                  } else {
+                    Modifier.animateEnterExitTab(
+                      sharedTransitionScope = this@ExpandedTabs,
+                      animatedVisibilityScope = animatedVisibilityScope,
+                    )
+                  },
+              ) {
+                tab.icon()
               }
-              .skipToLookaheadSize()
-              .clip(shapes.tabShape)
-              .combinedClickable(
-                onClick = tab.onClick,
-                onLongClick = tab.onLongClick,
-                indication = tab.indication?.invoke(),
-                interactionSource = remember { MutableInteractionSource() },
-              )
-              .padding(sizes.tabExpandedContentPadding),
-        )
+            },
+            title = {
+              Box(
+                Modifier.animateEnterExitTab(
+                  sharedTransitionScope = this@ExpandedTabs,
+                  animatedVisibilityScope = animatedVisibilityScope,
+                ),
+              ) {
+                tab.title()
+              }
+            },
+            isInline = false,
+            modifier =
+              Modifier.onGloballyPositioned { coords ->
+                  tabWidths[index] = with(density) { coords.size.width.toDp() }
+                  tabHeights[index] = with(density) { coords.size.height.toDp() }
+                  tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
+                }
+                .skipToLookaheadSize()
+                .clip(shapes.tabShape)
+                .combinedClickable(
+                  onClick = tab.onClick,
+                  onLongClick = tab.onLongClick,
+                  indication = tab.indication?.invoke(),
+                  interactionSource = remember { MutableInteractionSource() },
+                )
+                .padding(sizes.tabExpandedContentPadding),
+          )
+        }
+      }
+    ) { measurables, constraints ->
+      val gap = sizes.tabSpacing.roundToPx()
+      val loose = Constraints(maxHeight = constraints.maxHeight)
+      val placeables = arrayOfNulls<Placeable>(measurables.size)
+      measurables.forEachIndexed { index, measurable ->
+        if (index != selectedIndex) placeables[index] = measurable.measure(loose)
+      }
+      measurables.getOrNull(selectedIndex)?.let { selected ->
+        val othersWidth = placeables.sumOf { it?.width ?: 0 } + gap * (measurables.size - 1)
+        val iconOnlyWidth = placeables.maxOf { it?.width ?: 0 }
+        val left =
+          if (constraints.hasBoundedWidth) constraints.maxWidth - othersWidth
+          else Constraints.Infinity
+        placeables[selectedIndex] =
+          selected.measure(loose.copy(maxWidth = maxOf(left, iconOnlyWidth)))
+      }
+      val measured = placeables.filterNotNull()
+      val width = measured.sumOf { it.width } + gap * (measured.size - 1).coerceAtLeast(0)
+      val tallest = measured.maxOfOrNull { it.height } ?: 0
+      val height = tallest.coerceIn(constraints.minHeight, constraints.maxHeight)
+      layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
+        var x = 0
+        measured.forEach {
+          it.place(x, (height - it.height) / 2)
+          x += it.width + gap
+        }
       }
     }
   }

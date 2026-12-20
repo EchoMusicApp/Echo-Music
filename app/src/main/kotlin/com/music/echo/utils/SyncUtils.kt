@@ -1093,16 +1093,15 @@ constructor(
 
                 database.withTransaction {
                   // A song a download saved before its metadata was known shows as "Unknown 0:00";
-                  // the fetched metadata fills it in, whether or not the order changes below.
+                  // the fetched metadata fills in what it is missing, whether or not the order
+                  // changes below.
                   remoteIds.distinct().chunked(SQL_BATCH_SIZE).forEach { ids ->
                     database
                       .getSongsByIds(ids)
-                      .filter { it.isMetadataPlaceholder }
-                      .mapNotNull { songsById[it.id] }
-                      .filter { it.artists.isNotEmpty() || it.thumbnailUrl != null }
-                      .forEach {
-                        database.insert(it)
-                        wrote = true
+                      .filter { it.isMissingMetadata }
+                      .forEach { saved ->
+                        val fetched = songsById[saved.id] ?: return@forEach
+                        if (database.fillMissingMetadata(saved, fetched)) wrote = true
                       }
                   }
 
