@@ -558,7 +558,7 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(
           visible = launchIntroShowing,
           enter = fadeIn(),
-          exit = fadeOut(animationSpec = tween(durationMillis = 400)),
+          exit = fadeOut(animationSpec = tween(durationMillis = 300)),
         ) {
           LaunchIntro(onFinished = ::onLaunchIntroFinished)
         }
