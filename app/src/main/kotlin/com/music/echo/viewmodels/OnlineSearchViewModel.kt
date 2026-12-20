@@ -92,8 +92,10 @@ constructor(
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
                 viewStateMap[filter.value] =
                   ItemsPage(
-                    result.items
-                      .distinctBy { it.id }
+                    SearchRanking.bestFirst(
+                        query,
+                        result.items.distinctBy { it.id },
+                      )
                       .filterExplicit(
                         hideExplicit,
                       )
