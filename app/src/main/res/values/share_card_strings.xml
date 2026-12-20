@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_card_title">Share as card</string>
+    <string name="share_card_image">Share image</string>
+    <string name="share_card_gif">Share animated GIF</string>
+    <string name="share_card_creating">Creating GIF… %1$d%%</string>
+    <string name="share_card_note">The GIF loops without sound. Some apps, such as Instagram, show a GIF as a still picture.</string>
+    <string name="share_card_failed">Couldn\'t create the card</string>
+    <string name="share_card_tagline">Listen on Echo Music</string>
+</resources>

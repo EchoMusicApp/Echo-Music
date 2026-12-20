@@ -128,6 +128,7 @@ import echo.music.iad1tya.constants.MediaSessionConstants
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleLike
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleRepeatMode
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleShuffle
+import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleMix
 import echo.music.iad1tya.constants.MediaSessionConstants.CommandToggleStartRadio
 import echo.music.iad1tya.constants.PauseListenHistoryKey
 import echo.music.iad1tya.constants.PauseOnMute
@@ -324,6 +325,35 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   @Volatile private var isBitPerfectEnabled = false
+  @Volatile private var currentUsbDacVolumeMultiplier = 1.0
+  private val usbDacSinks = java.util.concurrent.CopyOnWriteArrayList<UsbDacAudioSink>()
+  private val usbDacVolumeController =
+    echo.music.usbaudio.VolumeController(
+      hasHardwareVolume = false,
+      volumeMode = echo.music.usbaudio.model.VolumeMode.SOFTWARE_64BIT,
+    )
+
+  private fun computeUsbDacVolumeMultiplier(volume: Int? = null, muted: Boolean? = null): Double {
+    val dacConnected =
+      usbDacManager.activeDacFlow.value is echo.music.usbaudio.DacDeviceState.Connected
+    if (!isBitPerfectEnabled || !dacConnected) return 1.0
+    if (!::audioManager.isInitialized) return 1.0
+    val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    if (maxVolume <= 0) return 1.0
+    val currentVolume = volume ?: audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+    val isStreamMuted = muted ?: audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
+    if (isStreamMuted || currentVolume <= 0) return 0.0
+    val ratio = (currentVolume.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+    if (ratio >= 1f) return 1.0
+    usbDacVolumeController.setVolume(ratio)
+    return usbDacVolumeController.getEffectiveSoftwareMultiplier()
+  }
+
+  private fun syncUsbDacVolume(volume: Int? = null, muted: Boolean? = null) {
+    val multiplier = computeUsbDacVolumeMultiplier(volume, muted)
+    currentUsbDacVolumeMultiplier = multiplier
+    usbDacSinks.forEach { it.setDeviceVolumeMultiplier(multiplier) }
+  }
 
   private var crossfadeEnabled = false
   /** "Smooth transition on manual skip": only effective while crossfade itself is on. */
@@ -374,9 +404,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * a song's analysis took 25-45 s there against 3.6 s on the PC, so at the start of a Mix the
    * songs ended before the next ones were analysed. The audio threads still come well first.
    */
-  private val analysisDispatcher by lazy {
-    val count = java.util.concurrent.atomic.AtomicInteger()
-    java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+  private fun singleThreadMixDispatcher(name: String) =
+    java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(
           {
             android.os.Process.setThreadPriority(
@@ -384,16 +413,28 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             )
             r.run()
           },
-          "mix-analysis-${count.incrementAndGet()}",
+          name,
         ).apply { isDaemon = true }
       }
       .asCoroutineDispatcher()
-  }
+
+  private val analysisDispatcher by lazy { singleThreadMixDispatcher("mix-analysis") }
+  private val renderDispatcher by lazy { singleThreadMixDispatcher("mix-render") }
 
   private val beatAnalysisJobs =
     java.util.Collections.synchronizedMap(mutableMapOf<String, BeatAnalysisHandle>())
-  private val immediateBeatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
-  private val lookaheadBeatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
+  private val beatAnalysisMutex = kotlinx.coroutines.sync.Mutex()
+  private val preemptedLookahead =
+    java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+  @Volatile private var memoryPressureUntilMs = 0L
+  private var memoryRecoveryJob: Job? = null
+  @Volatile private var beatModelLoadJob: Job? = null
+  @Volatile private var beatTrackerDisabledByCrashes = false
+  @Volatile private var mixBlendArmed = false
+  private val beatModelLock = Any()
+
+  private fun isMemoryConstrained(): Boolean =
+    android.os.SystemClock.elapsedRealtime() < memoryPressureUntilMs
 
   private enum class BeatAnalysisPriority {
     IMMEDIATE,
@@ -407,12 +448,192 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val startedAs: BeatAnalysisPriority = priority,
   )
 
+  private fun hasActiveImmediateAnalysis(): Boolean =
+    synchronized(beatAnalysisJobs) {
+      beatAnalysisJobs.any { (_, handle) ->
+        handle.priority == BeatAnalysisPriority.IMMEDIATE && handle.job.isActive
+      }
+    }
+
+  private fun shouldYieldLookahead(mediaId: String): Boolean =
+    synchronized(beatAnalysisJobs) {
+      val targetImmediate = beatAnalysisJobs[mediaId]?.priority == BeatAnalysisPriority.IMMEDIATE
+      MixAnalysisPolicy.shouldYieldLookahead(
+        targetId = mediaId,
+        targetIsImmediate = targetImmediate,
+        activeImmediateIds =
+          beatAnalysisJobs.entries
+            .filter { (_, h) -> h.priority == BeatAnalysisPriority.IMMEDIATE && h.job.isActive }
+            .map { (id, _) -> id },
+        pausedOrConstrained = analysisQueue.suspended || isMemoryConstrained(),
+      )
+    }
+
+  private fun cancelAllBeatAnalysisJobs() {
+    val jobs =
+      synchronized(beatAnalysisJobs) {
+        val all = beatAnalysisJobs.values.map { it.job }
+        beatAnalysisJobs.clear()
+        all
+      }
+    preemptedLookahead.clear()
+    jobs.forEach { it.cancel() }
+  }
+
+  private fun cancelLookaheadBeatAnalysisJobs() {
+    val jobs =
+      synchronized(beatAnalysisJobs) {
+        val lookaheads =
+          beatAnalysisJobs.entries.filter { (_, h) -> h.priority == BeatAnalysisPriority.LOOKAHEAD }
+        val toCancel = lookaheads.map { (id, h) -> id to h.job }
+        toCancel.forEach { (id, _) ->
+          beatAnalysisJobs.remove(id)
+          preemptedLookahead.add(id)
+        }
+        toCancel.map { it.second }
+      }
+    jobs.forEach { it.cancel() }
+  }
+
+  private fun ensureBeatModelsLoaded(): Job? =
+    synchronized(beatModelLock) {
+      if (BeatAnalyzer.tracker != null || beatTrackerDisabledByCrashes) {
+        return beatModelLoadJob?.takeIf { it.isActive }
+      }
+      beatModelLoadJob?.takeIf { it.isActive }?.let { return it }
+      val job =
+        scope.launch(Dispatchers.IO) {
+          // A native crash inside the model cannot be caught: it ends the process. Each track call is
+          // marked with a timestamp, and only a death right after one of them is taken for the
+          // model's own: the system (or the user) killing the app later looks exactly the same, and
+          // that is what used to turn Beat This! off for good. Three deaths inside the model do.
+          val guard = getSharedPreferences("automix_tracker", MODE_PRIVATE)
+          val since = guard.getLong("runningSince", 0L)
+          var crashes = guard.getInt("crashes", 0)
+          if (since != 0L) {
+            val lasted = System.currentTimeMillis() - since
+            if (lasted in 0..TRACKER_CRASH_WINDOW_MS) crashes++
+            guard.edit().putLong("runningSince", 0L).putInt("crashes", crashes).commit()
+          }
+          if (crashes >= MAX_TRACKER_CRASHES) {
+            beatTrackerDisabledByCrashes = true
+            automixLog("beat tracker: Beat This! off ($crashes deaths inside the model), onset statistics instead")
+            return@launch
+          }
+          try {
+            val model =
+              echo.music.iad1tya.playback.audio.BeatThisTracker(
+                assets.open("beatthis/mel_spectrogram.onnx").use { it.readBytes() },
+                assets.open("beatthis/beat_this_small.onnx").use { it.readBytes() },
+              )
+            val publishedTracker =
+              synchronized(beatModelLock) {
+                if (!coroutineContext.isActive) {
+                  false
+                } else {
+                  BeatAnalyzer.tracker =
+                    object : echo.music.iad1tya.playback.audio.BeatTracker, java.io.Closeable {
+                      override fun track(
+                        pcm: echo.music.iad1tya.playback.audio.MonoPcm,
+                        shouldCancel: () -> Boolean,
+                      ): echo.music.iad1tya.playback.audio.TrackedBeats? {
+                        guard.edit().putLong("runningSince", System.currentTimeMillis()).commit()
+                        return try {
+                          model.track(pcm, shouldCancel)
+                        } catch (e: Throwable) {
+                          // A window the model refuses (a bad tensor shape, an out of memory) must not fail
+                          // the whole analysis: the onset statistics of that song still stand.
+                          automixLog("beat tracker: Beat This! failed on a window (${e.javaClass.simpleName}: ${e.message})")
+                          null
+                        } finally {
+                          // It survived this window: whatever it was, the model is not what kills the app.
+                          guard.edit().putLong("runningSince", 0L).putInt("crashes", 0).apply()
+                        }
+                      }
+
+                      override fun close() = model.close()
+                    }
+                  true
+                }
+              }
+            if (!publishedTracker) {
+              try {
+                model.close()
+              } catch (_: Throwable) {}
+              return@launch
+            }
+            automixLog("beat tracker: Beat This! loaded")
+            try {
+              val vad =
+                echo.music.iad1tya.playback.audio.SileroVocalDetector(
+                  assets.open("silero/silero_vad.onnx").use { it.readBytes() }
+                )
+              val publishedVad =
+                synchronized(beatModelLock) {
+                  if (!coroutineContext.isActive) {
+                    false
+                  } else {
+                    BeatAnalyzer.vocals = vad
+                    true
+                  }
+                }
+              if (publishedVad) {
+                automixLog("voice detector: Silero VAD loaded")
+              } else {
+                vad.close()
+              }
+            } catch (e: Throwable) {
+              automixLog("voice detector: Silero VAD not loaded (${e.message})")
+            }
+            if (automixEnabled) {
+              pruneStaleAnalyses()
+              analysisQueue.wake()
+            }
+          } catch (e: Throwable) {
+            automixLog("beat tracker: Beat This! not loaded (${e.message}), onset statistics instead")
+          }
+        }
+      beatModelLoadJob = job
+      job
+    }
+
+  private fun releaseBeatModels(force: Boolean = false) {
+    val (tracker, vocals) =
+      synchronized(beatModelLock) {
+        if (!force && (automixEnabled || beatAnalysisMutex.isLocked || blendRender?.job?.isActive == true)) return
+        beatModelLoadJob?.cancel()
+        beatModelLoadJob = null
+        val t = BeatAnalyzer.tracker
+        val v = BeatAnalyzer.vocals
+        BeatAnalyzer.tracker = null
+        BeatAnalyzer.vocals = null
+        t to v
+      }
+    if (tracker == null && vocals == null) return
+    // Close off the main thread so wait for any active ReadWriteLock inference finishes without ANR.
+    Thread(
+      {
+        try {
+          (tracker as? java.io.Closeable)?.close()
+        } catch (_: Throwable) {}
+        try {
+          (vocals as? java.io.Closeable)?.close()
+        } catch (_: Throwable) {}
+      },
+      "mix-model-close",
+    )
+      .apply {
+        isDaemon = true
+        start()
+      }
+  }
+
   // Single generous budget for both priorities: a lookahead fetch can be promoted to
   // immediate mid-download (see maybeAnalyzeBeat), so it must not have been started on a
   // shorter deadline that expires right when the track finally needs its beat data. At 45 s most
   // analyses at the start of a Mix ran out of time and were thrown away and started again
   // ("failed" exactly 45 s after "starting"): none was ready for minutes.
-  private fun beatAnalysisTimeoutMs(priority: BeatAnalysisPriority): Long = 120_000L
+  private fun beatAnalysisTimeoutMs(priority: BeatAnalysisPriority): Long = 150_000L
 
   private data class AutomixPair(
     val currentId: String,
@@ -739,6 +960,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun releaseMediaSessionSafely() {
     if (::mediaSession.isInitialized && !isSessionReleased) {
       isSessionReleased = true
+      runCatching { ((mediaSession as MediaSession).player as? SessionArtworkPlayer)?.detachMixDisplay() }
       runCatching { mediaSession.release() }
     }
   }
@@ -801,6 +1023,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mixStartPending = pickBest
     val at = android.os.SystemClock.elapsedRealtime()
     mixStartPendingAt = at
+    ensureBeatModelsLoaded()
     playerMixSinks.values.forEach { it.mixMode = true }
     // A press that started no new queue (the same playlist already playing, a load that failed)
     // must not stay armed: the next queue the user starts, minutes later, would play mixed (and
@@ -812,6 +1035,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mixStartPending = null
         automixLog("mix: Mix was pressed but no queue started, forgotten")
         applyMixState()
+        if (!automixEnabled && mixStartPending == null) releaseBeatModels()
       }
     }
   }
@@ -840,6 +1064,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mixOn.value = on
     automixPickBestNext = on && mixPickBest.value
     playerMixSinks.values.forEach { it.mixMode = on || mixStartPending != null }
+    if (on) ensureBeatModelsLoaded()
     if (on == automixEnabled) return
     automixEnabled = on
     analyzeUpcomingTracks()
@@ -849,9 +1074,33 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     } else {
       crossfadeTriggerJob?.cancel()
       crossfadeTriggerJob = null
+      blendRender?.job?.cancel()
+      blendRender = null
       activeAutomixPlan = null
       automixDebugInfo.value = null
-      scheduleCrossfade()
+      // A mix not heard yet is called off; one under way is heard out.
+      val engine = playerMixSinks[player]?.engine
+      val heard =
+        engine != null &&
+          synchronized(engine) {
+            engine.isActive && engine.state != echo.music.iad1tya.playback.mix.MixEngine.State.WAITING
+          }
+      if (!heard) {
+        engine?.let { synchronized(it) { it.reset() } }
+        val unarmed = mixJob?.also { mixJob = null }
+        unarmed?.cancel()
+        if (unarmed != null) {
+          scope.launch {
+            unarmed.join()
+            scheduleCrossfade()
+          }
+        } else {
+          scheduleCrossfade()
+        }
+      } else {
+        scheduleCrossfade()
+      }
+      if (mixStartPending == null) releaseBeatModels()
     }
   }
 
@@ -876,6 +1125,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   /** The transition whose "not mixed this time" was already written to the log. */
   private var mixSkipReported: Pair<String, String>? = null
+
+  /** Set for the seek [runMix] moves the player with, which is not the listener's. */
+  private var mixHandingOver = false
 
   private fun forgetMixSkip() {
     mixSkippedPair = null
@@ -1348,8 +1600,18 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       service = this@MusicService
       toggleLike = ::toggleLike
       toggleStartRadio = ::toggleStartRadio
+      // From the car there is no question to answer: turned on, it also picks the best next song.
+      toggleMix = { setMixForCurrentQueue(!mixOn.value, pickBest = true) }
       toggleLibrary = ::toggleLibrary
-      onAutomotiveConnected = { prefetchQueueArtwork() }
+      onAutomotiveConnected = {
+        prefetchQueueArtwork()
+        // Once the session counts the car among its controllers (after this call returns).
+        scope.launch {
+          delay(500)
+          refreshCarTags()
+        }
+      }
+      onAutomotiveDisconnected = { refreshCarTags() }
     }
     mediaSession =
       MediaLibrarySession.Builder(
@@ -1360,6 +1622,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             sessionLyricInfo,
             ::runWithSkipFade,
             ::settlePendingSkip,
+            ::carTags,
           ),
           mediaLibrarySessionCallback,
         )
@@ -1446,6 +1709,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         .distinctUntilChanged { old, new -> old === new }
         .drop(1)
         .collect {
+          syncUsbDacVolume()
           // Seek on both connect and disconnect (even while paused) so RoutingAudioSink
           // flushes/reselects between UsbDacAudioSink and DefaultAudioSink and resets stream
           // timing while preserving paused state.
@@ -1467,6 +1731,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           } else {
             usbDacManager.unregister()
           }
+          syncUsbDacVolume()
           // Refresh the sink even when paused so RoutingAudioSink/UsbDacAudioSink rebases its
           // stream timing on resume while preserving the paused state.
           if (wasEnabled != enabled && player.playbackState == Player.STATE_READY) {
@@ -1478,6 +1743,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     scope.launch {
       connectivityObserver.networkStatus.collect { isConnected ->
         isNetworkConnected.value = isConnected
+        if (isConnected && automixEnabled) {
+          analysisQueue.wake()
+        }
         if (isConnected && waitingForNetworkConnection.value) {
           triggerRetry()
         }
@@ -1645,6 +1913,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     currentSong.debounce(1000).collect(scope) { song ->
       updateNotification()
       updateWidgetUI(player.isPlaying)
+    }
+
+    // The car's Mix button and the "· Mix" after the artist follow the switch, wherever it was turned.
+    mixOn.drop(1).collect(scope) {
+      updateNotification()
+      refreshCarTags()
     }
 
     combine(
@@ -1848,61 +2122,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       .distinctUntilChanged()
       .collect(scope) { YTPlayerUtils.forceOpusEnabled = it }
-
-    // Beat This! finds the beats and bars for the mix: loaded once, off the main thread.
-    if (BeatAnalyzer.tracker == null) {
-      scope.launch(Dispatchers.IO) {
-        // A native crash inside the model cannot be caught: it ends the process. Each track call is
-        // marked with a timestamp, and only a death right after one of them is taken for the
-        // model's own: the system (or the user) killing the app later looks exactly the same, and
-        // that is what used to turn Beat This! off for good. Three deaths inside the model do.
-        val guard = getSharedPreferences("automix_tracker", MODE_PRIVATE)
-        val since = guard.getLong("runningSince", 0L)
-        var crashes = guard.getInt("crashes", 0)
-        if (since != 0L) {
-          val lasted = System.currentTimeMillis() - since
-          if (lasted in 0..TRACKER_CRASH_WINDOW_MS) crashes++
-          guard.edit().putLong("runningSince", 0L).putInt("crashes", crashes).commit()
-        }
-        if (crashes >= MAX_TRACKER_CRASHES) {
-          automixLog("beat tracker: Beat This! off ($crashes deaths inside the model), onset statistics instead")
-          return@launch
-        }
-        try {
-          val model =
-            echo.music.iad1tya.playback.audio.BeatThisTracker(
-              assets.open("beatthis/mel_spectrogram.onnx").use { it.readBytes() },
-              assets.open("beatthis/beat_this_small.onnx").use { it.readBytes() },
-            )
-          BeatAnalyzer.tracker =
-            echo.music.iad1tya.playback.audio.BeatTracker { pcm ->
-              guard.edit().putLong("runningSince", System.currentTimeMillis()).commit()
-              try {
-                model.track(pcm)
-              } catch (e: Throwable) {
-                // A window the model refuses (a bad tensor shape, an out of memory) must not fail
-                // the whole analysis: the onset statistics of that song still stand.
-                automixLog("beat tracker: Beat This! failed on a window (${e.javaClass.simpleName}: ${e.message})")
-                null
-              } finally {
-                // It survived this window: whatever it was, the model is not what kills the app.
-                guard.edit().putLong("runningSince", 0L).putInt("crashes", 0).apply()
-              }
-            }
-          automixLog("beat tracker: Beat This! loaded")
-          runCatching {
-              BeatAnalyzer.vocals =
-                echo.music.iad1tya.playback.audio.SileroVocalDetector(
-                  assets.open("silero/silero_vad.onnx").use { it.readBytes() }
-                )
-              automixLog("voice detector: Silero VAD loaded")
-            }
-            .onFailure { automixLog("voice detector: Silero VAD not loaded (${it.message})") }
-        } catch (e: Throwable) {
-          automixLog("beat tracker: Beat This! not loaded (${e.message}), onset statistics instead")
-        }
-      }
-    }
 
     // The mix follows the queue it was started with (see startMixSession).
     activeQueue.collect(scope) { queue ->
@@ -2496,6 +2715,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
       addAnalyticsListener(diagAnalytics)
+      // A lossless stream starting or ending changes what the car shows after the artist.
+      addAnalyticsListener(
+        object : AnalyticsListener {
+          override fun onAudioInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: androidx.media3.common.Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+          ) = refreshCarTags()
+        },
+      )
     }
     return player
   }
@@ -2734,6 +2963,26 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player.pause()
   }
 
+  /**
+   * What the car shows after the artist, as a car player does (Spotify's "Lossless"): whether the
+   * song plays lossless and whether the Mix is on. Only while a car is connected: the phone's
+   * notification and lock screen show the song as it is.
+   */
+  private fun carTags(): String? {
+    if (!isCarConnected()) return null
+    val mime = player.audioFormat?.sampleMimeType
+    val lossless = mime == androidx.media3.common.MimeTypes.AUDIO_FLAC || mime == androidx.media3.common.MimeTypes.AUDIO_ALAC
+    return listOfNotNull(
+      getString(R.string.car_tag_lossless).takeIf { lossless },
+      getString(R.string.mix_source).takeIf { mixOn.value },
+    ).joinToString(" · ").ifEmpty { null }
+  }
+
+  /** Sends the session's song again, its car tags changed (see [carTags]). */
+  private fun refreshCarTags() {
+    if (::mediaSession.isInitialized) (mediaSession.player as? SessionArtworkPlayer)?.refreshMetadata()
+  }
+
   /** Whether Android Auto / Automotive OS is currently connected to the session. */
   private fun isCarConnected(): Boolean =
     ::mediaSession.isInitialized &&
@@ -2780,7 +3029,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /**
    * Player buttons for the notification, Android Auto and the cluster. Order matters: Auto shows
    * the first ones next to the transport controls and moves the rest to its overflow menu, so like
-   * and shuffle come first.
+   * and radio come first, then the Mix switch.
    */
   private fun updateNotification() {
     if (isCurrentEpisode) {
@@ -2804,6 +3053,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             else R.drawable.ic_heart_outline,
           )
           .setSessionCommand(CommandToggleLike)
+          .setEnabled(currentSong.value != null)
+          .build(),
+        // Radio next to like: the car's small player shows only the first buttons.
+        CommandButton.Builder()
+          .setDisplayName(getString(R.string.start_radio))
+          .setIconResId(R.drawable.radio)
+          .setSessionCommand(CommandToggleStartRadio)
+          .setEnabled(currentSong.value != null)
+          .build(),
+        CommandButton.Builder()
+          .setDisplayName(getString(if (mixOn.value) R.string.car_mix_turn_off else R.string.car_mix_turn_on))
+          .setIconResId(if (mixOn.value) R.drawable.ic_mix_beta else R.drawable.ic_mix_off)
+          .setSessionCommand(CommandToggleMix)
           .setEnabled(currentSong.value != null)
           .build(),
         CommandButton.Builder()
@@ -2838,12 +3100,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             },
           )
           .setSessionCommand(CommandToggleRepeatMode)
-          .build(),
-        CommandButton.Builder()
-          .setDisplayName(getString(R.string.start_radio))
-          .setIconResId(R.drawable.radio)
-          .setSessionCommand(CommandToggleStartRadio)
-          .setEnabled(currentSong.value != null)
           .build(),
       ),
     )
@@ -3797,11 +4053,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   /**
-   * While a rendered mix plays, the output keeps the outgoing song's normalization (the render has
-   * the next song at its own level against it) until the player's own audio is heard: changed at
-   * the player's switch, a second of output earlier, it was a jump in volume at every mix's end.
+   * While a rendered mix plays, the song being normalized is the outgoing one until the player's
+   * audio of the next song has taken over in the output; there the mix sink moves to the next
+   * song's level by itself, on the sample.
    */
-  private class NormalizationHold(val outgoingId: String)
+  private class NormalizationHold(val outgoingId: String, val nextId: String)
 
   /** Held by the mix that is armed or playing; each mix lets go only of its own hold. */
   @Volatile private var normalizationHold: NormalizationHold? = null
@@ -3831,10 +4087,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       try {
         // With a mix armed this still runs, for the outgoing song: a pause releases the effect, and
         // skipped here the song came back without normalization, then dropped when it was set again.
-        val currentMediaId =
-          withContext(Dispatchers.Main) {
-            normalizationHold?.outgoingId ?: player.currentMediaItem?.mediaId
-          }
+        fun songHeard(): String? =
+          normalizationHold?.outgoingId?.takeIf { playerMixSinks[player]?.hasJoined != true }
+            ?: player.currentMediaItem?.mediaId
+        val currentMediaId = withContext(Dispatchers.Main) { songHeard() }
 
         val normalizeAudio =
           withContext(Dispatchers.IO) {
@@ -3879,11 +4135,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
           withContext(Dispatchers.Main) {
             if (setup != loudnessSetup.get()) return@withContext
+            // A mix handed over while the gain was read: it is the outgoing song's, and the sink
+            // already plays the next one at its own.
+            if (songHeard() != currentMediaId) return@withContext
             // Normalization gain (0 when off or no metadata) plus the user's flat
             // preset offset — Quiet/Loud/Aggressive apply even without metadata.
             val normalizationGain = loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0
             val targetGain = normalizationGain + presetOffsetMb
-            val clampedGain = targetGain.coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+            val songGain = targetGain.coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+            // In the mix format the mix sink levels each song on its own samples, and the effect
+            // only keeps what is the same for all of them (a louder preset): moved from one song's
+            // gain to the next one's it landed off the join, heard as the volume going up and down.
+            val mixSink = playerMixSinks[player]?.takeIf { it.isMixFormat }
+            mixSink?.setSongGain(mixGain(songGain, presetOffsetMb))
+            val clampedGain = if (mixSink != null) maxOf(0, presetOffsetMb) else songGain
 
             if (clampedGain != 0) {
               Timber.tag(TAG)
@@ -3971,8 +4236,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mediaItem: MediaItem?,
     reason: Int,
   ) {
-    // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves.
-    if (!inOwnSkip) {
+    retryCarArtwork(mediaItem)
+    // Our own Next/Previous skips (runWithSkipFade) handle their fade themselves. The mix's move to
+    // the song already heard is no skip: faded as one, the volume went to 0 and back up over half a
+    // second right at the end of every blend.
+    if (!inOwnSkip && !mixHandingOver) {
       val skipPending = pendingSkip != null && skipFadeJob?.isActive == true
       when (reason) {
         Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
@@ -4230,6 +4498,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
+  /**
+   * With a car connected, the new song's cover fetched into the car's cache, then offered to it again
+   * (see [SessionArtworkPlayer.retryArtwork]): the cockpit's request may have come before it was there.
+   */
+  private fun retryCarArtwork(mediaItem: MediaItem?) {
+    if (!isCarConnected()) return
+    val id = mediaItem?.mediaId ?: return
+    val url = mediaItem.mediaMetadata.artworkUri?.toString()?.takeIf { it.startsWith("http") } ?: return
+    scope.launch {
+      val cached = withContext(Dispatchers.IO) { echo.music.iad1tya.utils.AutomotiveArtwork.artworkFile(this@MusicService, url) } != null
+      // Still the song playing, with its cover in the cache: once more, a moment after the car's first try.
+      if (!cached || player.currentMediaItem?.mediaId != id) return@launch
+      delay(1_500)
+      if (player.currentMediaItem?.mediaId == id) (mediaSession.player as? SessionArtworkPlayer)?.retryArtwork()
+    }
+  }
+
   /** Items after the current one in play order (shuffle aware), counting up to [limit]. */
   private fun remainingInPlayOrder(limit: Int): Int {
     val timeline = player.currentTimeline
@@ -4429,6 +4714,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+    playerMixSinks[player]?.pausedByUser = !playWhenReady
     pauseAnalysisWhileIdle(playWhenReady)
     if (!playWhenReady) {
       savePodcastPosition()
@@ -5187,6 +5473,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
     super.onDeviceVolumeChanged(volume, muted)
+    syncUsbDacVolume(volume = volume, muted = muted)
     val pauseOnMute = dataStore.get(PauseOnMute, false)
 
     if ((volume == 0 || muted) && pauseOnMute) {
@@ -5964,6 +6251,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               .also {
                 it.mixMode = automixEnabled
                 it.onEvent = { event -> automixLog(event) }
+                // Who normalizes the songs changes with it (see setupLoudnessEnhancer).
+                it.onMixFormat = { scope.launch { setupLoudnessEnhancer() } }
                 lastBuiltMixSink = it
               }
 
@@ -5974,6 +6263,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 usbDacManager.activeDacFlow.value as? echo.music.usbaudio.DacDeviceState.Connected
               },
             )
+              .also {
+                it.setDeviceVolumeMultiplier(computeUsbDacVolumeMultiplier())
+                usbDacSinks.add(it)
+              }
 
           return AudioSinkSelector.createRoutingSink(
             defaultAudioSink = mixSink,
@@ -6204,8 +6497,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     instanceRef = null
     savePodcastPosition()
     crossfadeTriggerJob?.cancel()
+    analysisQueueJob?.cancel()
+    idleAnalysisJob?.cancel()
+    memoryRecoveryJob?.cancel()
+    cancelAllBeatAnalysisJobs()
     mixJob?.cancel()
+    blendRender?.job?.cancel()
+    blendRender = null
     crossfadeJob?.cancel()
+    releaseBeatModels(force = true)
     releasePrebuffered()
     secondaryPlayer?.release()
     secondaryPlayer = null
@@ -6252,6 +6552,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (!MixAnalysisPolicy.isLowMemoryTrimLevel(level)) return
+    memoryPressureUntilMs = android.os.SystemClock.elapsedRealtime() + ANALYSIS_LOW_MEMORY_PAUSE_MS
+    cancelLookaheadBeatAnalysisJobs()
+    streamProbes.clear()
+    if (blendRender?.job?.isCompleted == true) blendRender = null
+    if (!automixEnabled && mixStartPending == null) releaseBeatModels()
+    memoryRecoveryJob?.cancel()
+    memoryRecoveryJob =
+      scope.launch {
+        delay(ANALYSIS_LOW_MEMORY_PAUSE_MS + 100L)
+        if (automixEnabled) analysisQueue.wake()
+      }
+    if (automixEnabled) analysisQueue.wake()
+    diagLog("memory", "onTrimMemory level=$level (paused lookahead ${ANALYSIS_LOW_MEMORY_PAUSE_MS / 1000}s)")
+  }
+
   override fun onTaskRemoved(rootIntent: Intent?) {
     super.onTaskRemoved(rootIntent)
     if (!::player.isInitialized) return
@@ -6271,6 +6589,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     Timber.tag(TAG).d("App task removed while playback is inactive; stopping service")
 
     crossfadeTriggerJob?.cancel()
+    analysisQueueJob?.cancel()
+    idleAnalysisJob?.cancel()
+    cancelAllBeatAnalysisJobs()
     crossfadeJob?.cancel()
     releasePrebuffered()
     fadingPlayer?.pause()
@@ -6585,6 +6906,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
       lastPlaybackJumpAtMs = System.currentTimeMillis()
       readySinceJump = false
+      // The mix's own move to the next song: it goes on to the join. Cancelled here, the analysis
+      // and the plan of the next transition started on the very moment the player took over.
+      if (mixHandingOver) return
       // A blend lined up for where the song was is not where it is now: plan it again from here.
       // (The engine cancels an armed mix on the seek's flush; this covers the one still waiting,
       // which otherwise armed at a blend point the song had already passed.)
@@ -6638,6 +6962,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private fun prepareAutomixForCurrentPair() {
     if (!automixEnabled || isCrossfading.value) return
+    // While a mix moves the player to its next song nothing else is started: it plans the next
+    // transition, and asks for its analyses, once the player has taken over (see runMix).
+    if (mixJob?.isActive == true && player.currentMediaItem?.mediaId == normalizationHold?.nextId) return
     val pair = currentAutomixPair() ?: return
     maybeAnalyzeBeat(pair.currentId, BeatAnalysisPriority.IMMEDIATE)
     if (pair.nextId != pair.currentId) {
@@ -6672,8 +6999,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     return pair.currentId == plan.currentId && pair.nextId == plan.nextId
   }
 
-  /** The normalization gain (mB) [setupLoudnessEnhancer] gives [mediaId], 0 when off. */
-  private suspend fun loudnessGainMb(mediaId: String): Int =
+  /** What the mix sink applies of a song's gain of [songMb]: all but a louder preset's part. */
+  private fun mixGain(songMb: Int, presetMb: Int): Float =
+    Math.pow(10.0, (songMb - maxOf(0, presetMb)) / 2000.0).toFloat()
+
+  /** The level the mix sink gives [mediaId] (see [mixGain]), 1 with the normalization off. */
+  private suspend fun mixLevel(mediaId: String): Float =
     try {
       val normalize = dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
       val preset =
@@ -6683,9 +7014,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .toEnum(echo.music.iad1tya.constants.AudioLoudnessPreset.NORMAL)
       val format = if (normalize) withContext(Dispatchers.IO) { database.format(mediaId).first() } else null
       val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
-      ((loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0) + preset.gainOffsetMb).coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+      val songMb =
+        ((loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0) + preset.gainOffsetMb)
+          .coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+      mixGain(songMb, preset.gainOffsetMb)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
     } catch (e: Exception) {
-      0
+      1f
     }
 
   /** The song shown while a mix runs, before the player moves to it; with where it is heard. */
@@ -6786,7 +7122,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     mixWaitingUnanalyzed = !pairAnalyzed
     try {
       while (true) {
-        if (player.currentMediaItem?.mediaId != outgoingId || !isAutomixPlanCurrent(plan)) return
+        if (!automixEnabled || player.currentMediaItem?.mediaId != outgoingId || !isAutomixPlanCurrent(plan)) return
         if (plan.triggerTimeMs - player.currentPosition <= MIX_DECODE_LEAD_MS) break
         delay(250)
       }
@@ -6797,7 +7133,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // From here the audio path has the phone to itself until the blend is over: the analysis (a
     // neural beat tracker, megabytes of decodes) starves it, and an underrun is heard as a glitch in
     // the blend. Not before: the wait above can last most of the song, and the look-ahead must run.
-    analysisQueue.suspended = true
+    quietAnalysis()
     val nextIndex = player.nextMediaItemIndex
     if (nextIndex == C.INDEX_UNSET || player.getMediaItemAt(nextIndex).mediaId != plan.nextId) return
     if (plan.triggerTimeMs - player.currentPosition < 1_000) {
@@ -6883,9 +7219,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val finishBy = android.os.SystemClock.elapsedRealtime() + budget - MIX_RENDER_FINISH_MS
     if (reused) automixLog("mix: the render of this transition is already under way, picked up")
     val rendering =
-      if (reused) previous!!.job else scope.async(analysisDispatcher) {
+      if (reused) previous!!.job else scope.async(renderDispatcher) {
         runCatching {
-            val cancelled = { !isActive }
+            val cancelled = { !isActive || !automixEnabled }
             val outFrom = (t.triggerMs - echo.music.iad1tya.playback.mix.BlendRenderer.preMs(t)).coerceAtLeast(0)
             val incFrom = (t.incomingStartMs - echo.music.iad1tya.playback.mix.BlendRenderer.INCOMING_LEAD_MS).coerceAtLeast(0)
             // A decode that fails (its bytes not cached yet, a stream URL that expired) is tried
@@ -6919,22 +7255,33 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               automixLog("mix: ${if (outPcm == null) "the outgoing" else "the next"} song could not be decoded for the render")
               null
             } else {
-              // The next song at its own normalization against the outgoing one's (which the output
-              // keeps until the player's audio of the next song is heard, see runMix).
-              val levelDb = (loudnessGainMb(plan.nextId) - loudnessGainMb(plan.currentId)) / 100f
-              val incLevel = Math.pow(10.0, levelDb / 20.0).toFloat().coerceIn(0.25f, 2f)
-              automixLog("mix: the next song at %+.1f dB against the outgoing one (normalization)".format(levelDb))
+              // Both songs at the level the mix sink plays them at, before and after the blend.
+              val outLevel = mixLevel(plan.currentId)
+              val nextLevel = mixLevel(plan.nextId)
+              automixLog(
+                "mix: levels %.1f dB, next %.1f dB (normalization)"
+                  .format(20 * kotlin.math.log10(outLevel), 20 * kotlin.math.log10(nextLevel)),
+              )
+              if (!automixEnabled) return@async null
+              ensureBeatModelsLoaded()?.join()
+              if (!automixEnabled || !isActive) return@async null
               echo.music.iad1tya.playback.mix.BlendRenderer.render(
-                echo.music.iad1tya.playback.mix.BlendSources(outPcm, outFrom * mixRate / 1000, incPcm, incFrom * mixRate / 1000, mixRate, incLevel),
+                echo.music.iad1tya.playback.mix.BlendSources(outPcm, outFrom * mixRate / 1000, incPcm, incFrom * mixRate / 1000, mixRate, nextLevel / outLevel, outLevel),
                 t, echo.music.iad1tya.playback.audio.BeatAnalyzer.tracker, songEndMs,
                 log = { automixLog("mix: $it") },
                 timeUp = { android.os.SystemClock.elapsedRealtime() > finishBy },
+                shouldCancel = cancelled,
               )
             }
           }
           .onFailure { automixLog("mix: the render failed (${it.javaClass.simpleName}: ${it.message})") }
           .getOrNull()
-      }.also { blendRender = BlendRenderJob(renderKey, it, renderStartedAt) }
+      }.also { job ->
+        job.invokeOnCompletion {
+          if (!automixEnabled && mixStartPending == null) releaseBeatModels()
+        }
+        blendRender = BlendRenderJob(renderKey, job, renderStartedAt)
+      }
     val blend = withTimeoutOrNull(budget) { rendering.await() }
     if (!rendering.isCompleted) {
       rendering.cancel()
@@ -6965,20 +7312,26 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         "mix: not armed, the blend point is ${plan.triggerTimeMs - player.currentPosition} ms away " +
           "(pos ${player.currentPosition}, mix at ${plan.triggerTimeMs})",
       )
+      // Too late for this pair: its fade, not another render that comes too late again.
+      if (isAutomixPlanCurrent(plan)) mixSkippedPair = plan.currentId to plan.nextId
       scope.launch { scheduleCrossfade() }
       return
     }
     mixDecoder?.stop()
     mixDecoder = null
     sink.clearJoin()
-    val hold = NormalizationHold(plan.currentId)
+    val hold = NormalizationHold(plan.currentId, plan.nextId)
     normalizationHold = hold
     var handedOver = false
+    if (!automixEnabled || !coroutineContext.isActive) return
     synchronized(engine) {
+      mixBlendArmed = true
       engine.armRendered(plan.currentId, plan.nextId, t, blend)
       engine.setLevels(1f, 1f)
+      sink.setNextGain(blend.nextLevel)
       sink.markOutgoingStream()
     }
+    if (blendRender?.key == renderKey) blendRender = null
     activeAutomixPlan = plan
     isAutomixing.value = plan.isBeatMatch && blend.synced
     automixDebugInfo.value =
@@ -7028,13 +7381,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         if (state == echo.music.iad1tya.playback.mix.MixEngine.State.BLENDING) {
           automixDebugInfo.value = automixDebugInfo.value?.copy(status = "mixing (one clock)")
         }
+        // Another song was put next while the blend waits: it would play the one planned and then
+        // move the player to the other.
+        if (
+          state == echo.music.iad1tya.playback.mix.MixEngine.State.WAITING &&
+            player.currentMediaItem?.mediaId == outgoingId &&
+            (!isAutomixPlanCurrent(plan) || sleepTimer.pauseWhenSongEnd)
+        ) {
+          automixLog("mix: the next song changed (or the sleep timer ends with this one), planning again")
+          synchronized(engine) { engine.reset() }
+          return
+        }
         if (!analysisQueue.suspended && plan.triggerTimeMs - player.currentPosition <= MIX_QUIET_LEAD_MS) {
-          analysisQueue.suspended = true
+          quietAnalysis()
         }
         // Halfway through the blend the screen shows the next song (the player moves later).
         if (!shown && synchronized(engine) { engine.blendProgress } >= MIX_SHOW_NEXT_AT) {
           shown = true
-          showMixedNext(nextIndex, sink)
+          plannedIndex(plan)?.let { showMixedNext(it, sink) }
         }
         publishBlend()
         if (synchronized(engine) { engine.handoverDue }) break
@@ -7057,6 +7421,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         delay(10)
       }
       val frame = synchronized(engine) { engine.handoverFrame ?: engine.incomingPositionFrame } ?: return
+      // Where the song being heard is now: the queue may have changed during the blend.
+      val handoverIndex = plannedIndex(plan)
+      if (handoverIndex == null) {
+        automixLog("mix: the next song is no longer in the queue, the mix is dropped")
+        synchronized(engine) { engine.reset() }
+        return
+      }
       // How far ahead the player must land is measured at every hand-over (its seek, the new
       // stream's resolution and its decoder): a fixed lead was a guess, and when the phone took
       // longer the blend ran out of audio right as the real track took over.
@@ -7066,7 +7437,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       automixLog("mix: the player moves to the next song at $targetMs ms (engine frame $frame, lead $leadMs ms)")
       sink.expectHandover()
       handedOver = true
-      player.seekTo(nextIndex, targetMs)
+      // The player tells its listeners of the seek before it returns.
+      mixHandingOver = true
+      try {
+        player.seekTo(handoverIndex, targetMs)
+      } finally {
+        mixHandingOver = false
+      }
       // The rest of the blend runs in the output; wait for it, for the log and the tempo.
       val until = android.os.SystemClock.elapsedRealtime() + plan.overlapMs + 10_000
       while (android.os.SystemClock.elapsedRealtime() < until) {
@@ -7132,9 +7509,37 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
     }
     } finally {
+      mixBlendArmed = false
       mixWaitingUnanalyzed = false
       // Whatever happened (an early return, an abort), the analysis starts again.
       analysisQueue.suspended = false
+    }
+  }
+
+  /** The queue position of the song [plan] mixes into, the nearest to come; null when it is gone. */
+  private fun plannedIndex(plan: AutomixPlan): Int? {
+    // Repeat one mixes a song into itself; turned on during a mix into another, that one still comes.
+    if (cachedRepeatMode == REPEAT_MODE_ONE && player.currentMediaItem?.mediaId == plan.nextId) {
+      return player.currentMediaItemIndex
+    }
+    val next = player.nextMediaItemIndex
+    if (next != C.INDEX_UNSET && player.getMediaItemAt(next).mediaId == plan.nextId) return next
+    return upcomingIndices(BEST_NEXT_SCAN).firstOrNull { player.getMediaItemAt(it).mediaId == plan.nextId }
+  }
+
+  /** Leaves the phone to the blend: no new song is analyzed, and the one being so is put off. */
+  private fun quietAnalysis() {
+    analysisQueue.suspended = true
+    val pair = currentAutomixPair()
+    synchronized(beatAnalysisJobs) {
+      val ahead =
+        beatAnalysisJobs.filter { (id, handle) ->
+          handle.startedAs == BeatAnalysisPriority.LOOKAHEAD && id != pair?.currentId && id != pair?.nextId
+        }
+      for ((id, handle) in ahead) {
+        beatAnalysisJobs.remove(id)
+        handle.job.cancel()
+      }
     }
   }
 
@@ -7294,6 +7699,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       if (automixEnabled) analyzeUpcomingTracks()
       // A mix source: the transition runs on the one-clock engine, inside this player's output.
       val mixSink = playerMixSinks[player]
+      // With the sleep timer stopping at the end of this song there is no next one to mix into.
+      if (automixEnabled && sleepTimer.pauseWhenSongEnd) return@launch
       val mixPlan = planResult.plan
       // The mix could not run this time: a long fade at its point instead of the quick crossfade at
       // the very end (on a techno record that came a few beats from the end and sounded awful).
@@ -7572,16 +7979,24 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       return false
     }
     if (isCurrentEpisode || isNextItemEpisode()) return false
-    val current = player.currentMediaItemIndex
-    val last = minOf(current + BEST_NEXT_SCAN, player.mediaItemCount - 1)
-    if (last - current < 2) return false
-    val ids = (current + 1..last).map { player.getMediaItemAt(it).mediaId }
+    val toCome = upcomingIndices(BEST_NEXT_SCAN)
+    if (toCome.size < 2) return false
+    val ids = toCome.map { player.getMediaItemAt(it).mediaId }
     val (outBeat, candidates) =
       withContext(Dispatchers.IO) {
         val rows =
           ids.chunked(500).flatMap { database.beatInfos(it) }.associateBy { it.songId }
         database.beatInfo(currentId) to ids.map { rows[it] }
       }
+    // The queue may have changed meanwhile: what was scored is not what is there. Next time.
+    // The positions are read again: a song removed before this one moves them, not the songs to come.
+    val toComeNow = upcomingIndices(BEST_NEXT_SCAN)
+    if (
+      player.currentMediaItem?.mediaId != currentId ||
+        toComeNow.map { player.getMediaItemAt(it).mediaId } != ids
+    ) {
+      return false
+    }
     val decideBy = player.duration.takeIf { it > 0 }?.minus(90_000) ?: 0L
     if (outBeat == null || candidates[0] == null) {
       if (player.currentPosition < decideBy) return false // analysis still coming
@@ -7615,8 +8030,47 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "best next for $currentId (%.0f bpm): ${ids[best]} moved up to play next from #${best + 1} [%s]"
         .format(outTrack.bpm, scores),
     )
-    player.moveMediaItem(current + 1 + best, current + 1)
+    playNext(toComeNow[best])
     return true
+  }
+
+  /** The queue positions of the next songs, at most [most], in the order they will play. */
+  private fun upcomingIndices(most: Int): List<Int> {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty || player.currentMediaItemIndex == C.INDEX_UNSET) return emptyList()
+    val order = ArrayList<Int>()
+    var index = player.currentMediaItemIndex
+    while (order.size < most) {
+      index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+      if (index == C.INDEX_UNSET) break
+      order += index
+    }
+    return order
+  }
+
+  /** Makes the song at [index] the next one: with shuffle on that is a place in its order. */
+  private fun playNext(index: Int) {
+    val current = player.currentMediaItemIndex
+    if (!player.shuffleModeEnabled) {
+      player.moveMediaItem(index, if (index > current) current + 1 else current)
+      return
+    }
+    val timeline = player.currentTimeline
+    val order = ArrayList<Int>(timeline.windowCount)
+    var i = timeline.getFirstWindowIndex(true)
+    while (i != C.INDEX_UNSET && order.size < timeline.windowCount) {
+      order += i
+      i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+    }
+    if (order.size != timeline.windowCount) return
+    order.remove(index)
+    order.add(order.indexOf(current) + 1, index)
+    player.setShuffleOrder(
+      androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(
+        order.toIntArray(),
+        System.currentTimeMillis(),
+      ),
+    )
   }
 
   /** Whether [mediaId] plays (or will play, its start prefetched) from an addon's lossless file. */
@@ -7771,6 +8225,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       },
       limits = ::analysisLimits,
       log = { automixLog(it) },
+      paused = ::hasActiveImmediateAnalysis,
+      interTrackDelayMs = { lim -> if (lim.plugged) 0L else ANALYSIS_BATTERY_PAUSE_MS },
+      shouldCountFailure = { id -> !preemptedLookahead.remove(id) },
     )
   }
   private var analysisQueueJob: Job? = null
@@ -7787,7 +8244,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    * was off) is measured again, so the whole queue ends up on the model's grids.
    */
   private val expectedAnalysisVersion: Int
-    get() = if (BeatAnalyzer.tracker != null) BeatAnalyzer.TRACKED_VERSION else BeatAnalyzer.VERSION
+    get() =
+      if (BeatAnalyzer.tracker != null || beatModelLoadJob?.isActive == true) {
+        BeatAnalyzer.TRACKED_VERSION
+      } else {
+        BeatAnalyzer.VERSION
+      }
 
   private fun isAnalysisReady(mediaId: String): Boolean {
     val row = database.beatInfo(mediaId) ?: return false
@@ -7816,16 +8278,28 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         .getOrNull()
     val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-    val scale = (battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+    val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
     val plugged = (battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-    val powerSave = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-    val lowBattery = !plugged && ((level >= 0 && level * 100 / scale < ANALYSIS_LOW_BATTERY_PERCENT) || powerSave)
+    val pm = getSystemService(android.os.PowerManager::class.java)
+    val powerSave = pm?.isPowerSaveMode == true
+    val thermalStatus =
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        runCatching { pm?.currentThermalStatus ?: android.os.PowerManager.THERMAL_STATUS_NONE }
+          .getOrDefault(android.os.PowerManager.THERMAL_STATUS_NONE)
+      } else {
+        android.os.PowerManager.THERMAL_STATUS_NONE
+      }
     val cm = getSystemService(android.net.ConnectivityManager::class.java)
     val metered = runCatching { cm?.isActiveNetworkMetered == true }.getOrDefault(false)
-    return echo.music.iad1tya.playback.mix.AnalysisQueue.Limits(
-      lowBattery = lowBattery,
-      dataSaver = false,
+    return MixAnalysisPolicy.limits(
+      batteryLevel = level,
+      batteryScale = scale,
+      plugged = plugged,
+      powerSave = powerSave,
       metered = metered,
+      thermalStatus = thermalStatus,
+      lowBatteryPercent = ANALYSIS_LOW_BATTERY_PERCENT,
+      memoryConstrained = isMemoryConstrained(),
     )
   }
 
@@ -7842,9 +8316,16 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun pruneStaleAnalyses() {
     if (staleAnalysesPruned || BeatAnalyzer.tracker == null) return
     staleAnalysesPruned = true
+    // The songs known to be analyzed were, by the old measure.
+    analysisQueue.forgetReady()
     scope.launch(Dispatchers.IO) {
       val removed =
-        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION) }.getOrDefault(0)
+        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION) }
+          .getOrElse {
+            reportException(it)
+            staleAnalysesPruned = false // tried again the next time
+            return@launch
+          }
       if (removed > 0) {
         automixLog(
           "analysis: $removed grids from the onset statistics dropped (they are measured again with Beat This!)",
@@ -7895,6 +8376,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     if (!automixEnabled) {
       analysisQueueJob?.cancel()
       analysisQueueJob = null
+      idleAnalysisJob?.cancel()
+      idleAnalysisJob = null
+      cancelAllBeatAnalysisJobs()
       analysisQueue.setUpcoming(emptyList())
       return
     }
@@ -7943,30 +8427,36 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         return
       }
+      if (priority == BeatAnalysisPriority.LOOKAHEAD && (!automixEnabled || shouldYieldLookahead(mediaId))) {
+        if (automixEnabled) preemptedLookahead.add(mediaId)
+        return
+      }
 
       val job =
         scope.launch(analysisDispatcher) {
-          val mutex =
-            when (priority) {
-              BeatAnalysisPriority.IMMEDIATE -> immediateBeatAnalysisMutex
-              BeatAnalysisPriority.LOOKAHEAD -> lookaheadBeatAnalysisMutex
-            }
-          mutex.withLock {
-            try {
+          try {
+            beatAnalysisMutex.withLock {
               runBeatAnalysis(mediaId, priority, force)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-              Timber.tag(TAG).d("Beat analysis cancelled for %s (%s)", mediaId, priority)
-              throw e
-            } catch (e: Exception) {
-              Timber.tag(TAG).w(e, "Beat analysis failed for $mediaId")
-            } finally {
-              synchronized(beatAnalysisJobs) {
-                val current = beatAnalysisJobs[mediaId]
-                if (current?.job == coroutineContext[Job]) {
-                  beatAnalysisJobs.remove(mediaId)
-                }
+            }
+          } catch (e: kotlinx.coroutines.CancellationException) {
+            Timber.tag(TAG).d("Beat analysis cancelled for %s (%s)", mediaId, priority)
+            throw e
+          } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Beat analysis failed for $mediaId")
+          } finally {
+            var wakeLookahead = false
+            val myJob = coroutineContext[Job]
+            synchronized(beatAnalysisJobs) {
+              val current = beatAnalysisJobs[mediaId]
+              if (current != null && current.job == myJob) {
+                beatAnalysisJobs.remove(mediaId)
+                wakeLookahead = current.priority == BeatAnalysisPriority.IMMEDIATE
               }
             }
+            if (wakeLookahead && automixEnabled && !hasActiveImmediateAnalysis()) {
+              analysisQueue.wake()
+            }
+            if (!automixEnabled && mixStartPending == null) releaseBeatModels()
           }
         }
       beatAnalysisJobs[mediaId] = BeatAnalysisHandle(priority, job)
@@ -7978,6 +8468,23 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     priority: BeatAnalysisPriority,
     force: Boolean = false,
   ) {
+    if (!automixEnabled) return
+    val startedAt = android.os.SystemClock.elapsedRealtime()
+    val analysisContext = coroutineContext
+    fun timedOutOrCancelled(): Boolean =
+      !analysisContext.isActive ||
+        !automixEnabled ||
+        android.os.SystemClock.elapsedRealtime() - startedAt > beatAnalysisTimeoutMs(priority) ||
+        shouldYieldLookahead(mediaId)
+    if (timedOutOrCancelled()) {
+      if (shouldYieldLookahead(mediaId)) preemptedLookahead.add(mediaId)
+      return
+    }
+    if (automixEnabled) ensureBeatModelsLoaded()?.join()
+    if (timedOutOrCancelled()) {
+      if (shouldYieldLookahead(mediaId)) preemptedLookahead.add(mediaId)
+      return
+    }
     val existing = database.beatInfo(mediaId)
     // Rows of an older analysis are redone once: they lack the bars measured at the edges. A row
     // with no tempo is a stored failure, whatever version it claims: rows written before the
@@ -8009,11 +8516,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     val result: BeatAnalyzer.Result?
     val dataComplete: Boolean
-    val startedAt = android.os.SystemClock.elapsedRealtime()
-    val analysisContext = coroutineContext
-    fun timedOutOrCancelled(): Boolean =
-      !analysisContext.isActive ||
-        android.os.SystemClock.elapsedRealtime() - startedAt > beatAnalysisTimeoutMs(priority)
     if (mediaId.isLocalMediaId()) {
       result =
         BeatAnalyzer.analyzeUri(
@@ -8047,6 +8549,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           maxBytes = if (downloaded) MAX_LOCAL_ANALYSIS_BYTES else MAX_FETCH_BYTES_FOR_ANALYSIS,
         )
           ?: run {
+            if (!analysisContext.isActive) throw kotlinx.coroutines.CancellationException("dropped")
+            if (shouldYieldLookahead(mediaId)) {
+              preemptedLookahead.add(mediaId)
+              return
+            }
+            if (!automixEnabled) return
             // Visible in release builds too (the Timber lines are not): a song whose stream could
             // not be resolved is never analyzed, and its transitions fall back for no visible reason.
             automixLog("analysis $mediaId: its stream could not be resolved, not analyzed")
@@ -8055,8 +8563,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       result = fetched.result
       dataComplete = fetched.complete
     }
-    // Dropped meanwhile: what it got so far is neither a failure nor a song cut short.
+    // Dropped or yielded meanwhile: what it got so far is neither a failure nor a song cut short.
     if (!analysisContext.isActive) throw kotlinx.coroutines.CancellationException("dropped")
+    if (shouldYieldLookahead(mediaId)) {
+      preemptedLookahead.add(mediaId)
+      return
+    }
+    if (timedOutOrCancelled()) return
     automixLog(
       "analysis $mediaId: " +
         (result?.let {
@@ -8137,10 +8650,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).mediaId else null
       val isCandidate =
         automixPickBestNext &&
-          (1..BEST_NEXT_SCAN).any { offset ->
-            val i = player.currentMediaItemIndex + offset
-            i < player.mediaItemCount && player.getMediaItemAt(i).mediaId == mediaId
-          }
+          upcomingIndices(BEST_NEXT_SCAN).any { player.getMediaItemAt(it).mediaId == mediaId }
       when {
         mediaId == currentId || mediaId == nextId -> {
           // A blend still waiting on a plan made without this analysis: planned again now, or the
@@ -8212,6 +8722,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val pb = prebuffered ?: return
     prebuffered = null
     playerDuckProcessors.remove(pb.player)
+    playerMixSinks.remove(pb.player)
     playerSilenceProcessors.remove(pb.player)
     playerStereoWideners.remove(pb.player)
     playerEqProcessors.remove(pb.player)?.let { dspController.removeAudioProcessor(it) }
@@ -8451,6 +8962,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           sessionLyricInfo,
           ::runWithSkipFade,
           ::settlePendingSkip,
+          ::carTags,
         )
     } catch (e: Exception) {
       timber.log.Timber.e(e, "Failed to swap player in MediaSession")
@@ -8571,6 +9083,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       fadingLoudnessEnhancer = null
     }
     fadingPlayer?.let { playerDuckProcessors.remove(it) }
+    fadingPlayer?.let { playerMixSinks.remove(it) }
     fadingPlayer?.let { playerStereoWideners.remove(it) }
     fadingPlayer?.let {
       playerEqProcessors.remove(it)?.let { eq -> dspController.removeAudioProcessor(eq) }
@@ -8645,7 +9158,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     /** Beats after the blend over which the engine brings the next song back to its own tempo. */
     private const val MIX_EASE_BEATS = 8
     private const val ANALYSIS_QUEUE_MAX = 300
-    private const val ANALYSIS_IDLE_GRACE_MS = 60_000L
+    private const val ANALYSIS_IDLE_GRACE_MS = 15_000L
+    private const val ANALYSIS_BATTERY_PAUSE_MS = 2_000L
+    private const val ANALYSIS_LOW_MEMORY_PAUSE_MS = 60_000L
     const val PERSISTENT_MIX_FILE = "persistent_mix.data"
     /** A song whose analysis failed (no tempo stored) is tried again after this. */
     private const val ANALYSIS_RETRY_FAILED_MS = 10 * 60_000L
@@ -8653,6 +9168,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val ANALYSIS_RESOLVE_TIMEOUT_MS = 20_000L
     /** The head of the next song fetched for a blend the prefetcher had not reached yet. */
     private const val MIX_PREFETCH_BYTES = 6L * 1024 * 1024
+    /** The end of a song fetched for a blend: a WebM's cues, which its decoder reads first. */
+    private const val MIX_TAIL_BYTES = 512L * 1024
     /** An armed render is planned again on a new analysis only this far from its blend (a render takes ~20 s). */
     private const val MIX_REPLAN_ARMED_MS = 45_000L
     /** The outgoing song fetched for its render: its blend is near its end, past what the player buffered. */
@@ -8927,9 +9444,35 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val ok = withContext(Dispatchers.IO) { prefetchStreamBytes(resolved, mediaId, bytes) }
     // A link kept from an earlier resolution can be expired, and YouTube answers it with a 403 at
     // once: the player would resolve it again anyway, so this is done once here too.
-    if (!ok) resolveNow()?.let { fresh ->
+    val fetched = ok || resolveNow()?.let { fresh ->
       automixLog("mix: fetching $mediaId again on a fresh link, the cached one was refused")
       withContext(Dispatchers.IO) { prefetchStreamBytes(fresh, mediaId, bytes) }
+    } == true
+    // The end of the file too: a WebM keeps its index (its cues) at its end, and the decoder reads it
+    // before any audio. A song longer than the bytes fetched could not be opened ("Failed to
+    // instantiate extractor"): 15 club blends of an evening turned into plain fades for it.
+    if (fetched) withContext(Dispatchers.IO) { prefetchStreamTail(resolved, mediaId) }
+  }
+
+  /** The last [MIX_TAIL_BYTES] of a song already started in the player's cache (see prepareNextForMix). */
+  private fun prefetchStreamTail(stream: ResolvedStream, mediaId: String) {
+    val length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(playerCache.getContentMetadata(mediaId))
+    if (length <= 0) return
+    val from = maxOf(0L, length - MIX_TAIL_BYTES)
+    if (playerCache.isCached(mediaId, from, length - from)) return
+    try {
+      val source = createCacheDataSource().createDataSource()
+      try {
+        source.open(
+          DataSpec.Builder().setUri(stream.url.toUri()).setHttpRequestHeaders(stream.headers).setKey(mediaId).setPosition(from).build(),
+        )
+        val buffer = ByteArray(64 * 1024)
+        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) Unit
+      } finally {
+        runCatching { source.close() }
+      }
+    } catch (e: Exception) {
+      automixLog("mix: fetching the end of $mediaId failed (${e.javaClass.simpleName}: ${e.message})")
     }
   }
 

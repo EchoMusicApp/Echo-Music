@@ -470,4 +470,16 @@ class AutomixPlannerTest {
     assertEquals(AutomixPlanner.UNKNOWN_NEXT_FADE_MS.toDouble(), plan.overlapMs.toDouble(), 1.0)
     assertTrue(plan.filters)
   }
+
+  @Test
+  fun aManualStyleIsNotReplacedByAnAutomaticOne() {
+    for (next in listOf(track(), track(bpm = 90f))) {
+      for (flavour in AutomixPlanner.Flavour.entries - AutomixPlanner.Flavour.NONE) {
+        val plan = AutomixPlanner.planStyled(track(), next, 60_000, 5_000, flavour, 32)!!
+        assertEquals(flavour, plan.flavour)
+        assertTrue(plan.reason, !plan.underwater && !plan.fade && !plan.club && plan.crossmix == null)
+        assertTrue("kept by the renderer too", plan.ownCurves)
+      }
+    }
+  }
 }

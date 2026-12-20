@@ -7,6 +7,7 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.echo.utils.PlaylistSyncMerge
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -1070,76 +1071,99 @@ constructor(
                   return@onSuccess
                 }
 
-                val remoteIds = songs.map { it.id }.toSet()
-                val localSongs =
-                  database.playlistSongs(playlistId).first().sortedBy { it.map.position }
-                val localIds = localSongs.map { it.song.id }
-
-                if (
-                  remoteIds.containsAll(localIds) &&
-                    localIds.toSet() == remoteIds &&
-                    localIds == songs.map { it.id }
-                ) {
-                  Timber.d("syncPlaylist: Local and remote are in sync, no changes needed")
-                  return@onSuccess
-                }
-
-                // Check if local has songs that remote doesn't have.
-                // This means the user has added songs locally that haven't propagated to YouTube
-                // yet.
-                // In this case, do an additive-only sync: only add remote songs missing locally,
-                // but DO NOT wipe songs that exist locally but not remotely.
-                val localIdSet = localIds.toSet()
-                val localOnlySongs = localIdSet - remoteIds
-                if (localOnlySongs.isNotEmpty()) {
-                  Timber.d(
-                    "syncPlaylist: Local has ${localOnlySongs.size} song(s) not in remote (freshly added). " +
-                      "Performing additive-only sync to preserve local songs.",
-                  )
-                  // Only insert remote songs that are missing from local
-                  val missingSongsFromLocal = songs.filter { it.id !in localIdSet }
-                  if (missingSongsFromLocal.isNotEmpty()) {
-                    val nextPosition = localSongs.maxOfOrNull { it.map.position + 1 } ?: 0
-                    database.withTransaction {
-                      missingSongsFromLocal.forEachIndexed { idx, song ->
-                        if (database.song(song.id).firstOrNull() == null) {
-                          database.insert(song)
-                        }
-                        database.insert(
-                          PlaylistSongMap(
-                            songId = song.id,
-                            playlistId = playlistId,
-                            position = nextPosition + idx,
-                            setVideoId = song.setVideoId,
-                          ),
-                        )
-                      }
-                    }
+                val remoteIds = songs.map { it.id }
+                val remoteTokens = songs.map { it.setVideoId }
+                val songsById = songs.associateBy { it.id }
+                // completed() can stop early (request cap, a repeated token, two empty pages) and
+                // still report success, so a short list is not proof that songs were removed.
+                // YouTube's own count for the playlist, from this same response, is the check:
+                // fetch fewer than it says and this sync adds but never removes.
+                val fetchedCount =
+                  page.playlist.songCountText?.let {
+                    Regex("""\d+""").find(it)?.value?.toIntOrNull()
                   }
-                  return@onSuccess
-                }
-
-                Timber.d(
-                  "syncPlaylist: Updating local playlist (remote: ${remoteIds.size}, local: ${localIds.size})",
-                )
+                val expectedCount =
+                  fetchedCount ?: database.playlist(playlistId).first()?.playlist?.remoteSongCount
+                val dropMissing =
+                  expectedCount == null || expectedCount <= 0 || songs.size >= expectedCount
+                var wrote = false
 
                 database.withTransaction {
+                  // Read inside the transaction: a song added while the fetch was in flight is part
+                  // of the plan instead of being wiped by the rebuild below.
+                  val localMaps = database.playlistSongMaps(playlistId, 0)
+                  val localTokens =
+                    localMaps.groupBy { it.songId }.mapValues { entry ->
+                      entry.value.map { it.setVideoId }
+                    }
+                  val plan =
+                    PlaylistSyncMerge.plan(
+                      local =
+                        localMaps.map {
+                          PlaylistSyncMerge.Entry(
+                            id = it.songId,
+                            // A row YouTube gave a setVideoId to is its song; one without came from
+                            // the app and must survive a sync that does not know about it yet.
+                            fromRemote = it.setVideoId != null,
+                          )
+                        },
+                      remoteIds = remoteIds,
+                      dropMissing = dropMissing,
+                    )
+
+                  if (plan == null) {
+                    // The order needs no write, but the mapping tokens can still be stale: a song
+                    // added in the app that YouTube now has needs its setVideoId, or it can never
+                    // be removed from YouTube again.
+                    val tokens =
+                      PlaylistSyncMerge.assignTokens(
+                        order = localMaps.map { it.songId },
+                        remoteIds = remoteIds,
+                        remoteTokens = remoteTokens,
+                        localTokens = localTokens,
+                      )
+                    localMaps.forEachIndexed { index, map ->
+                      val token = tokens.getOrNull(index)
+                      if (token != map.setVideoId) {
+                        database.update(map.copy(setVideoId = token))
+                        wrote = true
+                      }
+                    }
+                    return@withTransaction
+                  }
+
+                  // One token per occurrence: the same song can sit in the playlist twice, and a
+                  // row the fetch did not return keeps the token it already had.
+                  val tokens =
+                    PlaylistSyncMerge.assignTokens(
+                      order = plan,
+                      remoteIds = remoteIds,
+                      remoteTokens = remoteTokens,
+                      localTokens = localTokens,
+                    )
                   database.clearPlaylist(playlistId)
-                  songs.forEachIndexed { idx, song ->
-                    if (database.song(song.id).firstOrNull() == null) {
+                  plan.forEachIndexed { position, songId ->
+                    val song = songsById[songId]
+                    if (song != null && database.song(songId).firstOrNull() == null) {
                       database.insert(song)
                     }
                     database.insert(
                       PlaylistSongMap(
-                        songId = song.id,
+                        songId = songId,
                         playlistId = playlistId,
-                        position = idx,
-                        setVideoId = song.setVideoId,
+                        position = position,
+                        setVideoId = tokens.getOrNull(position),
                       ),
                     )
                   }
+                  wrote = true
                 }
-                Timber.d("syncPlaylist: Successfully synced playlist")
+
+                if (wrote) {
+                  Timber.d("syncPlaylist: Successfully synced playlist")
+                } else {
+                  Timber.d("syncPlaylist: Local and remote already match, no changes needed")
+                }
               } catch (e: Exception) {
                 Timber.e(e, "Error processing playlist sync")
               }

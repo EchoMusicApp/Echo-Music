@@ -92,6 +92,45 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       override fun run() = fillDuringHandover()
     }
 
+  /**
+   * The volume normalization of the song playing and of the next one (linear), applied here to the
+   * player's audio while in the mix format: on the sample where one song takes over from the other.
+   * A platform effect changed from outside landed some tenths of a second off, and the volume went
+   * up and down at the end of every mix of two songs with different gains.
+   */
+  @Volatile private var songGain = 1f
+  @Volatile private var nextGain = 1f
+  private var gainNow = 1f
+  /** Frames for which a new gain is taken up at once (a song just started), not eased in. */
+  private var quickGainFrames = 0
+
+  fun setSongGain(gain: Float) {
+    songGain = gain
+  }
+
+  /** The level the render brings the next song to; the player's audio of it goes on at it. */
+  fun setNextGain(gain: Float) {
+    nextGain = gain
+  }
+
+  /** Told when the output enters or leaves the mix format (whose volume is set here). */
+  var onMixFormat: (() -> Unit)? = null
+
+  private fun applySongGain(x: FloatArray) {
+    val target = songGain
+    val step = 1f / (MIX_RATE * if (quickGainFrames > 0) QUICK_GAIN_S else SLOW_GAIN_S)
+    // Also with nothing to change: the window is the start of the song, not its first new gain.
+    quickGainFrames = (quickGainFrames - x.size / 2).coerceAtLeast(0)
+    if (gainNow == 1f && target == 1f) return
+    for (f in 0 until x.size / 2) {
+      gainNow += (target - gainNow).coerceIn(-step, step)
+      x[f * 2] = amplified(x[f * 2], gainNow)
+      x[f * 2 + 1] = amplified(x[f * 2 + 1], gainNow)
+    }
+  }
+
+  private fun amplified(v: Float, gain: Float): Float = if (gain > 1f) bend(v * gain) else v * gain
+
   fun markOutgoingStream() {
     outgoingStream = streamId
   }
@@ -131,6 +170,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
         // Leaving the mix format: the output is reconfigured for the song's own format.
         isMixFormat = false
         resetMixState()
+        onMixFormat?.invoke()
       }
       super.configure(inputFormat, specifiedBufferSize, outputChannels)
       return
@@ -149,6 +189,8 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     if (!isMixFormat) {
       super.configure(MIX_FORMAT, 0, null)
       isMixFormat = true
+      quickGainFrames = QUICK_GAIN_FRAMES
+      onMixFormat?.invoke()
     }
   }
 
@@ -158,8 +200,12 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     val changed = outputStreamOffsetUs != streamOffsetUs
     streamOffsetUs = outputStreamOffsetUs
     nextOffsetUs = outputStreamOffsetUs
-    if (changed) streamId++
-    resampler = null
+    if (changed) {
+      streamId++
+      quickGainFrames = QUICK_GAIN_FRAMES
+      // Only then: the frames it holds belong to the song going on when the same offset comes again.
+      resampler = null
+    }
     if (!isMixFormat) super.setOutputStreamOffsetUs(outputStreamOffsetUs)
   }
 
@@ -228,6 +274,9 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       synchronized(engine) {
         engine.incomingPositionFrame?.let { nextSongUs = it * 1_000_000L / MIX_RATE }
         val state = engine.state
+        val nextSong = engine.isActive && streamId != outgoingStream
+        if (nextSong) for (i in resampled.indices) resampled[i] = amplified(resampled[i], nextGain)
+        else applySongGain(resampled)
         when {
           !engine.isActive -> resampled
           // The outgoing song: before the switch it is mixed; the few buffers it still gives after
@@ -238,10 +287,11 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
             if (inHandover) endFiller("the player's audio arrived")
             // Ours then the player's, from the next song's sample [nextSongUs] on, continuously.
             if (state == MixEngine.State.SWITCHING) playerUs = nextSongUs?.let { it + streamOffsetUs }
-            val out = engine.processIncoming(resampled, n, songFrame)
+            val out = engine.processIncoming(resampled, n, songFrame, starving = handler == null || bufferedUs() < FILL_AHEAD_US / 2)
             if (engine.state == MixEngine.State.DONE) {
               onEvent?.invoke("handover: ${engine.note}")
               // From this buffer on the output is the player's own audio.
+              takeNextGain()
               if (joinOutputUs == null) joinOutputUs = outputUs
             }
             out
@@ -254,6 +304,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
             if (inHandover) endFiller("the player's audio arrived")
             onEvent?.invoke("mix dropped: another stream (${streamId} vs ${outgoingStream}) before the handover, state $state (${engine.note})")
             engine.reset()
+            takeNextGain()
             resampled
           }
         }
@@ -266,6 +317,17 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       pendingOut = null
     }
     return true
+  }
+
+  private fun takeNextGain() {
+    songGain = nextGain
+    gainNow = nextGain
+  }
+
+  /** How much written audio is still to be heard. */
+  private fun bufferedUs(): Long {
+    val played = super.getCurrentPositionUs(false)
+    return if (played == AudioSink.CURRENT_POSITION_NOT_SET) 0L else outputUs - played
   }
 
   override fun flush() {
@@ -300,13 +362,25 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     resampler = null
     lastInputEndUs = Long.MIN_VALUE
     synchronized(segments) { segments.clear() }
+    quickGainFrames = QUICK_GAIN_FRAMES
     super.flush()
+  }
+
+  /**
+   * The renderer announces a discontinuity with every new song. The real output answers by draining
+   * and restarting its whole effects chain, which was heard as a jump right where the player took
+   * over from a blend: here one song goes on into the other, on one timeline, so it is not told.
+   */
+  override fun handleDiscontinuity() {
+    if (!isMixFormat) super.handleDiscontinuity()
   }
 
   override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {
     // The handover sets the player's speed to the blend's stretch just before its seek: what is
     // written from here on plays at it, so the engine switches here, sample exact.
     if (isMixFormat && handoverExpected) synchronized(engine) { engine.switchToNext() }
+    // Set again to what they are, they would restart the effects chain for nothing.
+    if (isMixFormat && playbackParameters == super.getPlaybackParameters()) return
     super.setPlaybackParameters(playbackParameters)
   }
 
@@ -317,10 +391,22 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
         handoverExpected ||
         synchronized(engine) { engine.state == MixEngine.State.SWITCHING })
 
+  /** Whether playback itself is paused, told apart from the renderer stopping for a hand-over. */
+  @Volatile var pausedByUser = false
+
   override fun pause() {
     // The handover's seek stops the renderer for a moment (even before its flush): keep sounding.
-    if (handoverUnderWay()) return
+    if (handoverUnderWay() && !pausedByUser) return
     super.pause()
+  }
+
+  override fun play() {
+    super.play()
+    if (inHandover || switching()) {
+      handoverStartedAt = android.os.SystemClock.elapsedRealtime()
+      handler?.removeCallbacks(filler)
+      handler?.post(filler)
+    }
   }
 
   /**
@@ -329,6 +415,10 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
    */
   /** Where (output us) the player's own audio took over from the render; null before. */
   @Volatile private var joinOutputUs: Long? = null
+
+  /** Whether the player's own audio has taken over since the last [clearJoin], heard yet or not. */
+  val hasJoined: Boolean
+    get() = joinOutputUs != null
 
   /** Arms [joinHeard] for the next hand-over. */
   fun clearJoin() {
@@ -426,7 +516,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     val buf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
     // The limiter only where two songs are summed: on one mastered song alone its knee (0.85) would
     // bend every loud peak of the whole listening, a saturation heard all session long.
-    if (limit) for (v in x) buf.putShort(toPcm16(v))
+    if (limit) for (v in x) buf.putShort((bend(v).coerceIn(-1f, 1f) * 32767f).toInt().toShort())
     else for (v in x) buf.putShort((v.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
     buf.flip()
     synchronized(segments) { segments.addLast(longArrayOf(outputUs, playerUs ?: UNKNOWN, nextSongUs ?: UNKNOWN, epoch)) }
@@ -441,17 +531,12 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
    * saturato, poi normale a fine mix" — the bench keeps its render in float, so it never heard
    * this). Quiet audio passes untouched; above the knee the peak is bent smoothly toward 1.0.
    */
-  private fun toPcm16(v: Float): Short {
+  private fun bend(v: Float): Float {
     val a = abs(v)
-    val y =
-      if (a <= LIMIT_KNEE) {
-        v
-      } else {
-        val over = (a - LIMIT_KNEE) / (1f - LIMIT_KNEE)
-        val bent = LIMIT_KNEE + (1f - LIMIT_KNEE) * kotlin.math.tanh(over)
-        if (v < 0f) -bent else bent
-      }
-    return (y.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+    if (a <= LIMIT_KNEE) return v
+    val over = (a - LIMIT_KNEE) / (1f - LIMIT_KNEE)
+    val bent = LIMIT_KNEE + (1f - LIMIT_KNEE) * kotlin.math.tanh(over)
+    return if (v < 0f) -bent else bent
   }
 
   private fun startFiller() {
@@ -463,12 +548,20 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
   private fun endFiller(reason: String?) {
     if (!inHandover) return
     inHandover = false
-    handler?.removeCallbacks(filler)
+    // With the player's audio here but not joined yet, the output is still fed from the render.
+    if (reason == null || !switching()) handler?.removeCallbacks(filler)
     reason?.let { Timber.tag("Automix").d("handover filler ended: %s", it) }
   }
 
+  private fun switching(): Boolean = synchronized(engine) { engine.state == MixEngine.State.SWITCHING }
+
   private fun fillDuringHandover() {
-    if (!inHandover) return
+    if (!inHandover && !switching()) return
+    if (pausedByUser) {
+      // Paused in the middle of a hand-over: it goes on from here with play.
+      super.pause()
+      return
+    }
     if (android.os.SystemClock.elapsedRealtime() - handoverStartedAt > MAX_FILL_MS) {
       onEvent?.invoke("handover: the player took too long, mix dropped")
       synchronized(engine) { engine.reset() }
@@ -544,6 +637,10 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
     private val MIXED_STATES =
       setOf(MixEngine.State.BLENDING, MixEngine.State.EASING, MixEngine.State.READY, MixEngine.State.SWITCHING, MixEngine.State.MIXING)
     private const val FILL_AHEAD_US = 150_000L
+    /** Full scale of gain change: in 20 ms for a song just started, in 2 s in the middle of one. */
+    private const val QUICK_GAIN_S = 0.02f
+    private const val SLOW_GAIN_S = 2f
+    private const val QUICK_GAIN_FRAMES = 2 * 48_000
     private const val MAX_FILL_MS = 3_000L
     /** No song is a day long: a position past this means the stream offset is missing. */
     private const val MAX_SONG_US = 86_400_000_000L

@@ -90,6 +90,16 @@ class InnerTube {
             ),
           )
 
+          // OkHttp runs 5 requests per host at a time: when the app opens the home feed takes them
+          // all, and what is typed in the search waited seconds in line behind it. HTTP/2 carries
+          // them on one connection.
+          dispatcher(
+            okhttp3.Dispatcher().apply {
+              maxRequests = 64
+              maxRequestsPerHost = 32
+            },
+          )
+
           // Timeout configurations
           connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
           readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
@@ -160,10 +170,14 @@ class InnerTube {
       if (setLogin && client.loginSupported) {
         cookie?.let { cookie ->
           append("cookie", cookie)
-          if ("SAPISID" !in cookieMap) return@let
+          val sapisid =
+            cookieMap["SAPISID"]
+              ?: cookieMap["__Secure-3PAPISID"]
+              ?: cookieMap["__Secure-1PAPISID"]
+              ?: return@let
           val currentTime = System.currentTimeMillis() / 1000
           val sapisidHash =
-            sha1("$currentTime ${cookieMap["SAPISID"]} ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
+            sha1("$currentTime $sapisid ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
           append("Authorization", "SAPISIDHASH ${currentTime}_${sapisidHash}")
         }
       }
