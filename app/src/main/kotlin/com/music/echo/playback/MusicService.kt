@@ -2257,6 +2257,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             playerVolume.value = restorePlayerVolume(persistPlayerState.volume)
           }
 
+          var installed = false
           if (persistQueue != null && !queueTakenOver) {
             runCatching {
               val restoredQueue = persistQueue.toQueue()
@@ -2267,13 +2268,19 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 automixLog("mix: the queue restored was playing mixed, the Mix goes on")
                 startMixSession(pickBest = mixState.endsWith("best"))
               }
-              val playJob =
-                playQueue(
-                  queue = restoredQueue,
-                  playWhenReady = false,
-                  restoredShuffledIndices = persistQueue.shuffledIndices,
-                )
-              playJob.join()
+              // The pause it loads with is not a newer decision than a widget tap.
+              installingSavedQueue = true
+              try {
+                val playJob =
+                  playQueue(
+                    queue = restoredQueue,
+                    playWhenReady = false,
+                    restoredShuffledIndices = persistQueue.shuffledIndices,
+                  )
+                playJob.join()
+              } finally {
+                installingSavedQueue = false
+              }
 
               if (
                 !queueTakenOver &&
@@ -2286,13 +2293,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 )
               }
               currentMediaMetadata.value = player.currentMetadata
+              installed = !queueTakenOver && player.mediaItemCount > 0
             }
               .onFailure { error ->
                 Timber.tag(TAG).w(error, "Failed to restore persisted queue into player")
               }
           }
 
-          queueRestored = true
+          finishQueueRestore(installed)
         }
       }
     } else {
@@ -2335,9 +2343,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     withTimeoutOrNull(QUEUE_RESTORE_WAIT_MS) { while (!queueRestored) delay(100) }
   }
 
-  /** Widget Play/Pause taps made before the saved queue is back: play once it is, or not. */
-  private var widgetPlayRequested = false
-  private var widgetPlayWaiter: Job? = null
+  /**
+   * The latest widget Play/Pause made while the saved queue restores (null: none), true to play it.
+   * It applies to that queue only: it is dropped if the queue does not come back, a controller sets
+   * its own queue, or a play or pause from anywhere else comes after it.
+   */
+  private var pendingWidgetPlay: Boolean? = null
+
+  /** Set while the restore loads the saved queue, so its own pause is not taken for a newer one. */
+  private var installingSavedQueue = false
+
+  /**
+   * The restore is over, [installed] when it put the saved queue back in the player. A widget tap
+   * made meanwhile plays that queue as asked; with no restored queue to act on, it is dropped.
+   */
+  private fun finishQueueRestore(installed: Boolean) {
+    queueRestored = true
+    val play = pendingWidgetPlay ?: return
+    pendingWidgetPlay = null
+    if (installed && play) player.play()
+    updateWidgetUI(player.isPlaying)
+  }
 
   /** Set once a controller replaced the queue, so a late restore does not undo it. */
   @Volatile private var queueTakenOver = false
@@ -2350,6 +2376,8 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // A controller (Android Auto, a voice request) starts its own queue: not the mixed one.
     mixQueue = null
     queueTakenOver = true
+    // A widget tap made while the saved queue restored was for that queue, not this one.
+    pendingWidgetPlay = null
     automixItems.value = emptyList()
     loadMoreJob?.cancel()
     queueGeneration++
@@ -4714,6 +4742,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+    // A play or pause from anywhere else while the saved queue restores is newer than a widget tap
+    // made before it, so the tap no longer applies.
+    if (
+      reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+        !queueRestored &&
+        !installingSavedQueue
+    ) {
+      pendingWidgetPlay = null
+    }
     playerMixSinks[player]?.pausedByUser = !playWhenReady
     pauseAnalysisWhileIdle(playWhenReady)
     if (!playWhenReady) {
@@ -6612,22 +6649,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-        // Route taps through the pending request until the waiter has applied it, even once the
-        // restore is done, so a tap in that gap is not overridden by an older one.
-        if (!queueRestored || widgetPlayWaiter != null) {
-          // A tap on a widget started the service: the saved queue restore loads paused, so keep
-          // the latest request (each tap flips it) and apply it once the restore is done.
-          widgetPlayRequested = !widgetPlayRequested
-          if (widgetPlayWaiter == null) {
-            widgetPlayWaiter =
-              scope.launch {
-                awaitQueueRestored()
-                if (widgetPlayRequested) player.play() else player.pause()
-                widgetPlayRequested = false
-                widgetPlayWaiter = null
-                updateWidgetUI(player.isPlaying)
-              }
-          }
+        if (!queueRestored) {
+          // A tap on a widget started the service and the saved queue, which loads paused, is not
+          // back yet: keep the latest request (each tap flips it) for when it is. Both run on the
+          // main thread, so no tap falls between the restore finishing and the request applying.
+          pendingWidgetPlay = !(pendingWidgetPlay ?: false)
         } else {
           if (player.isPlaying) player.pause() else player.play()
           updateWidgetUI(player.isPlaying)
