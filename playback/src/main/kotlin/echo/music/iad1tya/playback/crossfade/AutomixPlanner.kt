@@ -1301,10 +1301,10 @@ object AutomixPlanner {
     val step = bar / 2
     // Two beats that cannot lock: the next song's drums under the outgoing ones drift apart before the
     // switch too ("Paradiso" -> "Bull Terrier", 72 and 80 bpm, 22 s under with its drums in from 11 s).
-    // Its beatless opening may be as long as asked for.
+    // Its beatless opening may be as long as asked for, and so may one whose drums are not known.
     val drumsIn = incoming.drumsInMs?.toDouble()
-      ?: incoming.sections?.firstOrNull { it.kind != SongStructure.Kind.INTRO }?.startMs?.toDouble() ?: inStart
-    val clashing = clash && cue - drumsIn > UNDERWATER_CLASH_LEAD_MS
+      ?: incoming.sections?.firstOrNull { it.kind != SongStructure.Kind.INTRO }?.startMs?.toDouble()
+    val clashing = clash && drumsIn != null && cue - drumsIn > UNDERWATER_CLASH_LEAD_MS
     val lead = minOf(target, intro).let { if (clashing) minOf(it, UNDERWATER_CLASH_LEAD_MS) else it }
     val mostBefore = floor(lead / step + 1e-6).toInt()
     fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true, pauses: Boolean = false): Spot? {
