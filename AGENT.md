@@ -246,6 +246,25 @@ widget/         Home-screen widget
 - Shimmer loading placeholders (`ui/component/shimmer/`, `libs.shimmer`) are
   the standard loading-state pattern — use them for new async-loading UI
   instead of spinners.
+- Song share card (`ui/component/SongShareCardDialog.kt`): "Share as card" in
+  the player, library and YouTube song menus (the library menu hides it for
+  local files). One
+  `SongCardRenderer` draws the 9:16 card on a `Canvas` at a 1080-wide design
+  size scaled to any width, so the live preview and both exports match exactly.
+  `SongCardExporter` saves a 1080-wide PNG or a 540x960 looping GIF (72 frames,
+  80 ms) made by the built-in `utils/GifEncoder` (shared palette, light ordered
+  dithering, changed-area frames; covered by `GifEncoderTest`), writes it to
+  the cache and shares it through the FileProvider with the song link.
+- Settings landing page (`SettingsScreen.kt`): the **Account** group comes
+  first (category `ACCOUNT`, then Audio, Personalize, Library, System). Its
+  Account row shows the signed-in name and email when the cookie has `SAPISID`,
+  else the generic Account text. `LoginScreen` clears the stored name, email
+  and handle when a new cookie belongs to another account and its account info
+  cannot be fetched, so the row never pairs one account's identity with
+  another's cookie. Entries reachable elsewhere (Echo Wrapped, Listen Together)
+  live in `searchOnlyItems` and appear only while searching; Listen Together
+  also sits under Integrations on the Account page, and Listening Summary is in
+  Library & Data.
 - Settings sub-pages with a live preview (Appearance › Player style uses
   `PlayerLivePreviewCard`, Liquid Glass uses `GlassLivePreviewCard`): the
   preview is pinned above the list only while the list keeps at least 240dp
@@ -355,7 +374,7 @@ Run tests with:
 
 ## CI
 
-- `.github/workflows/android-build.yml` — runs `:core:testDebugUnitTest :app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
+- `.github/workflows/android-build.yml` — runs `:domain:test`, `:dsp-core:test`, `:metadata:test`, `:canvas:test`, `:lrclib:testDebugUnitTest`, `:audio-dsp:testDebugUnitTest`, `:playback:testGmsDebugUnitTest`, `:core:testDebugUnitTest`, `:lyrics:testDebugUnitTest`, and `:app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
 - `.github/workflows/codeql.yml` — static analysis / security scanning.
 
 ## Local Taste Engine
@@ -430,3 +449,9 @@ Selectable app-wide visual theme system unlocked via **Settings → Appearance �
 - **Design Tokens (`ui/theme/NothingTokens.kt`, `Theme.kt`, `PlayerSliderColors.kt`):** Provides `LocalIsNothingTheme` / `MaterialTheme.isNothingTheme` and `LocalNothingTokens` / `MaterialTheme.nothing` (`NothingDarkTokens` & `NothingLightTokens`), `NothingRed = Color(0xFFD71921)`, bundled fonts (`res/font/dot_gothic_16.ttf`, `inter.ttf`, `jetbrains_mono.ttf`), uppercase `DotGothic16` display/section headers, `Inter` track/body typography, tabular `JetBrains Mono` timers/indices (`"tnum"`), flat `0.dp` surfaces (`canvas`/`surface1`/`surface2`), `1.dp` hairline borders (`border`), `CircleShape`/`999.dp` pills, and spring-damped `NothingMotion`.
 - **Reusable Components (`ui/component/NothingComponents.kt`):** `NothingDotEqualizer`, `NothingDottedSeekbar` (solid active line + Nothing Red thumb + dotted remaining track, shared by seekbar and volume slider), `NothingCircularProgressArtwork`, `NothingMiniProgressLine`, `NothingSwitch` + theme-aware `EchoSwitch`, `NothingDottedDivider`, `NothingSectionHeader`, `NothingCard`, `NothingStatusPill`, `NothingPillButton`, `NothingCircleTransportButton`, and `NothingArtworkFrame`.
 - **Chrome, Players & Screens:** `MainActivity`, `FloatingNavBar`, `FloatingNavigationToolbar`, `AppNavigation`, `MiniPlayer`, `FloatingMiniPlayer`, `Player`, `Thumbnail`, `Queue`, `Lyrics`, `MetroLyrics`, `PlayerSyncedLyricsView`, `HomeScreen`, `HomeShortcutTile`, `SearchScreen`, `OnlineSearchResult`, `OnlineSearchScreen`, `LocalSearchScreen`, `LibraryScreen`, `LibraryPlaylistsScreen`, `AutoPlaylistButton`, `LocalSongScreen`, `Items`, `AlbumScreen`, `LocalPlaylistScreen`, `OnlinePlaylistScreen`, `AutoPlaylistScreen`, `TopPlaylistScreen`, `BottomPlaylistScreen`, `CachePlaylistScreen`, `SpotifyPlaylistDetailScreen`, `ArtistScreen`, `AmbientGlowBackground`, `AmbientModeScreen`, `OnlineBlur`, `HeartBurstIcon`, `NavigationTitle`, `ChipsRow`, `SortHeader`, `Dialog`, `BottomSheetMenu`, `Material3SettingsGroup`, `AxionEqScreen`, and settings screens suppress rainbow blur/glass washes and adopt monochrome hardware styling when `MaterialTheme.isNothingTheme` is enabled without altering playback, database, API, or business logic.
+
+## Mix Analysis Policy & Model Lifecycle
+
+- **Bounded look-ahead (`MixAnalysisPolicy` + `AnalysisQueue`):** Upcoming Mix pre-analysis (`LIMITS`) pauses (`0` ahead) on `THERMAL_STATUS_SEVERE` (`Android 10+`) or OS low-memory trim pressure (`60s` pause on `TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_RUNNING_CRITICAL`, or `>= TRIM_MEMORY_BACKGROUND`, ignoring `TRIM_MEMORY_UI_HIDDEN` alone), caps at `1` on low battery (`<20%`) or Battery Saver, `3` on metered networks, `8` on unplugged Wi-Fi (with a `2s` battery cooldown pause between consecutive look-ahead analyses), and leaves look-ahead unbounded only when charging on an unmetered network.
+- **Serialization, preemption & rendering isolation (`MusicService`):** Look-ahead and immediate track analyses serialize behind `beatAnalysisMutex` on single-thread `analysisDispatcher` (`mix-analysis`), while deadline-bound blend rendering runs on a dedicated single-thread `renderDispatcher` (`mix-render`) so renders do not queue behind blocking look-ahead network fetches. Look-ahead yields to immediate pairs, active renders (`analysisQueue.suspended`), or low-memory pressure without consuming retry attempts (`MAX_TRIES = 2`), and re-evaluating `wakeUp` drains stale tokens without skipping unplugged battery cooling.
+- **Lazy ONNX lifecycle & memory shrinkage:** `BeatThisTracker`, `SileroVocalDetector`, and `StemSeparator` load lazily when Mix runs (`ensureBeatModelsLoaded()`) and close safely off the main thread (`mix-model-close`) guarded by `ReentrantReadWriteLock` (`closed` check) when Mix turns off, pending starts expire, or idle memory trim arrives after `beatAnalysisMutex` unlocks. `BeatThisTracker` and `StemSeparator` configure `OrtSession.RunOptions` `"memory.enable_memory_arena_shrinkage" = "cpu:0"` to keep full inference speed while freeing BFCArena slabs immediately after each run, while the small `SileroVocalDetector` disables the CPU arena (`setCPUArenaAllocator(false)`). `App.onTrimMemory` trims Coil via a `WeakReference<ImageLoader>` so trims never initialize a new loader after `SingletonImageLoader.reset()`.

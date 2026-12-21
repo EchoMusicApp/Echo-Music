@@ -40,6 +40,7 @@ import echo.music.iad1tya.constants.*
 import echo.music.iad1tya.constants.SavedAccountsKey
 import echo.music.iad1tya.models.AccountData
 import echo.music.iad1tya.ui.component.*
+import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.AccountSettingsViewModel
@@ -500,6 +501,13 @@ fun AccountSettingsScreen(
               title = { Text(stringResource(R.string.lastfm_integration)) },
               description = { Text(stringResource(R.string.lastfm_integration_desc)) },
               onClick = { navController.navigate("settings/lastfm") },
+            ),
+            Material3SettingsItem(
+              isHighlighted = (highlightKey == stringResource(R.string.listen_together)),
+              icon = painterResource(R.drawable.group),
+              title = { Text(stringResource(R.string.listen_together)) },
+              description = { Text(stringResource(R.string.setting_desc_listen_together)) },
+              onClick = { navController.navigate(Screens.ListenTogether.route) },
             ),
           ),
       )

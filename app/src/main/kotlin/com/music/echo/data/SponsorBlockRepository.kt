@@ -11,8 +11,9 @@ import org.json.JSONArray
 import timber.log.Timber
 
 @Singleton
-class SponsorBlockRepository @Inject constructor() {
-  private val client = OkHttpClient.Builder().build()
+class SponsorBlockRepository internal constructor(private val client: OkHttpClient) {
+  @Inject constructor() : this(OkHttpClient.Builder().build())
+
   private val cache = mutableMapOf<String, List<SponsorBlockSegment>>()
 
   suspend fun getSkipSegments(videoId: String): List<SponsorBlockSegment> =
@@ -31,15 +32,17 @@ class SponsorBlockRepository @Inject constructor() {
 
         val request = Request.Builder().url(url).build()
 
-        val response = client.newCall(request).execute()
-        if (!response.isSuccessful) {
-          if (response.code != 404) {
-            Timber.w("SponsorBlock API failed for video $videoId with code ${response.code}")
-          }
-          return@withContext emptyList()
-        }
+        val responseBody =
+          client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+              if (response.code != 404) {
+                Timber.w("SponsorBlock API failed for video $videoId with code ${response.code}")
+              }
+              return@withContext emptyList()
+            }
 
-        val responseBody = response.body?.string() ?: return@withContext emptyList()
+            response.body?.string() ?: return@withContext emptyList()
+          }
         val jsonArray = JSONArray(responseBody)
 
         val segments = mutableListOf<SponsorBlockSegment>()

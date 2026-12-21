@@ -119,7 +119,8 @@ fun OnlineSearchScreen(
     if (YouTubeUrlParser.isYouTubeUrl(query)) {
       viewModel.query.value = query
     } else {
-      kotlinx.coroutines.delay(300L)
+      // Short: a request for every few letters, and none cancels the one before it.
+      kotlinx.coroutines.delay(100L)
       viewModel.query.value = query
     }
   }

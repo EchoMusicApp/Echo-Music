@@ -72,6 +72,13 @@ Do NOT strictly force Material 3 components if they break the app's custom aesth
 *   **Top App Bars:** We often use custom implementations or standard `TopAppBar` rather than `LargeTopAppBar`. Headers are sometimes manually placed over scrolling content with custom fade-in animations rather than using standard M3 `Scaffold` scroll behaviors.
 *   **Bottom Navigation Bar:** Custom floating tab bars (`ui/component/floatingtabbar/`) are preferred over the standard M3 `NavigationBar`.
 
+### Song Share Card
+*   **One look, two formats:** "Share as card" makes a 9:16 card from the cover art and its colors: gradient background, a soft moving glow, the cover in the middle, title and artist, and equalizer bars. A live preview shows exactly what will be shared; pick a still image (PNG) or an animated loop (GIF). In the GIF the cover stays still and only the glow and bars move, which keeps it sharp and small.
+
+### Settings Landing Page
+*   **Account first:** the Account row leads the Settings page and shows who is signed in (name, then email underneath). Signed out, or when the name is not known, it falls back to the plain "Account" title and description.
+*   **No duplicates on the main list:** entries with a home elsewhere (Echo Wrapped, Listen Together) only show up when the user searches Settings.
+
 ### Settings Live Previews
 *   **Show, don't describe:** Settings that change how the player or the Liquid Glass surfaces look get a small live preview card at the top of their page (`PlayerLivePreviewCard`, `GlassLivePreviewCard`) that redraws as values change, including slider drafts while dragging.
 *   **Tap to setting:** Each preview part is tappable; it gets a primary ring and the matching row is highlighted and scrolled into view below the preview. Parts carry an accessible name and a "Go to …" click label.

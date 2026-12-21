@@ -80,8 +80,10 @@ import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
 import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
+import echo.music.iad1tya.ui.component.SongShareCardDialog
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
 import echo.music.iad1tya.ui.utils.resize
+import echo.music.iad1tya.utils.SongCardData
 import echo.music.iad1tya.utils.joinByBullet
 import echo.music.iad1tya.utils.makeTimeString
 import echo.music.iad1tya.utils.rememberPreference
@@ -170,6 +172,23 @@ fun YouTubeSongMenu(
   }
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showShareCardDialog by remember { mutableStateOf(false) }
+
+  if (showShareCardDialog) {
+    SongShareCardDialog(
+      song =
+        SongCardData(
+          id = song.id,
+          title = song.title,
+          artist = song.artists.joinToString { it.name },
+          thumbnailUrl = song.thumbnail,
+        ),
+      onDismiss = {
+        showShareCardDialog = false
+        onDismiss()
+      },
+    )
+  }
 
   AddToPlaylistDialog(
     isVisible = showChoosePlaylistDialog,
@@ -362,6 +381,18 @@ fun YouTubeSongMenu(
                 context.startActivity(Intent.createChooser(intent, null))
                 onDismiss()
               },
+            ),
+            NewAction(
+              icon = {
+                Icon(
+                  painter = painterResource(R.drawable.image),
+                  contentDescription = null,
+                  modifier = Modifier.size(28.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              },
+              text = stringResource(R.string.share_card_title),
+              onClick = { showShareCardDialog = true },
             ),
           ),
         columns = 3,

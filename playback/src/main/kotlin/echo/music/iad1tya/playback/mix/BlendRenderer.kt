@@ -28,11 +28,11 @@ class BlendSources(
   val incStartFrame: Long,
   val rate: Int,
   /**
-   * The next song's level against the outgoing one's (linear): their normalization gains differ,
-   * and the output's normalization is the outgoing song's until the player's own audio of the next
-   * one takes over. Without it the next song was heard at the outgoing one's gain, then jumped.
+   * The next song's level against the outgoing one's (linear): their normalization gains differ.
    */
   val incLevel: Float = 1f,
+  /** The outgoing song's own level (linear) in the output: the whole render is at the levels heard. */
+  val outLevel: Float = 1f,
 ) {
   val outFrames: Int
     get() = out.size / 2
@@ -73,6 +73,8 @@ class RenderedBlend(
   val checkIn: MonoPcm?,
   val beatMs: Double,
   val report: String,
+  /** The level (linear) the next song is left at: the player's own audio goes on at it. */
+  val nextLevel: Float = 1f,
 ) {
   val frames: Int
     get() = pcm.size / 2
@@ -82,7 +84,7 @@ class RenderedBlend(
 
   fun withNote(note: String) = RenderedBlend(
     pcm, rate, outStartFrame, rawFrames, triggerIndex, blendEndIndex, incIndexOffset, incTail, incTailStartFrame,
-    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note,
+    synced, stretch, residualsMs, bothAudibleFrames, checkOut, checkIn, beatMs, report + note, nextLevel,
   )
 }
 
@@ -212,14 +214,17 @@ object BlendRenderer {
      * ("could not be rendered (36296 ms)") with a try under 15 ms already made.
      */
     timeUp: () -> Boolean = { false },
+    shouldCancel: () -> Boolean = { false },
   ): RenderedBlend? {
-    val first = renderOnce(src, plan, tracker, outSongEndMs, log, timeUp) ?: return null
+    val first = renderOnce(src, plan, tracker, outSongEndMs, log, timeUp, shouldCancel) ?: return null
+    if (shouldCancel()) return null
     // Listened to before it is played (as musicmix-dj's QA does): a blend louder than either song,
     // or a hole in it, is replaced by the transition that needs no common beat.
     val fault = fault(first) ?: return first
     log("check of the render: $fault")
     val kT = (ms(plan.triggerMs, src.rate) - src.outStartFrame).toInt()
-    val second = if (first.synced) unsynced(src, plan, kT, outSongEndMs, "the render failed its check ($fault)") else null
+    val second = if (first.synced) unsynced(src, plan, kT, outSongEndMs, "the render failed its check ($fault)", shouldCancel) else null
+    if (shouldCancel()) return null
     if (second != null && fault(second) == null) return second
     return first.withNote("; check: $fault")
   }
@@ -279,9 +284,10 @@ object BlendRenderer {
     outSongEndMs: Long,
     log: (String) -> Unit,
     timeUp: () -> Boolean,
+    shouldCancel: () -> Boolean = { false },
   ): RenderedBlend? {
     val rate = src.rate
-    if (src.outFrames < rate * 2 || src.incFrames < rate * 2) return null
+    if (shouldCancel() || src.outFrames < rate * 2 || src.incFrames < rate * 2) return null
     val kT = (ms(plan.triggerMs, rate) - src.outStartFrame).toInt()
     if (kT < 0 || kT >= src.outFrames) return null
     val outMono = mono(src.out, rate)
@@ -298,8 +304,10 @@ object BlendRenderer {
     var incBeats = DoubleArray(0)
     if (tracker != null) {
       val incSpan = plan.overlapMs * maxOf(1f, plan.incomingSpeed) * (1 + MAX_STRETCH)
-      outBeats = beats(tracker, outMono, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0)
-      incBeats = beats(tracker, incMono, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0)
+      outBeats = beats(tracker, outMono, outStartMs, plan.triggerMs - 4_000.0, plan.triggerMs + plan.overlapMs + 1_000.0, shouldCancel)
+      if (shouldCancel()) return null
+      incBeats = beats(tracker, incMono, incStartMs, plan.incomingStartMs - 1_000.0, plan.incomingStartMs + incSpan + 1_000.0, shouldCancel)
+      if (shouldCancel()) return null
       // The tempo itself comes from the grids (folded onsets); here only roughly, so beats a little
       // uneven (a fill, a beat the network doubled) still give it by their median spacing.
       // The analysis' tempo, for when the beats are too uneven for a line: their median gap alone
@@ -315,19 +323,21 @@ object BlendRenderer {
       log("beats on the decoded audio: outgoing ${info(outBeats, outFit)}; next ${info(incBeats, incFit)}")
     }
     val bothBeat = outFit != null && incFit != null
+    if (shouldCancel()) return null
     if (wantsSync) {
       if (outFit == null || incFit == null) {
-        return unsynced(src, plan, kT, outSongEndMs, "no clear beat on the decoded audio (${if (outFit == null) "outgoing" else "next"} song)")
+        return unsynced(src, plan, kT, outSongEndMs, "no clear beat on the decoded audio (${if (outFit == null) "outgoing" else "next"} song)", shouldCancel)
       }
-      val synced = sync(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp)
-      return synced.first ?: unsynced(src, plan, kT, outSongEndMs, synced.second)
+      val synced = sync(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp, shouldCancel)
+      if (shouldCancel()) return null
+      return synced.first ?: unsynced(src, plan, kT, outSongEndMs, synced.second, shouldCancel)
     }
     // The echo cut keeps two beats apart only where the analysis found both: a fade the planner chose
     // because a song has no clear beat (no filters) stays a fade. The beats read off a few seconds of
     // such a song are not to be trusted ("Mu' Ammar Gheddafi", grid confidence 0.19, read as 200 bpm
     // here, went to an echo cut of 1.7 s).
     if (loops || (plan.style == AutomixPlanner.Style.SMOOTH && bothBeat && !plan.ownCurves && plan.filters)) {
-      return echoCut(src, plan, outSongEndMs, if (loops) "a looped transition is not rendered: echo cut" else "two beats not to be laid over each other: echo cut")
+      return echoCut(src, plan, outSongEndMs, if (loops) "a looped transition is not rendered: echo cut" else "two beats not to be laid over each other: echo cut", shouldCancel)
     }
     return asPlanned(src, plan, kT, "no common beat to keep: as planned, at its own tempo")
   }
@@ -348,6 +358,7 @@ object BlendRenderer {
     outSongEndMs: Long,
     log: (String) -> Unit,
     timeUp: () -> Boolean,
+    shouldCancel: () -> Boolean = { false },
   ): Pair<RenderedBlend?, String> {
     val rate = src.rate
     // The next song's beat as the outgoing one's counts it (one may be tracked at half time).
@@ -423,7 +434,8 @@ object BlendRenderer {
     if (gOutUsed == null || gInUsed == null) {
       return null to "no steady kick to lock the two grids on"
     }
-    return syncOnGrids(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp, gOutUsed, gInUsed, m, pIn, beats, lFrames, lMs, tFrame, sFrame, kTMs, incStartMs, delta, planned)
+    if (shouldCancel()) return null to "cancelled"
+    return syncOnGrids(src, plan, kT, tracker, outMono, incMono, outBeats, incBeats, outFit, incFit, outSongEndMs, log, timeUp, gOutUsed, gInUsed, m, pIn, beats, lFrames, lMs, tFrame, sFrame, kTMs, incStartMs, delta, planned, shouldCancel)
   }
 
   /** The beat tracker's beats between [from] and [to] on [period]: their phase, if they agree on one. */
@@ -470,6 +482,7 @@ object BlendRenderer {
     incStartMs: Double,
     delta0: Double,
     trackerPlaced: Double,
+    shouldCancel: () -> Boolean = { false },
   ): Pair<RenderedBlend?, String> {
     val rate = src.rate
     var r: Double
@@ -565,6 +578,7 @@ object BlendRenderer {
     var closest: Triple<Double, Double, Pair<DoubleArray, String>>? = null
     var nearP95 = Double.MAX_VALUE
     for (attempt in 0 until TRIES) {
+      if (shouldCancel()) return null to "cancelled"
       if (renderedR != r) {
         tl = timeline(r)
         tl22 = mono(tl, rate)
@@ -574,8 +588,8 @@ object BlendRenderer {
       // out, against the next song's beats where they now fall, averaged four beats at a time (one
       // beat of it is ~10 ms off; four, ~5).
       val check =
-        trackerCheck(tracker, tl22, kTMs, lMs, gIn.period, inGrid.map { incIndex(it, delta) * 1000.0 / rate })
-          ?: return null to "too few beats in the render to check"
+        trackerCheck(tracker, tl22, kTMs, lMs, gIn.period, inGrid.map { incIndex(it, delta) * 1000.0 / rate }, shouldCancel)
+          ?: return null to if (shouldCancel()) "cancelled" else "too few beats in the render to check"
       residuals = check.second.map { it.second }.toDoubleArray()
       how = check.first
       // On a long blend (six segments or more) one segment may be the tracker's miss (a fill, a
@@ -619,6 +633,7 @@ object BlendRenderer {
         r = (r * (1 - b / 2)).coerceIn(1 - maxStretch(plan), 1 + maxStretch(plan))
       }
     }
+    if (shouldCancel()) return null to "cancelled"
     if (!accepted) best?.let { (bR, bDelta, bRes) ->
       r = bR
       delta = bDelta
@@ -671,8 +686,10 @@ object BlendRenderer {
     lMs: Double,
     beatMs: Double,
     incOut: List<Double>,
+    shouldCancel: () -> Boolean = { false },
   ): Pair<String, List<Pair<Double, Double>>>? {
-    val rendered = beats(tracker, tl22, 0.0, maxOf(0.0, kTMs - 2_000), kTMs + lMs + 1_000)
+    val rendered = beats(tracker, tl22, 0.0, maxOf(0.0, kTMs - 2_000), kTMs + lMs + 1_000, shouldCancel)
+    if (shouldCancel()) return null
     val pairs =
       incOut
         .filter { it >= kTMs && it <= kTMs + lMs }
@@ -864,13 +881,14 @@ object BlendRenderer {
    * bass halfway, never both kicks full at once; anything else the echo cut. The quick echo cut on a
    * techno record, a few beats from the end, was the fallback heard most and sounded worst.
    */
-  private fun unsynced(src: BlendSources, plan: AutomixPlanner.Plan, kT: Int, outSongEndMs: Long, why: String): RenderedBlend? =
+  private fun unsynced(src: BlendSources, plan: AutomixPlanner.Plan, kT: Int, outSongEndMs: Long, why: String, shouldCancel: () -> Boolean = { false }): RenderedBlend? =
     // A song that sings goes underwater, each at its own tempo, whatever was planned: long, filtered,
     // the switch where the next one starts to sing. Never the echo cut ("very fast, odd").
-    if (plan.underwater || (plan.sung && !plan.club)) asPlanned(src, apart(plan), kT, "$why: underwater at their own tempos")
+    if (shouldCancel()) null
+    else if (plan.underwater || (plan.sung && !plan.club && plan.flavour == AutomixPlanner.Flavour.NONE)) asPlanned(src, apart(plan), kT, "$why: underwater at their own tempos")
     else if (plan.ownCurves) asPlanned(src, plan.copy(incomingSpeed = 1f), kT, "$why: fade at their own tempos")
-    else if (plan.club) longFade(src, plan, kT, outSongEndMs, "$why: long fade") ?: echoCut(src, plan, outSongEndMs, "$why: echo cut")
-    else echoCut(src, plan, outSongEndMs, "$why: echo cut")
+    else if (plan.club) longFade(src, plan, kT, outSongEndMs, "$why: long fade") ?: echoCut(src, plan, outSongEndMs, "$why: echo cut", shouldCancel)
+    else echoCut(src, plan, outSongEndMs, "$why: echo cut", shouldCancel)
 
   /** [plan] as an underwater hand-over with nothing stretched: the next song still reaches its cue at the switch. */
   private fun apart(plan: AutomixPlanner.Plan): AutomixPlanner.Plan {
@@ -929,7 +947,8 @@ object BlendRenderer {
    * The outgoing song echoes out on its last beat before the planned landing point and the next
    * song starts there, on that point of its own: nothing of the two beats is laid over the other.
    */
-  private fun echoCut(src: BlendSources, plan: AutomixPlanner.Plan, outSongEndMs: Long, why: String): RenderedBlend? {
+  private fun echoCut(src: BlendSources, plan: AutomixPlanner.Plan, outSongEndMs: Long, why: String, shouldCancel: () -> Boolean = { false }): RenderedBlend? {
+    if (shouldCancel()) return null
     val rate = src.rate
     val beatMs = (plan.overlapMs * plan.beatFraction).toDouble().coerceIn(250.0, 1_500.0)
     // Where the plan hands over: its swap, or the end of the blend when the next song's drop (or
@@ -944,8 +963,10 @@ object BlendRenderer {
     var voiceNote = ""
     var outVoices: List<LongRange> = emptyList()
     voices()?.let { det ->
-      val outV = voiceRanges(det, src.out, src.outFrames, src.outStartFrame, rate)
-      val inV = voiceRanges(det, src.inc, src.incFrames, src.incStartFrame, rate)
+      val outV = voiceRanges(det, src.out, src.outFrames, src.outStartFrame, rate, shouldCancel)
+      if (shouldCancel()) return null
+      val inV = voiceRanges(det, src.inc, src.incFrames, src.incStartFrame, rate, shouldCancel)
+      if (shouldCancel()) return null
       val bufStartMs = src.outStartFrame * 1000.0 / rate
       val outEndMs = (src.outStartFrame + src.outFrames) * 1000.0 / rate
       exitOffLine(outV, landOutMs, beatMs, bufStartMs + MATCH_ROOM_MS + 8 * beatMs, minOf(outEndMs - 3 * beatMs, outSongEndMs - beatMs - HANDOVER_SLACK_MS))?.let { moved ->
@@ -1142,11 +1163,18 @@ object BlendRenderer {
   }
 
   /** The voice ranges (song ms, 200 ms or longer) of a decoded piece. */
-  private fun voiceRanges(det: echo.music.iad1tya.playback.audio.VocalDetector, pcm: FloatArray, frames: Int, startFrame: Long, rate: Int): List<LongRange> {
-    if (frames <= 0) return emptyList()
+  private fun voiceRanges(
+    det: echo.music.iad1tya.playback.audio.VocalDetector,
+    pcm: FloatArray,
+    frames: Int,
+    startFrame: Long,
+    rate: Int,
+    shouldCancel: () -> Boolean = { false },
+  ): List<LongRange> {
+    if (frames <= 0 || shouldCancel()) return emptyList()
     val mono = FloatArray(frames) { (pcm[it * 2] + pcm[it * 2 + 1]) / 2 }
     val off = startFrame * 1000 / rate
-    return runCatching { det.vocals(MonoPcm(mono, rate)) }.getOrDefault(emptyList())
+    return runCatching { det.vocals(MonoPcm(mono, rate), shouldCancel) }.getOrDefault(emptyList())
       .filter { it.last - it.first >= 200 }
       // Silero's probability crosses 0.5 a little after a word starts over a beat, and stays over it
       // a little after the last one ends: onsets back 120 ms, ends back 150 ms.
@@ -1344,7 +1372,7 @@ object BlendRenderer {
       outFx.gain *= headroom(outGain, inFx.gain)
       inFx.gain *= headroom(inFx.gain, outGain)
       if (outFx.gain > AUDIBLE && inFx.gain > AUDIBLE && beat < length) both += n
-      val alone = aloneFrom < total || (beat > length + 2 && !outSide.ringing && outSide.peak < 1e-4f)
+      val alone = aloneFrom < total || (beat > length + 2 && !outSide.ringing && !inSide.ringing && outSide.peak < 1e-4f)
       for (i in 0 until n) {
         val idx = k + i
         a[i * 2] = if (idx < tlFrames) tl[idx * 2] else 0f
@@ -1379,6 +1407,24 @@ object BlendRenderer {
     fx.midBand = 1f - midCut
     fx.highBand = 1f - highCut
   }
+
+  /**
+   * The next song alone after the blend is brought to exactly what the player plays, over
+   * [SETTLE_MS]: a curve that ends short of it would be heard as a step when the player takes over.
+   */
+  internal fun settled(mix: AutomixPlanner.Mix, framesAfter: Int, rate: Int): AutomixPlanner.Mix {
+    if (framesAfter <= 0) return mix
+    val left = 1f - smoothstep((framesAfter / (rate * SETTLE_MS / 1000f)).coerceIn(0f, 1f))
+    return mix.copy(
+      inGain = 1f + (mix.inGain - 1f) * left,
+      inBassCut = mix.inBassCut * left,
+      inMidCut = mix.inMidCut * left,
+      inHighCut = mix.inHighCut * left,
+      inHighPass = mix.inHighPass * left,
+    )
+  }
+
+  private const val SETTLE_MS = 400f
 
   /**
    * The whole transition summed: the outgoing timeline [tl] (untouched before [kT]), the next song
@@ -1425,7 +1471,7 @@ object BlendRenderer {
     // Yuma's styles only once both songs are in time; a blend that fell back keeps its own curves.
     // A stunt that needs no beat match plays on the plan's own geometry too (styleUnsynced).
     val style = plan.crossmix?.takeIf { synced || (styleUnsynced && it.entersAtEnd && !it.needsBeatMatch) }
-    var limitTo = if (src.incLevel > 1f) total else kT + lFrames
+    var limitTo = if (src.incLevel * src.outLevel > 1f) total else kT + lFrames
     if (style != null) {
       val (b, aloneFrom) = crossmix(src, plan, style, tl, pcm, kT, lFrames, total, incOffset)
       both = b
@@ -1436,7 +1482,7 @@ object BlendRenderer {
     while (k < total) {
       val n = minOf(BLOCK, total - k)
       val p = ((k - kT).toDouble() / lFrames).coerceIn(0.0, 1.0).toFloat()
-      val mix = curves(p)
+      val mix = settled(curves(p), k - (kT + lFrames), rate)
       stripA.gain = if (p >= 1f) 0f else mix.outGain
       stripA.bassCut = mix.outBassCut
       stripA.midCut = mix.outMidCut
@@ -1481,8 +1527,11 @@ object BlendRenderer {
       stripB.processAdd(bIn, 0, pcm, k * 2, n)
       k += n
     }
-    // A next song raised (quieter than the outgoing one) may pass full scale alone: all of it then.
-    limit(pcm, kT, limitTo, rate)
+    // At the levels heard, and only then limited: limited first, a next song to be raised was
+    // pressed down at each of its peaks although the output turned it down again.
+    if (src.outLevel != 1f) for (i in pcm.indices) pcm[i] *= src.outLevel
+    // A song raised by its normalization may pass full scale alone: all of it then.
+    limit(pcm, if (src.outLevel > 1f) 0 else kT, limitTo, rate)
     // The next song unmixed from a little before the blend's end: the player is matched against it.
     val tailFrom = maxOf(src.incStartFrame, kT + lFrames - 2L * rate - incOffset)
     val tailOff = (tailFrom - src.incStartFrame).toInt()
@@ -1522,6 +1571,7 @@ object BlendRenderer {
       checkIn = if (step >= 1) MonoPcm(checkIn, CHECK_RATE) else null,
       beatMs = beatMs,
       report = report + " (style ${plan.style}${if (plan.flavour != AutomixPlanner.Flavour.NONE) " ${plan.flavour}" else ""})",
+      nextLevel = src.outLevel * src.incLevel,
     )
   }
 
@@ -1581,8 +1631,15 @@ object BlendRenderer {
   }
 
   /** The beats (song ms) between [fromMs] and [toMs], from Beat This! in 30 s pieces. */
-  private fun beats(tracker: BeatTracker?, mono: FloatArray, startMs: Double, fromMs: Double, toMs: Double): DoubleArray {
-    if (tracker == null) return DoubleArray(0)
+  private fun beats(
+    tracker: BeatTracker?,
+    mono: FloatArray,
+    startMs: Double,
+    fromMs: Double,
+    toMs: Double,
+    shouldCancel: () -> Boolean = { false },
+  ): DoubleArray {
+    if (tracker == null || shouldCancel()) return DoubleArray(0)
     val perMs = ANALYSIS_RATE / 1000.0
     val first = ((fromMs - startMs) * perMs).toInt().coerceIn(0, mono.size)
     val last = ((toMs - startMs) * perMs).toInt().coerceIn(first, mono.size)
@@ -1591,9 +1648,10 @@ object BlendRenderer {
     val found = ArrayList<Double>()
     var s = first
     while (s < last) {
+      if (shouldCancel()) return DoubleArray(0)
       val e = minOf(last, s + piece)
       if (e - s < 4 * ANALYSIS_RATE) break
-      val t = runCatching { tracker.track(MonoPcm(mono.copyOfRange(s, e), ANALYSIS_RATE)) }.getOrNull()
+      val t = runCatching { tracker.track(MonoPcm(mono.copyOfRange(s, e), ANALYSIS_RATE), shouldCancel) }.getOrNull()
       if (t != null) {
         val sMs = startMs + s / perMs
         val eMs = startMs + e / perMs

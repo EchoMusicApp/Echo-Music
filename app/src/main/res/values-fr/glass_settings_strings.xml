@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance page row -->
+    <string name="liquid_glass_hub_desc">Effet verre dépoli pour le mini-lecteur et la barre de navigation</string>
+
+    <!-- Live preview -->
+    <string name="glass_preview_hint">Appuyez sur le mini-lecteur ou la barre de navigation pour accéder à son réglage.</string>
+    <string name="glass_preview_off">Liquid Glass est désactivé. Activez-le pour voir l\&apos;effet.</string>
+    <string name="glass_preview_unsupported">Liquid Glass nécessite Android 12 ou une version plus récente.</string>
+
+    <!-- Clearer descriptions -->
+    <string name="liquid_glass_mini_player_hint">Appliquer l\&apos;effet verre au mini-lecteur</string>
+    <string name="liquid_glass_nav_bar_hint">Appliquer l\&apos;effet verre à la barre de navigation</string>
+    <string name="liquid_glass_lens_height_hint">Distance de courbure de l\&apos;image depuis les bords de l\&apos;effet verre</string>
+    <string name="liquid_glass_lens_amount_hint">Intensité de réfraction de ce qui se trouve derrière les bords</string>
+
+    <!-- Reset -->
+    <string name="liquid_glass_reset">Réinitialiser l\&apos;effet verre</string>
+    <string name="liquid_glass_reset_desc">Restaurer le flou, la lentille, la vibrance, la teinte et la couleur du texte par défaut</string>
+</resources>

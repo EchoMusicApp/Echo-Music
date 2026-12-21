@@ -292,9 +292,12 @@ object AutomixPlanner {
     /** The DJ effect over an automatic transition (see pickFx). */
     val fx: Fx = Fx.NONE,
   ) {
-    /** A hand-over with curves of its own that keep the two songs apart, synced or not. */
+    /**
+     * A hand-over with curves of its own, synced or not: one that keeps the two songs apart, or
+     * the manual style chosen, never replaced by an automatic fallback.
+     */
     val ownCurves: Boolean
-      get() = underwater || fade
+      get() = underwater || fade || flavour != Flavour.NONE
   }
 
   /** DJ effects over an automatic transition, for variety. */
@@ -372,8 +375,21 @@ object AutomixPlanner {
     beatSync: Boolean = true,
     tailRoomMs: Long = 0L,
   ): Plan? {
-    val auto = plan(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs) ?: return null
-    if (flavour == Flavour.NONE) return auto
+    val planned = plan(out, incoming, positionMs, fadeMs, beatSync, tailRoomMs) ?: return null
+    if (flavour == Flavour.NONE) return planned
+    // Its placement only: the automatic kinds bring curves of their own, which were played instead
+    // of the style chosen.
+    val auto =
+      planned.copy(
+        underwater = false,
+        fade = false,
+        club = false,
+        crossmix = null,
+        crossmixBeats = 0,
+        sweep = 0,
+        midSwap = false,
+        fx = Fx.NONE,
+      )
     val beatMs = if (auto.style != Style.SMOOTH) auto.overlapMs * auto.beatFraction.toDouble() else 0.0
     if (beatMs <= 0.0 || incoming == null) {
       // No beat in common: the style over the planner's fade (its length is the user's crossfade
@@ -2002,7 +2018,8 @@ object AutomixPlanner {
     return when (plan.flavour) {
       Flavour.NONE -> mixAt(plan, p)
       Flavour.BASS_SWAP -> dropOnCue(plan, p)
-      Flavour.ECHO_FADE -> mixAt(plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE), p)
+      // The echo is the style itself, not an effect added to it.
+      Flavour.ECHO_FADE -> mixAt(plan.copy(style = Style.ECHO_OUT, flavour = Flavour.NONE, fx = Fx.ECHO), p)
       Flavour.CHILL_DROP -> mixAt(plan.copy(style = Style.SMOOTH, filters = true, flavour = Flavour.NONE), p)
       Flavour.SMOOTH_BLEND -> {
         val g = EqualPowerCurve.calculateGains(p)

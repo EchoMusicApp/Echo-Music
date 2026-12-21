@@ -353,6 +353,11 @@ class MainActivity : ComponentActivity() {
     super.onStop()
   }
 
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    com.dpi.DensityScaler.onConfigurationChanged(this, newConfig)
+    super.onConfigurationChanged(newConfig)
+  }
+
   override fun onDestroy() {
     super.onDestroy()
     val wasPlaying = playerConnection?.isPlaying?.value == true
@@ -1133,7 +1138,10 @@ class MainActivity : ComponentActivity() {
               playerBottomSheetState.dismiss()
             }
           } else {
-            if (playerBottomSheetState.isDismissed) {
+            // Restored with its player open, the activity starts to dismiss it while it has no song
+            // yet. With the service already playing (started by the car) the song comes before that
+            // animation is over, and the player stayed hidden for the whole session.
+            if (playerBottomSheetState.isDismissedOrDismissing) {
               playerBottomSheetState.collapseSoft()
             }
           }

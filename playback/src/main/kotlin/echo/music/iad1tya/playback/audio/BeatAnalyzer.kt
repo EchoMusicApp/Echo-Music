@@ -159,6 +159,7 @@ object BeatAnalyzer {
    * like a song that ends early, so a tail window that stops before the end is discarded anyway.
    */
   private const val MAX_FETCH_BYTES = 12L * 1024 * 1024
+  private const val MIN_VOCAL_SEGMENT_MS = 1_500L
 
   fun analyzeUri(
     context: Context,
@@ -472,12 +473,14 @@ object BeatAnalyzer {
             note = notes.joinToString("; "),
           ),
           knownBpm,
+          shouldCancel,
         ) ?: return null
       val sectionsStart = System.nanoTime()
       fun timing(sectionsToo: Boolean) =
         (if (single) "decode %.1f s, beats %.1f s" else "windows %.1f s, beats %.1f s").format((beatsStart - decodeStart) / 1e9, (sectionsStart - beatsStart) / 1e9) +
           if (sectionsToo) ", sections %.1f s".format((System.nanoTime() - sectionsStart) / 1e9) else ""
       // Its sections, from the loudness per band measured in the same decode, on the grid just found.
+      if (shouldCancel()) return null
       if (!single || tail == null || result.bpm <= 0f) return result.copy(sections = SongStructure.withVoices(result.sections, result.tailVoices))
       val sections =
         if (single) {
@@ -485,13 +488,16 @@ object BeatAnalyzer {
               val f = wholeFeatures?.takeIf { wholeOk } ?: return@runCatching null
               val anchor = (result.headAnchorMs ?: result.downbeatOffsetMs ?: result.firstBeatOffsetMs).toDouble()
               val secs = SongStructure.analyze(f, result.bpm, anchor, durationUs / 1000)
+              if (shouldCancel()) return@runCatching null
               val parts = runCatching { SongStructure.parts(f, result.bpm, anchor, durationUs / 1000) }.getOrNull()
+              if (shouldCancel()) return@runCatching null
               val drumsIn = runCatching { SongStructure.drumsInMs(f, result.bpm, anchor) }.getOrNull()
               if (secs == null && parts == null) null else SongStructure.encode(secs.orEmpty(), parts, drumsIn)
             }
             .onFailure { Timber.tag(TAG).d("Sections not measured (%s)", it.message) }
             .getOrNull()
         } else null
+      if (shouldCancel()) return null
       return result.copy(sections = SongStructure.withVoices(sections, result.tailVoices), phaseNote = listOf(result.phaseNote, timing(true), decodeNote).filter { it.isNotBlank() }.joinToString("; "))
     } catch (e: Exception) {
       Timber.tag(TAG).w(e, "Beat analysis failed")
@@ -504,17 +510,31 @@ object BeatAnalyzer {
   private class LocalGrid(val beatMs: Double, val spectrum: BeatDsp.Spectrum, val startMs: Long)
 
   /** Everything from the decoded windows; pure, so unit tests can feed it synthetic songs. */
-  fun analyzePcm(windows: Windows, knownBpm: Float? = null): Result? {
+  fun analyzePcm(
+    windows: Windows,
+    knownBpm: Float? = null,
+    shouldCancel: () -> Boolean = { false },
+  ): Result? {
+    if (shouldCancel()) return null
     tracker?.let { t ->
       val grid =
         try {
-          trackedGrid(windows, t)
+          trackedGrid(windows, t, shouldCancel)
         } catch (e: Throwable) {
           Timber.tag(TAG).w(e, "Beat tracker failed, onset statistics instead")
           null
         }
-      if (grid != null) return finish(windows, grid, tracked = true)
+      // A probe measures where the bars of a known grid fall on another file: bars counted at
+      // another tempo would be stepped at the known one, and drift off it.
+      if (shouldCancel()) return null
+      val sameTempo =
+        windows.middle != null || knownBpm == null || grid == null ||
+          abs(60_000.0 / grid.periodMs / knownBpm - 1) <= MAX_PROBE_TEMPO_OFF
+      if (grid != null && sameTempo) {
+        return finish(windows, grid, tracked = true, shouldCancel = shouldCancel)
+      }
     }
+    if (shouldCancel()) return null
     val midSpectrum = windows.middle?.let { BeatDsp.spectrum(it) }
 
     var periodMs: Double
@@ -676,10 +696,13 @@ object BeatAnalyzer {
         key = key,
         phaseNote = phaseNote,
       ),
+      shouldCancel = shouldCancel,
     )
   }
 
   /** What a beat grid gives, from either way of finding it. */
+  private const val MAX_PROBE_TEMPO_OFF = 0.02
+
   private class Grid(
     val periodMs: Double,
     val confidence: Float,
@@ -694,7 +717,13 @@ object BeatAnalyzer {
   )
 
   /** Mix points, silences and the result, from a beat grid. */
-  private fun finish(windows: Windows, g: Grid, tracked: Boolean = false): Result? {
+  private fun finish(
+    windows: Windows,
+    g: Grid,
+    tracked: Boolean = false,
+    shouldCancel: () -> Boolean = { false },
+  ): Result? {
+    if (shouldCancel()) return null
     val periodMs = g.periodMs
     val confidence = g.confidence
     val midBeatMs = g.midBeatMs
@@ -712,11 +741,12 @@ object BeatAnalyzer {
     val firstVocal =
       (windows.voiceHead ?: windows.head)?.let { head ->
         detector?.let { d ->
-          runCatching { d.vocals(head) }.getOrNull()?.let { v ->
+          runCatching { d.vocals(head, shouldCancel, stopAfterFirstLongMs = MIN_VOCAL_SEGMENT_MS) }.getOrNull()?.let { v ->
+            if (shouldCancel()) return null
             // A shout or a sample in the intro is not the first line: one of 1.5 s at least. Shorter
             // lines just before it (4 s or less apart) are its start: "WAP WAP" sings from 17.3 s, a
             // line of 1.47 s, and the blend took its first line for 21.3 s, over the outgoing voice.
-            v.indexOfFirst { it.last - it.first >= 1_500 }.takeIf { it >= 0 }?.let { i ->
+            v.indexOfFirst { it.last - it.first >= MIN_VOCAL_SEGMENT_MS }.takeIf { it >= 0 }?.let { i ->
               var j = i
               while (j > 0 && v[j].first - v[j - 1].last <= 4_000 && v[j - 1].last - v[j - 1].first >= 700) j--
               v[j].first + voiceHeadStart
@@ -724,18 +754,21 @@ object BeatAnalyzer {
           }
         }
       }
+    if (shouldCancel()) return null
     val voiceTailStart = if (windows.voiceTail != null) windows.voiceTailStartMs else windows.tailStartMs
     var tailVoices: SongStructure.Voices? = null
     val lastVocal =
       (windows.voiceTail ?: windows.tail)?.let { tail ->
         detector?.let { d ->
-          runCatching { d.vocals(tail) }.getOrNull()?.let { v ->
+          runCatching { d.vocals(tail, shouldCancel) }.getOrNull()?.let { v ->
+            if (shouldCancel()) return null
             tailVoices = SongStructure.Voices(voiceTailStart, v.filter { it.last - it.first >= 200 }.map { (it.first + voiceTailStart)..(it.last + voiceTailStart) })
             // Like the first line: a shout or a sample of a second (a techno vocal chop) is not a verse.
-            v.lastOrNull { it.last - it.first >= 1_500 }?.last?.plus(voiceTailStart) ?: voiceTailStart
+            v.lastOrNull { it.last - it.first >= MIN_VOCAL_SEGMENT_MS }?.last?.plus(voiceTailStart) ?: voiceTailStart
           }
         }
       }
+    if (shouldCancel()) return null
 
     // Silero over the voice windows (~150 s of audio): its time on its own in the log.
     val voiceNote = if (detector != null) "voice %.1f s".format((System.nanoTime() - voiceStart) / 1e9) else ""
@@ -803,16 +836,25 @@ object BeatAnalyzer {
    * beats (missed beats skipped by their spacing), tightened by the beats counted between windows
    * minutes apart; the bars from where its downbeats fall on that grid.
    */
-  private fun trackedGrid(windows: Windows, tracker: BeatTracker): Grid? {
+  private fun trackedGrid(
+    windows: Windows,
+    tracker: BeatTracker,
+    shouldCancel: () -> Boolean = { false },
+  ): Grid? {
     class Win(val name: String, val startMs: Long, val beats: DoubleArray, val downs: DoubleArray)
+    fun trackWin(name: String, startMs: Long, pcm: MonoPcm?): Win? {
+      if (pcm == null || shouldCancel()) return null
+      val t = tracker.track(pcm, shouldCancel)
+      return t?.let { Win(name, startMs, it.beatsMs, it.downbeatsMs) }
+    }
     val wins =
       listOfNotNull(
-          windows.middle?.let { m -> tracker.track(m)?.let { Win("mid", windows.middleStartMs, it.beatsMs, it.downbeatsMs) } },
-          windows.head?.let { m -> tracker.track(m)?.let { Win("head", windows.headStartMs, it.beatsMs, it.downbeatsMs) } },
-          windows.tail?.let { m -> tracker.track(m)?.let { Win("tail", windows.tailStartMs, it.beatsMs, it.downbeatsMs) } },
+          trackWin("mid", windows.middleStartMs, windows.middle),
+          trackWin("head", windows.headStartMs, windows.head),
+          trackWin("tail", windows.tailStartMs, windows.tail),
         )
         .filter { it.beats.size >= MIN_TRACKED_BEATS }
-    if (wins.isEmpty()) return null
+    if (shouldCancel() || wins.isEmpty()) return null
     val ibis = wins.flatMap { w -> (1 until w.beats.size).map { w.beats[it] - w.beats[it - 1] } }.sorted()
     var period = ibis[ibis.size / 2]
     if (period < 200 || period > 2_000) return null
