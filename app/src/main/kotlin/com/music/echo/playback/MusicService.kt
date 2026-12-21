@@ -3871,7 +3871,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               "Format loudnessDb: ${format?.loudnessDb}, perceptualLoudnessDb: ${format?.perceptualLoudnessDb}",
             )
 
-          val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
+          val loudness = format?.relativeLoudnessDb
 
           withContext(Dispatchers.Main) {
             if (setup != loudnessSetup.get()) return@withContext
@@ -6660,7 +6660,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           .first()
           .toEnum(echo.music.iad1tya.constants.AudioLoudnessPreset.NORMAL)
       val format = if (normalize) withContext(Dispatchers.IO) { database.format(mediaId).first() } else null
-      val loudness = format?.loudnessDb ?: format?.perceptualLoudnessDb
+      val loudness = format?.relativeLoudnessDb
       ((loudness?.let { (-it.toFloat() * 100).toInt() } ?: 0) + preset.gainOffsetMb).coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
     } catch (e: Exception) {
       0
