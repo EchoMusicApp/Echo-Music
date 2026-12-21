@@ -802,7 +802,7 @@ object AutomixPlanner {
       // A tempo match is only worth what the two grids are worth (a shaky grid drifts in a blend),
       // and it falls fast with the stretch: a compatible key at 5.9 % apart beat three songs at
       // under 1 %, and that pair could not be beat-matched on the phone.
-      val sure = minOf(out.confidence, candidate.confidence).coerceIn(0.8f, 1f)
+      val sure = minOf(out.confidence, candidate.confidence).let { if (it < BeatAnalyzer.SHAKY_GRID) 0f else it.coerceIn(0.8f, 1f) }
       if (off <= SYNC_TEMPO_CHANGE) score += 3f * (1f - off / SYNC_TEMPO_CHANGE) * sure
     }
     if (keysCompatible(out, candidate) == true) score += 1f
@@ -854,7 +854,12 @@ object AutomixPlanner {
    */
   fun mixTier(out: Track, candidate: Track?): Int {
     if (candidate == null || !out.hasBeat || !candidate.hasBeat) return 0
-    if (abs(foldRatio(out.bpm / candidate.bpm) - 1f) > SYNC_TEMPO_CHANGE) return 0
+    // A tempo that was not found cannot be matched ("Bull Terrier", 80 bpm read as 150 with 0.22 of
+    // its beats on it, was moved up as a match for 72 bpm).
+    if (minOf(out.confidence, candidate.confidence) < BeatAnalyzer.SHAKY_GRID) return 0
+    // With a voice in it the blend locks only within its narrower limit: past it, no match either.
+    val most = if ((out.sung || candidate.sung) && !(out.dance && candidate.dance)) SUNG_TEMPO_CHANGE else SYNC_TEMPO_CHANGE
+    if (abs(foldRatio(out.bpm / candidate.bpm) - 1f) > most) return 0
     val p = runCatching { plan(out, candidate, positionMs = 0L, fadeMs = 8_000L, tailRoomMs = 7_000L) }.getOrNull()
     return if (p != null && (p.style == Style.BEAT_MATCH || p.style == Style.ECHO_OUT)) 2 else 1
   }

@@ -38,9 +38,10 @@ object BeatAnalyzer {
    * pause between two verses, never inside one ("Biblioteca" was left on a change of part in the
    * middle of its last verse). 14 was the tracked grid of 13. 17: a short line just before the
    * first one counts as its start ("WAP WAP" was blended in with its first words under the outgoing
-   * voice). 16 was the tracked grid of 15.
+   * voice). 16 was the tracked grid of 15. 21: a tempo the beats did not hold is searched for (18 was
+   * the tracked grid of 17, kept where the beats held: see [isCurrent]).
    */
-  const val VERSION = 17
+  const val VERSION = 21
 
   /**
    * The version of a grid found by Beat This! — the analysis the PC bench mixes on. A grid from the
@@ -48,6 +49,13 @@ object BeatAnalyzer {
    * measured once more with it instead of the mix working on a lesser grid.
    */
   const val TRACKED_VERSION = VERSION + 1
+
+  /** The tracked analysis before the tempo search: the same measure where the beats held the tempo. */
+  const val PREVIOUS_TRACKED_VERSION = 18
+
+  /** Whether a stored analysis still counts, [expected] being the version asked for now. */
+  fun isCurrent(version: Int, confidence: Float, expected: Int): Boolean =
+    version >= expected || (version == PREVIOUS_TRACKED_VERSION && confidence >= SHAKY_GRID)
 
   data class Result(
     val bpm: Float,
@@ -138,6 +146,20 @@ object BeatAnalyzer {
   private const val MIN_TRACKED_BEATS = 8
   /** A tracked beat this close to the fitted grid counts as on it. */
   private const val ON_GRID_MS = 35.0
+
+  /** Under this share of the beats on it, a grid is not believed. */
+  const val SHAKY_GRID = 0.5
+
+  /**
+   * The beat period (60 to 200 bpm, in steps of 0.4 %) with the best [score]; twice as long when that
+   * scores nearly as well (a window counted at double speed does not double the song's tempo).
+   */
+  private fun searchPeriod(score: (Double) -> Double): Double? {
+    val tried = generateSequence(300.0) { it * 1.004 }.takeWhile { it < 1_000.0 }.map { it to score(it) }.toList()
+    val best = tried.maxByOrNull { it.second }?.takeIf { it.second > 0 } ?: return null
+    return tried.filter { abs(it.first / best.first / 2 - 1) < 0.01 && it.second >= 0.9 * best.second }
+      .maxByOrNull { it.second }?.first ?: best.first
+  }
 
   /** Beat vs offbeat margin below which the beat is not trusted for a beat-matched mix. */
   private const val MIN_HALF_BEAT_MARGIN = 0.04
@@ -892,9 +914,32 @@ object BeatAnalyzer {
       val first = phase + Math.round((w.beats.first() - phase) / slope) * slope
       return Fit(w, slope, w.startMs + first, inliers.size.toDouble() / w.beats.size)
     }
-    var fits = wins.map { fit(it, period) }
-    period = fits.sumOf { it.period * it.win.beats.size } / fits.sumOf { it.win.beats.size }
-    fits = wins.map { fit(it, period) }
+    fun fitsAt(p: Double): List<Fit> {
+      val first = wins.map { fit(it, p) }
+      val mean = first.sumOf { it.period * it.win.beats.size } / first.sumOf { it.win.beats.size }
+      return wins.map { fit(it, mean) }
+    }
+    fun onGrid(f: List<Fit>) = f.sumOf { it.onGrid * it.win.beats.size } / f.sumOf { it.win.beats.size }
+    fun meanPeriod(p: Double) = wins.map { fit(it, p) }.let { f -> f.sumOf { it.period * it.win.beats.size } / f.sumOf { it.win.beats.size } }
+    var start = period
+    var fits = fitsAt(start)
+    // The tracker's beats come in steps of 20 ms: from a spacing of 340 ms the line above does not
+    // find the 334 ms of the song, 40 beats later it is most of a beat off ("no14", every beat on
+    // 180 bpm, read as 176 with 0.31 of them on it); nor from the spacing of two windows counted at
+    // different speeds. Only then every tempo is tried, and the one that holds the windows is kept.
+    val searched = if (onGrid(fits) < SHAKY_GRID) searchPeriod { p ->
+      val chance = 2 * ON_GRID_MS / p
+      wins.sumOf { w ->
+        val f = fit(w, p)
+        if (abs(f.period / p - 1) < 0.01) ((f.onGrid - chance) / (1 - chance)).coerceAtLeast(0.0) * w.beats.size else 0.0
+      }
+    } else null
+    if (searched != null) {
+      val better = fitsAt(searched)
+      if (onGrid(better) > onGrid(fits) + 0.15) { start = searched; fits = better }
+    }
+    val resolved = start != period
+    period = meanPeriod(start)
     // Windows minutes apart pin the tempo far tighter than any one of them.
     val ordered = fits.sortedBy { it.firstMs }
     if (ordered.size >= 2) {
@@ -906,7 +951,9 @@ object BeatAnalyzer {
         if (abs(refined / period - 1) < 0.001) period = refined
       }
     }
-    val spread = fits.maxOf { it.period } / fits.minOf { it.period } - 1
+    // (A window that does not hold the tempo searched for has no tempo of its own to compare.)
+    val held = if (resolved) fits.filter { it.onGrid >= SHAKY_GRID }.ifEmpty { fits } else fits
+    val spread = held.maxOf { it.period } / held.minOf { it.period } - 1
     // How sure the grid is, from the windows that have a beat: a window holding a breakdown (few
     // beats for its length, the tracker groping) says nothing about the grid, yet averaged in it
     // pulled a techno track with a steady kick under the blend threshold. Weighted by beats.

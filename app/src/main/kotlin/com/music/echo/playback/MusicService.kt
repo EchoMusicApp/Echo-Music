@@ -8239,7 +8239,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     // for the stored version, so the look-ahead fetches it again and measures it whole. It used to
     // count as ready ("cutShort"), so the mix planned on a grid measured from a piece of the song.
     return echo.music.iad1tya.playback.mix.AnalysisQueue.analysisIsReady(
-      analysisVersion = row.analysisVersion,
+      analysisVersion =
+        expectedAnalysisVersion.takeIf { BeatAnalyzer.isCurrent(row.analysisVersion, row.confidence, it) }
+          ?: row.analysisVersion,
       bpm = row.bpm,
       currentVersion = expectedAnalysisVersion,
       cutShort = false,
@@ -8302,7 +8304,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     analysisQueue.forgetReady()
     scope.launch(Dispatchers.IO) {
       val removed =
-        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION) }
+        runCatching { database.deleteBeatInfoBelow(BeatAnalyzer.TRACKED_VERSION, kept = BeatAnalyzer.PREVIOUS_TRACKED_VERSION) }
           .getOrElse {
             reportException(it)
             staleAnalysesPruned = false // tried again the next time
@@ -8476,7 +8478,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       !force &&
         existing != null &&
         existing.bpm > 0f &&
-        existing.analysisVersion >= expectedAnalysisVersion
+        BeatAnalyzer.isCurrent(existing.analysisVersion, existing.confidence, expectedAnalysisVersion)
     ) {
       return
     }

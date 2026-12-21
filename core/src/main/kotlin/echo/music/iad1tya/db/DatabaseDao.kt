@@ -1741,8 +1741,8 @@ interface DatabaseDao {
    * Drops the grids measured by an older analysis (the onset statistics, before Beat This! was
    * there): the mix must not work on two different grids, so those songs are measured again.
    */
-  @Query("DELETE FROM beat_info WHERE analysisVersion < :version")
-  fun deleteBeatInfoBelow(version: Int): Int
+  @Query("DELETE FROM beat_info WHERE analysisVersion < :version AND analysisVersion != :kept")
+  fun deleteBeatInfoBelow(version: Int, kept: Int): Int
 
   @Upsert fun upsert(song: SongEntity)
 
