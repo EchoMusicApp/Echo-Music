@@ -1299,7 +1299,14 @@ object AutomixPlanner {
     class Spot(val swap: Double, val before: Double, val after: Double, val score: Double)
     // In half bars before the hand-over and after it; four whole beats in all (the render's count).
     val step = bar / 2
-    val mostBefore = floor(minOf(target, intro) / step + 1e-6).toInt()
+    // Two beats that cannot lock: the next song's drums under the outgoing ones drift apart before the
+    // switch too ("Paradiso" -> "Bull Terrier", 72 and 80 bpm, 22 s under with its drums in from 11 s).
+    // Its beatless opening may be as long as asked for.
+    val drumsIn = incoming.drumsInMs?.toDouble()
+      ?: incoming.sections?.firstOrNull { it.kind != SongStructure.Kind.INTRO }?.startMs?.toDouble() ?: inStart
+    val clashing = clash && cue - drumsIn > UNDERWATER_CLASH_LEAD_MS
+    val lead = minOf(target, intro).let { if (clashing) minOf(it, UNDERWATER_CLASH_LEAD_MS) else it }
+    val mostBefore = floor(lead / step + 1e-6).toInt()
     fun best(maxSkippedS: Double, afterLine: Boolean, least: Double = UNDERWATER_LEAST_MS, leastBefore: Double = 0.0, wholeParts: Boolean = true, pauses: Boolean = false): Spot? {
       var found: Spot? = null
       // The bars, and the part edges themselves: an edge off the bar grid was missed by up to half a bar.
@@ -1368,15 +1375,21 @@ object AutomixPlanner {
     // Never in the middle of a verse: the switch waits for the last line, however much shorter the
     // blend gets; only a song that sings to its very end is left on a change of part before it.
     // The next song comes in under the outgoing one whenever it has an intro to do it with.
-    val under = minOf(target, intro) / 2 - step
+    val under = lead / 2 - step
+    // The part its last line is in has no end the switch could wait for (it runs to the song's end).
+    val lastPartRunsOut = lastLine != null && parts.none { it.endMs >= lastLine - 200 && it.endMs <= limit }
     val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
       // No part's end fits: in a pause between two lines, as long as the fade is over before the next.
       ?: best(12.0, true, pauses = true) ?: best(20.0, true, least = bar, pauses = true) ?: best(20.0, false, least = bar, pauses = true)
+      // Its last line over, in a part that runs to the end of the song: there, rather than a part's
+      // end up to 70 s before ("Modelle & Delinquenti", left half way through, its voice over at 114 s).
+      ?: (if (lastPartRunsOut) best(20.0, true, least = bar, wholeParts = false) else null)
       // A song that raps to its end with no pause in its last 30 s: left in the pause before its
-      // last verse, as far back as its voice is known; the end of the song is left out, not a verse.
+      // last verse, when that leaves out no more than the verse. Farther back it was a song cut half
+      // way ("Bull Terrier", a minute of it left out): the closing fade is better.
       ?: voices?.let { v ->
         from = maxOf(earliest.toDouble(), v.fromMs.toDouble() + bar)
-        best(90.0, false, least = bar) ?: best(90.0, false, least = bar, pauses = true)
+        best(UNDERWATER_MOST_SKIPPED_S, false, least = bar) ?: best(UNDERWATER_MOST_SKIPPED_S, false, least = bar, pauses = true)
       }
       // Nothing between two parts at all: after the last line heard, as before.
       ?: run { from = near; best(20.0, true, least = bar, wholeParts = false) }
@@ -2083,6 +2096,10 @@ object AutomixPlanner {
   private const val UNDERWATER_ROOM_MS = 4_000L
   /** The outgoing song after the switch at most, when the two beats cannot be locked. */
   private const val UNDERWATER_CLASH_TAIL_MS = 4_000.0
+  /** And the most the next song's drums run under it before the switch. */
+  private const val UNDERWATER_CLASH_LEAD_MS = 8_000.0
+  /** The most of a song (s) left out to end it before its last verse. */
+  private const val UNDERWATER_MOST_SKIPPED_S = 32.0
   /** A first line past this gives way to the drop before it; nothing past the deepest is a cue. */
   private const val LATE_VOCAL_MS = 30_000L
   /** A part starting this much before the first line at most starts with it. */

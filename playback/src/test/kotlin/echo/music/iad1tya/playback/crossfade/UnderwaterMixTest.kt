@@ -265,6 +265,44 @@ class UnderwaterMixTest {
     assertTrue("${p.reason}: $after", p.underwater && after <= 4_001)
   }
 
+  private fun analysed(bpm: Float, conf: Float, durationMs: Long, soundEnd: Long, firstVocal: Long, lastVocal: Long, edges: List<Long>, voiceFrom: Long, sung: List<LongRange>, drumsIn: Long? = null) =
+    song(bpm, firstVocal, lastVocal, durationMs).copy(
+      confidence = conf, lastSoundMs = soundEnd, drumsInMs = drumsIn,
+      parts = edges.zipWithNext { a, b -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) },
+      tailVoices = echo.music.iad1tya.playback.audio.SongStructure.Voices(voiceFrom, sung),
+    )
+
+  // As analysed on the phone (2026-12-20 and 21), each left 44 to 71 s before its end.
+  private val bullTerrier = analysed(149.75f, 0.22f, 172_988, 169_098, 22_500, 159_084,
+    listOf(0, 12_849, 27_273, 46_505, 72_147, 86_571, 107_406, 131_446, 153_883, 168_307, 172_988), 82_988,
+    listOf(83_020L..84_396, 85_740L..87_276, 88_844L..90_092, 92_460L..93_132, 94_444L..96_140, 108_908L..156_588, 156_972L..159_084, 161_292L..161_836, 164_044L..165_036, 166_668L..167_436), 12_849)
+  private val modelle = analysed(135.08f, 1f, 142_222, 142_118, 1_800, 114_406,
+    listOf(0, 14_231, 26_668, 44_436, 69_311, 92_409, 113_730, 142_222), 52_198,
+    listOf(52_294L..53_286, 55_174L..58_246, 59_878L..61_574, 63_526L..65_062, 67_078L..68_998, 71_942L..75_078, 75_558L..78_598, 79_238L..81_510, 82_374L..93_190, 93_510L..99_206, 99_558L..100_710, 101_222L..102_726, 103_078L..114_406))
+  private val oldFashion = analysed(70.03f, 1f, 170_638, 168_793, 3_000, 167_805,
+    listOf(0, 13_711, 27_420, 41_129, 54_837, 78_827, 92_536, 109_672, 123_381, 140_516, 154_225, 170_638), 80_573,
+    listOf(80_573L..100_093, 100_509L..102_781, 108_605L..110_365, 112_509L..113_085, 125_725L..167_805))
+
+  @Test
+  fun aSongIsNotLeftHalfWayThrough() {
+    for (out in listOf(bullTerrier, modelle, oldFashion)) for (next in listOf(song(90.25f, 9_300, 130_000, 146_395), song(62.5f, 900, 190_000, 211_181), song(70.05f, 13_800, 130_000, 141_714))) {
+      val p = AutomixPlanner.plan(out, next, positionMs = 15_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+      val left = out.audibleEndMs - p.triggerMs - p.overlapMs
+      assertTrue("${out.bpm} -> ${next.bpm}, $left ms left out: ${p.reason}", left <= 32_000)
+    }
+  }
+
+  /** "Paradiso" -> "Bull Terrier": 72 and 80 bpm, its drums in from 12.8 s and its first line at 22.5 s. */
+  @Test
+  fun twoBeatsThatCannotLockAreNotLongTogetherBeforeTheSwitchEither() {
+    val paradiso = song(71.98f, 14_507, 159_937, 191_161).copy(lastSoundMs = 186_573)
+    fun before(next: Track) = AutomixPlanner.plan(paradiso, next, positionMs = 0, fadeMs = 8_000, tailRoomMs = 7_000, length = Length.LONG)!!
+      .let { assertTrue(it.reason, it.underwater); it.bassSwapAt * it.overlapMs }
+    assertTrue("${before(bullTerrier)}", before(bullTerrier) <= 8_001f)
+    // Drums that come in just before the line: the opening without them is heard for as long as asked.
+    assertTrue("${before(bullTerrier.copy(drumsInMs = 18_000))}", before(bullTerrier.copy(drumsInMs = 18_000)) >= 14_000f)
+  }
+
   /** A switch on a change of part, not on a round bar inside the verse. */
   @Test
   fun aChangeOfPartWinsOverAnyOtherBar() {
