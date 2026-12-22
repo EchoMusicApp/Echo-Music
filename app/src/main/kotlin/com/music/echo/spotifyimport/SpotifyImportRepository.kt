@@ -303,7 +303,7 @@ constructor(
             candidateTitle = it.song.song.title,
             candidateArtist = it.song.artists.joinToString(" ") { it.name },
             candidateDurationSec = it.song.song.duration,
-          ) > 80.0
+          ) >= 0.80
         }
 
         if (existing != null) {
@@ -561,18 +561,32 @@ constructor(
         }
     val candidates = searchResult.items.filterIsInstance<SongItem>().distinctBy { it.id }
 
+    val spotifyArtist = track.artists.joinToString(" ") { it.name }
     val best =
       mapperMutex.withLock {
-        candidates.maxByOrNull { candidate ->
-          SpotifyMapper.matchScore(
-            spotifyTitle = track.name,
-            spotifyArtist = track.artists.joinToString(" ") { it.name },
-            spotifyDurationMs = track.durationMs,
-            candidateTitle = candidate.title,
-            candidateArtist = candidate.artists.joinToString(" ") { it.name },
-            candidateDurationSec = candidate.duration,
-          )
-        }
+        candidates
+          .filter { candidate ->
+            SpotifyMapper.isCandidateMatch(
+              spotifyTitle = track.name,
+              spotifyArtist = spotifyArtist,
+              candidateTitle = candidate.title,
+              candidateArtist = candidate.artists.joinToString(" ") { it.name },
+            )
+          }
+          .map { candidate ->
+            candidate to
+              SpotifyMapper.matchScore(
+                spotifyTitle = track.name,
+                spotifyArtist = spotifyArtist,
+                spotifyDurationMs = track.durationMs,
+                candidateTitle = candidate.title,
+                candidateArtist = candidate.artists.joinToString(" ") { it.name },
+                candidateDurationSec = candidate.duration,
+              )
+          }
+          .filter { (_, score) -> score >= 0.35 }
+          .maxByOrNull { (_, score) -> score }
+          ?.first
       } ?: return null
 
     return MatchedTrack(index = index, metadata = best.toMediaMetadata())

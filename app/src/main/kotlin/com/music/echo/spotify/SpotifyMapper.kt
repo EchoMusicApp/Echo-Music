@@ -195,9 +195,38 @@ object SpotifyMapper {
   fun titleSimilarity(
     titleA: String,
     titleB: String,
+  ): Double = textSimilarity(titleA, titleB)
+
+  /** Returns artist similarity score (0.0 to 1.0) between two artist strings. */
+  fun artistSimilarity(
+    artistA: String,
+    artistB: String,
+  ): Double = textSimilarity(artistA, artistB)
+
+  /**
+   * Returns true when a candidate's title and artist both plausibly match the requested Spotify
+   * track, preventing same-title songs by unrelated artists from being selected.
+   */
+  fun isCandidateMatch(
+    spotifyTitle: String,
+    spotifyArtist: String,
+    candidateTitle: String,
+    candidateArtist: String,
+    minTitleSimilarity: Double = 0.25,
+    minArtistSimilarity: Double = 0.25,
+  ): Boolean {
+    if (titleSimilarity(spotifyTitle, candidateTitle) < minTitleSimilarity) return false
+    if (spotifyArtist.isBlank()) return true
+    val artistTarget = candidateArtist.ifBlank { candidateTitle }
+    return artistSimilarity(spotifyArtist, artistTarget) >= minArtistSimilarity
+  }
+
+  private fun textSimilarity(
+    textA: String,
+    textB: String,
   ): Double {
-    val normA = cachedNormalize(titleA)
-    val normB = cachedNormalize(titleB)
+    val normA = cachedNormalize(textA)
+    val normB = cachedNormalize(textB)
     if (normA.isEmpty() || normB.isEmpty()) return 0.0
     if (normA == normB) return 1.0
     val sim =
@@ -207,7 +236,7 @@ object SpotifyMapper {
         normB,
         cachedBigrams(normB),
       )
-    if (normA.contains(normB) || normB.contains(normA)) {
+    if (minOf(normA.length, normB.length) >= 2 && (normA.contains(normB) || normB.contains(normA))) {
       return maxOf(sim, 0.6)
     }
     return sim
