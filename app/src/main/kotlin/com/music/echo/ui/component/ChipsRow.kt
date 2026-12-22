@@ -55,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.screens.OptionStats
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -71,6 +74,8 @@ fun <E> ChipsRow(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   Row(
     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     modifier =
@@ -104,56 +109,90 @@ fun <E> ChipsRow(
       FilterChip(
         label = {
           Text(
-            text = if (isNothing) label.uppercase() else label,
+            text = if (isNothing || isCyberpunk) label.uppercase() else label,
             style =
-              if (isNothing) NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
-              else MaterialTheme.typography.labelLarge,
+              when {
+                isCyberpunk -> CyberpunkTextStyles.monoBadge.copy(fontSize = 11.sp)
+                isNothing -> NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
+                else -> MaterialTheme.typography.labelLarge
+              },
           )
         },
         selected = isSelected,
         colors =
-          if (isNothing) {
-            FilterChipDefaults.filterChipColors(
-              containerColor = tokens.surface1,
-              labelColor = tokens.textSecondary,
-              selectedContainerColor = tokens.textPrimary,
-              selectedLabelColor = tokens.canvas,
-              selectedLeadingIconColor = NothingRed,
-            )
-          } else {
-            FilterChipDefaults.filterChipColors(
-              containerColor = containerColor,
-              selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-              selectedLabelColor = MaterialTheme.colorScheme.surface,
-              selectedLeadingIconColor = MaterialTheme.colorScheme.surface,
-            )
+          when {
+            isCyberpunk ->
+              FilterChipDefaults.filterChipColors(
+                containerColor = cyber.surface1,
+                labelColor = cyber.textSecondary,
+                selectedContainerColor = cyber.accentCyan.copy(alpha = 0.2f),
+                selectedLabelColor = cyber.accentCyan,
+                selectedLeadingIconColor = cyber.accentYellow,
+              )
+            isNothing ->
+              FilterChipDefaults.filterChipColors(
+                containerColor = tokens.surface1,
+                labelColor = tokens.textSecondary,
+                selectedContainerColor = tokens.textPrimary,
+                selectedLabelColor = tokens.canvas,
+                selectedLeadingIconColor = NothingRed,
+              )
+            else ->
+              FilterChipDefaults.filterChipColors(
+                containerColor = containerColor,
+                selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                selectedLabelColor = MaterialTheme.colorScheme.surface,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.surface,
+              )
           },
         onClick = { onValueUpdate(value) },
         leadingIcon =
           if (isSelected) {
-            if (isNothing) {
-              {
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(NothingRed))
+            when {
+              isCyberpunk -> {
+                {
+                  Box(modifier = Modifier.size(6.dp).background(cyber.accentYellow))
+                }
               }
-            } else {
-              {
-                Icon(
-                  imageVector = Icons.Filled.Done,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
+              isNothing -> {
+                {
+                  Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(NothingRed))
+                }
+              }
+              else -> {
+                {
+                  Icon(
+                    imageVector = Icons.Filled.Done,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                  )
+                }
               }
             }
           } else {
             null
           },
-        shape = if (isNothing) CircleShape else RoundedCornerShape(cornerRadius),
+        shape =
+          when {
+            isCyberpunk -> cyber.pillShape
+            isNothing -> CircleShape
+            else -> RoundedCornerShape(cornerRadius)
+          },
         border =
-          if (isNothing) {
-            BorderStroke(1.dp, if (isSelected) tokens.textPrimary else tokens.border)
-          } else null,
+          when {
+            isCyberpunk ->
+              BorderStroke(1.dp, if (isSelected) cyber.accentCyan else cyber.border)
+            isNothing ->
+              BorderStroke(1.dp, if (isSelected) tokens.textPrimary else tokens.border)
+            else -> null
+          },
         modifier =
-          Modifier.animateContentSize(
+          Modifier
+            .then(
+              if (isCyberpunk && isSelected) Modifier.cyberpunkNeonBorder(cyber.pillShape, highlighted = true)
+              else Modifier
+            )
+            .animateContentSize(
             animationSpec =
               spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -181,6 +220,8 @@ fun <Int> ChoiceChipsRow(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   var menuExpanded by remember { mutableStateOf(false) }
 
   var expandIconDegree by remember { mutableFloatStateOf(0f) }

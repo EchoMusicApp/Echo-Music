@@ -61,7 +61,11 @@ fun AutoPlaylistButton(
         },
       ),
     modifier =
-      modifier.defaultMinSize(minHeight = 48.dp).clip(buttonShape).clickable(onClick = onClick),
+      modifier
+        .defaultMinSize(minHeight = 48.dp)
+        .then(if (isCyberpunk) Modifier.cyberpunkNeonBorder(buttonShape) else Modifier)
+        .clip(buttonShape)
+        .clickable(onClick = onClick),
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,

@@ -107,8 +107,11 @@ import echo.music.iad1tya.db.entities.Song
 import echo.music.iad1tya.extensions.toMediaItem
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.playback.queues.LocalAlbumRadio
+import echo.music.iad1tya.ui.component.cyberpunkNeonBorder
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.resize
@@ -153,32 +156,49 @@ inline fun ListItem(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   val effectiveShape =
-    if (isNothing && shape == RectangleShape) RoundedCornerShape(14.dp) else shape
+    when {
+      isCyberpunk && shape == RectangleShape -> cyber.cardShape
+      isNothing && shape == RectangleShape -> RoundedCornerShape(14.dp)
+      else -> shape
+    }
   Row(
     verticalAlignment = Alignment.CenterVertically,
     modifier =
       Modifier.padding(vertical = verticalPadding)
         .padding(horizontal = horizontalPadding)
+        .then(
+          if (isCyberpunk && (isActive || (isSelected == true && drawHighlight))) {
+            Modifier.cyberpunkNeonBorder(effectiveShape, highlighted = true)
+          } else {
+            Modifier
+          }
+        )
         .clip(effectiveShape)
         .background(
           color =
-            if (isNothing) {
-              when {
-                isActive || (isSelected == true && drawHighlight) -> nothingTokens.surface2
-                else -> color
-              }
-            } else {
-              when {
-                isActive -> MaterialTheme.colorScheme.secondaryContainer
-                isSelected == true && drawHighlight ->
-                  MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                else -> color
-              }
+            when {
+              isCyberpunk ->
+                if (isActive || (isSelected == true && drawHighlight)) cyber.surface2
+                else color
+              isNothing ->
+                when {
+                  isActive || (isSelected == true && drawHighlight) -> nothingTokens.surface2
+                  else -> color
+                }
+              else ->
+                when {
+                  isActive -> MaterialTheme.colorScheme.secondaryContainer
+                  isSelected == true && drawHighlight ->
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                  else -> color
+                }
             },
         )
         .then(
-          if (isNothing && (isActive || (isSelected == true && drawHighlight))) {
+          if (isNothing && !isCyberpunk && (isActive || (isSelected == true && drawHighlight))) {
             Modifier.border(
               1.dp,
               if (isSelected == true) NothingRed else nothingTokens.border,

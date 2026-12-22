@@ -42,13 +42,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -498,7 +502,56 @@ fun CyberpunkStatusPill(
 }
 
 /**
- * Chamfered artwork frame with neon HUD corner brackets for Cyberpunk theme.
+ * Draws a multi-layered cyberpunk neon border (crisp gradient stroke + soft outer neon halo).
+ */
+@Composable
+fun Modifier.cyberpunkNeonBorder(
+  shape: Shape = MaterialTheme.cyberpunk.cardShape,
+  highlighted: Boolean = false,
+): Modifier {
+  val tokens = MaterialTheme.cyberpunk
+  val primary = if (highlighted) tokens.accentCyan else tokens.glowBorder
+  val secondary = if (highlighted) tokens.accentMagenta else tokens.accentCyan.copy(alpha = 0.45f)
+  return this.drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    drawOutline(
+      outline = outline,
+      brush = Brush.linearGradient(listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.28f))),
+      style = Stroke(width = 4.dp.toPx()),
+    )
+    drawOutline(
+      outline = outline,
+      brush = Brush.linearGradient(listOf(primary, secondary)),
+      style = Stroke(width = 1.2.dp.toPx()),
+    )
+  }
+}
+
+/**
+ * Subtle CRT/HUD scanlines + neon corner bracket ticks for Cyberpunk backgrounds.
+ */
+@Composable
+fun Modifier.cyberpunkScanlines(alpha: Float = 0.035f): Modifier {
+  val tokens = MaterialTheme.cyberpunk
+  return this.drawWithContent {
+    drawContent()
+    val lineColor = tokens.accentCyan.copy(alpha = alpha)
+    val step = 4.dp.toPx()
+    var y = 0f
+    while (y < size.height) {
+      drawLine(
+        color = lineColor,
+        start = Offset(0f, y),
+        end = Offset(size.width, y),
+        strokeWidth = 1f,
+      )
+      y += step
+    }
+  }
+}
+
+/**
+ * Chamfered artwork frame with neon HUD border for Cyberpunk theme.
  */
 @Composable
 fun CyberpunkArtworkFrame(
@@ -510,9 +563,9 @@ fun CyberpunkArtworkFrame(
   Box(
     modifier =
       modifier
+        .cyberpunkNeonBorder(shape = shape, highlighted = true)
         .clip(shape)
         .background(tokens.surface1)
-        .border(1.dp, tokens.glowBorder, shape)
   ) {
     content()
   }

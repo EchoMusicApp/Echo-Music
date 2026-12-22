@@ -158,13 +158,24 @@ fun FloatingNavigationToolbar(
             shape = toolbarShape,
           )
       } else {
-        androidx.compose.ui.Modifier.clip(toolbarShape)
+        androidx.compose.ui.Modifier
+          .then(
+            if (isCyberpunk) Modifier.cyberpunkNeonBorder(toolbarShape, highlighted = true)
+            else Modifier
+          )
+          .clip(toolbarShape)
           .background(toolbarContainerColor)
       }
-      .border(
-        1.dp,
-        if (isNothing || isCyberpunk) outlineColor else outlineColor.copy(alpha = 0.3f),
-        toolbarShape,
+      .then(
+        if (!isCyberpunk) {
+          Modifier.border(
+            1.dp,
+            if (isNothing) outlineColor else outlineColor.copy(alpha = 0.3f),
+            toolbarShape,
+          )
+        } else {
+          Modifier
+        }
       )
 
   val hasOverflowMenu =

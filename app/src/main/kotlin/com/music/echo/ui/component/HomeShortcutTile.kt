@@ -74,11 +74,7 @@ fun HomeShortcutTile(
         .then(
           when {
             isCyberpunk ->
-              Modifier.border(
-                1.dp,
-                if (isActive) cyber.accentCyan else cyber.border,
-                tileShape,
-              )
+              Modifier.cyberpunkNeonBorder(tileShape, highlighted = isActive)
             isNothing ->
               Modifier.border(
                 1.dp,

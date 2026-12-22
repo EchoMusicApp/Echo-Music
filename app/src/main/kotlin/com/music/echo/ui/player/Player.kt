@@ -4259,15 +4259,42 @@ fun PlayerTopPill(
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val pillContainerColor = if (isNothing) tokens.surface1 else Color.Transparent
-  val pillBorderColor = if (isNothing) tokens.border else contentColor.copy(alpha = 0.28f)
-  val selectedBgColor = if (isNothing) tokens.surface2 else Color.Transparent
-  val effectiveContentColor = if (isNothing) tokens.textPrimary else contentColor
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val pillContainerColor =
+    when {
+      isCyberpunk -> cyber.surface1
+      isNothing -> tokens.surface1
+      else -> Color.Transparent
+    }
+  val pillBorderColor =
+    when {
+      isCyberpunk -> cyber.glowBorder
+      isNothing -> tokens.border
+      else -> contentColor.copy(alpha = 0.28f)
+    }
+  val selectedBgColor =
+    when {
+      isCyberpunk -> cyber.accentCyan.copy(alpha = 0.18f)
+      isNothing -> tokens.surface2
+      else -> Color.Transparent
+    }
+  val effectiveContentColor =
+    when {
+      isCyberpunk -> cyber.accentCyan
+      isNothing -> tokens.textPrimary
+      else -> contentColor
+    }
   val unselectedContentColor =
-    if (isNothing) tokens.textSecondary else contentColor.copy(alpha = 0.65f)
+    when {
+      isCyberpunk -> cyber.textSecondary
+      isNothing -> tokens.textSecondary
+      else -> contentColor.copy(alpha = 0.65f)
+    }
+  val pillShape = if (isCyberpunk) cyber.pillShape else CircleShape
 
   Surface(
-    shape = CircleShape,
+    shape = pillShape,
     color = pillContainerColor,
     contentColor = effectiveContentColor,
     border = BorderStroke(1.dp, pillBorderColor),

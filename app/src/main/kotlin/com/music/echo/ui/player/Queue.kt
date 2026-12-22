@@ -145,6 +145,8 @@ import echo.music.iad1tya.ui.menu.SelectionMediaMetadataMenu
 import echo.music.iad1tya.ui.screens.CommentSheet
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
@@ -333,10 +335,12 @@ fun Queue(
     collapsedContent = {
       val isNothing = MaterialTheme.isNothingTheme
       val nothingTokens = MaterialTheme.nothing
+      val isCyberpunk = MaterialTheme.isCyberpunkTheme
+      val cyber = MaterialTheme.cyberpunk
       if (useNewPlayerDesign) {
 
         Row(
-          horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
           verticalAlignment = Alignment.CenterVertically,
           modifier =
             Modifier.fillMaxWidth()
@@ -350,24 +354,35 @@ fun Queue(
           val buttonSize = 42.dp
           val iconSize = 24.dp
           val queueShape =
-            if (isNothing) CircleShape
-            else
-              RoundedCornerShape(
-                topStart = 50.dp,
-                bottomStart = 50.dp,
-                topEnd = 3.dp,
-                bottomEnd = 3.dp,
-              )
-          val middleShape = if (isNothing) CircleShape else RoundedCornerShape(3.dp)
+            when {
+              isCyberpunk -> cyber.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 50.dp,
+                  bottomStart = 50.dp,
+                  topEnd = 3.dp,
+                  bottomEnd = 3.dp,
+                )
+            }
+          val middleShape =
+            when {
+              isCyberpunk -> cyber.pillShape
+              isNothing -> CircleShape
+              else -> RoundedCornerShape(3.dp)
+            }
           val repeatShape =
-            if (isNothing) CircleShape
-            else
-              RoundedCornerShape(
-                topStart = 3.dp,
-                bottomStart = 3.dp,
-                topEnd = 50.dp,
-                bottomEnd = 50.dp,
-              )
+            when {
+              isCyberpunk -> cyber.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 3.dp,
+                  bottomStart = 3.dp,
+                  topEnd = 50.dp,
+                  bottomEnd = 50.dp,
+                )
+            }
 
           PlayerQueueButton(
             icon = R.drawable.queue_music,
@@ -1599,7 +1614,7 @@ private fun PlayerQueueButton(
   onClick: () -> Unit,
   isActive: Boolean,
   enabled: Boolean = true,
-  shape: RoundedCornerShape,
+  shape: androidx.compose.ui.graphics.Shape,
   modifier: Modifier = Modifier,
   text: String? = null,
   textButtonColor: Color,

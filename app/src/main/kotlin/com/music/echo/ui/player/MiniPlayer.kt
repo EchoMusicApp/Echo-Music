@@ -977,7 +977,12 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
           } else baseModifier
         },
   ) {
-    if (isNothing) {
+    if (isCyberpunk) {
+      CyberpunkMiniProgressLine(
+        progress = progressState.progress,
+        modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+      )
+    } else if (isNothing) {
       NothingMiniProgressLine(
         progress = progressState.progress,
         modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
