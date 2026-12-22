@@ -59,8 +59,11 @@ import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.ui.screens.Screens
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.backToMain
@@ -407,6 +410,8 @@ fun SettingsScreen(
   val scrollState = rememberScrollState()
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   Column(
     Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
@@ -419,7 +424,20 @@ fun SettingsScreen(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
       ),
     )
-    if (isNothing) {
+    if (isCyberpunk) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 16.dp),
+      ) {
+        Box(modifier = Modifier.size(width = 4.dp, height = 22.dp).background(cyber.accentCyan))
+        Text(
+          text = "// ${stringResource(R.string.settings).uppercase()}",
+          style = CyberpunkTextStyles.displayHeader,
+          color = cyber.textPrimary,
+        )
+      }
+    } else if (isNothing) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -447,12 +465,20 @@ fun SettingsScreen(
       placeholder = {
         Text(
           text =
-            if (isNothing) stringResource(R.string.search).uppercase()
+            if (isNothing || isCyberpunk) stringResource(R.string.search).uppercase()
             else stringResource(R.string.search),
           style =
-            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.bodyLarge,
+            when {
+              isCyberpunk -> CyberpunkTextStyles.monoTimer
+              isNothing -> NothingTextStyles.monoTimer
+              else -> MaterialTheme.typography.bodyLarge
+            },
           color =
-            if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+            when {
+              isCyberpunk -> cyber.textSecondary
+              isNothing -> tokens.textSecondary
+              else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
       },
       leadingIcon = {

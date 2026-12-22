@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -29,6 +31,65 @@ fun PlayerSliderTrack(
   colors: SliderColors = SliderDefaults.colors(),
   trackHeight: Dp = 10.dp,
 ) {
+  if (androidx.compose.material3.MaterialTheme.isCyberpunkTheme) {
+    val cyber = androidx.compose.material3.MaterialTheme.cyberpunk
+    val valueRange = sliderState.valueRange
+    val fraction =
+      calcFraction(
+        valueRange.start,
+        valueRange.endInclusive,
+        sliderState.value.coerceIn(valueRange.start, valueRange.endInclusive),
+      )
+    Canvas(modifier.fillMaxWidth().height(trackHeight.coerceAtLeast(16.dp))) {
+      val cy = size.height / 2f
+      val pad = 5.dp.toPx()
+      val span = (size.width - pad * 2f).coerceAtLeast(1f)
+      val tipX = pad + span * fraction
+      val trackH = 3.dp.toPx()
+
+      // Segmented remaining track
+      val segW = 5.dp.toPx()
+      val segGap = 3.dp.toPx()
+      var sx = tipX + 4.dp.toPx()
+      while (sx < size.width - pad) {
+        val w = minOf(segW, size.width - pad - sx)
+        if (w > 0f) {
+          drawRect(
+            color = cyber.border,
+            topLeft = Offset(sx, cy - trackH / 2f),
+            size = androidx.compose.ui.geometry.Size(w, trackH),
+          )
+        }
+        sx += segW + segGap
+      }
+
+      // Active neon cyan -> magenta bar
+      if (tipX > pad) {
+        drawRect(
+          brush =
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+              listOf(cyber.accentCyan, cyber.accentMagenta)
+            ),
+          topLeft = Offset(pad, cy - trackH / 2f),
+          size = androidx.compose.ui.geometry.Size(tipX - pad, trackH),
+        )
+      }
+
+      // Diamond HUD thumb
+      val r = 5.dp.toPx()
+      val path =
+        androidx.compose.ui.graphics.Path().apply {
+          moveTo(tipX, cy - r)
+          lineTo(tipX + r, cy)
+          lineTo(tipX, cy + r)
+          lineTo(tipX - r, cy)
+          close()
+        }
+      drawPath(path = path, color = cyber.accentYellow)
+    }
+    return
+  }
+
   if (androidx.compose.material3.MaterialTheme.isNothingTheme) {
     val tokens = androidx.compose.material3.MaterialTheme.nothing
     val valueRange = sliderState.valueRange

@@ -28,7 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -43,6 +46,8 @@ fun NavigationTitle(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -51,24 +56,49 @@ fun NavigationTitle(
         .fillMaxWidth()
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
         .clickable(enabled = onClick != null) { onClick?.invoke() }
-        .padding(horizontal = if (isNothing) 16.dp else 12.dp, vertical = 12.dp),
+        .padding(horizontal = if (isNothing || isCyberpunk) 16.dp else 12.dp, vertical = 12.dp),
   ) {
     thumbnail?.invoke()
 
     Column(verticalArrangement = Arrangement.Center, modifier = Modifier.weight(1f)) {
       label?.let { label ->
         Text(
-          text = if (isNothing) label.uppercase() else label,
+          text = if (isNothing || isCyberpunk) label.uppercase() else label,
           style =
-            if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelMedium,
+            when {
+              isCyberpunk -> CyberpunkTextStyles.monoBadge
+              isNothing -> NothingTextStyles.monoBadge
+              else -> MaterialTheme.typography.labelMedium
+            },
           color =
-            if (isNothing) tokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+            when {
+              isCyberpunk -> cyber.accentCyan
+              isNothing -> tokens.textSecondary
+              else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
           overflow = TextOverflow.Ellipsis,
           maxLines = 1,
         )
       }
 
-      if (isNothing) {
+      if (isCyberpunk) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = "// ${title.uppercase()}",
+            style = CyberpunkTextStyles.screenTitle,
+            color = cyber.textPrimary,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+          )
+          Box(modifier = Modifier.weight(1f)) {
+            CyberpunkDivider(color = cyber.border)
+          }
+        }
+      } else if (isNothing) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),

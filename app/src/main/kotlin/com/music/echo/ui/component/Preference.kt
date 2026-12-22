@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import kotlin.math.roundToInt
 
@@ -189,7 +190,13 @@ fun SwitchPreference(
     description = description,
     icon = icon,
     trailingContent = {
-      if (MaterialTheme.isNothingTheme) {
+      if (MaterialTheme.isCyberpunkTheme) {
+        CyberpunkSwitch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+        )
+      } else if (MaterialTheme.isNothingTheme) {
         NothingSwitch(
           checked = checked,
           onCheckedChange = onCheckedChange,

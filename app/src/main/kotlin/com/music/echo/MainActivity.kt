@@ -713,9 +713,14 @@ class MainActivity : ComponentActivity() {
 
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val isNothingTheme by rememberPreference(IsNothingThemeKey, defaultValue = false)
+    val isCyberpunkTheme by
+      rememberPreference(
+        echo.music.iad1tya.constants.IsCyberpunkThemeKey,
+        defaultValue = false,
+      )
     val pureBlack =
-      remember(pureBlackEnabled, useDarkTheme, isNothingTheme) {
-        (pureBlackEnabled || isNothingTheme) && useDarkTheme
+      remember(pureBlackEnabled, useDarkTheme, isNothingTheme, isCyberpunkTheme) {
+        (pureBlackEnabled || isNothingTheme || isCyberpunkTheme) && useDarkTheme
       }
     val isMonochrome by rememberPreference(IsMonochromeThemeKey, defaultValue = false)
 
@@ -732,10 +737,12 @@ class MainActivity : ComponentActivity() {
       isEffectivelyPlaying,
       selectedThemeColor,
       isNothingTheme,
+      isCyberpunkTheme,
     ) {
       val connection = playerConnection
       if (
         isNothingTheme ||
+          isCyberpunkTheme ||
           !enableAlbumArtThemeRecoloring ||
           !isEffectivelyPlaying ||
           connection == null
@@ -780,6 +787,7 @@ class MainActivity : ComponentActivity() {
       pureBlack = pureBlack,
       isMonochrome = isMonochrome,
       isNothingTheme = isNothingTheme,
+      isCyberpunkTheme = isCyberpunkTheme,
       themeColor = themeColor,
     ) {
       val hapticHelper = rememberHapticHelper()

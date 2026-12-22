@@ -36,6 +36,8 @@ import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBarScrollConnec
 import echo.music.iad1tya.ui.player.FloatingMiniPlayer
 import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -67,11 +69,14 @@ fun AppFloatingNavBar(
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   val glassConfig = LocalGlassEffectConfig.current
-  val useGlass = !isNothing && glassConfig.isEnabledFor(GlassComponent.NAV_BAR)
+  val useGlass = !isNothing && !isCyberpunk && glassConfig.isEnabledFor(GlassComponent.NAV_BAR)
 
   val backgroundColor =
     when {
+      isCyberpunk -> cyber.surface1
       isNothing -> tokens.surface1
       useGlass -> Color.Transparent
       pureBlack -> Color.Black
@@ -89,6 +94,7 @@ fun AppFloatingNavBar(
 
   val selectedContentColor =
     when {
+      isCyberpunk -> cyber.accentCyan
       isNothing -> tokens.textPrimary
       useGlass -> adaptiveTextColor
       pureBlack -> Color.White
@@ -97,6 +103,7 @@ fun AppFloatingNavBar(
 
   val unselectedContentColor =
     when {
+      isCyberpunk -> cyber.textSecondary
       isNothing -> tokens.textSecondary
       useGlass -> adaptiveTextColor.copy(alpha = 0.65f)
       pureBlack -> Color.White.copy(alpha = 0.65f)
@@ -105,6 +112,7 @@ fun AppFloatingNavBar(
 
   val tabBarContentModifier =
     when {
+      isCyberpunk -> Modifier.border(1.dp, cyber.glowBorder, cyber.cardShape)
       isNothing -> Modifier.border(1.dp, tokens.border, RoundedCornerShape(percent = 50))
       useGlass ->
         Modifier.liquidGlass(
