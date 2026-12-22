@@ -1310,10 +1310,18 @@ object AutomixPlanner {
     // of the hand-overs of a rap evening came before the last line, 15 of those inside a part).
     val knownParts = parts.size >= 2
     fun onPartEdge(swap: Double) = parts.dropLast(1).any { abs(it.endMs - swap) <= bar / 3 }
-    /** Whether a voice is heard between [a] and [b]: null when not known there. */
+    /**
+     * Whether a voice is heard between [a] and [b]: null when not known there. A "verse" of over
+     * [VOICE_BLOCK_MS] with not one pause is the detector hearing the whole mix as a voice, not a
+     * verse: it says nothing about where the pauses are, and the song's parts decide ("Sipario", its
+     * voice heard without a break from 37 s to its end, had no place to leave and went to a fade in
+     * the middle of a verse, its outro starting at 92 s).
+     */
     fun sungIn(a: Double, b: Double): Boolean? {
       if (verses == null || a < voices.fromMs) return null
-      return verses.any { it.first < b && it.last > a }
+      val heard = verses.filter { it.first < b && it.last > a }
+      if (heard.any { it.last - maxOf(it.first, voices.fromMs) > VOICE_BLOCK_MS }) return null
+      return heard.isNotEmpty()
     }
     fun inVerse(swap: Double) = sungIn(swap - p / 4, swap + p / 2)
 
@@ -2120,6 +2128,8 @@ object AutomixPlanner {
   private const val UNDERWATER_CLASH_TAIL_MS = 4_000.0
   /** And the most the next song's drums run under it before the switch. */
   private const val UNDERWATER_CLASH_LEAD_MS = 8_000.0
+  /** A voice heard for longer than this without a pause is not a verse (see underwater's sungIn). */
+  private const val VOICE_BLOCK_MS = 45_000L
   /** The most of a song (s) left out to end it before its last verse. */
   private const val UNDERWATER_MOST_SKIPPED_S = 32.0
   /** A first line past this gives way to the drop before it; nothing past the deepest is a cue. */

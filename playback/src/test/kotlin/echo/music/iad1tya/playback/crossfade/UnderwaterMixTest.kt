@@ -292,6 +292,25 @@ class UnderwaterMixTest {
     }
   }
 
+  /**
+   * "Sipario" -> "Polo Sport", as analysed on the phone (2026-12-22): its voice heard without a pause
+   * from 37 s to its end, its outro from 92 s. It went to a fade at 104 s, in the middle of the rap.
+   * The same for "DbWqfUPVoOo", its voice heard from 45 s to 113 s.
+   */
+  @Test
+  fun aVoiceHeardWithoutAPauseLeavesTheChoiceToTheParts() {
+    val sipario = analysed(72.94f, 0.69f, 126_781, 120_163, 29_687, 120_133,
+      listOf(0, 16_525, 29_687, 49_429, 72_461, 92_203, 118_526, 126_781), 36_773, listOf(36_773L..120_133))
+    val other = analysed(85.14f, 0.91f, 117_601, 114_043, 27_625, 112_617,
+      listOf(0, 22_963, 45_514, 59_608, 90_615, 113_166, 117_601), 27_593, listOf(27_625L..44_873, 45_225L..112_617))
+    val polo = song(84f, 11_565, 159_592, 168_344)
+    for ((out, edges) in listOf(sipario to listOf(72_461.0, 92_203.0), other to listOf(59_608.0, 90_615.0))) {
+      val p = AutomixPlanner.plan(out, polo, positionMs = 20_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+      val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
+      assertTrue("${p.reason}: $swap", p.underwater && edges.any { abs(swap - it) <= 900 })
+    }
+  }
+
   /** "Paradiso" -> "Bull Terrier": 72 and 80 bpm, its drums in from 12.8 s and its first line at 22.5 s. */
   @Test
   fun twoBeatsThatCannotLockAreNotLongTogetherBeforeTheSwitchEither() {
