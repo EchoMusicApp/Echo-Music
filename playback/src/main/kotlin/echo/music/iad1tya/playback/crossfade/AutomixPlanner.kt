@@ -1614,7 +1614,13 @@ object AutomixPlanner {
     if (latest < first) return null
     val lastLine = out.lastVocalMs?.takeIf { it > out.durationMs - BeatAnalyzer.VOICE_TAIL_MS + 1_000 }?.toDouble()
     var start = lastLine?.takeIf { it in first..latest } ?: latest
-    if (out.hasBeat) {
+    // The song's sections first: the fade starts where one ends (after the last line if one does),
+    // not at whatever moment is latest, in the middle of a verse ("Sipario", faded at 104 s inside
+    // its rap, its outro starting at 92 s).
+    val edges = out.parts.orEmpty().dropLast(1).map { it.endMs.toDouble() }.filter { it in first..latest }
+    val onEdge = lastLine?.let { line -> edges.filter { it >= line - 200 }.minOrNull() } ?: edges.maxOrNull()
+    if (onEdge != null) start = onEdge
+    else if (out.hasBeat) {
       val bar = 4 * out.periodMs
       start = snapUp(start, out.tailBars, bar).takeIf { it <= latest } ?: snapDown(start, out.tailBars, bar)
       if (start < first) return null

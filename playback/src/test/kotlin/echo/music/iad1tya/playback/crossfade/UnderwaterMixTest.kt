@@ -311,6 +311,16 @@ class UnderwaterMixTest {
     }
   }
 
+  /** When it comes to the plain fade, it starts where a section ends, not in the middle of one. */
+  @Test
+  fun theFadeStartsWhereASectionEnds() {
+    val parts = listOf(0L to 60_000L, 60_000L to 92_203L, 92_203L to 118_526L, 118_526L to 126_781L)
+      .map { (a, b) -> echo.music.iad1tya.playback.audio.SongStructure.Part(a, b, 50) }
+    val beatless = song(72.94f, null, null, 126_781).copy(parts = parts, lastSoundMs = 120_163, confidence = 0.9f)
+    val p = AutomixPlanner.plan(beatless, song(84f, null, null, 168_344), positionMs = 20_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    assertTrue("${p.reason}: ${p.triggerMs}", abs(p.triggerMs - 92_203) <= 1 || !p.fade)
+  }
+
   /** "Paradiso" -> "Bull Terrier": 72 and 80 bpm, its drums in from 12.8 s and its first line at 22.5 s. */
   @Test
   fun twoBeatsThatCannotLockAreNotLongTogetherBeforeTheSwitchEither() {
