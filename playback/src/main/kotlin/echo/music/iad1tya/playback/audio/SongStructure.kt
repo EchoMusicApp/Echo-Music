@@ -505,17 +505,17 @@ object SongStructure {
       (parts?.let { p -> "|" + p.joinToString(";") { "${it.startMs}:${it.endMs}:${it.repeat}" } } ?: "")
 
   /** Where the voice is (song ms) from [fromMs] to the song's end: what was looked at, and what was heard. */
-  data class Voices(val fromMs: Long, val ranges: List<LongRange>)
+  data class Voices(val fromMs: Long, val ranges: List<LongRange>, val breaths: List<Long> = emptyList())
 
   /** [voices] after the sections ([encode]): "#from;a-b;a-b". */
   fun withVoices(encoded: String?, voices: Voices?): String? =
     if (voices == null) encoded
-    else (encoded ?: "") + "#" + (listOf(voices.fromMs.toString()) + voices.ranges.map { "${it.first}-${it.last}" }).joinToString(";")
+    else (encoded ?: "") + "#" + (listOf(voices.fromMs.toString()) + voices.ranges.map { "${it.first}-${it.last}" } + voices.breaths.map { "b$it" }).joinToString(";")
 
   fun decodeVoices(s: String?): Voices? {
     val f = s?.substringAfter('#', "")?.takeIf { it.isNotBlank() }?.split(';') ?: return null
     val from = f[0].toLongOrNull() ?: return null
-    return Voices(from, f.drop(1).mapNotNull { r -> r.split('-').takeIf { it.size == 2 }?.let { (a, b) -> (a.toLongOrNull() ?: return@mapNotNull null)..(b.toLongOrNull() ?: return@mapNotNull null) } })
+    return Voices(from, f.drop(1).filterNot { it.startsWith('b') }.mapNotNull { r -> r.split('-').takeIf { it.size == 2 }?.let { (a, b) -> (a.toLongOrNull() ?: return@mapNotNull null)..(b.toLongOrNull() ?: return@mapNotNull null) } }, f.drop(1).filter { it.startsWith('b') }.mapNotNull { it.drop(1).toLongOrNull() })
   }
 
   fun decodeParts(s: String?): List<Part>? =

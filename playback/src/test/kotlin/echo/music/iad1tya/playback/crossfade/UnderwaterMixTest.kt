@@ -6,6 +6,7 @@ import echo.music.iad1tya.playback.crossfade.AutomixPlanner.Track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import echo.music.iad1tya.playback.audio.SongStructure
 import kotlin.math.abs
 
 /** The underwater hand-over: long, both songs heard, the switch as the next one starts to sing. */
@@ -309,6 +310,24 @@ class UnderwaterMixTest {
       val swap = p.triggerMs + p.bassSwapAt * p.overlapMs
       assertTrue("${p.reason}: $swap", p.underwater && edges.any { abs(swap - it) <= 900 })
     }
+  }
+
+  /** Its part over at 92.2 s, its phrase at 94.3 s: the switch waits for the breath, the next song's line with it. */
+  @Test
+  fun aLineRunningPastThePartsEndIsLeftOnItsBreath() {
+    val voices = SongStructure.Voices(36_773, listOf(36_773L..120_133), breaths = listOf(88_100L, 94_330L, 104_000L))
+    assertEquals(voices, SongStructure.decodeVoices(SongStructure.withVoices("I:0:1000:5", voices)))
+    val sipario = analysed(72.94f, 0.69f, 126_781, 120_163, 29_687, 120_133,
+      listOf(0, 16_525, 29_687, 49_429, 72_461, 92_203, 118_526, 126_781), 36_773, listOf(36_773L..120_133)).copy(tailVoices = voices)
+    val polo = song(84f, 11_565, 159_592, 168_344)
+    val plain = AutomixPlanner.plan(sipario.copy(tailVoices = voices.copy(breaths = emptyList())), polo, positionMs = 20_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    val p = AutomixPlanner.plan(sipario, polo, positionMs = 20_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
+    fun swap(x: AutomixPlanner.Plan) = x.triggerMs + x.bassSwapAt.toDouble() * x.overlapMs
+    assertTrue("${p.reason}: ${swap(p)}", abs(swap(p) - 94_330) <= 150)
+    // The next song where it was: its first line just after the switch.
+    assertEquals(plain.incomingStartMs, p.incomingStartMs)
+    assertEquals(swap(p) - swap(plain), (p.triggerMs - plain.triggerMs).toDouble(), 1.0)
+    assertEquals(plain.overlapMs, p.overlapMs)
   }
 
   /** When it comes to the plain fade, it starts where a section ends, not in the middle of one. */

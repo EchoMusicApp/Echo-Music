@@ -1407,7 +1407,7 @@ object AutomixPlanner {
     val under = lead / 2 - step
     // The part its last line is in has no end the switch could wait for (it runs to the song's end).
     val lastPartRunsOut = lastLine != null && parts.none { it.endMs >= lastLine - 200 && it.endMs <= limit }
-    val spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
+    var spot = best(12.0, true, leastBefore = under) ?: best(20.0, true, leastBefore = under) ?: best(12.0, true) ?: best(20.0, true) ?: best(20.0, true, least = bar) ?: best(20.0, true, least = 0.0) ?: best(20.0, false, least = bar) ?: best(40.0, false, least = bar)
       // No part's end fits: in a pause between two lines, as long as the fade is over before the next.
       ?: best(12.0, true, pauses = true) ?: best(20.0, true, least = bar, pauses = true) ?: best(20.0, false, least = bar, pauses = true)
       // Its last line over, in a part that runs to the end of the song: there, rather than a part's
@@ -1423,6 +1423,21 @@ object AutomixPlanner {
       // Nothing between two parts at all: after the last line heard, as before.
       ?: run { from = near; best(20.0, true, least = bar, wholeParts = false) }
       ?: return null
+    // Still singing at a part's end: the line may run past where the music changes ("Sipario", its
+    // part over at 92.2 s, its phrase at 94.3 s: the last words went under). The switch moves to the
+    // breath nearest after it (within four beats; two before), the whole blend with it, so the next
+    // song's first line keeps its place. Beat-matched, by whole bars only, the grids staying locked.
+    val onBreath = voices?.breaths.orEmpty().takeIf { lastLine != null && spot.swap < lastLine - 200 && knownParts && onPartEdge(spot.swap) }
+      ?.map { it.toDouble() }?.filter { it >= spot.swap - 2 * p && it <= spot.swap + maxOf(bar, 4 * p) }
+      ?.sortedBy { if (it >= spot.swap) it - spot.swap else 2 * (spot.swap - it) }
+      ?.firstNotNullOfOrNull { b ->
+        val unit = if (locked) bar else 1.0
+        val s = spot.swap + Math.round((b - spot.swap) / unit) * unit
+        if (abs(s - b) > 150 || s - spot.before < earliest || s - spot.before + (spot.before + spot.after) * maxOf(1f, speed) > limit) null
+        else Spot(s, spot.before, spot.after, spot.score)
+      }
+    val moved = onBreath?.swap?.minus(spot.swap)
+    if (onBreath != null) spot = onBreath
     val len = spot.before + spot.after
     val handOver = Plan(
       style = if (locked) Style.BEAT_MATCH else Style.SMOOTH,
@@ -1439,7 +1454,8 @@ object AutomixPlanner {
       lineEndsAt = lastLine?.let { ((it - spot.swap + spot.before) / len).toFloat().coerceIn(0f, (spot.before / len).toFloat()) } ?: 0f,
       reason = "underwater %.0f s before the next song's %s (%.1f s), %.0f s after, ".format(java.util.Locale.US, spot.before / 1000, if (inSings) "first line" else "drop", cue / 1000, spot.after / 1000) +
         (if (locked) "beat-matched" else "at its own tempo") +
-        (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: ""),
+        (lastLine?.let { ", the switch %+.1f s from its last line".format(java.util.Locale.US, (spot.swap - it) / 1000) } ?: "") +
+        (moved?.let { ", on a breath %+.1f s from its part's end".format(java.util.Locale.US, it / 1000) } ?: ""),
     )
     return rapStunt(handOver, out, incoming, spot.swap, cue, speed, p, limit, earliest.toDouble(), spot.before < 2 * bar) ?: handOver
   }

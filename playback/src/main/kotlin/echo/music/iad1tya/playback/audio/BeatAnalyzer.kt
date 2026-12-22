@@ -782,9 +782,10 @@ object BeatAnalyzer {
     val lastVocal =
       (windows.voiceTail ?: windows.tail)?.let { tail ->
         detector?.let { d ->
-          runCatching { d.vocals(tail, shouldCancel) }.getOrNull()?.let { v ->
+          val breaths = ArrayList<Long>()
+          runCatching { d.vocals(tail, shouldCancel, breaths = breaths) }.getOrNull()?.let { v ->
             if (shouldCancel()) return null
-            tailVoices = SongStructure.Voices(voiceTailStart, v.filter { it.last - it.first >= 200 }.map { (it.first + voiceTailStart)..(it.last + voiceTailStart) })
+            tailVoices = SongStructure.Voices(voiceTailStart, v.filter { it.last - it.first >= 200 }.map { (it.first + voiceTailStart)..(it.last + voiceTailStart) }, breaths.map { it + voiceTailStart })
             // Like the first line: a shout or a sample of a second (a techno vocal chop) is not a verse.
             v.lastOrNull { it.last - it.first >= MIN_VOCAL_SEGMENT_MS }?.last?.plus(voiceTailStart) ?: voiceTailStart
           }
