@@ -89,6 +89,7 @@ import echo.music.iad1tya.ui.theme.CyberCyan
 import echo.music.iad1tya.ui.theme.CyberMagenta
 import echo.music.iad1tya.ui.theme.CyberYellow
 import echo.music.iad1tya.ui.theme.CyberpunkDarkTokens
+import echo.music.iad1tya.ui.theme.CyberpunkLightTokens
 import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.DefaultThemeColor
 import echo.music.iad1tya.ui.theme.NothingDarkTokens
@@ -234,19 +235,37 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          CyberpunkThemeModeCard(
+          Row(
             modifier = Modifier.fillMaxWidth(),
-            title = stringResource(R.string.theme_mode_cyberpunk),
-            subtitle = stringResource(R.string.theme_mode_cyberpunk_desc),
-            isSelected = isCyberpunkTheme,
-            onClick = {
-              onCyberpunkThemeChange(true)
-              onNothingThemeChange(false)
-              onDarkModeChange(DarkMode.ON)
-              onPureBlackChange(true)
-              onMonochromeChange(false)
-            },
-          )
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            CyberpunkThemeModeCard(
+              modifier = Modifier.weight(1f),
+              title = stringResource(R.string.theme_mode_cyberpunk),
+              darkPreview = true,
+              isSelected = isCyberpunkTheme && darkMode != DarkMode.OFF,
+              onClick = {
+                onCyberpunkThemeChange(true)
+                onNothingThemeChange(false)
+                onDarkModeChange(DarkMode.ON)
+                onPureBlackChange(true)
+                onMonochromeChange(false)
+              },
+            )
+            CyberpunkThemeModeCard(
+              modifier = Modifier.weight(1f),
+              title = stringResource(R.string.theme_mode_cyberpunk_light),
+              darkPreview = false,
+              isSelected = isCyberpunkTheme && darkMode == DarkMode.OFF,
+              onClick = {
+                onCyberpunkThemeChange(true)
+                onNothingThemeChange(false)
+                onDarkModeChange(DarkMode.OFF)
+                onPureBlackChange(false)
+                onMonochromeChange(false)
+              },
+            )
+          }
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -554,15 +573,15 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
 private fun CyberpunkThemeModeCard(
   modifier: Modifier = Modifier,
   title: String,
-  subtitle: String,
+  darkPreview: Boolean,
   isSelected: Boolean,
   onClick: () -> Unit,
 ) {
-  val preview = CyberpunkDarkTokens
+  val preview = if (darkPreview) CyberpunkDarkTokens else CyberpunkLightTokens
   val shape = preview.cardShape
   val scale by
     animateFloatAsState(
-      targetValue = if (isSelected) 1.015f else 1f,
+      targetValue = if (isSelected) 1.02f else 1f,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
       label = "cyberCardScale",
     )
@@ -575,11 +594,7 @@ private fun CyberpunkThemeModeCard(
           scaleY = scale
         }
         .clip(shape)
-        .background(
-          Brush.horizontalGradient(
-            colors = listOf(preview.surface1, preview.surface2, preview.surface1),
-          )
-        )
+        .background(preview.surface1)
         .border(
           width = if (isSelected) 2.dp else 1.dp,
           brush =
@@ -588,57 +603,37 @@ private fun CyberpunkThemeModeCard(
           shape = shape,
         )
         .clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 18.dp),
+        .padding(vertical = 22.dp, horizontal = 12.dp),
+    contentAlignment = Alignment.Center,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Column(
-        modifier = Modifier.weight(1f).padding(end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Box(
-            modifier =
-              Modifier.size(width = 4.dp, height = 14.dp)
-                .background(if (isSelected) CyberYellow else CyberCyan)
-          )
-          Text(
-            text = title.uppercase(),
-            style = CyberpunkTextStyles.screenTitle,
-            color = preview.textPrimary,
-          )
-        }
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodySmall,
-          color = preview.textSecondary,
-        )
-      }
-
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier =
           Modifier.clip(CutCornerShape(6.dp))
             .background(preview.canvas)
-            .border(1.dp, CyberCyan.copy(alpha = 0.6f), CutCornerShape(6.dp))
+            .border(1.dp, preview.accentCyan.copy(alpha = 0.65f), CutCornerShape(6.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
       ) {
-        Box(modifier = Modifier.size(6.dp).background(CyberCyan))
-        Box(modifier = Modifier.size(6.dp).background(CyberMagenta))
-        Box(modifier = Modifier.size(6.dp).background(CyberYellow))
+        Box(modifier = Modifier.size(6.dp).background(preview.accentCyan))
+        Box(modifier = Modifier.size(6.dp).background(preview.accentMagenta))
+        Box(modifier = Modifier.size(6.dp).background(preview.accentYellow))
         Text(
           text = "HUD",
           style = CyberpunkTextStyles.monoBadge,
-          color = CyberCyan,
+          color = preview.accentCyan,
         )
       }
+      Text(
+        text = title.uppercase(),
+        style = CyberpunkTextStyles.monoBadge.copy(fontSize = 13.sp, letterSpacing = 1.sp),
+        color = preview.textPrimary,
+        maxLines = 1,
+      )
     }
   }
 }
