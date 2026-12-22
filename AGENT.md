@@ -275,6 +275,27 @@ widget/         Home-screen widget
   `scrollToOnHighlight` centres the row in the visible area. Name the target row
   with `previewPartTargetName` and keep the preview in sync with the real
   player/glass behaviour when a setting changes how it looks.
+- Launch intro (`ui/component/LaunchIntro.kt`, video `res/raw/launch_intro.mp4`):
+  `MainActivity` shows it over the app in a fading `AnimatedVisibility` only on
+  a fresh start from a launcher icon (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, no
+  saved state), while `LaunchIntroKey` (Appearance, default on) is on and the
+  system animator scale is above 0. The app composes underneath while it plays,
+  so the video is on a `SurfaceView` (a `TextureView` drops and freezes frames
+  while the main thread is busy) and starts only once its first frame is
+  rendered; it is skipped if that takes over 3 s. A SurfaceView cannot fade, so
+  the background covers it until that first frame and fades over it at the end
+  before the overlay fades out. It ends on the video's end, a tap, back, leaving
+  the app, a playback error or an 8 s timeout. Its sound is off when other
+  audio plays as it starts (checked again right before it plays; once it plays
+  its own sound counts as active audio) and turns off if the ringer leaves
+  normal mode. `MainActivity` drives it with a `MutableTransitionState`;
+  `launchIntroShowing` stays true until the fade-out has finished, and startup
+  dialogs and the notification permission prompt wait for it to turn false
+  (`onStart` asks instead if the app was left during the intro). Gate new
+  startup dialogs the same way. The
+  video is a square 1080x1080 clip whose edges fade into `0xFF050407`, the
+  intro's background, so it blends into any screen shape; keep both in step if
+  the video is replaced.
 
 ## Commit message format (required)
 
