@@ -18,6 +18,7 @@ interface VocalDetector {
     pcm: MonoPcm,
     shouldCancel: () -> Boolean = { false },
     stopAfterFirstLongMs: Long = 0L,
+    breaths: MutableList<Long>? = null,
   ): List<LongRange>
 }
 
@@ -42,6 +43,7 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     pcm: MonoPcm,
     shouldCancel: () -> Boolean,
     stopAfterFirstLongMs: Long,
+    breaths: MutableList<Long>?,
   ): List<LongRange> = lock.read {
     if (closed || pcm.samples.size < pcm.sampleRate || shouldCancel()) return emptyList()
     val x =
@@ -60,6 +62,10 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
     val outRanges = ArrayList<LongRange>()
     var segStart = -1
     var segLastOn = -1
+    // A dip of the voice inside a line too short to end it (300 ms): a breath between two phrases, the
+    // place a switch may fall without cutting words ("Sipario", sung on without a pause, breathes once
+    // at 94.3 s, 2 s after the end of its part). Two steps (64 ms) at least.
+    var dipStart = -1
     var k = 0
     val sr = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(RATE.toLong())), LongArray(0))
     val feed = HashMap<String, OnnxTensor>(3).apply { put("sr", sr) }
@@ -88,6 +94,8 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
         }
         if (prob > 0.5f) {
           if (segStart < 0) segStart = k
+          else if (dipStart >= 0 && k - dipStart >= 2) breaths?.add(((dipStart + k) / 2.0 * stepMs).toLong())
+          dipStart = -1
           segLastOn = k
           if (stopAfterFirstLongMs > 0L) {
             val lenMs = (segLastOn - segStart + 1) * stepMs
@@ -99,7 +107,11 @@ class SileroVocalDetector(model: ByteArray) : VocalDetector, Closeable {
               break
             }
           }
-        } else if (segStart >= 0 && (k - segLastOn) * stepMs > 300) {
+        } else if (segStart >= 0 && dipStart < 0) {
+          dipStart = k
+        }
+        if (prob <= 0.5f && segStart >= 0 && (k - segLastOn) * stepMs > 300) {
+          dipStart = -1
           if ((segLastOn - segStart + 1) * stepMs >= 500) {
             outRanges += (segStart * stepMs).toLong()..((segLastOn + 1) * stepMs).toLong()
           }

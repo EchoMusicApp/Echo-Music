@@ -155,6 +155,7 @@ class BeatAnalyzerTest {
           pcm: MonoPcm,
           shouldCancel: () -> Boolean,
           stopAfterFirstLongMs: Long,
+          breaths: MutableList<Long>?,
         ): List<LongRange> {
           stopLimits += stopAfterFirstLongMs
           return if (stopAfterFirstLongMs > 0L) {
