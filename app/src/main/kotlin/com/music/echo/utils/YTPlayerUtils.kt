@@ -318,11 +318,19 @@ object YTPlayerUtils {
     isLoggedIn: Boolean,
   ): PlaybackData? =
     withContext(Dispatchers.IO) {
+      // VISIONOS and ANDROID_VR_1_65_10 require visitorData; without it they return LOGIN_REQUIRED
+      // and force a slow cascade through later fallback clients.
+      if (YouTube.visitorData.isNullOrBlank()) {
+        YouTube.visitorData().getOrNull()?.let { YouTube.visitorData = it }
+      }
+
       val isPrivateTrack = playlistId == "MLPT" || playlistId?.contains("MLPT") == true
       val startIndex =
         if (isPrivateTrack) PRIVATE_TRACK_STREAM_START_INDEX else NORMAL_CONTENT_STREAM_START_INDEX
       var cachedSignatureTimestamp: Int? = null
       var signatureTimestampFetched = false
+      var cachedPoToken: String? = null
+      var poTokenFetched = false
 
       for (index in startIndex until STREAM_FALLBACK_CLIENTS.size) {
         val client = STREAM_FALLBACK_CLIENTS[index]
@@ -339,10 +347,17 @@ object YTPlayerUtils {
 
         val poToken =
           if (client.useWebPoTokens) {
-            YouTube.visitorData?.let { visitorData ->
-              runCatching { poTokenGenerator.getWebClientPoToken(videoId, visitorData)?.playerRequestPoToken }
-                .getOrNull()
+            if (!poTokenFetched) {
+              poTokenFetched = true
+              cachedPoToken =
+                YouTube.visitorData?.let { visitorData ->
+                  runCatching {
+                    poTokenGenerator.getWebClientPoToken(videoId, visitorData)?.playerRequestPoToken
+                  }
+                    .getOrNull()
+                }
             }
+            cachedPoToken
           } else null
 
         val response =
@@ -364,6 +379,7 @@ object YTPlayerUtils {
             playerResponse = response,
             skipNewPipe = false,
             tryInnerTubeX = false,
+            trySlowFallbacks = false,
           ) ?: continue
 
         if (!validateStatus(streamUrl, format.contentLength, client.clientName)) continue
@@ -379,8 +395,97 @@ object YTPlayerUtils {
           headers = headers,
         )
       }
+
+      // Run slow whole-video fallbacks (NewPipe StreamInfo & Piped) at most once instead of once per
+      // failed client in STREAM_FALLBACK_CLIENTS.
+      resolveEmergencyFallbackStream(videoId)?.let { (streamUrl, bitrate) ->
+        if (validateStatus(streamUrl, null, "EmergencyFallback")) {
+          return@withContext PlaybackData(
+            audioConfig = null,
+            videoDetails = null,
+            playbackTracking = null,
+            format =
+              PlayerResponse.StreamingData.Format(
+                itag = 251,
+                url = streamUrl,
+                mimeType = "audio/webm",
+                bitrate = bitrate,
+                width = null,
+                height = null,
+                contentLength = null,
+                quality = "medium",
+                fps = null,
+                qualityLabel = null,
+                averageBitrate = bitrate,
+                audioQuality = "AUDIO_QUALITY_MEDIUM",
+                approxDurationMs = null,
+                audioSampleRate = 48000,
+                audioChannels = 2,
+                loudnessDb = null,
+                lastModified = null,
+                signatureCipher = null,
+                cipher = null,
+                audioTrack = null,
+              ),
+            streamUrl = streamUrl,
+            streamExpiresInSeconds = 21600,
+            headers = null,
+          )
+        }
+      }
       null
     }
+
+  private suspend fun resolveEmergencyFallbackStream(videoId: String): Pair<String, Int>? {
+    try {
+      val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
+      val first = streamUrls.firstOrNull()?.second
+      if (!first.isNullOrEmpty()) {
+        Timber.tag(logTag).d("Stream URL obtained from StreamInfo emergency fallback")
+        return first to 128_000
+      }
+    } catch (e: Exception) {
+      Timber.tag(logTag).e(e, "StreamInfo emergency fallback failed")
+    }
+
+    try {
+      val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
+      val pipedClient =
+        httpClient
+          .newBuilder()
+          .connectTimeout(5, TimeUnit.SECONDS)
+          .readTimeout(5, TimeUnit.SECONDS)
+          .build()
+      val request = okhttp3.Request.Builder().url(pipedUrl).build()
+      pipedClient.newCall(request).execute().use { response ->
+        if (response.isSuccessful) {
+          val body = response.body.string()
+          val json = org.json.JSONObject(body)
+          val audioStreams = json.optJSONArray("audioStreams")
+          if (audioStreams != null && audioStreams.length() > 0) {
+            var bestUrl: String? = null
+            var bestBitrate = 0
+            for (i in 0 until audioStreams.length()) {
+              val stream = audioStreams.optJSONObject(i) ?: continue
+              val url = stream.optString("url").takeIf { it.isNotEmpty() } ?: continue
+              val bitrate = stream.optInt("bitrate", 0)
+              if (bitrate >= bestBitrate) {
+                bestBitrate = bitrate
+                bestUrl = url
+              }
+            }
+            if (bestUrl != null) {
+              Timber.tag(logTag).d("Stream URL obtained via Emergency Piped API")
+              return bestUrl to (if (bestBitrate > 0) bestBitrate else 128_000)
+            }
+          }
+        }
+      }
+    } catch (e: Exception) {
+      Timber.tag(logTag).e(e, "Piped API fallback failed")
+    }
+    return null
+  }
 
   suspend fun playerResponseForMetadata(
     videoId: String,
@@ -600,6 +705,7 @@ object YTPlayerUtils {
     playerResponse: PlayerResponse,
     skipNewPipe: Boolean = false,
     tryInnerTubeX: Boolean = true,
+    trySlowFallbacks: Boolean = true,
   ): Pair<String, Map<String, String>?>? {
     val engine = playbackEngine
     Timber.tag(logTag)
@@ -671,38 +777,41 @@ object YTPlayerUtils {
         }
 
         // Fallback: try to get URL from StreamInfo
-        Timber.tag(logTag).d("Trying StreamInfo fallback for URL")
-        try {
-          val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
-          if (streamUrls.isNotEmpty()) {
-            val streamUrl = streamUrls.find { it.first == format.itag }?.second
-            if (streamUrl != null) {
-              Timber.tag(logTag).d("Stream URL obtained from StreamInfo")
-              return streamUrl to null
-            }
+        if (trySlowFallbacks) {
+          Timber.tag(logTag).d("Trying StreamInfo fallback for URL")
+          try {
+            val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
+            if (streamUrls.isNotEmpty()) {
+              val streamUrl = streamUrls.find { it.first == format.itag }?.second
+              if (streamUrl != null) {
+                Timber.tag(logTag).d("Stream URL obtained from StreamInfo")
+                return streamUrl to null
+              }
 
-            // If exact itag not found, try to find any audio stream
-            val audioStream =
-              streamUrls
-                .find { urlPair ->
-                  playerResponse.streamingData?.adaptiveFormats?.any {
-                    it.itag == urlPair.first && it.isAudio
-                  } == true
-                }
-                ?.second
+              // If exact itag not found, try to find any audio stream
+              val audioStream =
+                streamUrls
+                  .find { urlPair ->
+                    playerResponse.streamingData?.adaptiveFormats?.any {
+                      it.itag == urlPair.first && it.isAudio
+                    } == true
+                  }
+                  ?.second
 
-            if (audioStream != null) {
-              Timber.tag(logTag).d("Audio stream URL obtained from StreamInfo (different itag)")
-              return audioStream to null
+              if (audioStream != null) {
+                Timber.tag(logTag).d("Audio stream URL obtained from StreamInfo (different itag)")
+                return audioStream to null
+              }
             }
+          } catch (e: Exception) {
+            Timber.tag(logTag).e(e, "StreamInfo fallback failed")
           }
-        } catch (e: Exception) {
-          Timber.tag(logTag).e(e, "StreamInfo fallback failed")
         }
       }
     }
 
     // --- Emergency Piped API Fallback ---
+    if (!trySlowFallbacks) return null
     Timber.tag(logTag).d("Trying Emergency Piped API Fallback")
     try {
       val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
