@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.ThumbnailCornerRadius
 import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import kotlin.random.Random
@@ -50,6 +51,12 @@ fun PlayingIndicator(
         activeColor = color,
         peakColor = NothingRed,
       )
+    }
+    return
+  }
+  if (androidx.compose.material3.MaterialTheme.isBlockyTheme) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+      BlockyBlockEqualizer(isPlaying = true, color = color, columns = bars.coerceIn(3, 4))
     }
     return
   }

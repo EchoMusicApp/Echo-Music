@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget rising music notes, frame 0 of 6 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="56dp"
+    android:viewportWidth="16"
+    android:viewportHeight="28">
+    <path
+        android:fillColor="#99000000"
+        android:pathData="M6,22h1v1h-1zM4,23h3v1h-3zM4,24h1v1h-1zM4,25h1v1h-1zM4,26h1v1h-1zM3,27h2v1h-2z" />
+    <path
+        android:fillColor="#FFFF5C8A"
+        android:pathData="M4,21h2v1h-2zM3,22h3v1h-3zM3,23h1v1h-1zM3,24h1v1h-1zM2,25h2v1h-2zM2,26h2v1h-2z" />
+    <path
+        android:fillColor="#99000000"
+        android:pathData="M14,10h1v1h-1zM12,11h3v1h-3zM12,12h1v1h-1zM12,13h1v1h-1zM12,14h1v1h-1zM11,15h2v1h-2z" />
+    <path
+        android:fillColor="#FFFF9B3D"
+        android:pathData="M12,9h2v1h-2zM11,10h3v1h-3zM11,11h1v1h-1zM11,12h1v1h-1zM10,13h2v1h-2zM10,14h2v1h-2z" />
+</vector>

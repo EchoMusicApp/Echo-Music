@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget pause icon, pixel art on a 9x9 grid -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="10"
+    android:viewportHeight="10">
+    <path
+        android:fillColor="#FF1C1C20"
+        android:pathData="M3,1h1v1h-1zM8,1h1v1h-1zM3,2h1v1h-1zM8,2h1v1h-1zM3,3h1v1h-1zM8,3h1v1h-1zM3,4h1v1h-1zM8,4h1v1h-1zM3,5h1v1h-1zM8,5h1v1h-1zM3,6h1v1h-1zM8,6h1v1h-1zM3,7h1v1h-1zM8,7h1v1h-1zM3,8h1v1h-1zM8,8h1v1h-1zM2,9h2v1h-2zM7,9h2v1h-2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M1,0h2v1h-2zM6,0h2v1h-2zM1,1h2v1h-2zM6,1h2v1h-2zM1,2h2v1h-2zM6,2h2v1h-2zM1,3h2v1h-2zM6,3h2v1h-2zM1,4h2v1h-2zM6,4h2v1h-2zM1,5h2v1h-2zM6,5h2v1h-2zM1,6h2v1h-2zM6,6h2v1h-2zM1,7h2v1h-2zM6,7h2v1h-2zM1,8h2v1h-2zM6,8h2v1h-2z" />
+</vector>

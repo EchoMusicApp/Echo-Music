@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
@@ -36,6 +37,7 @@ fun echomusicTheme(
   pureBlack: Boolean = false,
   isMonochrome: Boolean = false,
   isNothingTheme: Boolean = false,
+  isBlockyTheme: Boolean = false,
   themeColor: Color = DefaultThemeColor,
   content: @Composable () -> Unit,
 ) {
@@ -67,12 +69,15 @@ fun echomusicTheme(
     }
 
   val useSystemDynamicColor =
-    !isNothingTheme &&
+    !isBlockyTheme &&
+      !isNothingTheme &&
       !isMonochrome &&
       (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
   val baseColorScheme =
-    if (isNothingTheme) {
+    if (isBlockyTheme) {
+      remember(darkTheme) { blockyColorScheme(darkTheme) }
+    } else if (isNothingTheme) {
       remember(darkTheme) { nothingColorScheme(darkTheme) }
     } else if (isMonochrome) {
       val dynamicMono =
@@ -95,8 +100,8 @@ fun echomusicTheme(
     }
 
   val colorScheme =
-    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome, isNothingTheme) {
-      if (!isNothingTheme && darkTheme && pureBlack) {
+    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome, isNothingTheme, isBlockyTheme) {
+      if (!isNothingTheme && !isBlockyTheme && darkTheme && pureBlack) {
         baseColorScheme.pureBlack(true)
       } else {
         baseColorScheme
@@ -108,13 +113,27 @@ fun echomusicTheme(
       if (darkTheme) NothingDarkTokens else NothingLightTokens
     }
 
+  val blockyTokens =
+    remember(darkTheme) {
+      if (darkTheme) BlockyDarkTokens else BlockyLightTokens
+    }
+
+  // Whole pixels keep the hard text shadow crisp.
+  val blockyShadowPx = with(LocalDensity.current) { 1.25.dp.roundToPx().toFloat() }
+
   val activeTypography =
-    remember(isNothingTheme, brandFont) {
-      if (isNothingTheme) nothingTypography() else getTypography(brandFont)
+    remember(isNothingTheme, isBlockyTheme, darkTheme, blockyShadowPx, brandFont) {
+      when {
+        isBlockyTheme -> blockyTypography(darkTheme, blockyShadowPx)
+        isNothingTheme -> nothingTypography()
+        else -> getTypography(brandFont)
+      }
     }
 
   val activeShapes =
-    if (isNothingTheme) {
+    if (isBlockyTheme) {
+      remember { blockyShapes() }
+    } else if (isNothingTheme) {
       remember { nothingShapes() }
     } else {
       MaterialTheme.shapes.copy(
@@ -125,6 +144,8 @@ fun echomusicTheme(
   CompositionLocalProvider(
     LocalIsNothingTheme provides isNothingTheme,
     LocalNothingTokens provides nothingTokens,
+    LocalIsBlockyTheme provides isBlockyTheme,
+    LocalBlockyTokens provides blockyTokens,
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

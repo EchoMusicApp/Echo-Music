@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget twinkling star frame 0 of 3 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="256dp"
+    android:height="80dp"
+    android:viewportWidth="128"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M14,7h1v1h-1zM13,8h1v1h-1zM15,8h1v1h-1zM14,9h1v1h-1zM17,12h1v1h-1zM16,13h1v1h-1zM18,13h1v1h-1zM17,14h1v1h-1zM23,22h1v1h-1zM22,23h1v1h-1zM24,23h1v1h-1zM23,24h1v1h-1z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,0h1v1h-1zM111,1h1v1h-1zM60,2h1v1h-1zM14,8h1v1h-1zM91,9h1v1h-1zM40,10h1v1h-1zM68,12h1v1h-1zM17,13h1v1h-1zM94,14h1v1h-1zM43,15h1v1h-1zM48,20h1v1h-1zM125,21h1v1h-1zM74,22h1v1h-1zM23,23h1v1h-1zM51,25h1v1h-1zM0,26h1v1h-1zM77,27h1v1h-1zM31,33h1v1h-1zM108,34h1v1h-1zM57,35h1v1h-1zM6,36h1v1h-1zM85,37h1v1h-1z" />
+</vector>

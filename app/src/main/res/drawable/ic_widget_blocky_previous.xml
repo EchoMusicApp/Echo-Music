@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Blocky widget previous icon, pixel art on a 9x9 grid -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="10"
+    android:viewportHeight="10">
+    <path
+        android:fillColor="#FF1C1C20"
+        android:pathData="M2,1h1v1h-1zM8,1h1v1h-1zM2,2h1v1h-1zM8,2h1v1h-1zM2,3h1v1h-1zM8,3h1v1h-1zM2,4h1v1h-1zM8,4h1v1h-1zM2,5h1v1h-1zM8,5h1v1h-1zM2,6h1v1h-1zM8,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM2,8h1v1h-1zM8,8h1v1h-1zM1,9h2v1h-2zM8,9h1v1h-1z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M0,0h2v1h-2zM7,0h1v1h-1zM0,1h2v1h-2zM6,1h2v1h-2zM0,2h2v1h-2zM5,2h3v1h-3zM0,3h2v1h-2zM4,3h4v1h-4zM0,4h2v1h-2zM3,4h5v1h-5zM0,5h2v1h-2zM4,5h4v1h-4zM0,6h2v1h-2zM5,6h3v1h-3zM0,7h2v1h-2zM6,7h2v1h-2zM0,8h2v1h-2zM7,8h1v1h-1z" />
+</vector>

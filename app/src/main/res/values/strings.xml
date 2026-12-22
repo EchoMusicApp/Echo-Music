@@ -1033,5 +1033,8 @@
     <string name="theme_mode_nothing">Nothing</string>
     <string name="theme_mode_nothing_light">Nothing Light</string>
     <string name="theme_mode_nothing_desc">Industrial monochrome with dot-matrix typography and red accents</string>
+    <string name="theme_mode_blocky">Blocky</string>
+    <string name="theme_mode_blocky_light">Blocky Light</string>
+    <string name="theme_mode_blocky_desc">Pixel font, beveled blocks, and grass, dirt and diamond colors. Pick a color below to go back to the standard theme.</string>
     <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
 </resources>

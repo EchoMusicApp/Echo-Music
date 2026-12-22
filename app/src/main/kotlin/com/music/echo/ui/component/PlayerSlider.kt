@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.isBlockyTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -29,6 +30,10 @@ fun PlayerSliderTrack(
   colors: SliderColors = SliderDefaults.colors(),
   trackHeight: Dp = 10.dp,
 ) {
+  if (androidx.compose.material3.MaterialTheme.isBlockyTheme) {
+    BlockyXpTrack(sliderState = sliderState, modifier = modifier, barHeight = trackHeight)
+    return
+  }
   if (androidx.compose.material3.MaterialTheme.isNothingTheme) {
     val tokens = androidx.compose.material3.MaterialTheme.nothing
     val valueRange = sliderState.valueRange
