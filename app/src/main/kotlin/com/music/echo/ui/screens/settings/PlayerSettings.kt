@@ -1247,7 +1247,7 @@ fun PlayerSettings(
             onClick = { onStopMusicOnTaskClearChange(!stopMusicOnTaskClear) },
           ),
           Material3SettingsItem(
-            icon = painterResource(R.drawable.cast_tv),
+            icon = painterResource(R.drawable.ic_echo_connect),
             title = { Text("Echo Connect (LAN Sync)") },
             description = {
               Text(

@@ -252,26 +252,28 @@ fun ChangelogItem(
   text: String,
   shape: androidx.compose.ui.graphics.Shape,
   modifier: Modifier = Modifier,
+  containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  dotColor: Color = MaterialTheme.colorScheme.primary,
 ) {
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = shape,
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    color = containerColor,
   ) {
     val context = LocalContext.current
     val annotatedText = text.parseMarkdown()
 
     androidx.compose.foundation.layout.Row(
-      modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
       verticalAlignment = Alignment.Top,
     ) {
       Box(
         modifier =
           Modifier.padding(top = 7.dp)
             .size(6.dp)
-            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+            .background(dotColor, RoundedCornerShape(50)),
       )
-      androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(16.dp))
+      androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(12.dp))
       ClickableText(
         text = annotatedText,
         onClick = { offset ->
