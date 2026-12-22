@@ -247,6 +247,8 @@ import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
@@ -359,20 +361,24 @@ fun BottomSheetPlayer(
 
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyberTokens = MaterialTheme.cyberpunk
   val playerBackgroundPref by
     rememberEnumPreference(
       key = PlayerBackgroundStyleKey,
       defaultValue = PlayerBackgroundStyle.GRADIENT,
     )
-  val playerBackground = if (isNothing) PlayerBackgroundStyle.DEFAULT else playerBackgroundPref
+  val playerBackground =
+    if (isNothing || isCyberpunk) PlayerBackgroundStyle.DEFAULT else playerBackgroundPref
   val playerButtonsStyle by
     rememberEnumPreference(key = PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.DEFAULT)
 
   val isSystemInDarkTheme = isSystemInDarkTheme()
   val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
   val useDarkTheme =
-    remember(darkTheme, isSystemInDarkTheme, isNothing, nothingTokens.isDark) {
+    remember(darkTheme, isSystemInDarkTheme, isNothing, nothingTokens.isDark, isCyberpunk, cyberTokens.isDark) {
       when {
+        isCyberpunk -> cyberTokens.isDark
         isNothing -> nothingTokens.isDark
         darkTheme == DarkMode.AUTO -> isSystemInDarkTheme
         else -> darkTheme == DarkMode.ON
@@ -382,11 +388,13 @@ fun BottomSheetPlayer(
   val dataSaverEnabled by
     rememberPreference(key = echo.music.iad1tya.constants.DataSaverEnabledKey, defaultValue = false)
   val enableCanvasPref by rememberPreference(CanvasThumbnailAnimationKey, defaultValue = false)
-  val enableCanvas = if (dataSaverEnabled || isEpisode || isNothing) false else enableCanvasPref
+  val enableCanvas = if (dataSaverEnabled || isEpisode || isNothing || isCyberpunk) false else enableCanvasPref
 
   val shouldUseDarkButtonColors =
-    remember(playerBackground, useDarkTheme, isNothing, nothingTokens.isDark) {
-      if (isNothing) {
+    remember(playerBackground, useDarkTheme, isNothing, nothingTokens.isDark, isCyberpunk, cyberTokens.isDark) {
+      if (isCyberpunk) {
+        cyberTokens.isDark
+      } else if (isNothing) {
         nothingTokens.isDark
       } else {
         when (playerBackground) {
@@ -4251,15 +4259,42 @@ fun PlayerTopPill(
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val pillContainerColor = if (isNothing) tokens.surface1 else Color.Transparent
-  val pillBorderColor = if (isNothing) tokens.border else contentColor.copy(alpha = 0.28f)
-  val selectedBgColor = if (isNothing) tokens.surface2 else Color.Transparent
-  val effectiveContentColor = if (isNothing) tokens.textPrimary else contentColor
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val pillContainerColor =
+    when {
+      isCyberpunk -> cyber.surface1
+      isNothing -> tokens.surface1
+      else -> Color.Transparent
+    }
+  val pillBorderColor =
+    when {
+      isCyberpunk -> cyber.glowBorder
+      isNothing -> tokens.border
+      else -> contentColor.copy(alpha = 0.28f)
+    }
+  val selectedBgColor =
+    when {
+      isCyberpunk -> cyber.accentCyan.copy(alpha = 0.18f)
+      isNothing -> tokens.surface2
+      else -> Color.Transparent
+    }
+  val effectiveContentColor =
+    when {
+      isCyberpunk -> cyber.accentCyan
+      isNothing -> tokens.textPrimary
+      else -> contentColor
+    }
   val unselectedContentColor =
-    if (isNothing) tokens.textSecondary else contentColor.copy(alpha = 0.65f)
+    when {
+      isCyberpunk -> cyber.textSecondary
+      isNothing -> tokens.textSecondary
+      else -> contentColor.copy(alpha = 0.65f)
+    }
+  val pillShape = if (isCyberpunk) cyber.pillShape else CircleShape
 
   Surface(
-    shape = CircleShape,
+    shape = pillShape,
     color = pillContainerColor,
     contentColor = effectiveContentColor,
     border = BorderStroke(1.dp, pillBorderColor),

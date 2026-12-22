@@ -29,6 +29,8 @@ import com.music.innertube.models.YTItem
 import echo.music.iad1tya.R
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.resize
@@ -44,7 +46,14 @@ fun HomeShortcutTile(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val tileShape = RoundedCornerShape(if (isNothing) 16.dp else 8.dp)
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val tileShape =
+    when {
+      isCyberpunk -> cyber.cardShape
+      isNothing -> RoundedCornerShape(16.dp)
+      else -> RoundedCornerShape(8.dp)
+    }
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -54,6 +63,8 @@ fun HomeShortcutTile(
         .clip(tileShape)
         .background(
           when {
+            isCyberpunk && isActive -> cyber.surface2
+            isCyberpunk -> cyber.surface1
             isNothing && isActive -> tokens.surface2
             isNothing -> tokens.surface1
             isActive -> MaterialTheme.colorScheme.secondaryContainer
@@ -61,14 +72,16 @@ fun HomeShortcutTile(
           },
         )
         .then(
-          if (isNothing) {
-            Modifier.border(
-              1.dp,
-              if (isActive) tokens.textPrimary.copy(alpha = 0.55f) else tokens.border,
-              tileShape,
-            )
-          } else {
-            Modifier
+          when {
+            isCyberpunk ->
+              Modifier.cyberpunkNeonBorder(tileShape, highlighted = isActive)
+            isNothing ->
+              Modifier.border(
+                1.dp,
+                if (isActive) tokens.textPrimary.copy(alpha = 0.55f) else tokens.border,
+                tileShape,
+              )
+            else -> Modifier
           },
         ),
   ) {
@@ -78,17 +91,31 @@ fun HomeShortcutTile(
       contentScale = ContentScale.Crop,
       modifier =
         Modifier.size(56.dp)
-          .clip(RoundedCornerShape(if (isNothing) 14.dp else 8.dp))
-          .background(if (isNothing) tokens.surface2 else MaterialTheme.colorScheme.surfaceVariant),
+          .clip(
+            when {
+              isCyberpunk -> androidx.compose.foundation.shape.CutCornerShape(topStart = 10.dp)
+              isNothing -> RoundedCornerShape(14.dp)
+              else -> RoundedCornerShape(8.dp)
+            }
+          )
+          .background(
+            when {
+              isCyberpunk -> cyber.surface2
+              isNothing -> tokens.surface2
+              else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+          ),
     )
     Text(
       text = item.title,
       style =
-        if (isNothing) NothingTextStyles.trackTitle.copy(fontSize = 13.sp)
+        if (isNothing || isCyberpunk) NothingTextStyles.trackTitle.copy(fontSize = 13.sp)
         else MaterialTheme.typography.labelLarge,
       fontWeight = FontWeight.Bold,
       color =
         when {
+          isCyberpunk && isActive -> cyber.accentCyan
+          isCyberpunk -> cyber.textPrimary
           isNothing -> tokens.textPrimary
           isActive -> MaterialTheme.colorScheme.onSecondaryContainer
           else -> MaterialTheme.colorScheme.onSurface

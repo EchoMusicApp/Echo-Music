@@ -94,8 +94,11 @@ import echo.music.iad1tya.constants.ThumbnailCornerRadiusKey
 import echo.music.iad1tya.extensions.metadata
 import echo.music.iad1tya.listentogether.RoomRole
 import echo.music.iad1tya.spotify.Spotify
+import echo.music.iad1tya.ui.component.CyberpunkArtworkFrame
 import echo.music.iad1tya.ui.component.NothingArtworkFrame
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.resize
@@ -284,11 +287,17 @@ fun Thumbnail(
     )
   val isLocalMedia = mediaMetadata?.id?.isLocalMediaId() == true
   val isNothing = MaterialTheme.isNothingTheme
-  val playerBackground = if (isNothing) PlayerBackgroundStyle.DEFAULT else playerBackgroundPref
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val playerBackground =
+    if (isNothing || isCyberpunk) PlayerBackgroundStyle.DEFAULT else playerBackgroundPref
   val thumbnailCornerRadius by rememberPreference(ThumbnailCornerRadiusKey, defaultValue = 3f)
 
   val textBackgroundColor =
-    if (isNothing) MaterialTheme.nothing.textPrimary else getTextColor(playerBackground)
+    when {
+      isCyberpunk -> MaterialTheme.cyberpunk.textPrimary
+      isNothing -> MaterialTheme.nothing.textPrimary
+      else -> getTextColor(playerBackground)
+    }
 
   val thumbnailLazyGridState = rememberLazyGridState()
 
@@ -866,7 +875,15 @@ private fun ThumbnailItem(
       }
     }
 
-    if (isNothing) {
+    if (MaterialTheme.isCyberpunkTheme) {
+      CyberpunkArtworkFrame(
+        modifier = Modifier.size(dimensions.thumbnailSize),
+      ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          artworkContent()
+        }
+      }
+    } else if (isNothing) {
       NothingArtworkFrame(
         cornerRadius = 20.dp,
         showCropMarks = true,

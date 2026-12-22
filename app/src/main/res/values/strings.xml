@@ -1033,5 +1033,8 @@
     <string name="theme_mode_nothing">Nothing</string>
     <string name="theme_mode_nothing_light">Nothing Light</string>
     <string name="theme_mode_nothing_desc">Industrial monochrome with dot-matrix typography and red accents</string>
+    <string name="theme_mode_cyberpunk">Cyberpunk</string>
+    <string name="theme_mode_cyberpunk_light">Cyberpunk Light</string>
+    <string name="theme_mode_cyberpunk_desc">Neon-noir HUD with chamfered geometry, cyan and magenta accents, and terminal typography</string>
     <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
 </resources>

@@ -23,7 +23,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -37,17 +40,32 @@ fun AutoPlaylistButton(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val buttonShape = if (isCyberpunk) cyber.pillShape else CircleShape
   Surface(
-    shape = CircleShape,
-    color = if (isNothing) tokens.surface1 else MaterialTheme.colorScheme.surfaceContainer,
+    shape = buttonShape,
+    color =
+      when {
+        isCyberpunk -> cyber.surface1
+        isNothing -> tokens.surface1
+        else -> MaterialTheme.colorScheme.surfaceContainer
+      },
     border =
       BorderStroke(
         1.dp,
-        if (isNothing) tokens.border
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        when {
+          isCyberpunk -> cyber.glowBorder
+          isNothing -> tokens.border
+          else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        },
       ),
     modifier =
-      modifier.defaultMinSize(minHeight = 48.dp).clip(CircleShape).clickable(onClick = onClick),
+      modifier
+        .defaultMinSize(minHeight = 48.dp)
+        .then(if (isCyberpunk) Modifier.cyberpunkNeonBorder(buttonShape) else Modifier)
+        .clip(buttonShape)
+        .clickable(onClick = onClick),
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
@@ -56,15 +74,25 @@ fun AutoPlaylistButton(
       Icon(
         painter = painterResource(id = icon),
         contentDescription = null,
-        tint = iconTint,
+        tint = if (isCyberpunk) cyber.accentCyan else iconTint,
         modifier = Modifier.size(20.dp),
       )
       Spacer(modifier = Modifier.width(8.dp))
       Text(
-        text = if (isNothing) title.uppercase() else title,
-        style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.bodyMedium,
+        text = if (isNothing || isCyberpunk) title.uppercase() else title,
+        style =
+          when {
+            isCyberpunk -> CyberpunkTextStyles.monoBadge
+            isNothing -> NothingTextStyles.monoBadge
+            else -> MaterialTheme.typography.bodyMedium
+          },
         fontWeight = FontWeight.SemiBold,
-        color = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+        color =
+          when {
+            isCyberpunk -> cyber.textPrimary
+            isNothing -> tokens.textPrimary
+            else -> MaterialTheme.colorScheme.onSurface
+          },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),

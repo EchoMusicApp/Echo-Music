@@ -89,6 +89,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import echo.music.iad1tya.ui.component.cyberpunkScanlines
+import echo.music.iad1tya.ui.theme.cyberpunk
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -777,9 +779,14 @@ class MainActivity : ComponentActivity() {
 
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val isNothingTheme by rememberPreference(IsNothingThemeKey, defaultValue = false)
+    val isCyberpunkTheme by
+      rememberPreference(
+        echo.music.iad1tya.constants.IsCyberpunkThemeKey,
+        defaultValue = false,
+      )
     val pureBlack =
-      remember(pureBlackEnabled, useDarkTheme, isNothingTheme) {
-        (pureBlackEnabled || isNothingTheme) && useDarkTheme
+      remember(pureBlackEnabled, useDarkTheme, isNothingTheme, isCyberpunkTheme) {
+        (pureBlackEnabled || isNothingTheme || isCyberpunkTheme) && useDarkTheme
       }
     val isMonochrome by rememberPreference(IsMonochromeThemeKey, defaultValue = false)
 
@@ -796,10 +803,12 @@ class MainActivity : ComponentActivity() {
       isEffectivelyPlaying,
       selectedThemeColor,
       isNothingTheme,
+      isCyberpunkTheme,
     ) {
       val connection = playerConnection
       if (
         isNothingTheme ||
+          isCyberpunkTheme ||
           !enableAlbumArtThemeRecoloring ||
           !isEffectivelyPlaying ||
           connection == null
@@ -844,6 +853,7 @@ class MainActivity : ComponentActivity() {
       pureBlack = pureBlack,
       isMonochrome = isMonochrome,
       isNothingTheme = isNothingTheme,
+      isCyberpunkTheme = isCyberpunkTheme,
       themeColor = themeColor,
     ) {
       val hapticHelper = rememberHapticHelper()
@@ -874,16 +884,20 @@ class MainActivity : ComponentActivity() {
         }
       }
       val nothingTokens = MaterialTheme.nothing
+      val cyberTokens = MaterialTheme.cyberpunk
+      val scanlineModifier = if (isCyberpunkTheme) Modifier.cyberpunkScanlines() else Modifier
       BoxWithConstraints(
         modifier =
           Modifier.fillMaxSize()
             .background(
               when {
+                isCyberpunkTheme -> cyberTokens.canvas
                 isNothingTheme -> nothingTokens.canvas
                 pureBlack -> Color.Black
                 else -> MaterialTheme.colorScheme.surface
               },
             )
+            .then(scanlineModifier)
             .pointerInput(hapticHelper) {
               if (hapticHelper.masterEnabled && hapticHelper.clickEnabled) {
                 awaitPointerEventScope {
