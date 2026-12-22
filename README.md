@@ -403,6 +403,12 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 
 ---
 
+## Powered by
+
+[![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
+
+---
+
 ## Legal Disclaimer & Terms of Use
 
 ### 1. 100% Free, Open-Source & Strictly Non-Commercial
