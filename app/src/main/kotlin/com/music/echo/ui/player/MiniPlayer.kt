@@ -181,7 +181,8 @@ fun MiniPlayer(
   positionState: MutableLongState,
   durationState: MutableLongState,
   modifier: Modifier = Modifier,
-  onClick: () -> Unit = {}
+  onClick: () -> Unit = {},
+  onLaunchListenTogether: () -> Unit = {}
 ) {
   val useNewMiniPlayerDesign by rememberPreference(UseNewMiniPlayerDesignKey, true)
 
@@ -256,7 +257,11 @@ fun MiniPlayer(
       )
     }
   } else if (useNewMiniPlayerDesign) {
-    NewMiniPlayer(progressState = progressState, modifier = modifier)
+    NewMiniPlayer(
+      progressState = progressState,
+      onLaunchListenTogether = onLaunchListenTogether,
+      modifier = modifier
+    )
   } else {
     Box(modifier = modifier.fillMaxWidth()) {
       LegacyMiniPlayer(progressState = progressState, modifier = Modifier.align(Alignment.Center))
@@ -265,7 +270,11 @@ fun MiniPlayer(
 }
 
 @Composable
-private fun NewMiniPlayer(progressState: ProgressState, modifier: Modifier = Modifier) {
+private fun NewMiniPlayer(
+  progressState: ProgressState,
+  onLaunchListenTogether: () -> Unit,
+  modifier: Modifier = Modifier
+) {
   val playerConnection = LocalPlayerConnection.current ?: return
 
   val pureBlackMini by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
@@ -538,7 +547,10 @@ private fun NewMiniPlayer(progressState: ProgressState, modifier: Modifier = Mod
   }
 
   if (showAudioDeviceBottomSheet) {
-    AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+    AudioDeviceBottomSheet(
+      onDismiss = { showAudioDeviceBottomSheet = false },
+      onLaunchListenTogether = onLaunchListenTogether
+    )
   }
 }
 

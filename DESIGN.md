@@ -87,6 +87,11 @@ Before adding a brand new UI component, always check `ui/component/` to see if a
 
 **Key Rule:** When working on UI, **look at the existing screens** (like the original Listen Together or Settings screens) and copy their specific visual style, spacing, and modifier chains. Do NOT refactor existing screens to match standard Material 3 unless explicitly requested. Our custom aesthetic takes precedence over M3 guidelines.
 
+## Audio Output and Dual Connect
+
+*   **Audio device sheet:** Keep the existing device/volume sheet as the central output switcher. A "Play on another device" action must enter the existing Listen Together screen rather than creating a separate connection implementation.
+*   **Dual-connect copy:** Describe the feature as synchronized listening across devices. Each device owns its own physical audio output; Echo does not route a Bluetooth stream to multiple Android devices.
+*   **Callback wiring:** `AudioDeviceBottomSheet` accepts an optional Listen Together launch callback, with empty callback defaulting for isolated previews and reuse. Screen-level navigation supplies the real route.
 
 ## Music Flow
 

@@ -185,6 +185,12 @@ echomusic/      Core app-level classes (Application class, core initializers)
 eq/             Equalizer
 extensions/     Kotlin extension functions
 listentogether/ "Listen Together" synced group listening feature
+
+`AudioDeviceBottomSheet` exposes an optional Listen Together launch callback so
+the app's audio-output sheet can act as the entry point for dual-device
+synchronized listening. Screen-level call sites supply navigation; the bottom
+sheet remains responsible for device output UI and does not implement network
+sync itself.
 localmedia/     Local on-device media file playback
 lyrics/         Lyrics orchestration (aggregates the lyrics provider modules)
 models/         Shared data models

@@ -228,6 +228,7 @@ import echo.music.iad1tya.ui.component.WavySlider
 import echo.music.iad1tya.ui.component.rememberBottomSheetState
 import echo.music.iad1tya.ui.menu.OldPlayerMenu
 import echo.music.iad1tya.ui.menu.PlayerMenu
+import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
@@ -1528,7 +1529,8 @@ fun BottomSheetPlayer(
       MiniPlayer(
         positionState = positionState,
         durationState = durationState,
-        onClick = { state.expandSoft() }
+        onClick = { state.expandSoft() },
+        onLaunchListenTogether = { navController.navigate(Screens.ListenTogether.route) }
       )
     },
   ) {
