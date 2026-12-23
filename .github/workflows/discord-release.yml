@@ -1,0 +1,61 @@
+name: Discord release announcement
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post release to Discord #updates
+        env:
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          python3 - << 'PY'
+          import json, os, urllib.request
+
+          webhook = os.environ.get("DISCORD_RELEASE_WEBHOOK", "").strip()
+          if not webhook:
+              raise SystemExit("DISCORD_RELEASE_WEBHOOK secret is not set")
+
+          repo = os.environ["REPO_NAME"]
+          app = "Echo Music Desktop" if repo == "Desktop" else "Echo Music"
+          tag = os.environ.get("RELEASE_TAG", "")
+          name = os.environ.get("RELEASE_NAME", "") or tag
+          url = os.environ["RELEASE_URL"]
+          body = (os.environ.get("RELEASE_BODY") or "").strip()
+          if len(body) > 3500:
+              body = body[:3500].rsplit("\n", 1)[0] + "\n\n..."
+
+          payload = {
+              "username": "Echo Music",
+              "embeds": [{
+                  "title": f"{app} {tag} released",
+                  "description": body or f"A new version of {app} is available.",
+                  "url": url,
+                  "color": 15158332,
+                  "fields": [
+                      {"name": "Version", "value": tag or name, "inline": True},
+                      {"name": "Download", "value": f"[GitHub Release]({url})", "inline": True},
+                  ],
+                  "footer": {"text": "Echo Music - free and open-source music player"},
+              }],
+          }
+          req = urllib.request.Request(
+              webhook,
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type": "application/json", "User-Agent": "EchoMusic-Release-Announcer"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print("Discord webhook status:", resp.status)
+          PY
