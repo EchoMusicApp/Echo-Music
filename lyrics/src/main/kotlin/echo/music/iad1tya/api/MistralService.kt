@@ -27,7 +27,7 @@ object MistralService {
     mode: String,
     maxRetries: Int = 3,
     sourceLanguage: String? = null,
-    onLog: ((String) -> Unit)? = null
+    onLog: ((String) -> Unit)? = null,
   ): Result<List<String>> =
     withContext(Dispatchers.IO) {
       onLog?.invoke("Starting translation...")
@@ -148,11 +148,19 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
               .build()
 
           onLog?.invoke("Calling Mistral API (Attempt ${currentAttempt + 1})...")
-          val response = client.newCall(request).execute()
-          val responseBody = response.body?.string() ?: ""
+          var isSuccessful = false
+          var code = 0
+          var message = ""
+          val responseBody =
+            client.newCall(request).execute().use { response ->
+              isSuccessful = response.isSuccessful
+              code = response.code
+              message = response.message
+              response.body?.string() ?: ""
+            }
 
-          if (!response.isSuccessful) {
-            if (response.code >= 500) {
+          if (!isSuccessful) {
+            if (code >= 500) {
               currentAttempt++
               kotlinx.coroutines.delay(1000L * currentAttempt)
               continue
@@ -160,10 +168,10 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
 
             val errorMsg =
               try {
-                JSONObject(responseBody ?: "").optJSONObject("error")?.optString("message")
-                  ?: "HTTP ${response.code}: ${response.message}"
+                JSONObject(responseBody).optJSONObject("error")?.optString("message")
+                  ?: "HTTP $code: $message"
               } catch (e: Exception) {
-                "HTTP ${response.code}: ${response.message}"
+                "HTTP $code: $message"
               }
             return@withContext Result.failure(Exception("Translation failed: $errorMsg"))
           }

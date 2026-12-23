@@ -1,0 +1,195 @@
+name: Template Check
+
+# Strict template enforcement: issues and pull requests that do not follow
+# the templates (missing sections, no screenshots for bugs/UI changes,
+# unchecked confirmations/checklist) are commented on and closed.
+# Editing the description to fix everything reopens them automatically.
+# Maintainers, collaborators and bots are exempt. Draft PRs are exempt
+# until marked ready for review.
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  pull_request_target:
+    types: [opened, edited, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: template-check-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check template compliance
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const MARKER = '<!-- template-check -->';
+            const isPR = context.eventName === 'pull_request_target';
+            const item = isPR ? context.payload.pull_request : context.payload.issue;
+            const number = item.number;
+            const body = item.body || '';
+            const title = item.title || '';
+
+            // Exemptions: maintainers/collaborators, bots, draft PRs.
+            const exemptAssociations = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+            if (exemptAssociations.includes(item.author_association)) return;
+            if (item.user && (item.user.type === 'Bot' || item.user.login.endsWith('[bot]'))) return;
+            if (isPR && item.draft) return;
+
+            const BUG_HEADINGS = ["Description", "Steps to reproduce", "Expected behaviour", "Actual behaviour", "Screenshots or screen recording", "Echo Music version", "Device model", "Android version and ROM", "How often does it happen?", "Crash logs", "Confirmations"];
+            const FEATURE_HEADINGS = ["Problem", "Proposed solution", "Alternatives considered", "Mockups or reference screenshots", "Confirmations"];
+            const UI_PATTERNS = ["ui/", "res/", "\\.xml$", "player/", "themes?/"].map(p => new RegExp(p, 'i'));
+            const MEDIA = /(!\[|<img|user-attachments\/assets|githubusercontent|\.(png|jpe?g|gif|webp|mp4|mov)(\?|\)|\s|$))/i;
+
+            function sections(text) {
+              const map = {};
+              let current = null;
+              for (const line of text.split('\n')) {
+                const m = line.match(/^#{2,3}\s+(.+?)\s*$/);
+                if (m) {
+                  current = m[1].trim().toLowerCase();
+                  map[current] = '';
+                } else if (current) {
+                  map[current] += line + '\n';
+                }
+              }
+              for (const k of Object.keys(map)) {
+                map[k] = map[k].replace(/<!--[\s\S]*?-->/g, '').trim();
+              }
+              return map;
+            }
+            const sec = sections(body);
+            const missing = [];
+            function requireSection(name, minLen = 3) {
+              const v = sec[name.toLowerCase()];
+              if (!v || v === '_No response_' || v.length < minLen) {
+                missing.push(`"${name}" section is missing or too short`);
+                return '';
+              }
+              return v;
+            }
+            function checkedCount(text) {
+              return (text.match(/- \[[xX]\]/g) || []).length;
+            }
+            function uncheckedCount(text) {
+              return (text.match(/- \[ \]/g) || []).length;
+            }
+
+            if (!isPR) {
+              const labels = (item.labels || []).map(l => (l.name || l).toLowerCase());
+              const isBug = /^\[bug\]/i.test(title) || labels.includes('bug');
+              const isFeature = /^\[feature\]/i.test(title) || labels.includes('enhancement');
+              if (!isBug && !isFeature) {
+                missing.push('Use the Bug Report or Feature Request template (blank issues are not accepted)');
+              } else if (isBug) {
+                for (const h of BUG_HEADINGS) requireSection(h, h === 'Description' || h === 'Steps to reproduce' ? 20 : 3);
+                const shots = sec['screenshots or screen recording'] || '';
+                if (!MEDIA.test(shots)) {
+                  missing.push('Attach a screenshot or screen recording in the "Screenshots or screen recording" section');
+                }
+                const conf = sec['confirmations'] || '';
+                if (checkedCount(conf) < 3 || uncheckedCount(conf) > 0) {
+                  missing.push('Tick every box in the "Confirmations" section');
+                }
+              } else {
+                for (const h of FEATURE_HEADINGS) requireSection(h, h === 'Problem' || h === 'Proposed solution' ? 20 : 3);
+                const conf = sec['confirmations'] || '';
+                if (checkedCount(conf) < 2 || uncheckedCount(conf) > 0) {
+                  missing.push('Tick every box in the "Confirmations" section');
+                }
+              }
+            } else {
+              requireSection('Summary', 30);
+              const related = requireSection('Related issue', 3);
+              if (related && !/#\d+/.test(related) && related.length < 20) {
+                missing.push('"Related issue" must link an issue (e.g. Fixes #123) or explain why there is none');
+              }
+              const type = requireSection('Type of change', 3);
+              if (type && checkedCount(type) < 1) {
+                missing.push('Tick at least one box in "Type of change"');
+              }
+              const shots = requireSection('Screenshots', 3);
+              requireSection('Testing', 20);
+              const checklist = requireSection('Checklist', 3);
+              if (checklist && (uncheckedCount(checklist) > 0 || checkedCount(checklist) < 5)) {
+                missing.push('Tick every box in the "Checklist" section');
+              }
+              // Screenshots are mandatory when UI files change or the PR
+              // declares itself a UI change.
+              let uiChange = /- \[[xX]\]\s*UI/i.test(type || '');
+              try {
+                const files = await github.paginate(github.rest.pulls.listFiles, {
+                  owner: context.repo.owner, repo: context.repo.repo, pull_number: number, per_page: 100
+                });
+                if (files.some(f => UI_PATTERNS.some(p => p.test(f.filename)))) uiChange = true;
+              } catch (e) { /* fall back to the declared type only */ }
+              if (shots) {
+                if (uiChange && !MEDIA.test(shots)) {
+                  missing.push('UI changes require before/after screenshots or a screen recording in the "Screenshots" section');
+                } else if (!uiChange && !MEDIA.test(shots) && !/no ui change/i.test(shots)) {
+                  missing.push('"Screenshots" must contain screenshots, or state exactly "No UI change"');
+                }
+              }
+            }
+
+            // Find our previous marker comment, if any.
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: number, per_page: 100
+            });
+            const mine = comments.find(c => c.user && c.user.login === 'github-actions[bot]' && (c.body || '').includes(MARKER));
+
+            if (missing.length > 0) {
+              const text = [
+                MARKER,
+                `Hi @${item.user.login}, this ${isPR ? 'pull request' : 'issue'} does not follow the template, so it is being closed.`,
+                '',
+                'Missing or incomplete:',
+                ...missing.map(m => `- ${m}`),
+                '',
+                `Please edit the ${isPR ? 'pull request' : 'issue'} description to fix everything above — it will be reopened automatically once it matches the template. Do not open a duplicate.`
+              ].join('\n');
+              if (mine) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner, repo: context.repo.repo, comment_id: mine.id, body: text
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner, repo: context.repo.repo, issue_number: number, body: text
+                });
+              }
+              if (item.state === 'open') {
+                if (isPR) {
+                  await github.rest.pulls.update({
+                    owner: context.repo.owner, repo: context.repo.repo, pull_number: number, state: 'closed'
+                  });
+                } else {
+                  await github.rest.issues.update({
+                    owner: context.repo.owner, repo: context.repo.repo, issue_number: number,
+                    state: 'closed', state_reason: 'not_planned'
+                  });
+                }
+              }
+            } else if (item.state === 'closed' && mine) {
+              // Was closed by this check, now fixed: reopen.
+              if (isPR) {
+                await github.rest.pulls.update({
+                  owner: context.repo.owner, repo: context.repo.repo, pull_number: number, state: 'open'
+                });
+              } else {
+                await github.rest.issues.update({
+                  owner: context.repo.owner, repo: context.repo.repo, issue_number: number, state: 'open'
+                });
+              }
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner, repo: context.repo.repo, comment_id: mine.id,
+                body: `${MARKER}\nThanks @${item.user.login} — the template is complete now, reopening.`
+              });
+            }

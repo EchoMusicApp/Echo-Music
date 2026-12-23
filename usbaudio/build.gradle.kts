@@ -10,20 +10,6 @@ android {
   defaultConfig {
     minSdk = 26
     consumerProguardFiles("consumer-rules.pro")
-
-    externalNativeBuild {
-      cmake {
-        cppFlags("-std=c++20", "-O2", "-fvisibility=hidden")
-        abiFilters("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-      }
-    }
-  }
-
-  externalNativeBuild {
-    cmake {
-      path = file("src/main/cpp/CMakeLists.txt")
-      version = "3.22.1"
-    }
   }
 
   compileOptions {
@@ -36,7 +22,7 @@ kotlin { jvmToolchain(21) }
 
 dependencies {
   compileOnly(libs.media3)
-  compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+  compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
   testImplementation(libs.media3)
   testImplementation(libs.junit)
 }

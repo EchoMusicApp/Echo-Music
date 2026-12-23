@@ -314,6 +314,8 @@
     <string name="color_palette">Color Palette</string>
     <string name="use_system_colors">Use system colors</string>
     <string name="enable_dynamic_theme">Enable dynamic theme</string>
+    <string name="album_art_theme_recoloring">Album art theme recoloring</string>
+    <string name="album_art_theme_recoloring_desc">Recolor the app theme from album artwork during active local or Cast playback</string>
     <string name="dark_theme">Dark theme</string>
     <string name="dark_theme_on">On</string>
     <string name="dark_theme_off">Off</string>
@@ -520,9 +522,15 @@
     <string name="spotify_account">Spotify account</string>
     <string name="spotify_waiting_for_login">Waiting for Spotify login</string>
     <string name="filter_spotify">Spotify</string>
+    <string name="in_app_library">In App Library</string>
+    <string name="spotify_empty_title">No imported Spotify content</string>
+    <string name="spotify_empty_desc">No imported Spotify content is currently available.</string>
+    <string name="spotify_sync_success">Synced with Spotify successfully!</string>
+    <string name="spotify_sync_failed">Failed to sync with Spotify.</string>
     <string name="spotify_live_library">Live Spotify Library</string>
     <string name="spotify_live_desc">Stream your Liked Songs and playlists directly without duplicating them into your local database.</string>
     <string name="spotify_connect_account">Connect Spotify Account</string>
+    <string name="spotify_already_connected_refresh">Already connected? Tap to refresh</string>
     <string name="spotify_view_all_tracks">View All Tracks</string>
     <string name="spotify_resolving_stream">Resolving stream…</string>
     <string name="spotify_playlists_title">Spotify Playlists</string>
@@ -610,6 +618,8 @@
     <string name="nav_bar_style">Navigation Bar Style</string>
     <string name="floating_nav_bar">Apple style navigation bar</string>
     <string name="floating_nav_bar_desc">iOS style floating tab bar that shrinks while scrolling</string>
+    <string name="collapse_nav_bar_on_scroll">Collapse navigation bar while scrolling</string>
+    <string name="collapse_nav_bar_on_scroll_desc">Shrink the bottom bar to a Home button and dock the mini player beside it while scrolling</string>
     <string name="color_picker_hex">Hex</string>
     <string name="color_white">White</string>
     <string name="color_light_gray">Light Gray</string>
@@ -646,6 +656,7 @@
     <string name="ai_provider_perplexity_help_desc">Configure AI settings for Visit perplexity.ai/settings/api</string>
     <string name="ai_provider_requesty_help_desc">Configure AI settings for Visit app.requesty.ai/api-keys</string>
     <string name="ai_provider_api_route_help_desc">Configure AI settings for API Route API key and model settings</string>
+    <string name="ai_provider_aimlapi_help_desc">Configure AI settings for AI/ML API key and model settings</string>
     <string name="ai_provider_xai_help_desc">Configure AI settings for Visit console.x.ai</string>
     <string name="ai_setup_guide_desc">Configure AI settings for API Credentials</string>
     <string name="ai_target_language_desc">Configure AI settings for Target Language</string>
@@ -995,6 +1006,9 @@
     <string name="import_custom_font">Import Custom Font</string>
     <string name="typography_preview">Typography Preview</string>
     <string name="preview_text_quote">The quick brown fox jumps over the lazy dog</string>
+    <string name="live_preview">Live Preview</string>
+    <string name="preview_song_title">Sweet but Psycho</string>
+    <string name="preview_song_artist">Ava Max</string>
 
 
     <string name="recommendation_source">Recommendation provider</string>
@@ -1016,4 +1030,11 @@
     <!-- Theme & UI -->
     <string name="theme_mode_monochrome">Monochrome</string>
     <string name="theme_mode_monochrome_desc">Pure neutral grayscale with high contrast</string>
+    <string name="theme_mode_nothing">Nothing</string>
+    <string name="theme_mode_nothing_light">Nothing Light</string>
+    <string name="theme_mode_nothing_desc">Industrial monochrome with dot-matrix typography and red accents</string>
+    <string name="theme_mode_cyberpunk">Cyberpunk</string>
+    <string name="theme_mode_cyberpunk_light">Cyberpunk Light</string>
+    <string name="theme_mode_cyberpunk_desc">Neon-noir HUD with chamfered geometry, cyan and magenta accents, and terminal typography</string>
+    <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
 </resources>

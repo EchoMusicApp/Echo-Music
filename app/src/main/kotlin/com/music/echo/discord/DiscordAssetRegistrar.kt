@@ -34,7 +34,7 @@ object DiscordAssetRegistrar {
       when (parsed) {
         is ImageType.Snowflake,
         is ImageType.MpPrefix,
-        is ImageType.DiscordCdn, -> {
+        is ImageType.DiscordCdn -> {
           return@withContext parsed.value
         }
         is ImageType.ExternalUrl -> {
@@ -198,18 +198,19 @@ object DiscordAssetRegistrar {
         .post(body)
         .build()
 
-    val response = client.newCall(request).execute()
-    val responseBody = response.body?.string() ?: return null
+    return client.newCall(request).execute().use { response ->
+      val responseBody = response.body?.string() ?: return@use null
 
-    if (!response.isSuccessful) {
-      Timber.tag(TAG).w("external-assets API error %d: %s", response.code, responseBody)
-      return null
+      if (!response.isSuccessful) {
+        Timber.tag(TAG).w("external-assets API error %d: %s", response.code, responseBody)
+        return@use null
+      }
+
+      val arr = JSONArray(responseBody)
+      if (arr.length() == 0) return@use null
+      val obj = arr.getJSONObject(0)
+      obj.optString("external_asset_path", null)
     }
-
-    val arr = JSONArray(responseBody)
-    if (arr.length() == 0) return null
-    val obj = arr.getJSONObject(0)
-    return obj.optString("external_asset_path", null)
   }
 
   private suspend fun registerExternalBatch(
@@ -230,17 +231,18 @@ object DiscordAssetRegistrar {
           .build()
 
       try {
-        val response = client.newCall(request).execute()
-        val responseBody = response.body?.string() ?: return@withContext urls.map { null }
+        return@withContext client.newCall(request).execute().use { response ->
+          val responseBody = response.body?.string() ?: return@use urls.map { null }
 
-        if (!response.isSuccessful) {
-          Timber.tag(TAG).w("external-assets API error %d: %s", response.code, responseBody)
-          return@withContext urls.map { null }
-        }
+          if (!response.isSuccessful) {
+            Timber.tag(TAG).w("external-assets API error %d: %s", response.code, responseBody)
+            return@use urls.map { null }
+          }
 
-        val arr = JSONArray(responseBody)
-        return@withContext (0 until arr.length()).map { i ->
-          arr.getJSONObject(i).optString("external_asset_path", null)
+          val arr = JSONArray(responseBody)
+          (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).optString("external_asset_path", null)
+          }
         }
       } catch (e: Exception) {
         Timber.tag(TAG).w(e, "external-assets API call failed")

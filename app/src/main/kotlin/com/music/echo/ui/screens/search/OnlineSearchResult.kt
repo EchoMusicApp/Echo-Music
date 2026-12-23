@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,8 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -94,6 +93,10 @@ import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
+import echo.music.iad1tya.ui.theme.NothingRed
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.OnlineSearchViewModel
@@ -108,7 +111,7 @@ import kotlinx.coroutines.launch
 fun OnlineSearchResult(
   navController: NavController,
   viewModel: OnlineSearchViewModel = hiltViewModel(),
-  pureBlack: Boolean = false
+  pureBlack: Boolean = false,
 ) {
   val database = LocalDatabase.current
   val menuState = LocalMenuState.current
@@ -254,7 +257,7 @@ fun OnlineSearchResult(
                       playerConnection.togglePlayPause()
                     } else {
                       playerConnection.playQueue(
-                        YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata())
+                        YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()),
                       )
                     }
                   }
@@ -269,20 +272,36 @@ fun OnlineSearchResult(
       )
     }
 
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
   Column(
     modifier =
       Modifier.fillMaxSize()
-        .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
-        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+        .background(
+          when {
+            isNothing -> nothingTokens.canvas
+            pureBlack -> Color.Black
+            else -> MaterialTheme.colorScheme.background
+          },
+        )
+        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
   ) {
     OutlinedTextField(
       value = query,
       onValueChange = { newQuery -> query = newQuery },
+      textStyle =
+        if (isNothing) NothingTextStyles.body.copy(color = nothingTokens.textPrimary)
+        else androidx.compose.material3.LocalTextStyle.current,
       placeholder = {
         Text(
-          text = stringResource(R.string.search_yt_music),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant
+          text =
+            if (isNothing) stringResource(R.string.search_yt_music).uppercase()
+            else stringResource(R.string.search_yt_music),
+          style =
+            if (isNothing) NothingTextStyles.monoTimer else MaterialTheme.typography.bodyLarge,
+          color =
+            if (isNothing) nothingTokens.textSecondary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       },
       leadingIcon = {
@@ -290,7 +309,9 @@ fun OnlineSearchResult(
           Icon(
             painter = painterResource(R.drawable.arrow_back),
             contentDescription = stringResource(R.string.dismiss),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint =
+              if (isNothing) nothingTokens.textPrimary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       },
@@ -300,7 +321,9 @@ fun OnlineSearchResult(
             Icon(
               painter = painterResource(R.drawable.close),
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurfaceVariant
+              tint =
+                if (isNothing) nothingTokens.textSecondary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
@@ -308,26 +331,37 @@ fun OnlineSearchResult(
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
       keyboardActions = KeyboardActions(onSearch = { onSearch(query.text) }),
       singleLine = true,
-      shape = RoundedCornerShape(28.dp),
+      shape = if (isNothing) CircleShape else RoundedCornerShape(28.dp),
       colors =
-        OutlinedTextFieldDefaults.colors(
-          focusedContainerColor =
-            if (pureBlack) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
-          unfocusedContainerColor =
-            if (pureBlack) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
-          focusedBorderColor = Color.Transparent,
-          unfocusedBorderColor = Color.Transparent
-        ),
+        if (isNothing) {
+          OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = nothingTokens.surface2,
+            unfocusedContainerColor = nothingTokens.surface1,
+            focusedBorderColor = nothingTokens.textPrimary,
+            unfocusedBorderColor = nothingTokens.border,
+            cursorColor = NothingRed,
+            focusedTextColor = nothingTokens.textPrimary,
+            unfocusedTextColor = nothingTokens.textPrimary,
+          )
+        } else {
+          OutlinedTextFieldDefaults.colors(
+            focusedContainerColor =
+              if (pureBlack) MaterialTheme.colorScheme.surface
+              else MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor =
+              if (pureBlack) MaterialTheme.colorScheme.surface
+              else MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
+          )
+        },
       modifier =
-        Modifier.fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 8.dp)
-          .onFocusChanged { focusState ->
-            if (focusState.isFocused && !isInitialFocus) {
-              isSearchFocused = true
-            }
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).onFocusChanged {
+          focusState ->
+          if (focusState.isFocused && !isInitialFocus) {
+            isSearchFocused = true
           }
+        },
     )
 
     Box(modifier = Modifier.weight(1f)) {
@@ -352,27 +386,52 @@ fun OnlineSearchResult(
             }
             coroutineScope.launch { lazyListState.animateScrollToItem(0) }
           },
-          modifier = Modifier.fillMaxWidth()
+          modifier = Modifier.fillMaxWidth(),
         )
 
         LazyColumn(
           state = lazyListState,
           contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
-          modifier = Modifier.fillMaxWidth()
+          modifier = Modifier.fillMaxWidth(),
         ) {
           if (searchFilter == null) {
-            searchSummary?.summaries?.forEach { summary ->
-              item { NavigationTitle(summary.title) }
+            // What the search is most likely for, of any kind, then everything by kind.
+            val top = searchSummary?.ranked.orEmpty().take(TOP_RESULTS)
+            if (top.isNotEmpty()) {
+              item(key = "top_title") { NavigationTitle(stringResource(R.string.top_result)) }
+
+              itemsIndexed(items = top, key = { _, item -> "top/${item.id}" }) { index, item ->
+                ytItemContent(item, index, top.size)
+              }
+            }
+
+            // Keyed by position: two sections can have the same title, and a repeated key crashes the list.
+            searchSummary?.summaries?.forEachIndexed { section, summary ->
+              item(key = "title/$section") {
+                NavigationTitle(
+                  when (summary.title) {
+                    "Songs" -> stringResource(R.string.filter_songs)
+                    "Videos" -> stringResource(R.string.filter_videos)
+                    "Albums" -> stringResource(R.string.filter_albums)
+                    "Artists" -> stringResource(R.string.filter_artists)
+                    "Playlists" -> stringResource(R.string.filter_playlists)
+                    "Episodes" -> stringResource(R.string.filter_episodes)
+                    else -> summary.title
+                  },
+                )
+              }
 
               itemsIndexed(
                 items = summary.items,
-                key = { index, item -> "${summary.title}/${item.id}/$index" },
+                key = { index, item -> "section$section/${item.id}/$index" },
               ) { index, item ->
                 ytItemContent(item, index, summary.items.size)
               }
             }
 
-            if (searchSummary?.summaries?.isEmpty() == true) {
+            if (viewModel.summaryLoading && searchSummary != null) {
+              item(key = "more_coming") { ShimmerHost { repeat(5) { ListItemPlaceHolder() } } }
+            } else if (searchSummary?.summaries?.isEmpty() == true && top.isEmpty()) {
               item {
                 EmptyPlaceholder(
                   icon = R.drawable.search,
@@ -412,7 +471,7 @@ fun OnlineSearchResult(
           item(key = "bottom_spacer") {
             Spacer(
               modifier =
-                Modifier.height(MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight)
+                Modifier.height(MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight),
             )
           }
         }
@@ -428,9 +487,12 @@ fun OnlineSearchResult(
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
           },
-          pureBlack = pureBlack
+          pureBlack = pureBlack,
         )
       }
     }
   }
 }
+
+/** How many results of any kind come before the sections by kind. */
+private const val TOP_RESULTS = 6

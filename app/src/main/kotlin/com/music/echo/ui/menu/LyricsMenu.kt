@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +69,7 @@ import echo.music.iad1tya.db.entities.SongEntity
 import echo.music.iad1tya.lyrics.LyricsTranslationHelper
 import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.ListDialog
 import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
@@ -104,7 +104,8 @@ fun LyricsMenu(
   val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
 
   val hasApiKey =
-    if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank()
+    !echo.music.iad1tya.api.KiloPreset.requiresApiKey(aiProvider) ||
+      (if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank())
 
   val hasTranslations by LyricsTranslationHelper.hasActiveTranslations.collectAsState()
 
@@ -194,7 +195,7 @@ fun LyricsMenu(
               titleField.text,
               artistField.text,
               searchMediaMetadata.duration,
-              searchMediaMetadata.album?.title
+              searchMediaMetadata.album?.title,
             )
             showSearchResultDialog = true
 
@@ -202,7 +203,7 @@ fun LyricsMenu(
               Toast.makeText(
                   context,
                   context.getString(R.string.error_no_internet),
-                  Toast.LENGTH_SHORT
+                  Toast.LENGTH_SHORT,
                 )
                 .show()
             }
@@ -273,11 +274,11 @@ fun LyricsMenu(
             Surface(
               color = MaterialTheme.colorScheme.secondaryContainer,
               shape = RoundedCornerShape(6.dp),
-              modifier = Modifier.padding(top = 4.dp)
+              modifier = Modifier.padding(top = 4.dp),
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
               ) {
                 Text(
                   text = result.providerName,
@@ -303,7 +304,8 @@ fun LyricsMenu(
             Icon(
               painter =
                 painterResource(
-                  if (index == expandedItemIndex) R.drawable.expand_less else R.drawable.expand_more
+                  if (index == expandedItemIndex) R.drawable.expand_less
+                  else R.drawable.expand_more,
                 ),
               contentDescription = null,
             )
@@ -367,11 +369,11 @@ fun LyricsMenu(
                   painter = painterResource(R.drawable.edit),
                   contentDescription = null,
                   modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               },
               text = stringResource(R.string.edit),
-              onClick = { showEditDialog = true }
+              onClick = { showEditDialog = true },
             ),
             NewAction(
               icon = {
@@ -379,14 +381,14 @@ fun LyricsMenu(
                   painter = painterResource(R.drawable.cached),
                   contentDescription = null,
                   modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               },
               text = stringResource(R.string.refetch),
               onClick = {
                 onDismiss()
                 viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
-              }
+              },
             ),
             NewAction(
               icon = {
@@ -394,14 +396,14 @@ fun LyricsMenu(
                   painter = painterResource(R.drawable.search),
                   contentDescription = null,
                   modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               },
               text = stringResource(R.string.search),
-              onClick = { showSearchDialog = true }
-            )
+              onClick = { showSearchDialog = true },
+            ),
           ),
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
       )
     }
 
@@ -430,7 +432,7 @@ fun LyricsMenu(
                     }
                   },
                   trailingContent = {
-                    Switch(
+                    EchoSwitch(
                       checked = autoTranslate,
                       onCheckedChange = { newCheckedState ->
                         autoTranslate = newCheckedState
@@ -444,7 +446,7 @@ fun LyricsMenu(
                       },
                     )
                   },
-                )
+                ),
               )
             }
 
@@ -465,10 +467,10 @@ fun LyricsMenu(
                   Text(
                     text = "${if (lyricsOffset >= 0) "+" else ""}${lyricsOffset}ms",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
-                }
-              )
+                },
+              ),
             )
 
             add(
@@ -487,19 +489,19 @@ fun LyricsMenu(
                   }
                 },
                 trailingContent = {
-                  Switch(
+                  EchoSwitch(
                     checked = isChecked,
                     onCheckedChange = { newCheckedState ->
                       isChecked = newCheckedState
                       songProvider()?.let { song ->
                         database.query { upsert(song.copy(romanizeLyrics = newCheckedState)) }
                       }
-                    }
+                    },
                   )
-                }
-              )
+                },
+              ),
             )
-          }
+          },
       )
     }
   }

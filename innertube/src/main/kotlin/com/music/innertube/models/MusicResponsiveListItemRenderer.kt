@@ -25,7 +25,20 @@ data class MusicResponsiveListItemRenderer(
   val playlistItemData: PlaylistItemData?,
   val overlay: Overlay?,
   val navigationEndpoint: NavigationEndpoint?,
+  /** Rank and trend arrow of chart rows (e.g. top artists). */
+  val customIndexColumn: CustomIndexColumn? = null,
 ) {
+  @Serializable
+  data class CustomIndexColumn(
+    val musicCustomIndexColumnRenderer: MusicCustomIndexColumnRenderer? = null,
+  ) {
+    @Serializable
+    data class MusicCustomIndexColumnRenderer(
+      val text: Runs? = null,
+      val icon: Icon? = null,
+    )
+  }
+
   val isSong: Boolean
     get() =
       navigationEndpoint == null ||

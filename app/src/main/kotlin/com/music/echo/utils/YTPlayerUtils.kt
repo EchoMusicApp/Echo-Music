@@ -10,6 +10,7 @@ import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_43_32
 import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_65_10
 import com.music.innertube.models.YouTubeClient.Companion.IOS
 import com.music.innertube.models.YouTubeClient.Companion.IPADOS
+import com.music.innertube.models.YouTubeClient.Companion.MOBILE
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5
 import com.music.innertube.models.YouTubeClient.Companion.VISIONOS
 import com.music.innertube.models.YouTubeClient.Companion.WEB_CREATOR
@@ -22,9 +23,12 @@ import echo.music.iad1tya.utils.YTPlayerUtils.validateStatus
 import echo.music.iad1tya.utils.cipher.CipherDeobfuscator
 import echo.music.iad1tya.utils.potoken.PoTokenGenerator
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
 
@@ -182,7 +186,7 @@ object YTPlayerUtils {
       // The only client that answers OK for age-restricted / explicit tracks, because it is the
       // only authenticated one left in the chain. Its formats are always behind the signature
       // cipher, so it only works while PlayerConfigStore has a config for the live player.
-      WEB_CREATOR
+      WEB_CREATOR,
     )
   // TVHTML5_SIMPLY_EMBEDDED_PLAYER was here as the login-free age-restriction bypass. It is dead
   // server-side: measured on device across four consecutive cascades and again in isolated probes,
@@ -221,6 +225,7 @@ object YTPlayerUtils {
     val streamExpiresInSeconds: Int,
     val headers: Map<String, String>? = null,
   )
+
   /**
    * Custom player response intended to use for playback. Metadata like audioConfig and videoDetails
    * are from [MAIN_CLIENT]. Format & stream can be from [MAIN_CLIENT] or [STREAM_FALLBACK_CLIENTS].
@@ -232,55 +237,254 @@ object YTPlayerUtils {
     connectivityManager: ConnectivityManager,
   ): Result<PlaybackData> = runCatching {
     val isLoggedIn = !com.music.innertube.YouTube.cookie.isNullOrBlank()
-    val targetMaxKbps = if (isLoggedIn || audioQuality.permitsHigh()) {
-      audioQuality.maxKbps.coerceAtMost(320)
-    } else {
-      audioQuality.maxKbps.coerceAtMost(160)
-    }
+    val targetMaxKbps =
+      if (isLoggedIn || audioQuality.permitsHigh()) {
+        audioQuality.maxKbps.coerceAtMost(320)
+      } else {
+        audioQuality.maxKbps.coerceAtMost(160)
+      }
+
+    var primaryError: Throwable? = null
     val extracted =
-      echo.music.iad1tya.utils.InnerTubeXResolver.extract(
-        videoId = videoId,
-        maxKbps = targetMaxKbps,
-        requireM4a = false
-      ) ?: throw Exception("No stream found via InnerTubeXResolver")
+      try {
+        echo.music.iad1tya.utils.InnerTubeXResolver.extract(
+          videoId = videoId,
+          maxKbps = targetMaxKbps,
+          requireM4a = false,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        primaryError = e
+        Timber.tag(TAG).w(e, "InnerTubeXResolver failed for $videoId; trying fallback clients")
+        null
+      }
 
-    val realBitrate = extracted.bitrate ?: (extracted.kbps * 1000)
+    if (extracted != null) {
+      val realBitrate = extracted.bitrate ?: (extracted.kbps * 1000)
 
-    PlaybackData(
-      audioConfig =
-        com.music.innertube.models.response.PlayerResponse.PlayerConfig.AudioConfig(
-          loudnessDb = extracted.loudnessDb,
-          perceptualLoudnessDb = extracted.perceptualLoudnessDb
-        ),
-      videoDetails = null,
-      playbackTracking = null,
-      format =
-        com.music.innertube.models.response.PlayerResponse.StreamingData.Format(
-          itag = if (extracted.itag > 0) extracted.itag else 251,
-          url = extracted.url,
-          mimeType = extracted.mimeType,
-          bitrate = realBitrate,
-          width = null,
-          height = null,
-          contentLength = extracted.contentLength,
-          quality = if (extracted.kbps >= 240) "high" else "medium",
-          fps = null,
-          qualityLabel = null,
-          averageBitrate = realBitrate,
-          audioQuality = if (extracted.kbps >= 240) "AUDIO_QUALITY_HIGH" else "AUDIO_QUALITY_MEDIUM",
-          approxDurationMs = null,
-          audioSampleRate = extracted.sampleRate ?: 48000,
-          audioChannels = 2,
-          loudnessDb = extracted.loudnessDb,
-          lastModified = null,
-          signatureCipher = null,
-          cipher = null,
-          audioTrack = null
-        ),
-      streamUrl = extracted.url,
-      streamExpiresInSeconds = 21600,
-      headers = extracted.headers
-    )
+      return@runCatching PlaybackData(
+        audioConfig =
+          com.music.innertube.models.response.PlayerResponse.PlayerConfig.AudioConfig(
+            loudnessDb = extracted.loudnessDb,
+            perceptualLoudnessDb = extracted.perceptualLoudnessDb,
+          ),
+        videoDetails = null,
+        playbackTracking = null,
+        format =
+          com.music.innertube.models.response.PlayerResponse.StreamingData.Format(
+            itag = if (extracted.itag > 0) extracted.itag else 251,
+            url = extracted.url,
+            mimeType = extracted.mimeType,
+            bitrate = realBitrate,
+            width = null,
+            height = null,
+            contentLength = extracted.contentLength,
+            quality = if (extracted.kbps >= 240) "high" else "medium",
+            fps = null,
+            qualityLabel = null,
+            averageBitrate = realBitrate,
+            audioQuality =
+              if (extracted.kbps >= 240) "AUDIO_QUALITY_HIGH" else "AUDIO_QUALITY_MEDIUM",
+            approxDurationMs = null,
+            audioSampleRate = extracted.sampleRate ?: 48000,
+            audioChannels = 2,
+            loudnessDb = extracted.loudnessDb,
+            lastModified = null,
+            signatureCipher = null,
+            cipher = null,
+            audioTrack = null,
+          ),
+        streamUrl = extracted.url,
+        streamExpiresInSeconds = 21600,
+        headers = extracted.headers,
+      )
+    }
+
+    fallbackPlaybackResponse(
+      videoId = videoId,
+      playlistId = playlistId,
+      audioQuality = audioQuality,
+      connectivityManager = connectivityManager,
+      isLoggedIn = isLoggedIn,
+    ) ?: throw (primaryError ?: Exception("No stream found via InnerTubeXResolver or fallbacks"))
+  }
+
+  private suspend fun fallbackPlaybackResponse(
+    videoId: String,
+    playlistId: String?,
+    audioQuality: AudioQuality,
+    connectivityManager: ConnectivityManager,
+    isLoggedIn: Boolean,
+  ): PlaybackData? =
+    withContext(Dispatchers.IO) {
+      // VISIONOS and ANDROID_VR_1_65_10 require visitorData; without it they return LOGIN_REQUIRED
+      // and force a slow cascade through later fallback clients.
+      if (YouTube.visitorData.isNullOrBlank()) {
+        YouTube.visitorData().getOrNull()?.let { YouTube.visitorData = it }
+      }
+
+      val isPrivateTrack = playlistId == "MLPT" || playlistId?.contains("MLPT") == true
+      val startIndex =
+        if (isPrivateTrack) PRIVATE_TRACK_STREAM_START_INDEX else NORMAL_CONTENT_STREAM_START_INDEX
+      var cachedSignatureTimestamp: Int? = null
+      var signatureTimestampFetched = false
+      var cachedPoToken: String? = null
+      var poTokenFetched = false
+
+      for (index in startIndex until STREAM_FALLBACK_CLIENTS.size) {
+        val client = STREAM_FALLBACK_CLIENTS[index]
+        if (client.loginRequired && !isLoggedIn) continue
+
+        val sts =
+          if (client.useSignatureTimestamp) {
+            if (!signatureTimestampFetched) {
+              signatureTimestampFetched = true
+              cachedSignatureTimestamp = getSignatureTimestampOrNull(videoId).timestamp
+            }
+            cachedSignatureTimestamp
+          } else null
+
+        val poToken =
+          if (client.useWebPoTokens) {
+            if (!poTokenFetched) {
+              poTokenFetched = true
+              cachedPoToken =
+                YouTube.visitorData?.let { visitorData ->
+                  runCatching {
+                    poTokenGenerator.getWebClientPoToken(videoId, visitorData)?.playerRequestPoToken
+                  }
+                    .getOrNull()
+                }
+            }
+            cachedPoToken
+          } else null
+
+        val response =
+          YouTube.player(
+              videoId = videoId,
+              playlistId = playlistId,
+              client = client,
+              signatureTimestamp = sts,
+              poToken = poToken,
+            )
+            .getOrNull() ?: continue
+
+        if (response.playabilityStatus.status != "OK") continue
+        val format = findFormat(response, audioQuality, connectivityManager) ?: continue
+        val (streamUrl, headers) =
+          findUrlOrNull(
+            format = format,
+            videoId = videoId,
+            playerResponse = response,
+            skipNewPipe = false,
+            tryInnerTubeX = false,
+            trySlowFallbacks = false,
+          ) ?: continue
+
+        if (!validateStatus(streamUrl, format.contentLength, client.clientName)) continue
+
+        Timber.tag(TAG).i("Fallback stream resolved for $videoId via ${client.clientName}")
+        return@withContext PlaybackData(
+          audioConfig = response.playerConfig?.audioConfig,
+          videoDetails = response.videoDetails,
+          playbackTracking = response.playbackTracking,
+          format = format,
+          streamUrl = streamUrl,
+          streamExpiresInSeconds = response.streamingData?.expiresInSeconds ?: 21600,
+          headers = headers,
+        )
+      }
+
+      // Run slow whole-video fallbacks (NewPipe StreamInfo & Piped) at most once instead of once per
+      // failed client in STREAM_FALLBACK_CLIENTS.
+      resolveEmergencyFallbackStream(videoId)?.let { (streamUrl, bitrate) ->
+        if (validateStatus(streamUrl, null, "EmergencyFallback")) {
+          return@withContext PlaybackData(
+            audioConfig = null,
+            videoDetails = null,
+            playbackTracking = null,
+            format =
+              PlayerResponse.StreamingData.Format(
+                itag = 251,
+                url = streamUrl,
+                mimeType = "audio/webm",
+                bitrate = bitrate,
+                width = null,
+                height = null,
+                contentLength = null,
+                quality = "medium",
+                fps = null,
+                qualityLabel = null,
+                averageBitrate = bitrate,
+                audioQuality = "AUDIO_QUALITY_MEDIUM",
+                approxDurationMs = null,
+                audioSampleRate = 48000,
+                audioChannels = 2,
+                loudnessDb = null,
+                lastModified = null,
+                signatureCipher = null,
+                cipher = null,
+                audioTrack = null,
+              ),
+            streamUrl = streamUrl,
+            streamExpiresInSeconds = 21600,
+            headers = null,
+          )
+        }
+      }
+      null
+    }
+
+  private suspend fun resolveEmergencyFallbackStream(videoId: String): Pair<String, Int>? {
+    try {
+      val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
+      val first = streamUrls.firstOrNull()?.second
+      if (!first.isNullOrEmpty()) {
+        Timber.tag(logTag).d("Stream URL obtained from StreamInfo emergency fallback")
+        return first to 128_000
+      }
+    } catch (e: Exception) {
+      Timber.tag(logTag).e(e, "StreamInfo emergency fallback failed")
+    }
+
+    try {
+      val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"
+      val pipedClient =
+        httpClient
+          .newBuilder()
+          .connectTimeout(5, TimeUnit.SECONDS)
+          .readTimeout(5, TimeUnit.SECONDS)
+          .build()
+      val request = okhttp3.Request.Builder().url(pipedUrl).build()
+      pipedClient.newCall(request).execute().use { response ->
+        if (response.isSuccessful) {
+          val body = response.body.string()
+          val json = org.json.JSONObject(body)
+          val audioStreams = json.optJSONArray("audioStreams")
+          if (audioStreams != null && audioStreams.length() > 0) {
+            var bestUrl: String? = null
+            var bestBitrate = 0
+            for (i in 0 until audioStreams.length()) {
+              val stream = audioStreams.optJSONObject(i) ?: continue
+              val url = stream.optString("url").takeIf { it.isNotEmpty() } ?: continue
+              val bitrate = stream.optInt("bitrate", 0)
+              if (bitrate >= bestBitrate) {
+                bestBitrate = bitrate
+                bestUrl = url
+              }
+            }
+            if (bestUrl != null) {
+              Timber.tag(logTag).d("Stream URL obtained via Emergency Piped API")
+              return bestUrl to (if (bestBitrate > 0) bestBitrate else 128_000)
+            }
+          }
+        }
+      }
+    } catch (e: Exception) {
+      Timber.tag(logTag).e(e, "Piped API fallback failed")
+    }
+    return null
   }
 
   suspend fun playerResponseForMetadata(
@@ -289,15 +493,57 @@ object YTPlayerUtils {
   ): Result<PlayerResponse> {
     Timber.tag(logTag)
       .d(
-        "Fetching metadata-only player response for videoId: $videoId using MAIN_CLIENT: ${MAIN_CLIENT.clientName}"
+        "Fetching metadata-only player response for videoId: $videoId using MAIN_CLIENT: ${MAIN_CLIENT.clientName}",
       )
-    return YouTube.player(
-        videoId,
-        playlistId,
-        client = WEB_REMIX
-      ) // ANDROID_VR does not work with history
-      .onSuccess { Timber.tag(logTag).d("Successfully fetched metadata") }
-      .onFailure { Timber.tag(logTag).e(it, "Failed to fetch metadata") }
+    val mainResult =
+      YouTube.player(
+          videoId,
+          playlistId,
+          client = WEB_REMIX,
+        )
+        .onSuccess { Timber.tag(logTag).d("Successfully fetched metadata") }
+        .onFailure { Timber.tag(logTag).e(it, "Failed to fetch metadata") }
+
+    if (mainResult.getOrNull()?.playbackTracking?.videostatsPlaybackUrl?.baseUrl != null) {
+      return mainResult
+    }
+
+    // WEB_REMIX without a PoToken frequently returns UNPLAYABLE with null playbackTracking,
+    // which breaks YouTube Music history sync and episode progress reporting.
+    val visitorData = YouTube.visitorData
+    if (!visitorData.isNullOrEmpty()) {
+      val poToken =
+        runCatching { poTokenGenerator.getWebClientPoToken(videoId, visitorData)?.playerRequestPoToken }
+          .getOrNull()
+      if (!poToken.isNullOrEmpty()) {
+        val poTokenResult =
+          YouTube.player(
+            videoId = videoId,
+            playlistId = playlistId,
+            client = WEB_REMIX,
+            poToken = poToken,
+          )
+        if (poTokenResult.getOrNull()?.playbackTracking?.videostatsPlaybackUrl?.baseUrl != null) {
+          return poTokenResult
+        }
+      }
+    }
+
+    for (fallbackClient in listOf(MOBILE, IOS, VISIONOS)) {
+      val fallbackResult =
+        YouTube.player(
+          videoId = videoId,
+          playlistId = playlistId,
+          client = fallbackClient,
+        )
+      if (fallbackResult.getOrNull()?.playbackTracking?.videostatsPlaybackUrl?.baseUrl != null) {
+        Timber.tag(logTag)
+          .d("Fetched playbackTracking via fallback client: ${fallbackClient.clientName}")
+        return fallbackResult
+      }
+    }
+
+    return mainResult
   }
 
   private fun findFormat(
@@ -307,7 +553,7 @@ object YTPlayerUtils {
   ): PlayerResponse.StreamingData.Format? {
     Timber.tag(logTag)
       .d(
-        "Finding format with audioQuality: $audioQuality, network metered: ${connectivityManager.isActiveNetworkMetered}, forceOpus: $forceOpusEnabled"
+        "Finding format with audioQuality: $audioQuality, network metered: ${connectivityManager.isActiveNetworkMetered}, forceOpus: $forceOpusEnabled",
       )
 
     var availableFormats =
@@ -323,10 +569,9 @@ object YTPlayerUtils {
       }
     }
 
-    val format =
-      availableFormats.maxByOrNull {
-        it.bitrate * 1 + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0)
-      }
+    val format = availableFormats.maxByOrNull {
+      it.bitrate * 1 + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0)
+    }
 
     if (format != null) {
       Timber.tag(logTag).d("Selected format: ${format.mimeType}, bitrate: ${format.bitrate}")
@@ -336,6 +581,7 @@ object YTPlayerUtils {
 
     return format
   }
+
   /**
    * Checks if the stream url returns a successful status.
    *
@@ -379,7 +625,7 @@ object YTPlayerUtils {
   private fun validateStatus(
     url: String,
     contentLength: Long? = null,
-    label: String = ""
+    label: String = "",
   ): Boolean {
     Timber.tag(logTag).d("Validating stream URL status")
     try {
@@ -449,7 +695,7 @@ object YTPlayerUtils {
           reportException(error)
         }
         SignatureTimestampResult(null, isAgeRestricted)
-      }
+      },
     )
   }
 
@@ -457,12 +703,14 @@ object YTPlayerUtils {
     format: PlayerResponse.StreamingData.Format,
     videoId: String,
     playerResponse: PlayerResponse,
-    skipNewPipe: Boolean = false
+    skipNewPipe: Boolean = false,
+    tryInnerTubeX: Boolean = true,
+    trySlowFallbacks: Boolean = true,
   ): Pair<String, Map<String, String>?>? {
     val engine = playbackEngine
     Timber.tag(logTag)
       .d(
-        "Finding stream URL for format: ${format.mimeType}, videoId: $videoId, engine: $engine, skipNewPipe: $skipNewPipe"
+        "Finding stream URL for format: ${format.mimeType}, videoId: $videoId, engine: $engine, skipNewPipe: $skipNewPipe",
       )
 
     // First check if format already has a URL
@@ -472,14 +720,16 @@ object YTPlayerUtils {
     }
 
     // --- InnerTubeX Path ---
-    try {
-      val extracted = InnerTubeXResolver.extract(videoId, format.bitrate / 1000)
-      if (extracted != null) {
-        Timber.tag(logTag).d("Stream URL obtained via InnerTubeX (client: ${extracted.clientName})")
-        return extracted.url to extracted.headers
+    if (tryInnerTubeX) {
+      try {
+        val extracted = InnerTubeXResolver.extract(videoId, format.bitrate / 1000)
+        if (extracted != null) {
+          Timber.tag(logTag).d("Stream URL obtained via InnerTubeX (client: ${extracted.clientName})")
+          return extracted.url to extracted.headers
+        }
+      } catch (e: Exception) {
+        Timber.tag(logTag).e(e, "InnerTubeX extraction failed")
       }
-    } catch (e: Exception) {
-      Timber.tag(logTag).e(e, "InnerTubeX extraction failed")
     }
 
     // --- PoToken / CipherDeobfuscator path ---
@@ -515,8 +765,9 @@ object YTPlayerUtils {
       } else {
         // Try to get URL using NewPipeExtractor signature deobfuscation
         try {
-          val deobfuscatedUrl =
-            extractionMutex.withLock { NewPipeExtractor.getStreamUrl(format, videoId) }
+          val deobfuscatedUrl = extractionMutex.withLock {
+            NewPipeExtractor.getStreamUrl(format, videoId)
+          }
           if (deobfuscatedUrl != null) {
             Timber.tag(logTag).d("Stream URL obtained via NewPipe deobfuscation")
             return deobfuscatedUrl to null
@@ -526,38 +777,41 @@ object YTPlayerUtils {
         }
 
         // Fallback: try to get URL from StreamInfo
-        Timber.tag(logTag).d("Trying StreamInfo fallback for URL")
-        try {
-          val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
-          if (streamUrls.isNotEmpty()) {
-            val streamUrl = streamUrls.find { it.first == format.itag }?.second
-            if (streamUrl != null) {
-              Timber.tag(logTag).d("Stream URL obtained from StreamInfo")
-              return streamUrl to null
-            }
+        if (trySlowFallbacks) {
+          Timber.tag(logTag).d("Trying StreamInfo fallback for URL")
+          try {
+            val streamUrls = extractionMutex.withLock { YouTube.getNewPipeStreamUrls(videoId) }
+            if (streamUrls.isNotEmpty()) {
+              val streamUrl = streamUrls.find { it.first == format.itag }?.second
+              if (streamUrl != null) {
+                Timber.tag(logTag).d("Stream URL obtained from StreamInfo")
+                return streamUrl to null
+              }
 
-            // If exact itag not found, try to find any audio stream
-            val audioStream =
-              streamUrls
-                .find { urlPair ->
-                  playerResponse.streamingData?.adaptiveFormats?.any {
-                    it.itag == urlPair.first && it.isAudio
-                  } == true
-                }
-                ?.second
+              // If exact itag not found, try to find any audio stream
+              val audioStream =
+                streamUrls
+                  .find { urlPair ->
+                    playerResponse.streamingData?.adaptiveFormats?.any {
+                      it.itag == urlPair.first && it.isAudio
+                    } == true
+                  }
+                  ?.second
 
-            if (audioStream != null) {
-              Timber.tag(logTag).d("Audio stream URL obtained from StreamInfo (different itag)")
-              return audioStream to null
+              if (audioStream != null) {
+                Timber.tag(logTag).d("Audio stream URL obtained from StreamInfo (different itag)")
+                return audioStream to null
+              }
             }
+          } catch (e: Exception) {
+            Timber.tag(logTag).e(e, "StreamInfo fallback failed")
           }
-        } catch (e: Exception) {
-          Timber.tag(logTag).e(e, "StreamInfo fallback failed")
         }
       }
     }
 
     // --- Emergency Piped API Fallback ---
+    if (!trySlowFallbacks) return null
     Timber.tag(logTag).d("Trying Emergency Piped API Fallback")
     try {
       val pipedUrl = "https://pipedapi.kavin.rocks/streams/$videoId"

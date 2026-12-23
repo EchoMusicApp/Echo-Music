@@ -184,3 +184,17 @@
 -keepclasseswithmembers class echo.music.iad1tya.listentogether.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# ONNX Runtime (Beat This! beat tracking): its JNI code finds these classes, fields and methods
+# by name; renamed or removed by R8 the native run() aborts the process.
+-keep class ai.onnxruntime.** { *; }
+-keepclasseswithmembernames class ai.onnxruntime.** { native <methods>; }
+-dontwarn ai.onnxruntime.**
+
+# Rust metadata cleaner (rust/echo_metadata): NativeMetadataCleaner.nativeClean() builds
+# CleanedMetadata, VersionInfo and reads VersionType's constants over JNI, so these classes
+# must keep their exact names and constructor descriptors. Without this, R8 narrows
+# CleanedMetadata's List parameters to ArrayList and renames VersionInfo, the JNI
+# NewObject lookup misses with NoSuchMethodError, and every lyrics search crashes in
+# release builds (#1119, #1128, #1140).
+-keep class com.music.echo.metadata.models.** { *; }

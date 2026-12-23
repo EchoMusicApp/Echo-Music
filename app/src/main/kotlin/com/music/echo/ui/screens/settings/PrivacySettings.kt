@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,10 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.music.echo.ui.screens.wrapped.WrappedHistoryStore
 import echo.music.iad1tya.LocalDatabase
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
@@ -35,6 +36,7 @@ import echo.music.iad1tya.constants.DisableScreenshotKey
 import echo.music.iad1tya.constants.PauseListenHistoryKey
 import echo.music.iad1tya.constants.PauseSearchHistoryKey
 import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -46,11 +48,12 @@ import echo.music.iad1tya.utils.rememberPreference
 fun PrivacySettings(
   navController: NavController,
   scrollBehavior: TopAppBarScrollBehavior,
-  highlightKey: String? = null
+  highlightKey: String? = null,
 ) {
   val scrollState = androidx.compose.foundation.rememberScrollState()
 
   val database = LocalDatabase.current
+  val context = LocalContext.current
   val (pauseListenHistory, onPauseListenHistoryChange) =
     rememberPreference(key = PauseListenHistoryKey, defaultValue = false)
   val (pauseSearchHistory, onPauseSearchHistoryChange) =
@@ -80,6 +83,7 @@ fun PrivacySettings(
         TextButton(
           onClick = {
             showClearListenHistoryDialog = false
+            WrappedHistoryStore.clearAll(context)
             database.query { clearListenHistory() }
           },
         ) {
@@ -122,13 +126,15 @@ fun PrivacySettings(
 
   Column(
     Modifier.windowInsetsPadding(
-        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
+        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
       )
       .verticalScroll(scrollState)
-      .padding(horizontal = 16.dp)
+      .padding(horizontal = 16.dp),
   ) {
     Spacer(
-      Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
+      Modifier.windowInsetsPadding(
+        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
+      ),
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -144,31 +150,31 @@ fun PrivacySettings(
             title = { Text(stringResource(R.string.pause_listen_history)) },
             description = { Text(stringResource(R.string.pause_listen_history_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = pauseListenHistory,
                 onCheckedChange = onPauseListenHistoryChange,
                 thumbContent = {
                   Icon(
                     painter =
                       painterResource(
-                        id = if (pauseListenHistory) R.drawable.check else R.drawable.close
+                        id = if (pauseListenHistory) R.drawable.check else R.drawable.close,
                       ),
                     contentDescription = null,
-                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize)
+                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize),
                   )
-                }
+                },
               )
             },
-            onClick = { onPauseListenHistoryChange(!pauseListenHistory) }
+            onClick = { onPauseListenHistoryChange(!pauseListenHistory) },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.clear_listen_history)),
             icon = painterResource(R.drawable.delete_history),
             title = { Text(stringResource(R.string.clear_listen_history)) },
             description = { Text(stringResource(R.string.clear_listen_history_desc)) },
-            onClick = { showClearListenHistoryDialog = true }
-          )
-        )
+            onClick = { showClearListenHistoryDialog = true },
+          ),
+        ),
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -184,31 +190,31 @@ fun PrivacySettings(
             title = { Text(stringResource(R.string.pause_search_history)) },
             description = { Text(stringResource(R.string.pause_search_history_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = pauseSearchHistory,
                 onCheckedChange = onPauseSearchHistoryChange,
                 thumbContent = {
                   Icon(
                     painter =
                       painterResource(
-                        id = if (pauseSearchHistory) R.drawable.check else R.drawable.close
+                        id = if (pauseSearchHistory) R.drawable.check else R.drawable.close,
                       ),
                     contentDescription = null,
-                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize)
+                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize),
                   )
-                }
+                },
               )
             },
-            onClick = { onPauseSearchHistoryChange(!pauseSearchHistory) }
+            onClick = { onPauseSearchHistoryChange(!pauseSearchHistory) },
           ),
           Material3SettingsItem(
             isHighlighted = (highlightKey == stringResource(R.string.clear_search_history)),
             icon = painterResource(R.drawable.clear_all),
             title = { Text(stringResource(R.string.clear_search_history)) },
             description = { Text(stringResource(R.string.clear_search_history_desc)) },
-            onClick = { showClearSearchHistoryDialog = true }
-          )
-        )
+            onClick = { showClearSearchHistoryDialog = true },
+          ),
+        ),
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -224,31 +230,31 @@ fun PrivacySettings(
             title = { Text(stringResource(R.string.disable_screenshot)) },
             description = { Text(stringResource(R.string.disable_screenshot_desc)) },
             trailingContent = {
-              Switch(
+              EchoSwitch(
                 checked = disableScreenshot,
                 onCheckedChange = onDisableScreenshotChange,
                 thumbContent = {
                   Icon(
                     painter =
                       painterResource(
-                        id = if (disableScreenshot) R.drawable.check else R.drawable.close
+                        id = if (disableScreenshot) R.drawable.check else R.drawable.close,
                       ),
                     contentDescription = null,
-                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize)
+                    modifier = Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize),
                   )
-                }
+                },
               )
             },
-            onClick = { onDisableScreenshotChange(!disableScreenshot) }
-          )
-        )
+            onClick = { onDisableScreenshotChange(!disableScreenshot) },
+          ),
+        ),
     )
     Spacer(modifier = Modifier.height(16.dp))
 
     Spacer(
       Modifier.windowInsetsPadding(
-        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
-      )
+        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom),
+      ),
     )
   }
 
@@ -264,6 +270,6 @@ fun PrivacySettings(
           contentDescription = null,
         )
       }
-    }
+    },
   )
 }

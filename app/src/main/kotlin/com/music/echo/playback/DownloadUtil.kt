@@ -42,8 +42,8 @@ import java.net.InetAddress
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
-import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +56,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,7 +78,7 @@ constructor(
     enumPreference(
       context,
       DownloadQualityKey,
-      DownloadQuality.YOUTUBE
+      DownloadQuality.YOUTUBE,
     )
   private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
@@ -88,14 +87,18 @@ constructor(
 
   val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
-  private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+  private val resolvingDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
     ResolvingDataSource.Factory(
-      ChunkingDataSourceFactory(
-        // Read already-streamed bytes from playerCache instead of re-downloading them:
-        // a song played before being downloaded would otherwise be fetched twice.
-        CacheDataSource.Factory()
-          .setCache(playerCache)
-          .setUpstreamDataSourceFactory(
+      // Read already-streamed bytes from playerCache instead of re-downloading them:
+      // a song played before being downloaded would otherwise be fetched twice.
+      CacheDataSource.Factory()
+        .setCache(playerCache)
+        .setUpstreamDataSourceFactory(
+          // Same ranged fetch as playback: googlevideo only reliably serves ~1 MB per range
+          // (512 KB for some clients, see PlayerClient.rangeBytesFor), and larger ranges get
+          // refused. It also reports refusals to InnerTubeX so the next resolve picks a
+          // different client.
+          com.music.echo.playback.ChunkedDataSource.Factory(
             OkHttpDataSource.Factory(
               OkHttpClient.Builder()
                 .dns(
@@ -110,7 +113,7 @@ constructor(
                         IpVersion.AUTO -> addresses
                       }
                     }
-                  }
+                  },
                 )
                 .proxy(YouTube.proxy)
                 .proxyAuthenticator { _, response ->
@@ -119,11 +122,12 @@ constructor(
                   } ?: response.request
                 }
                 .build(),
-            )
-          )
-          .setCacheWriteDataSinkFactory(null)
-          .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-      )
+            ),
+            1024L * 1024L,
+          ),
+        )
+        .setCacheWriteDataSinkFactory(null)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR),
     ) { dataSpec ->
       // If this is a Canvas request (e.g., Apple Music or Tidal), bypass YouTube resolution!
       if (
@@ -149,7 +153,7 @@ constructor(
             YTPlayerUtils.playerResponseForPlayback(
               videoId = mediaId,
               audioQuality = AudioQuality.AUTO,
-              connectivityManager = connectivityManager
+              connectivityManager = connectivityManager,
             )
           }
           .getOrThrow()
@@ -168,7 +172,7 @@ constructor(
             contentLength = format.contentLength ?: 0L,
             loudnessDb = playbackData.audioConfig?.loudnessDb,
             perceptualLoudnessDb = playbackData.audioConfig?.perceptualLoudnessDb,
-            playbackUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
+            playbackUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl,
           ),
         )
 
@@ -230,7 +234,7 @@ constructor(
                     ?.thumbnails
                     ?.lastOrNull()
                     ?.url
-                    ?.resize(1200, 1200)
+                    ?.resize(1200, 1200),
             )
           } else {
             SongEntity(
@@ -245,7 +249,7 @@ constructor(
                   ?.url
                   ?.resize(1200, 1200),
               dateDownload = null,
-              isDownloaded = false
+              isDownloaded = false,
             )
           }
 
@@ -267,6 +271,63 @@ constructor(
       stream.resolve(dataSpec)
     }
 
+  /**
+   * Download source that forgets a stream URL googlevideo refused. DownloadManager retries a failed
+   * download several times; without this every retry reused the same refused URL from
+   * [songUrlCache] until it expired, so the download always ended in STATE_FAILED. Dropping it
+   * makes the retry resolve a fresh URL (InnerTubeX has already been told to avoid the client).
+   */
+  private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+    androidx.media3.datasource.DataSource.Factory {
+      val upstream = resolvingDataSourceFactory.createDataSource()
+      object : androidx.media3.datasource.DataSource by upstream {
+        private var mediaId: String? = null
+
+        override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+          mediaId = dataSpec.key
+          return evictOnRefusal { upstream.open(dataSpec) }
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+          evictOnRefusal { upstream.read(buffer, offset, length) }
+
+        private inline fun <T> evictOnRefusal(block: () -> T): T =
+          try {
+            block()
+          } catch (e: java.io.IOException) {
+            if (isRefusal(e)) {
+              mediaId?.let { id -> songUrlCache.keys.removeIf { it.startsWith("${id}_") } }
+            } else if (isTruncation(e)) {
+              // The URL kept serving empty ranges; don't hand it to the retry again.
+              mediaId?.let { id -> songUrlCache.keys.removeIf { it.startsWith("${id}_") } }
+            }
+            throw e
+          }
+      }
+    }
+
+  private fun isTruncation(error: Throwable): Boolean {
+    var current: Throwable? = error
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    while (current != null && seen.add(current)) {
+      if (current is com.music.echo.playback.ChunkedDataSource.StreamTruncatedException) return true
+      current = current.cause
+    }
+    return false
+  }
+
+  private fun isRefusal(error: Throwable): Boolean {
+    var current: Throwable? = error
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    while (current != null && seen.add(current)) {
+      if (current is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+        return true
+      }
+      current = current.cause
+    }
+    return false
+  }
+
   val downloadNotificationHelper =
     DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
 
@@ -277,7 +338,7 @@ constructor(
         databaseProvider,
         downloadCache,
         dataSourceFactory,
-        Executors.newFixedThreadPool(3)
+        Executors.newFixedThreadPool(3),
       )
       .apply {
         maxParallelDownloads = 3
@@ -297,7 +358,7 @@ constructor(
                   Download.STATE_COMPLETED -> {
                     val timestamp = if (download.updateTimeMs > 0) download.updateTimeMs else System.currentTimeMillis()
                     val downloadDate = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
-                    val title = runCatching { androidx.media3.common.util.Util.fromUtf8Bytes(download.request.data) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Unknown"
+                    val title = decodeDownloadTitle(download.request.data)
                     database.withTransaction {
                       val rowId =
                         insert(
@@ -305,8 +366,8 @@ constructor(
                             id = download.request.id,
                             title = title,
                             dateDownload = downloadDate,
-                            isDownloaded = true
-                          )
+                            isDownloaded = true,
+                          ),
                         )
                       if (rowId == -1L) {
                         updateDownloadedInfo(download.request.id, true, downloadDate)
@@ -333,7 +394,7 @@ constructor(
                 database.updateDownloadedInfo(download.request.id, false, null)
               }
             }
-          }
+          },
         )
       }
 
@@ -351,7 +412,7 @@ constructor(
         if (download.state == Download.STATE_COMPLETED) {
           val timestamp = if (download.updateTimeMs > 0) download.updateTimeMs else System.currentTimeMillis()
           val downloadDate = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneOffset.UTC)
-          val title = runCatching { androidx.media3.common.util.Util.fromUtf8Bytes(download.request.data) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Unknown"
+          val title = decodeDownloadTitle(download.request.data)
           database.withTransaction {
             val rowId =
               insert(
@@ -359,8 +420,8 @@ constructor(
                   id = download.request.id,
                   title = title,
                   dateDownload = downloadDate,
-                  isDownloaded = true
-                )
+                  isDownloaded = true,
+                ),
               )
             if (rowId == -1L) {
               updateDownloadedInfo(download.request.id, true, downloadDate)
@@ -391,6 +452,29 @@ constructor(
   }
 
   companion object {
+    /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
+    const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
+
+    fun autoDownloadData(title: String): ByteArray =
+      (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)
+
+    fun isAutomaticDownload(download: Download): Boolean =
+      androidx.media3.common.util.Util.fromUtf8Bytes(download.request.data)
+        .startsWith(AUTO_DOWNLOAD_DATA_PREFIX)
+
+    /**
+     * Count queued, paused, downloading, completed and removing auto-downloads, excluding failed
+     * ones. A removing entry keeps its slot until DownloadManager reports the removal finished
+     * (onDownloadRemoved drops it from the map), so the cap can't be exceeded in the meantime.
+     */
+    fun automaticDownloadCount(downloads: Map<String, Download>): Int =
+      downloads.values.count { isAutomaticDownload(it) && it.state != Download.STATE_FAILED }
+
+    fun decodeDownloadTitle(data: ByteArray): String =
+      androidx.media3.common.util.Util.fromUtf8Bytes(data)
+        .removePrefix(AUTO_DOWNLOAD_DATA_PREFIX)
+        .takeIf { it.isNotBlank() } ?: "Unknown"
+
     /**
      * Computes the aggregated download state for a collection of song IDs.
      * - [Download.STATE_COMPLETED] if all songs are completed.
@@ -416,9 +500,7 @@ constructor(
       }
     }
 
-    /**
-     * Returns true if the song is currently completed, queued, or downloading.
-     */
+    /** Returns true if the song is currently completed, queued, or downloading. */
     fun hasDownload(songId: String, downloads: Map<String, Download>): Boolean {
       val state = downloads[songId]?.state
       return state == Download.STATE_COMPLETED ||

@@ -1,6 +1,8 @@
 package com.dpi
 
+import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import timber.log.Timber
 
 class DensityScaler : BaseLifecycleContentProvider() {
@@ -8,7 +10,9 @@ class DensityScaler : BaseLifecycleContentProvider() {
   override fun onCreate(): Boolean {
     val context = context ?: return false
     val scaleFactor = getScaleFactorFromPreferences(context)
-    DensityConfiguration(scaleFactor).applyDensityScaling(context)
+    val config = DensityConfiguration(scaleFactor)
+    activeConfiguration = config
+    config.applyDensityScaling(context)
     return true
   }
 
@@ -16,6 +20,12 @@ class DensityScaler : BaseLifecycleContentProvider() {
     private const val PREFS_NAME = "echomusic_settings"
     private const val KEY_DENSITY_SCALE = "density_scale_factor"
     private const val DEFAULT_SCALE_FACTOR = 1.0f
+
+    @Volatile private var activeConfiguration: DensityConfiguration? = null
+
+    fun onConfigurationChanged(activity: Activity, newConfig: Configuration) {
+      activeConfiguration?.onActivityConfigurationChanged(activity, newConfig)
+    }
 
     private fun getScaleFactorFromPreferences(context: Context): Float {
       return try {

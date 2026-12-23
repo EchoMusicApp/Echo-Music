@@ -15,6 +15,8 @@ class LocalMixQueue(
   private val playlistId: String,
   private val maxMixSize: Int = 500,
 ) : Queue {
+  override val sourceKey: String? = "local-playlist:$playlistId"
+
   override val preloadItem: MediaMetadata? = null
 
   override suspend fun getInitialStatus(): Queue.Status =
@@ -40,7 +42,7 @@ class LocalMixQueue(
           ?: return@withContext Queue.Status(
             title = "Mix from Playlist",
             items = emptyList(),
-            mediaItemIndex = 0
+            mediaItemIndex = 0,
           )
 
       val nextResult = YouTube.next(WatchEndpoint(videoId = seedSongId)).getOrNull()

@@ -14,11 +14,16 @@ interface SongPlayStatsDao {
   @Query("SELECT * FROM song_play_stats WHERE trackKey IN (:trackKeys)")
   suspend fun findByKeys(trackKeys: List<String>): List<SongPlayStatsEntity>
 
-  @Upsert
-  suspend fun upsert(entity: SongPlayStatsEntity)
+  @Upsert suspend fun upsert(entity: SongPlayStatsEntity)
 
-  @Query("SELECT * FROM song_play_stats WHERE lastPlayedAtMillis >= :sinceMillis ORDER BY totalPlayTimeMs DESC LIMIT :limit")
+  @Query(
+    "SELECT * FROM song_play_stats WHERE lastPlayedAtMillis >= :sinceMillis ORDER BY totalPlayTimeMs DESC LIMIT :limit",
+  )
   suspend fun mostPlayedSince(sinceMillis: Long, limit: Int): List<SongPlayStatsEntity>
+
+  /** One page of eligible automatic-download candidates; trackKey breaks ties so paging is stable. */
+  @Query("SELECT * FROM song_play_stats WHERE lastPlayedAtMillis >= :sinceMillis AND playCount >= 2 AND skipCount < playCount AND videoId IS NOT NULL AND videoId != '' AND title != '' ORDER BY playCount DESC, totalPlayTimeMs DESC, trackKey ASC LIMIT :limit OFFSET :offset")
+  suspend fun automaticDownloadCandidatesSince(sinceMillis: Long, limit: Int, offset: Int): List<SongPlayStatsEntity>
 
   @Query("SELECT * FROM song_play_stats ORDER BY lastPlayedAtMillis DESC LIMIT :limit")
   suspend fun recentlyPlayed(limit: Int): List<SongPlayStatsEntity>
@@ -26,9 +31,7 @@ interface SongPlayStatsDao {
   @Query("SELECT * FROM song_play_stats ORDER BY totalPlayTimeMs DESC LIMIT :limit")
   fun observeTopPlayed(limit: Int): Flow<List<SongPlayStatsEntity>>
 
-  @Query("SELECT trackKey FROM song_play_stats")
-  suspend fun getAllTrackKeys(): List<String>
+  @Query("SELECT trackKey FROM song_play_stats") suspend fun getAllTrackKeys(): List<String>
 
-  @Query("DELETE FROM song_play_stats")
-  suspend fun clearAll()
+  @Query("DELETE FROM song_play_stats") suspend fun clearAll()
 }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.navigation.NavHostController
@@ -87,8 +93,12 @@ import echo.music.iad1tya.ui.component.endItemShape
 import echo.music.iad1tya.ui.component.leadingItemShape
 import echo.music.iad1tya.ui.component.middleItemShape
 import echo.music.iad1tya.ui.component.parseMarkdown
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.parseMarkdownToSections
+import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import echo.music.iad1tya.ui.utils.parseSimpleMarkdown
+import echo.music.iad1tya.ui.utils.safeOpenUri
 import java.io.File
 import java.net.URL
 import java.time.LocalDateTime
@@ -115,7 +125,7 @@ sealed class EchoUpdateStatus {
     val releaseDate: String,
     val description: String?,
     val imageUrl: String?,
-    val apkUrl: String?
+    val apkUrl: String?,
   ) : EchoUpdateStatus()
 
   data class NoUpdate(val version: String) : EchoUpdateStatus()
@@ -195,7 +205,7 @@ fun UpdateScreen(navController: NavHostController) {
         onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl ->
           saveLastCheckedTime(
             context,
-            LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a"))
+            LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")),
           )
           saveUpdateAvailableState(context, isAvailable)
           status =
@@ -207,7 +217,7 @@ fun UpdateScreen(navController: NavHostController) {
                 releaseDate = date,
                 description = description,
                 imageUrl = imageUrl,
-                apkUrl = apkUrl
+                apkUrl = apkUrl,
               )
             } else {
               EchoUpdateStatus.NoUpdate(tag)
@@ -215,7 +225,7 @@ fun UpdateScreen(navController: NavHostController) {
         },
         onError = {
           status = EchoUpdateStatus.Error(context.getString(R.string.cant_check_updates))
-        }
+        },
       )
     }
   }
@@ -237,7 +247,10 @@ fun UpdateScreen(navController: NavHostController) {
               buildAnnotatedString {
                 append(stringResource(R.string.new_update) + " ")
                 withStyle(
-                  SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                  SpanStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                  ),
                 ) {
                   append((status as EchoUpdateStatus.Available).version)
                 }
@@ -254,7 +267,7 @@ fun UpdateScreen(navController: NavHostController) {
               painter = painterResource(R.drawable.arrow_back),
               contentDescription = stringResource(R.string.cancel),
               containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-              contentColor = MaterialTheme.colorScheme.onSurface
+              contentColor = MaterialTheme.colorScheme.onSurface,
             )
           }
         },
@@ -263,8 +276,8 @@ fun UpdateScreen(navController: NavHostController) {
           TopAppBarDefaults.largeTopAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.background,
-            titleContentColor = MaterialTheme.colorScheme.onBackground
-          )
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+          ),
       )
     },
     bottomBar = {
@@ -274,7 +287,7 @@ fun UpdateScreen(navController: NavHostController) {
             Modifier.fillMaxWidth()
               .padding(WindowInsets.navigationBars.asPaddingValues())
               .padding(horizontal = 24.dp, vertical = 16.dp),
-          horizontalAlignment = Alignment.CenterHorizontally
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           when (val currentStatus = status) {
             is EchoUpdateStatus.Idle,
@@ -285,20 +298,20 @@ fun UpdateScreen(navController: NavHostController) {
                 text = stringResource(R.string.check_for_update),
                 onClick = { triggerUpdateCheck() },
                 enabled = currentStatus !is EchoUpdateStatus.Checking && !isDownloading,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
               )
             }
             is EchoUpdateStatus.Available -> {
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
               ) {
                 AnimatedActionButton(
                   text = stringResource(R.string.later),
                   onClick = { navController.navigateUp() },
                   modifier = Modifier.weight(1f),
                   isOutlined = true,
-                  enabled = !isDownloading
+                  enabled = !isDownloading,
                 )
                 AnimatedActionButton(
                   text =
@@ -328,7 +341,7 @@ fun UpdateScreen(navController: NavHostController) {
                           FileProvider.getUriForFile(
                             context,
                             "${context.packageName}.FileProvider",
-                            file
+                            file,
                           )
                         val installIntent =
                           Intent(Intent.ACTION_VIEW).apply {
@@ -352,14 +365,14 @@ fun UpdateScreen(navController: NavHostController) {
                             workDataOf(
                               "apk_url" to urlToDownload,
                               "version" to currentStatus.version,
-                              "file_size" to currentStatus.size
-                            )
+                              "file_size" to currentStatus.size,
+                            ),
                           )
                           .setConstraints(constraints)
                           .setBackoffCriteria(
                             BackoffPolicy.EXPONENTIAL,
                             10,
-                            java.util.concurrent.TimeUnit.SECONDS
+                            java.util.concurrent.TimeUnit.SECONDS,
                           )
                           .addTag("update_download")
                           .build()
@@ -367,13 +380,13 @@ fun UpdateScreen(navController: NavHostController) {
                         .enqueueUniqueWork(
                           "update_download",
                           ExistingWorkPolicy.REPLACE,
-                          downloadRequest
+                          downloadRequest,
                         )
                       isDownloading = true
                     }
                   },
                   modifier = Modifier.weight(1f),
-                  enabled = !isDownloading || isDownloadComplete
+                  enabled = !isDownloading || isDownloadComplete,
                 )
               }
             }
@@ -386,13 +399,13 @@ fun UpdateScreen(navController: NavHostController) {
     modifier =
       Modifier.widthIn(max = 700.dp)
         .fillMaxSize()
-        .nestedScroll(scrollBehavior.nestedScrollConnection)
+        .nestedScroll(scrollBehavior.nestedScrollConnection),
   ) { padding ->
     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         item {
           val contentModifier =
@@ -406,7 +419,7 @@ fun UpdateScreen(navController: NavHostController) {
             when (val currentStatus = status) {
               is EchoUpdateStatus.Checking -> {
                 androidx.compose.material3.ContainedLoadingIndicator(
-                  modifier = Modifier.size(64.dp)
+                  modifier = Modifier.size(64.dp),
                 )
               }
               is EchoUpdateStatus.NoUpdate -> {
@@ -415,7 +428,7 @@ fun UpdateScreen(navController: NavHostController) {
                     painter = painterResource(R.drawable.deployed_app_update),
                     contentDescription = null,
                     modifier = Modifier.size(120.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
                   )
                   Spacer(modifier = Modifier.height(24.dp))
                   Text(
@@ -423,14 +436,14 @@ fun UpdateScreen(navController: NavHostController) {
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                   )
                   Spacer(modifier = Modifier.height(8.dp))
                   Text(
                     text = stringResource(R.string.current_version_v, currentStatus.version),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                   )
                 }
               }
@@ -440,7 +453,7 @@ fun UpdateScreen(navController: NavHostController) {
                     painter = painterResource(R.drawable.error),
                     contentDescription = null,
                     modifier = Modifier.size(120.dp),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.error,
                   )
                   Spacer(modifier = Modifier.height(24.dp))
                   Text(
@@ -448,7 +461,7 @@ fun UpdateScreen(navController: NavHostController) {
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                   )
                 }
               }
@@ -458,12 +471,12 @@ fun UpdateScreen(navController: NavHostController) {
                   Text(
                     text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                   Text(
                     text = stringResource(R.string.update_size_v, currentStatus.size),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                   Spacer(modifier = Modifier.height(24.dp))
                   if (!currentStatus.imageUrl.isNullOrBlank()) {
@@ -472,7 +485,7 @@ fun UpdateScreen(navController: NavHostController) {
                       contentDescription = null,
                       modifier =
                         Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(24.dp)),
-                      contentScale = ContentScale.Crop
+                      contentScale = ContentScale.Crop,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                   }
@@ -486,19 +499,15 @@ fun UpdateScreen(navController: NavHostController) {
                           .getStringAnnotations("URL", offset, offset)
                           .firstOrNull()
                           ?.let {
-                            ContextCompat.startActivity(
-                              context,
-                              Intent(Intent.ACTION_VIEW, Uri.parse(it.item)),
-                              null
-                            )
+                            context.safeOpenUri(it.item)
                           }
                       },
                       style =
                         MaterialTheme.typography.bodyMedium.copy(
                           color = MaterialTheme.colorScheme.onSurfaceVariant,
-                          lineHeight = 20.sp
+                          lineHeight = 20.sp,
                         ),
-                      modifier = Modifier.padding(bottom = 24.dp)
+                      modifier = Modifier.padding(bottom = 24.dp),
                     )
                   }
 
@@ -508,7 +517,7 @@ fun UpdateScreen(navController: NavHostController) {
                       style = MaterialTheme.typography.titleMedium,
                       fontWeight = FontWeight.Bold,
                       color = MaterialTheme.colorScheme.onBackground,
-                      modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                      modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
                     )
                     section.items.forEachIndexed { index, item ->
                       val shape =
@@ -538,7 +547,7 @@ fun UpdateScreen(navController: NavHostController) {
                             .height(8.dp)
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                       )
                     } else {
                       androidx.compose.material3.LinearProgressIndicator(
@@ -547,7 +556,7 @@ fun UpdateScreen(navController: NavHostController) {
                             .height(8.dp)
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                       )
                     }
                     Spacer(modifier = Modifier.height(24.dp))
@@ -668,7 +677,7 @@ suspend fun checkForUpdate(
       date: String,
       description: String?,
       imageUrl: String?,
-      apkUrl: String?
+      apkUrl: String?,
     ) -> Unit,
   onError: () -> Unit,
 ) {
@@ -694,7 +703,7 @@ suspend fun checkForUpdate(
         try {
           val changelogUrl =
             URL(
-              "https://github.com/EchoMusicApp/Echo-Music/releases/download/$tagWithPrefix/changelog.json"
+              "https://github.com/EchoMusicApp/Echo-Music/releases/download/$tagWithPrefix/changelog.json",
             )
           val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
           val changelogData = JSONObject(changelogJson)
@@ -758,7 +767,7 @@ suspend fun checkForUpdate(
               formattedReleaseDate,
               description,
               imageUrl,
-              apkDownloadUrl
+              apkDownloadUrl,
             )
           }
           return@withContext
@@ -836,7 +845,7 @@ suspend fun fetchChangelogForVersion(currentVersion: String): WhatsNewInfo? =
       try {
         val changelogJson =
           openTimedStream(
-              "https://github.com/EchoMusicApp/Echo-Music/releases/download/$tag/changelog.json"
+              "https://github.com/EchoMusicApp/Echo-Music/releases/download/$tag/changelog.json",
             )
             .bufferedReader()
             .use { it.readText() }
@@ -870,62 +879,236 @@ suspend fun fetchChangelogForVersion(currentVersion: String): WhatsNewInfo? =
     }
   }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsNewDialog(
   version: String,
   info: WhatsNewInfo,
   onDismiss: () -> Unit,
 ) {
-  DefaultDialog(
-    onDismiss = onDismiss,
-    title = { Text(stringResource(R.string.whats_new_title, version)) },
-    buttons = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } }
-  ) {
-    val (effectiveDescription, effectiveSections) =
-      remember(info) {
-        if (info.changelog.isNotEmpty()) {
-          Pair(info.description?.takeIf { it.isNotBlank() }, info.changelog)
-        } else if (!info.description.isNullOrBlank()) {
-          parseMarkdownToSections(info.description)
-        } else {
-          Pair(null, emptyList())
-        }
-      }
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  val accentColor = if (isNothing) nothingTokens.accentRed else MaterialTheme.colorScheme.primary
+  val accentContainer =
+    if (isNothing) nothingTokens.accentRed.copy(alpha = 0.14f)
+    else MaterialTheme.colorScheme.primaryContainer
+  val onAccentContainer =
+    if (isNothing) nothingTokens.accentRed else MaterialTheme.colorScheme.onPrimaryContainer
 
-    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-      effectiveDescription?.let { description ->
-        item {
-          Text(
-            text = parseSimpleMarkdown(description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 16.dp)
-          )
-        }
+  val cardShape =
+    if (isNothing) RoundedCornerShape(24.dp)
+    else AbsoluteSmoothCornerShape(30.dp, 60)
+  val blockShape =
+    if (isNothing) RoundedCornerShape(18.dp)
+    else AbsoluteSmoothCornerShape(22.dp, 60)
+  val badgeShape =
+    if (isNothing) CircleShape
+    else AbsoluteSmoothCornerShape(12.dp, 60)
+  val buttonShape =
+    if (isNothing) CircleShape
+    else AbsoluteSmoothCornerShape(18.dp, 60)
+
+  val (effectiveDescription, effectiveSections) =
+    remember(info) {
+      if (info.changelog.isNotEmpty()) {
+        Pair(info.description?.takeIf { it.isNotBlank() }, info.changelog)
+      } else if (!info.description.isNullOrBlank()) {
+        parseMarkdownToSections(info.description)
+      } else {
+        Pair(null, emptyList())
       }
-      effectiveSections.forEach { section ->
-        if (section.title.isNotBlank()) {
-          item {
+    }
+
+  BasicAlertDialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(
+      modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().widthIn(max = 420.dp),
+      shape = cardShape,
+      color =
+        if (isNothing) nothingTokens.surface1
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+      tonalElevation = if (isNothing) 0.dp else 6.dp,
+      shadowElevation = 0.dp,
+      border =
+        BorderStroke(
+          width = 1.dp,
+          color =
+            if (isNothing) nothingTokens.border
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+        ),
+    ) {
+      Column(
+        modifier = Modifier.padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        // Header block matching UpdateAvailableDialog & Echo Music aesthetic
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = blockShape,
+          color =
+            if (isNothing) nothingTokens.surface2
+            else MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Surface(
+                shape = badgeShape,
+                color = accentContainer,
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.new_release),
+                    contentDescription = null,
+                    tint = onAccentContainer,
+                    modifier = Modifier.size(15.dp),
+                  )
+                  Text(
+                    text = "v$version",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onAccentContainer,
+                  )
+                }
+              }
+
+              Surface(
+                onClick = onDismiss,
+                shape = CircleShape,
+                color =
+                  if (isNothing) nothingTokens.surface1
+                  else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(32.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    painter = painterResource(R.drawable.close),
+                    contentDescription = stringResource(android.R.string.cancel),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              }
+            }
+
             Text(
-              text = section.title,
-              style = MaterialTheme.typography.titleMedium,
+              text = stringResource(R.string.whats_new_title, version),
+              style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
-              modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+              color = MaterialTheme.colorScheme.onSurface,
             )
+
+            effectiveDescription?.let { description ->
+              Text(
+                text = parseSimpleMarkdown(description, accentColor),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
-        itemsIndexed(section.items) { index, changelogItem ->
-          val shape =
-            when {
-              section.items.size == 1 -> detachedItemShape()
-              index == 0 -> leadingItemShape()
-              index == section.items.size - 1 -> endItemShape()
-              else -> middleItemShape()
+
+        // Scrollable changelog list inside a subtle recessed container
+        if (effectiveSections.isNotEmpty()) {
+          Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            shape = blockShape,
+            color =
+              if (isNothing) nothingTokens.canvas
+              else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = if (isNothing) BorderStroke(1.dp, nothingTokens.border) else null,
+          ) {
+            val itemBg =
+              if (isNothing) nothingTokens.surface1
+              else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+
+            LazyColumn(
+              modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+              contentPadding = PaddingValues(12.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              effectiveSections.forEachIndexed { sectionIndex, section ->
+                if (section.title.isNotBlank()) {
+                  item(key = "section_header_$sectionIndex") {
+                    Row(
+                      modifier =
+                        Modifier.padding(
+                          top = if (sectionIndex == 0) 2.dp else 12.dp,
+                          bottom = 6.dp,
+                          start = 4.dp,
+                        ),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      Box(
+                        modifier =
+                          Modifier.size(width = 3.dp, height = 14.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                      )
+                      Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                      )
+                    }
+                  }
+                }
+                itemsIndexed(
+                  items = section.items,
+                  key = { itemIndex, _ -> "section_${sectionIndex}_item_$itemIndex" },
+                ) { index, changelogItem ->
+                  val shape =
+                    when {
+                      section.items.size == 1 -> detachedItemShape()
+                      index == 0 -> leadingItemShape()
+                      index == section.items.size - 1 -> endItemShape()
+                      else -> middleItemShape()
+                    }
+                  ChangelogItem(
+                    text = changelogItem,
+                    shape = shape,
+                    containerColor = itemBg,
+                    dotColor = accentColor,
+                  )
+                }
+              }
             }
-          ChangelogItem(text = changelogItem, shape = shape)
-          if (index != section.items.size - 1) {
-            Spacer(modifier = Modifier.height(2.dp))
           }
+        }
+
+        // Action button
+        Button(
+          onClick = onDismiss,
+          modifier = Modifier.fillMaxWidth().height(48.dp),
+          shape = buttonShape,
+          elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = accentColor,
+              contentColor =
+                if (isNothing) androidx.compose.ui.graphics.Color.White
+                else MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) {
+          Text(
+            text = stringResource(android.R.string.ok),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+          )
         }
       }
     }

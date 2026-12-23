@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
+import echo.music.iad1tya.ui.theme.isNothingTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -188,28 +190,42 @@ fun SwitchPreference(
     description = description,
     icon = icon,
     trailingContent = {
-      Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = isEnabled,
-        thumbContent = {
-          Icon(
-            painter = painterResource(id = if (checked) R.drawable.check else R.drawable.close),
-            contentDescription = null,
-            modifier = Modifier.size(SwitchDefaults.IconSize),
-          )
-        },
-        colors =
-          SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.surface,
-            checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-          )
-      )
+      if (MaterialTheme.isCyberpunkTheme) {
+        CyberpunkSwitch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+        )
+      } else if (MaterialTheme.isNothingTheme) {
+        NothingSwitch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+        )
+      } else {
+        Switch(
+          checked = checked,
+          onCheckedChange = onCheckedChange,
+          enabled = isEnabled,
+          thumbContent = {
+            Icon(
+              painter = painterResource(id = if (checked) R.drawable.check else R.drawable.close),
+              contentDescription = null,
+              modifier = Modifier.size(SwitchDefaults.IconSize),
+            )
+          },
+          colors =
+            SwitchDefaults.colors(
+              checkedThumbColor = MaterialTheme.colorScheme.surface,
+              checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+              uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+              uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
+        )
+      }
     },
     onClick = { onCheckedChange(!checked) },
-    isEnabled = isEnabled
+    isEnabled = isEnabled,
   )
 }
 
@@ -293,7 +309,7 @@ fun SliderPreference(
               pluralStringResource(
                 R.plurals.seconds,
                 sliderValue.roundToInt(),
-                sliderValue.roundToInt()
+                sliderValue.roundToInt(),
               ),
             style = MaterialTheme.typography.bodyLarge,
           )
@@ -304,10 +320,10 @@ fun SliderPreference(
             value = sliderValue,
             onValueChange = { sliderValue = it },
             valueRange = 15f..60f,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
           )
         }
-      }
+      },
     )
   }
 
@@ -330,7 +346,7 @@ fun PreferenceGroupTitle(
     text = title.uppercase(),
     style =
       MaterialTheme.typography.labelLarge.copy(
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
       ),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = modifier.padding(bottom = 8.dp, top = 8.dp, start = 8.dp),

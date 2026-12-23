@@ -28,7 +28,7 @@ class DspControllerTest {
   fun testCreateAndReleaseProcessors() {
     val trio = controller.createProcessors()
     assertTrue(controller.isInitialized())
-    assertEquals(3, controller.getAudioProcessors().size)
+    assertEquals(trio.asList().size, controller.getAudioProcessors().size)
 
     controller.releaseProcessors(trio)
     assertFalse(controller.isInitialized())
@@ -37,12 +37,13 @@ class DspControllerTest {
   @Test
   fun testApplyProfileAndDisable() {
     val trio = controller.createProcessors()
-    val profile = SavedEQProfile(
-      id = "test_profile",
-      name = "Test Profile",
-      preamp = -2.0,
-      bands = emptyList()
-    )
+    val profile =
+      SavedEQProfile(
+        id = "test_profile",
+        name = "Test Profile",
+        preamp = -2.0,
+        bands = emptyList(),
+      )
 
     val result = controller.applyProfile(profile)
     assertTrue(result.isSuccess)

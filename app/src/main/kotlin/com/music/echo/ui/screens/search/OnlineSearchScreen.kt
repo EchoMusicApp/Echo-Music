@@ -68,6 +68,9 @@ import echo.music.iad1tya.ui.menu.YouTubeAlbumMenu
 import echo.music.iad1tya.ui.menu.YouTubeArtistMenu
 import echo.music.iad1tya.ui.menu.YouTubePlaylistMenu
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.getGroupedShape
 import echo.music.iad1tya.utils.listItemShape
 import echo.music.iad1tya.viewmodels.OnlineSearchSuggestionViewModel
@@ -78,7 +81,7 @@ import kotlinx.coroutines.flow.drop
   ExperimentalFoundationApi::class,
   ExperimentalComposeUiApi::class,
   ExperimentalMaterial3Api::class,
-  FlowPreview::class
+  FlowPreview::class,
 )
 @Composable
 fun OnlineSearchScreen(
@@ -116,27 +119,39 @@ fun OnlineSearchScreen(
     if (YouTubeUrlParser.isYouTubeUrl(query)) {
       viewModel.query.value = query
     } else {
-      kotlinx.coroutines.delay(300L)
+      // Short: a request for every few letters, and none cancels the one before it.
+      kotlinx.coroutines.delay(100L)
       viewModel.query.value = query
     }
   }
+
+  val isNothing = MaterialTheme.isNothingTheme
+  val nothingTokens = MaterialTheme.nothing
+  val canvasBg =
+    when {
+      isNothing -> nothingTokens.canvas
+      pureBlack -> Color.Black
+      else -> MaterialTheme.colorScheme.background
+    }
 
   LazyColumn(
     state = lazyListState,
     contentPadding =
       LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
-    modifier =
-      Modifier.fillMaxSize()
-        .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+    modifier = Modifier.fillMaxSize().background(canvasBg),
   ) {
     if (viewState.history.isNotEmpty()) {
       item(key = "history_header") {
         Text(
-          text = stringResource(R.string.search_history),
-          style = MaterialTheme.typography.titleMedium,
+          text =
+            if (isNothing) stringResource(R.string.search_history).uppercase()
+            else stringResource(R.string.search_history),
+          style =
+            if (isNothing) NothingTextStyles.sectionHeader
+            else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).animateItem()
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp).animateItem(),
         )
       }
     }
@@ -155,7 +170,7 @@ fun OnlineSearchScreen(
           onQueryChange(TextFieldValue(history.query, TextRange(history.query.length)))
         },
         modifier = Modifier.animateItem(),
-        pureBlack = pureBlack
+        pureBlack = pureBlack,
       )
     }
 
@@ -168,11 +183,15 @@ fun OnlineSearchScreen(
     if (viewState.suggestions.isNotEmpty()) {
       item(key = "suggestions_header") {
         Text(
-          text = stringResource(R.string.suggestions),
-          style = MaterialTheme.typography.titleMedium,
+          text =
+            if (isNothing) stringResource(R.string.suggestions).uppercase()
+            else stringResource(R.string.suggestions),
+          style =
+            if (isNothing) NothingTextStyles.sectionHeader
+            else MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).animateItem()
+          color = if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).animateItem(),
         )
       }
     }
@@ -188,7 +207,7 @@ fun OnlineSearchScreen(
         },
         onFillTextField = { onQueryChange(TextFieldValue(query, TextRange(query.length))) },
         modifier = Modifier.animateItem(),
-        pureBlack = pureBlack
+        pureBlack = pureBlack,
       )
     }
 
@@ -203,12 +222,12 @@ fun OnlineSearchScreen(
         Text(
           text =
             stringResource(
-              if (viewState.isFromLink) R.string.parsed_from_link else R.string.top_result
+              if (viewState.isFromLink) R.string.parsed_from_link else R.string.top_result,
             ),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.padding(start = 16.dp, top = 8.dp).animateItem()
+          modifier = Modifier.padding(start = 16.dp, top = 8.dp).animateItem(),
         )
       }
       item(key = "search_divider_spacer") { Spacer(modifier = Modifier.height(8.dp)) }
@@ -237,7 +256,7 @@ fun OnlineSearchScreen(
                       onDismiss = {
                         menuState.dismiss()
                         onDismiss()
-                      }
+                      },
                     )
                   is AlbumItem ->
                     YouTubeAlbumMenu(
@@ -246,7 +265,7 @@ fun OnlineSearchScreen(
                       onDismiss = {
                         menuState.dismiss()
                         onDismiss()
-                      }
+                      },
                     )
                   is ArtistItem ->
                     YouTubeArtistMenu(
@@ -254,7 +273,7 @@ fun OnlineSearchScreen(
                       onDismiss = {
                         menuState.dismiss()
                         onDismiss()
-                      }
+                      },
                     )
                   is PlaylistItem ->
                     YouTubePlaylistMenu(
@@ -263,11 +282,11 @@ fun OnlineSearchScreen(
                       onDismiss = {
                         menuState.dismiss()
                         onDismiss()
-                      }
+                      },
                     )
                 }
               }
-            }
+            },
           ) {
             Icon(painter = painterResource(R.drawable.more_vert), contentDescription = null)
           }
@@ -309,7 +328,7 @@ fun OnlineSearchScreen(
                         onDismiss = {
                           menuState.dismiss()
                           onDismiss()
-                        }
+                        },
                       )
                     is AlbumItem ->
                       YouTubeAlbumMenu(
@@ -318,7 +337,7 @@ fun OnlineSearchScreen(
                         onDismiss = {
                           menuState.dismiss()
                           onDismiss()
-                        }
+                        },
                       )
                     is ArtistItem ->
                       YouTubeArtistMenu(
@@ -326,7 +345,7 @@ fun OnlineSearchScreen(
                         onDismiss = {
                           menuState.dismiss()
                           onDismiss()
-                        }
+                        },
                       )
                     is PlaylistItem ->
                       YouTubePlaylistMenu(
@@ -335,14 +354,20 @@ fun OnlineSearchScreen(
                         onDismiss = {
                           menuState.dismiss()
                           onDismiss()
-                        }
+                        },
                       )
                   }
                 }
-              }
+              },
             )
-            .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-            .animateItem()
+            .background(
+              when {
+                isNothing -> nothingTokens.surface1
+                pureBlack -> Color.Black
+                else -> MaterialTheme.colorScheme.surface
+              },
+            )
+            .animateItem(),
       )
     }
   }
@@ -357,7 +382,7 @@ fun SuggestionItem(
   onClick: () -> Unit,
   onDelete: () -> Unit = {},
   onFillTextField: () -> Unit,
-  pureBlack: Boolean
+  pureBlack: Boolean,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -366,15 +391,15 @@ fun SuggestionItem(
         .padding(horizontal = 16.dp, vertical = 1.dp)
         .fillMaxWidth()
         .height(SuggestionItemHeight)
+        // On the background like the other lists; the shape still rounds the touch ripple.
         .clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(onClick = onClick)
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
   ) {
     Icon(
       painterResource(if (online) R.drawable.search else R.drawable.history),
       contentDescription = null,
-      modifier = Modifier.padding(horizontal = 16.dp).alpha(0.5f)
+      modifier = Modifier.padding(horizontal = 16.dp).alpha(0.5f),
     )
 
     Text(

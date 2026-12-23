@@ -713,6 +713,7 @@
     <string name="ai_provider_requesty_help">app.requesty.ai/api-keys ভিজিট করুন</string>
     <string name="ai_provider_opper_help">platform.opper.ai ভিজিট করুন</string>
     <string name="ai_provider_api_route_help">www.api-route.com/api-keys ভিজিট করুন</string>
+    <string name="ai_provider_aimlapi_help">aimlapi.com/app/keys ভিজিট করুন</string>
     <string name="ai_provider_mistral_help">console.mistral.ai/api-keys ভিজিট করুন</string>
     <string name="ai_provider_openai_help">platform.openai.com/api-keys ভিজিট করুন</string>
     <string name="ai_provider_claude_help">console.anthropic.com/settings/keys ভিজিট করুন</string>

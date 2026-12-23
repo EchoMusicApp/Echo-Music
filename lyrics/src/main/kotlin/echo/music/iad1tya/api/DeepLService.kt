@@ -25,7 +25,8 @@ object DeepLService {
     apiKey: String,
     formality: String = "default",
     maxRetries: Int = 3,
-    onLog: ((String) -> Unit)? = null
+    onLog: ((String) -> Unit)? = null,
+    httpClient: OkHttpClient = client,
   ): Result<List<String>> =
     withContext(Dispatchers.IO) {
       onLog?.invoke("Starting DeepL translation...")
@@ -82,11 +83,19 @@ object DeepLService {
               .build()
 
           onLog?.invoke("Calling DeepL API (Attempt ${currentAttempt + 1})...")
-          val response = client.newCall(request).execute()
-          val responseBody = response.body?.string() ?: ""
-          if (!response.isSuccessful) {
+          var isSuccessful = false
+          var code = 0
+          var message = ""
+          val responseBody =
+            httpClient.newCall(request).execute().use { response ->
+              isSuccessful = response.isSuccessful
+              code = response.code
+              message = response.message
+              response.body?.string() ?: ""
+            }
+          if (!isSuccessful) {
 
-            if (response.code >= 500) {
+            if (code >= 500) {
               currentAttempt++
               kotlinx.coroutines.delay(1000L * currentAttempt)
               continue
@@ -94,10 +103,9 @@ object DeepLService {
 
             val errorMsg =
               try {
-                JSONObject(responseBody ?: "").optString("message")
-                  ?: "HTTP ${response.code}: ${response.message}"
+                JSONObject(responseBody).optString("message") ?: "HTTP $code: $message"
               } catch (e: Exception) {
-                "HTTP ${response.code}: ${response.message}"
+                "HTTP $code: $message"
               }
             return@withContext Result.failure(Exception("Translation failed: $errorMsg"))
           }
@@ -152,4 +160,3 @@ object DeepLService {
       }
     }
 }
-

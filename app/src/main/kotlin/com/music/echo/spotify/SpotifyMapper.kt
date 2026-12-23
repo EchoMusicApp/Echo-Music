@@ -46,7 +46,7 @@ object SpotifyMapper {
   private val bigramCache =
     object : LinkedHashMap<String, Set<String>>(NORM_CACHE_MAX_SIZE, 0.75f, true) {
       override fun removeEldestEntry(
-        eldest: MutableMap.MutableEntry<String, Set<String>>?
+        eldest: MutableMap.MutableEntry<String, Set<String>>?,
       ): Boolean = size > NORM_CACHE_MAX_SIZE
     }
 
@@ -191,25 +191,78 @@ object SpotifyMapper {
     }
   }
 
-  /** Normalizes a title for comparison, with LRU caching. */
-  private fun cachedNormalize(title: String): String {
-    normalizeCache[title]?.let {
-      return it
-    }
-    val normalized = normalizeTitle(title)
-    normalizeCache[title] = normalized
-    return normalized
+  /** Returns title similarity score (0.0 to 1.0) between two song titles. */
+  fun titleSimilarity(
+    titleA: String,
+    titleB: String,
+  ): Double = textSimilarity(titleA, titleB)
+
+  /** Returns artist similarity score (0.0 to 1.0) between two artist strings. */
+  fun artistSimilarity(
+    artistA: String,
+    artistB: String,
+  ): Double = textSimilarity(artistA, artistB)
+
+  /**
+   * Returns true when a candidate's title and artist both plausibly match the requested Spotify
+   * track, preventing same-title songs by unrelated artists from being selected.
+   */
+  fun isCandidateMatch(
+    spotifyTitle: String,
+    spotifyArtist: String,
+    candidateTitle: String,
+    candidateArtist: String,
+    minTitleSimilarity: Double = 0.25,
+    minArtistSimilarity: Double = 0.25,
+  ): Boolean {
+    if (titleSimilarity(spotifyTitle, candidateTitle) < minTitleSimilarity) return false
+    if (spotifyArtist.isBlank()) return true
+    val artistTarget = candidateArtist.ifBlank { candidateTitle }
+    return artistSimilarity(spotifyArtist, artistTarget) >= minArtistSimilarity
   }
 
-  /** Returns cached bigrams for a normalized string. */
-  private fun cachedBigrams(normalized: String): Set<String> {
-    bigramCache[normalized]?.let {
-      return it
+  private fun textSimilarity(
+    textA: String,
+    textB: String,
+  ): Double {
+    val normA = cachedNormalize(textA)
+    val normB = cachedNormalize(textB)
+    if (normA.isEmpty() || normB.isEmpty()) return 0.0
+    if (normA == normB) return 1.0
+    val sim =
+      bigramSimilarity(
+        normA,
+        cachedBigrams(normA),
+        normB,
+        cachedBigrams(normB),
+      )
+    if (minOf(normA.length, normB.length) >= 2 && (normA.contains(normB) || normB.contains(normA))) {
+      return maxOf(sim, 0.6)
     }
-    val bigrams = if (normalized.length < 2) emptySet() else normalized.windowed(2).toSet()
-    bigramCache[normalized] = bigrams
-    return bigrams
+    return sim
   }
+
+  /** Normalizes a title for comparison, with LRU caching. */
+  private fun cachedNormalize(title: String): String =
+    synchronized(normalizeCache) {
+      normalizeCache[title]?.let {
+        return it
+      }
+      val normalized = normalizeTitle(title)
+      normalizeCache[title] = normalized
+      return normalized
+    }
+
+  /** Returns cached bigrams for a normalized string. */
+  private fun cachedBigrams(normalized: String): Set<String> =
+    synchronized(bigramCache) {
+      bigramCache[normalized]?.let {
+        return it
+      }
+      val bigrams = if (normalized.length < 2) emptySet() else normalized.windowed(2).toSet()
+      bigramCache[normalized] = bigrams
+      return bigrams
+    }
 
   private fun normalizeTitle(title: String): String {
     return title

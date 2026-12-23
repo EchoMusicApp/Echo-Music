@@ -16,13 +16,15 @@ class YouTubePlaylistQueue(
   private val startIndex: Int = 0,
   override val preloadItem: MediaMetadata? = null,
 ) : Queue {
+  override val sourceKey: String? = "yt-playlist:$playlistId"
+
   private var continuation: String? = initialContinuation
   private var retryCount = 0
   private val maxRetries = 3
 
   /**
-   * Songs the playlist screen had already loaded beyond the initial window.
-   * They are handed out by [nextPage] before any new continuation is fetched.
+   * Songs the playlist screen had already loaded beyond the initial window. They are handed out by
+   * [nextPage] before any new continuation is fetched.
    */
   private var pendingSongs: List<SongItem> = emptyList()
 
@@ -56,9 +58,9 @@ class YouTubePlaylistQueue(
   override fun hasNextPage(): Boolean = pendingSongs.isNotEmpty() || continuation != null
 
   /**
-   * Whether songs already loaded by the playlist screen are still to be queued.
-   * They are part of the playlist the user started, so they are appended even
-   * when automatic loading of further pages is turned off.
+   * Whether songs already loaded by the playlist screen are still to be queued. They are part of
+   * the playlist the user started, so they are appended even when automatic loading of further
+   * pages is turned off.
    */
   fun hasPendingSongs(): Boolean = pendingSongs.isNotEmpty()
 

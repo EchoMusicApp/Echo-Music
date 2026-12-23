@@ -1,6 +1,7 @@
 package echo.music.iad1tya.playback
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -32,7 +33,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -61,7 +64,7 @@ class PlayerConnection(
       if (!playerReadinessFlow.value) {
         Timber.tag(TAG)
           .w(
-            "Player accessed before service initialization complete; returning best-effort reference"
+            "Player accessed before service initialization complete; returning best-effort reference",
           )
       }
       service.player
@@ -69,7 +72,7 @@ class PlayerConnection(
       Timber.tag(TAG).e(e, "Fatal: player property accessed but not initialized")
       throw IllegalStateException(
         "MusicService.player not initialized; possible race condition in service startup",
-        e
+        e,
       )
     }
   }
@@ -92,7 +95,7 @@ class PlayerConnection(
         Triple(
           initialPlayer.playbackState,
           initialPlayer.playWhenReady,
-          initialPlayer.playWhenReady && initialPlayer.playbackState != STATE_ENDED
+          initialPlayer.playWhenReady && initialPlayer.playbackState != STATE_ENDED,
         )
       } catch (e: Exception) {
         Timber.tag(TAG).e(e, "Error during PlayerConnection initialization, using defaults")
@@ -117,36 +120,92 @@ class PlayerConnection(
     Timber.tag(TAG).d("PlayerConnection state flows initialized successfully")
   }
 
+  val lanSync: echo.music.iad1tya.lansync.LanSyncManager by lazy {
+    echo.music.iad1tya.lansync.LanSyncManager.getInstance(this.context)
+  }
+
   val isEffectivelyPlaying =
     combine(
         isPlaying,
         service.castConnectionHandler?.isCasting ?: MutableStateFlow(false),
-        service.castConnectionHandler?.castIsPlaying ?: MutableStateFlow(false)
-      ) { localPlaying, isCasting, castPlaying ->
-        if (isCasting) castPlaying else localPlaying
+        service.castConnectionHandler?.castIsPlaying ?: MutableStateFlow(false),
+        lanSync.isRemoteControlling,
+        lanSync.remotePlaying,
+      ) { localPlaying, isCasting, castPlaying, isLanRemote, lanPlaying ->
+        when {
+          isCasting -> castPlaying
+          isLanRemote -> lanPlaying
+          else -> localPlaying
+        }
       }
       .stateIn(
         scope,
         SharingStarted.Lazily,
-        player.playbackState != STATE_ENDED && player.playWhenReady
+        player.playbackState != STATE_ENDED && player.playWhenReady,
       )
 
   val mediaMetadata = MutableStateFlow(player.currentMetadata)
+
+  /**
+   * The song a mix shows before the player moves to it: only while it still is the song about to
+   * play. A show left over from a mix that is over (or one whose next item changed) must never
+   * replace what the player is doing: a stale item kept one length on screen for every song, and a
+   * position that ran past it.
+   */
+  private fun mixShownItem(): MediaItem? {
+    val shown = MixDisplay.item ?: return null
+    val currentId = runCatching { player.currentMediaItem?.mediaId }.getOrNull() ?: return null
+    if (shown.mediaId == currentId) return null
+    val nextIndex =
+      runCatching { player.nextMediaItemIndex }
+        .getOrDefault(androidx.media3.common.C.INDEX_UNSET)
+    if (nextIndex == androidx.media3.common.C.INDEX_UNSET) return null
+    val nextId = runCatching { player.getMediaItemAt(nextIndex).mediaId }.getOrNull()
+    return shown.takeIf { it.mediaId == nextId }
+  }
+
+  /** The position the screen shows: during a mix, the next song's once it is shown (see MixDisplay). */
+  val displayPosition: Long
+    get() = mixShownItem()?.let { MixDisplay.positionMs() } ?: player.currentPosition
+
+  /** The length the screen shows, likewise. */
+  val displayDuration: Long
+    get() {
+      mixShownItem()?.let { item ->
+        item.mediaMetadata.durationMs?.takeIf { it > 0 }?.let { return it }
+        item.metadata?.duration?.takeIf { it > 0 }?.let { return it * 1000L }
+      }
+      return player.duration
+    }
   val currentSong = mediaMetadata.flatMapLatest { database.song(it?.id) }
-  val currentLyrics =
-    mediaMetadata.flatMapLatest { mediaMetadata -> database.lyrics(mediaMetadata?.id) }
-  val currentFormat =
-    mediaMetadata.flatMapLatest { mediaMetadata -> database.format(mediaMetadata?.id) }
+  val currentLyrics = mediaMetadata.flatMapLatest { mediaMetadata ->
+    database.lyrics(mediaMetadata?.id)
+  }
+  val currentFormat = mediaMetadata.flatMapLatest { mediaMetadata ->
+    database.format(mediaMetadata?.id)
+  }
 
   val duration: kotlinx.coroutines.flow.StateFlow<Long> =
     combine(mediaMetadata, playbackState) { meta, _ ->
-      val playerDur = try {
-        player.duration
-      } catch (_: Exception) {
-        androidx.media3.common.C.TIME_UNSET
+        val playerDur =
+          try {
+            player.duration
+          } catch (_: Exception) {
+            androidx.media3.common.C.TIME_UNSET
+          }
+        // Metadata of another track (e.g. while skipping quickly) must not set this one's length.
+        val currentId =
+          try {
+            player.currentMediaItem?.mediaId
+          } catch (_: Exception) {
+            null
+          }
+        echo.music.iad1tya.playback.PlaybackCutoffGuard.computeDisplayDuration(
+          meta?.takeIf { it.id == currentId }?.duration,
+          playerDur,
+        )
       }
-      echo.music.iad1tya.playback.PlaybackCutoffGuard.computeEffectiveDuration(meta?.duration, playerDur)
-    }.stateIn(scope, SharingStarted.Lazily, 0L)
+      .stateIn(scope, SharingStarted.Lazily, 0L)
 
   val queueTitle = MutableStateFlow<String?>(null)
   val queueWindows = MutableStateFlow<List<Timeline.Window>>(emptyList())
@@ -158,6 +217,12 @@ class PlayerConnection(
 
   val canSkipPrevious = MutableStateFlow(true)
   val canSkipNext = MutableStateFlow(true)
+
+  /** Songs the Mix has analyzed out of those still to come, for the queue sheet. */
+  val analysisProgress: kotlinx.coroutines.flow.StateFlow<
+      echo.music.iad1tya.playback.mix.AnalysisQueue.Progress
+    >
+    get() = service.analysisProgress
 
   val error = MutableStateFlow<PlaybackException?>(null)
   val isMuted = service.isMuted
@@ -179,7 +244,8 @@ class PlayerConnection(
 
   private val sponsorBlockRepository = SponsorBlockRepository()
   private var sponsorBlockJob: Job? = null
-  private val sponsorBlockSegments = MutableStateFlow<List<SponsorBlockSegment>>(emptyList())
+  private val sponsorBlockSegments =
+    MutableStateFlow(TrackSponsorBlockSegments(videoId = null, segments = emptyList()))
 
   init {
     try {
@@ -351,6 +417,8 @@ class PlayerConnection(
         } else {
           castHandler.play()
         }
+      } else if (lanSync.isRemoteControlling.value) {
+        lanSync.togglePlayRemote()
       } else {
         player.togglePlayPause()
       }
@@ -364,6 +432,8 @@ class PlayerConnection(
       val castHandler = service.castConnectionHandler
       if (castHandler?.isCasting?.value == true) {
         castHandler.play()
+      } else if (lanSync.isRemoteControlling.value) {
+        lanSync.playRemote()
       } else {
         if (player.playbackState == Player.STATE_IDLE) {
           player.prepare()
@@ -380,6 +450,8 @@ class PlayerConnection(
       val castHandler = service.castConnectionHandler
       if (castHandler?.isCasting?.value == true) {
         castHandler.pause()
+      } else if (lanSync.isRemoteControlling.value) {
+        lanSync.pauseRemote()
       } else {
         player.playWhenReady = false
       }
@@ -388,11 +460,20 @@ class PlayerConnection(
     }
   }
 
-  fun seekTo(position: Long) {
+  /**
+   * Seeks the song on screen, which during a mix can be the next one already. [onShownItem] false
+   * for a position that comes from another device: it was told the player's song, not the one shown.
+   */
+  fun seekTo(position: Long, onShownItem: Boolean = true) {
     try {
       val castHandler = service.castConnectionHandler
       if (castHandler?.isCasting?.value == true) {
         castHandler.seekTo(position)
+      } else if (lanSync.isRemoteControlling.value) {
+        lanSync.seekRemote(position)
+      } else if (onShownItem && mixShownItem() != null) {
+        // The bar is the next song's, shown during a mix before the player is on it.
+        player.seekTo(player.nextMediaItemIndex, position)
       } else {
         player.seekTo(position)
       }
@@ -409,7 +490,11 @@ class PlayerConnection(
         castHandler.skipToNext()
         return
       }
-      player.seekToNext()
+      if (lanSync.isRemoteControlling.value) {
+        lanSync.nextRemote()
+        return
+      }
+      service.runWithSkipFade(towardNext = true) { player.seekToNext() }
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
@@ -430,6 +515,12 @@ class PlayerConnection(
         castHandler.skipToPrevious()
         return
       }
+      if (lanSync.isRemoteControlling.value) {
+        lanSync.previousRemote()
+        return
+      }
+      // A Next still fading out happens first, so it can't run after this and undo it.
+      service.settlePendingSkip()
 
       if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
         player.seekTo(0)
@@ -441,8 +532,7 @@ class PlayerConnection(
         player.playWhenReady = true
         onRestartSong?.invoke()
       } else {
-
-        player.seekToPreviousMediaItem()
+        fadeToPreviousItem()
         if (
           player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
         ) {
@@ -456,6 +546,27 @@ class PlayerConnection(
     }
   }
 
+  /**
+   * Fades to the previous song, picked now: the song ending on its own or the queue being edited
+   * during the short fade-out must not change where Previous lands.
+   */
+  private fun fadeToPreviousItem() {
+    val target = player.previousMediaItemIndex
+    if (target == C.INDEX_UNSET || target == player.currentMediaItemIndex) {
+      service.runWithSkipFade(towardNext = false) { player.seekToPreviousMediaItem() }
+      return
+    }
+    val targetUid = player.windowUidAt(target)
+    service.runWithSkipFade(towardNext = false) {
+      val index = player.queueIndexOf(targetUid, target)
+      when {
+        index != C.INDEX_UNSET -> player.seekToDefaultPosition(index)
+        // That song was removed meanwhile: go to whatever is before the current song now.
+        player.hasPreviousMediaItem() -> player.seekToPreviousMediaItem()
+      }
+    }
+  }
+
   fun skipToPreviousItem() {
     try {
       val castHandler = service.castConnectionHandler
@@ -463,8 +574,13 @@ class PlayerConnection(
         castHandler.skipToPrevious()
         return
       }
+      if (lanSync.isRemoteControlling.value) {
+        lanSync.previousRemote()
+        return
+      }
+      service.settlePendingSkip()
       if (!player.hasPreviousMediaItem()) return
-      player.seekToPreviousMediaItem()
+      fadeToPreviousItem()
       if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
         player.prepare()
       }
@@ -516,6 +632,11 @@ class PlayerConnection(
     mediaItem: MediaItem?,
     reason: Int,
   ) {
+    sponsorBlockSegments.value =
+      resolveSponsorBlockSegmentsForTransition(
+        sponsorBlockSegments.value,
+        mediaItem?.mediaId ?: player.currentMediaItem?.mediaId,
+      )
     mediaMetadata.value = mediaItem?.metadata ?: player.currentMetadata
     currentMediaItemIndex.value = player.currentMediaItemIndex
     currentWindowIndex.value = player.getCurrentQueueIndex()
@@ -577,52 +698,53 @@ class PlayerConnection(
 
   private fun startSponsorBlockPolling() {
     sponsorBlockJob?.cancel()
-    sponsorBlockJob =
-      scope.launch {
-        val sponsorBlockEnabledFlow =
-          context.dataStore.data.map {
-            (try {
-              it[SponsorBlockEnabledKey]
-            } catch (e: Exception) {
-              null
-            }) ?: false
-          }
-
-        launch {
-          combine(mediaMetadata, sponsorBlockEnabledFlow) { metadata, enabled ->
-              Pair(metadata, enabled)
-            }
-            .collect { (metadata, enabled) ->
-              if (enabled && metadata != null) {
-                val videoId = metadata.id
-                sponsorBlockSegments.value = sponsorBlockRepository.getSkipSegments(videoId)
-              } else {
-                sponsorBlockSegments.value = emptyList()
-              }
-            }
+    sponsorBlockJob = scope.launch {
+      val sponsorBlockEnabledFlow =
+        context.dataStore.data.map {
+          (try {
+            it[SponsorBlockEnabledKey]
+          } catch (e: Exception) {
+            null
+          }) ?: false
         }
 
-        launch {
-          while (true) {
-            if (player.isPlaying) {
-              val currentSegments = sponsorBlockSegments.value
-              if (currentSegments.isNotEmpty()) {
-                val currentPosSec = player.currentPosition / 1000f
-                for (segment in currentSegments) {
-                  if (currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
-                    Timber.d(
-                      "SponsorBlock: skipping segment ${segment.category} from ${segment.segment[0]} to ${segment.segment[1]}"
-                    )
-                    player.seekTo((segment.segment[1] * 1000).toLong())
-                    break
-                  }
-                }
-              }
-            }
-            delay(500)
+      launch {
+        combine(mediaMetadata, sponsorBlockEnabledFlow) { metadata, enabled ->
+            Pair(metadata, enabled)
           }
+          .distinctUntilChanged { old, new ->
+            old.first?.id == new.first?.id && old.second == new.second
+          }
+          .collectLatest { (metadata, enabled) ->
+            sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId = null, segments = emptyList())
+            if (enabled && metadata != null) {
+              val videoId = metadata.id
+              val fetched = sponsorBlockRepository.getSkipSegments(videoId)
+              sponsorBlockSegments.value = TrackSponsorBlockSegments(videoId, fetched)
+            }
+          }
+      }
+
+      launch {
+        while (true) {
+          if (player.isPlaying) {
+            val currentSegments = sponsorBlockSegments.value
+            val currentMediaId = player.currentMediaItem?.mediaId
+            val targetMs =
+              findSponsorBlockSkipTargetMs(
+                trackSegments = currentSegments,
+                currentMediaId = currentMediaId,
+                currentPositionMs = player.currentPosition,
+              )
+            if (targetMs != null) {
+              Timber.d("SponsorBlock: seeking to ${targetMs}ms for $currentMediaId")
+              player.seekTo(targetMs)
+            }
+          }
+          delay(500)
         }
       }
+    }
   }
 
   fun dispose() {
@@ -635,4 +757,35 @@ class PlayerConnection(
       Timber.tag(TAG).e(e, "Error during PlayerConnection disposal")
     }
   }
+}
+
+internal data class TrackSponsorBlockSegments(
+  val videoId: String?,
+  val segments: List<SponsorBlockSegment>,
+)
+
+internal fun resolveSponsorBlockSegmentsForTransition(
+  current: TrackSponsorBlockSegments,
+  nextMediaId: String?,
+): TrackSponsorBlockSegments =
+  if (nextMediaId != null && current.videoId == nextMediaId) {
+    current
+  } else {
+    TrackSponsorBlockSegments(videoId = null, segments = emptyList())
+  }
+
+internal fun findSponsorBlockSkipTargetMs(
+  trackSegments: TrackSponsorBlockSegments,
+  currentMediaId: String?,
+  currentPositionMs: Long,
+): Long? {
+  val segmentVideoId = trackSegments.videoId ?: return null
+  if (segmentVideoId != currentMediaId || trackSegments.segments.isEmpty()) return null
+  val currentPosSec = currentPositionMs / 1000f
+  for (segment in trackSegments.segments) {
+    if (segment.segment.size >= 2 && currentPosSec >= segment.segment[0] && currentPosSec < segment.segment[1]) {
+      return (segment.segment[1] * 1000).toLong()
+    }
+  }
+  return null
 }

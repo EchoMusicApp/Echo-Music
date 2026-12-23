@@ -27,10 +27,10 @@ val MediaItem.metadata: MediaMetadata?
                 meta.artist
                   ?.toString()
                   ?.takeIf { it.isNotBlank() }
-                  ?.let { MediaMetadata.Artist(id = null, name = it) }
+                  ?.let { MediaMetadata.Artist(id = null, name = it) },
               ),
             duration = 0,
-            thumbnailUrl = meta.artworkUri?.toString() ?: meta.extras?.getString("artwork_uri")
+            thumbnailUrl = meta.artworkUri?.toString() ?: meta.extras?.getString("artwork_uri"),
           )
         } else null
       }
@@ -61,12 +61,15 @@ fun Song.toMediaItem() =
         .setArtworkUri(song.thumbnailUrl?.toUri())
         .setAlbumTitle(song.albumName)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        // The item's own length: Android Auto and the notification show it while the stream is
+        // still being prepared, before the player knows the duration.
+        .setDurationMs(song.duration.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(song.title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .setExtras(Bundle().apply { putString("artwork_uri", song.thumbnailUrl) })
-        .build()
+        .build(),
     )
     .build()
 
@@ -84,12 +87,13 @@ fun SongItem.toMediaItem() =
         .setArtworkUri(thumbnail.resize(1200, 1200).toUri())
         .setAlbumTitle(album?.name)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        .setDurationMs(duration?.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .setExtras(Bundle().apply { putString("artwork_uri", thumbnail.resize(1200, 1200)) })
-        .build()
+        .build(),
     )
     .build()
 
@@ -107,11 +111,12 @@ fun MediaMetadata.toMediaItem() =
         .setArtworkUri(thumbnailUrl?.toUri())
         .setAlbumTitle(album?.title)
         .setAlbumArtist(artists.firstOrNull()?.name)
+        .setDurationMs(duration.takeIf { it > 0 }?.toLong()?.times(1000L))
         .setDisplayTitle(title)
         .setMediaType(MEDIA_TYPE_MUSIC)
         .setIsBrowsable(false)
         .setIsPlayable(true)
         .setExtras(Bundle().apply { thumbnailUrl?.let { putString("artwork_uri", it) } })
-        .build()
+        .build(),
     )
     .build()

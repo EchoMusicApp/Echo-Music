@@ -39,6 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.PlaylistSongSortType
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
+import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,6 +60,10 @@ inline fun <reified T : Enum<T>> SortHeader(
   var menuExpanded by remember { mutableStateOf(false) }
 
   val displayDescending = showDescending == true && sortType != PlaylistSongSortType.CUSTOM
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
 
   SplitButtonLayout(
     leadingButton = {
@@ -61,16 +71,39 @@ inline fun <reified T : Enum<T>> SortHeader(
         onClick = { menuExpanded = !menuExpanded },
         colors =
           ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            containerColor =
+              when {
+                isCyberpunk -> cyber.surface2
+                isNothing -> tokens.surface2
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+              },
+            contentColor =
+              when {
+                isCyberpunk -> cyber.accentCyan
+                isNothing -> tokens.textPrimary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+              },
           ),
-        modifier = Modifier.widthIn(min = 120.dp)
+        border =
+          when {
+            isCyberpunk -> androidx.compose.foundation.BorderStroke(1.dp, cyber.glowBorder)
+            isNothing -> androidx.compose.foundation.BorderStroke(1.dp, tokens.border)
+            else -> null
+          },
+        modifier = Modifier.widthIn(min = 120.dp),
       ) {
         Text(
-          text = stringResource(sortTypeText(sortType)),
+          text =
+            if (isNothing || isCyberpunk) stringResource(sortTypeText(sortType)).uppercase()
+            else stringResource(sortTypeText(sortType)),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.labelLarge,
+          style =
+            when {
+              isCyberpunk -> CyberpunkTextStyles.monoBadge.copy(fontSize = 11.sp)
+              isNothing -> NothingTextStyles.monoBadge.copy(fontSize = 11.sp)
+              else -> MaterialTheme.typography.labelLarge
+            },
         )
       }
     },
@@ -84,13 +117,29 @@ inline fun <reified T : Enum<T>> SortHeader(
           state = rememberTooltipState(),
         ) {
           SplitButtonDefaults.TrailingButton(
-            checked = sortDescending,
-            onCheckedChange = { onSortDescendingChange(it) },
+            checked = false,
+            onCheckedChange = { onSortDescendingChange(!sortDescending) },
             colors =
               ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                containerColor =
+                  when {
+                    isCyberpunk -> cyber.surface2
+                    isNothing -> tokens.surface2
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                  },
+                contentColor =
+                  when {
+                    isCyberpunk -> cyber.accentCyan
+                    isNothing -> tokens.textPrimary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                  },
               ),
+            border =
+              when {
+                isCyberpunk -> androidx.compose.foundation.BorderStroke(1.dp, cyber.glowBorder)
+                isNothing -> androidx.compose.foundation.BorderStroke(1.dp, tokens.border)
+                else -> null
+              },
             modifier =
               Modifier.semantics {
                 stateDescription = if (sortDescending) "Descending" else "Ascending"
@@ -119,7 +168,7 @@ inline fun <reified T : Enum<T>> SortHeader(
           colors =
             ButtonDefaults.buttonColors(
               containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-              contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+              contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
           modifier =
             Modifier.semantics {
@@ -143,7 +192,7 @@ inline fun <reified T : Enum<T>> SortHeader(
         }
       }
     },
-    modifier = modifier.padding(vertical = 8.dp)
+    modifier = modifier.padding(vertical = 8.dp),
   )
 
   DropdownMenu(
@@ -165,7 +214,7 @@ inline fun <reified T : Enum<T>> SortHeader(
             painter =
               painterResource(
                 if (sortType == type) R.drawable.radio_button_checked
-                else R.drawable.radio_button_unchecked
+                else R.drawable.radio_button_unchecked,
               ),
             contentDescription = null,
           )

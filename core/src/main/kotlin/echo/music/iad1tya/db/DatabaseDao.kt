@@ -46,6 +46,10 @@ import echo.music.iad1tya.db.entities.SongAlbumMap
 import echo.music.iad1tya.db.entities.SongArtistMap
 import echo.music.iad1tya.db.entities.SongEntity
 import echo.music.iad1tya.db.entities.SongWithStats
+import echo.music.iad1tya.db.entities.WrappedArtistStatsRow
+import echo.music.iad1tya.db.entities.WrappedPlaylistStatsRow
+import echo.music.iad1tya.db.entities.WrappedSongPlaySpan
+import echo.music.iad1tya.db.entities.WrappedYearSummaryRow
 import echo.music.iad1tya.extensions.reversed
 import echo.music.iad1tya.extensions.toSQLiteQuery
 import echo.music.iad1tya.models.MediaMetadata
@@ -121,7 +125,7 @@ interface DatabaseDao {
   fun likedSongsByRowIdAsc(): Flow<List<Song>>
 
   @Transaction
-  @Query("SELECT * FROM song WHERE liked ORDER BY likedDate")
+  @Query("SELECT * FROM song WHERE liked ORDER BY likedDate ASC, rowId ASC")
   fun likedSongsByCreateDateAsc(): Flow<List<Song>>
 
   @Transaction
@@ -170,7 +174,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT song.* FROM song JOIN song_album_map ON song.id = song_album_map.songId WHERE song_album_map.albumId = :albumId"
+    "SELECT song.* FROM song JOIN song_album_map ON song.id = song_album_map.songId WHERE song_album_map.albumId = :albumId",
   )
   fun albumSongs(albumId: String): Flow<List<Song>>
 
@@ -202,7 +206,7 @@ interface DatabaseDao {
     descending: Boolean,
     fromTimeStamp: Long? = null,
     toTimeStamp: Long? = null,
-    limit: Int = -1
+    limit: Int = -1,
   ): Flow<List<Song>> {
     val songsFlow =
       when (sortType) {
@@ -242,12 +246,12 @@ interface DatabaseDao {
             GROUP BY e.songId
         ) AS play_times ON s.id = play_times.songId
         ORDER BY play_times.totalPlayTime DESC
-        """
+        """,
   )
   fun mostPlayedSongsByArtist(
     artistId: String,
     fromTimeStamp: Long,
-    toTimeStamp: Long
+    toTimeStamp: Long,
   ): Flow<List<Song>>
 
   @Transaction
@@ -522,7 +526,7 @@ interface DatabaseDao {
     GROUP BY album.id
     ORDER BY timeListened DESC
     LIMIT :limit OFFSET :offset
-    """
+    """,
   )
   fun mostPlayedAlbums(
     fromTimeStamp: Long,
@@ -532,12 +536,12 @@ interface DatabaseDao {
   ): Flow<List<Album>>
 
   @Query(
-    "SELECT SUM(playTime) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp"
+    "SELECT SUM(playTime) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp",
   )
   fun getTotalPlayTimeInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Long?>
 
   @Query(
-    "SELECT COUNT(DISTINCT songId) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp"
+    "SELECT COUNT(DISTINCT songId) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp",
   )
   fun getUniqueSongCountInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
 
@@ -547,7 +551,7 @@ interface DatabaseDao {
         FROM event
         JOIN song_artist_map ON event.songId = song_artist_map.songId
         WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
-    """
+    """,
   )
   fun getUniqueArtistCountInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
 
@@ -557,7 +561,7 @@ interface DatabaseDao {
         FROM event
         JOIN song ON event.songId = song.id
         WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
-    """
+    """,
   )
   fun getUniqueAlbumCountInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
 
@@ -572,7 +576,7 @@ interface DatabaseDao {
         WHERE artistId = :artistId
         GROUP BY album.id
         LIMIT :previewSize
-    """
+    """,
   )
   fun artistAlbumsPreview(artistId: String, previewSize: Int = 6): Flow<List<Album>>
 
@@ -608,7 +612,7 @@ interface DatabaseDao {
           AND song.hideFromQuickPicks = 0
         ORDER BY ((song.rowid * :randomSeed) & 2147483647), song.id
         LIMIT 100
-    """
+    """,
   )
   fun forgottenFavorites(
     now: Long = System.currentTimeMillis(),
@@ -669,7 +673,7 @@ interface DatabaseDao {
     WHERE inLibrary IS NOT NULL OR liked
       OR EXISTS (SELECT 1 FROM playlist_song_map WHERE songId = song.id)
     ORDER BY rowId DESC
-    """
+    """,
   )
   fun carouselLibrarySongs(): Flow<List<Song>>
 
@@ -717,21 +721,21 @@ interface DatabaseDao {
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY rowId"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY rowId",
   )
   fun artistsByCreateDateAsc(): Flow<List<Artist>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY name"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY name",
   )
   fun artistsByNameAsc(): Flow<List<Artist>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY songCount"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE songCount > 0 ORDER BY songCount",
   )
   fun artistsBySongCountAsc(): Flow<List<Artist>>
 
@@ -754,28 +758,28 @@ interface DatabaseDao {
                       ORDER BY totalPlayTime)
                      ON artist.id = artistId
         WHERE songCount > 0
-    """
+    """,
   )
   fun artistsByPlayTimeAsc(): Flow<List<Artist>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY bookmarkedAt"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY bookmarkedAt",
   )
   fun artistsBookmarkedByCreateDateAsc(): Flow<List<Artist>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY name"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY name",
   )
   fun artistsBookmarkedByNameAsc(): Flow<List<Artist>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY songCount"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY songCount",
   )
   fun artistsBookmarkedBySongCountAsc(): Flow<List<Artist>>
 
@@ -798,7 +802,7 @@ interface DatabaseDao {
                       ORDER BY totalPlayTime)
                      ON artist.id = artistId
         WHERE bookmarkedAt IS NOT NULL
-    """
+    """,
   )
   fun artistsBookmarkedByPlayTimeAsc(): Flow<List<Artist>>
 
@@ -824,42 +828,42 @@ interface DatabaseDao {
 
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE id = :id"
+    "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND song.inLibrary IS NOT NULL) AS songCount FROM artist WHERE id = :id",
   )
   fun artist(id: String): Flow<Artist?>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY rowId"
+    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY rowId",
   )
   fun albumsByCreateDateAsc(): Flow<List<Album>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY title"
+    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY title",
   )
   fun albumsByNameAsc(): Flow<List<Album>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY year"
+    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY year",
   )
   fun albumsByYearAsc(): Flow<List<Album>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY songCount"
+    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY songCount",
   )
   fun albumsBySongCountAsc(): Flow<List<Album>>
 
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
-    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY duration"
+    "SELECT * FROM album WHERE EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) ORDER BY duration",
   )
   fun albumsByLengthAsc(): Flow<List<Album>>
 
@@ -914,7 +918,7 @@ interface DatabaseDao {
         WHERE bookmarkedAt IS NOT NULL
         GROUP BY album.id
         ORDER BY SUM(song.totalPlayTime)
-    """
+    """,
   )
   fun albumsLikedByPlayTimeAsc(): Flow<List<Album>>
 
@@ -954,7 +958,7 @@ interface DatabaseDao {
         WHERE bookmarkedAt IS NOT NULL
         GROUP BY album.id
         ORDER BY SUM(song.totalPlayTime)
-    """
+    """,
   )
   fun albumsUploadedByPlayTimeAsc(): Flow<List<Album>>
 
@@ -975,7 +979,7 @@ interface DatabaseDao {
           val collator = Collator.getInstance(Locale.getDefault())
           collator.strength = Collator.PRIMARY
           albums.sortedWith(
-            compareBy(collator) { album -> album.artists.joinToString("") { it.name } }
+            compareBy(collator) { album -> album.artists.joinToString("") { it.name } },
           )
         }
       AlbumSortType.YEAR -> albumsByYearAsc()
@@ -1001,7 +1005,7 @@ interface DatabaseDao {
           val collator = Collator.getInstance(Locale.getDefault())
           collator.strength = Collator.PRIMARY
           albums.sortedWith(
-            compareBy(collator) { album -> album.artists.joinToString("") { it.name } }
+            compareBy(collator) { album -> album.artists.joinToString("") { it.name } },
           )
         }
       AlbumSortType.YEAR -> albumsLikedByYearAsc()
@@ -1027,7 +1031,7 @@ interface DatabaseDao {
           val collator = Collator.getInstance(Locale.getDefault())
           collator.strength = Collator.PRIMARY
           albums.sortedWith(
-            compareBy(collator) { album -> album.artists.joinToString("") { it.name } }
+            compareBy(collator) { album -> album.artists.joinToString("") { it.name } },
           )
         }
       AlbumSortType.YEAR -> albumsUploadedByYearAsc()
@@ -1051,7 +1055,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY rowId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY rowId",
   )
   fun playlistsByCreateDateAsc(): Flow<List<Playlist>>
 
@@ -1063,19 +1067,19 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY name"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY name",
   )
   fun playlistsByNameAsc(): Flow<List<Playlist>>
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY name"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY name",
   )
   fun editablePlaylistsByNameAsc(): Flow<List<Playlist>>
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY songCount"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY songCount",
   )
   fun playlistsBySongCountAsc(): Flow<List<Playlist>>
 
@@ -1100,37 +1104,37 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId",
   )
   fun playlist(playlistId: String): Flow<Playlist?>
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId",
   )
   suspend fun getPlaylistById(playlistId: String): Playlist?
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId",
   )
   fun getPlaylistByIdBlocking(playlistId: String): Playlist?
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY rowId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY rowId",
   )
   fun editablePlaylistsByCreateDateAsc(): Flow<List<Playlist>>
 
   @Transaction
   @Query(
-    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE browseId = :browseId"
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE browseId = :browseId",
   )
   fun playlistByBrowseId(browseId: String): Flow<Playlist?>
 
   @Transaction
   @Query(
-    "SELECT COUNT(*) from playlist_song_map WHERE playlistId = :playlistId AND songId = :songId LIMIT 1"
+    "SELECT COUNT(*) from playlist_song_map WHERE playlistId = :playlistId AND songId = :songId LIMIT 1",
   )
   fun checkInPlaylist(
     playlistId: String,
@@ -1138,16 +1142,24 @@ interface DatabaseDao {
   ): Int
 
   @Query(
-    "SELECT songId from playlist_song_map WHERE playlistId = :playlistId AND songId IN (:songIds)"
+    "SELECT songId from playlist_song_map WHERE playlistId = :playlistId AND songId IN (:songIds)",
   )
   fun playlistDuplicates(
     playlistId: String,
     songIds: List<String>,
   ): List<String>
 
+  @Query(
+    "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_song_map WHERE playlistId = :playlistId",
+  )
+  fun nextPlaylistPosition(playlistId: String): Int
+
   @Transaction
   fun addSongToPlaylist(playlist: Playlist, songIds: List<String>) {
-    var position = playlist.songCount
+    // Compute the next position from the table itself, not from playlist.songCount:
+    // that snapshot goes stale and, after removals that leave position gaps, it
+    // collides with an existing position, corrupting ORDER BY position (#861).
+    var position = nextPlaylistPosition(playlist.id)
     songIds.forEach { id ->
       insert(PlaylistSongMap(songId = id, playlistId = playlist.id, position = position++))
     }
@@ -1167,7 +1179,7 @@ interface DatabaseDao {
           val collator = Collator.getInstance(Locale.getDefault())
           collator.strength = Collator.PRIMARY
           songs.sortedWith(
-            compareBy(collator) { song -> song.artists.joinToString("") { it.name } }
+            compareBy(collator) { song -> song.artists.joinToString("") { it.name } },
           )
         }
       SongSortType.PLAY_TIME -> downloadedSongsByPlayTimeAsc()
@@ -1240,7 +1252,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND inLibrary IS NOT NULL LIMIT :previewSize"
+    "SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND inLibrary IS NOT NULL LIMIT :previewSize",
   )
   fun searchSongs(
     query: String,
@@ -1284,7 +1296,7 @@ interface DatabaseDao {
   @Query("SELECT * FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp")
   fun eventsForPeriod(
     fromTimeStamp: Long,
-    toTimeStamp: Long
+    toTimeStamp: Long,
   ): kotlinx.coroutines.flow.Flow<List<EventWithSong>>
 
   @Transaction
@@ -1311,7 +1323,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT * FROM recognition_history WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY recognizedAt DESC"
+    "SELECT * FROM recognition_history WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY recognizedAt DESC",
   )
   fun searchRecognitionHistory(query: String): Flow<List<RecognitionHistory>>
 
@@ -1337,7 +1349,7 @@ interface DatabaseDao {
   fun updateLikedStatus(songId: String, liked: Boolean, likedDate: LocalDateTime?)
 
   @Query(
-    "UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month"
+    "UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month",
   )
   fun incrementPlayCount(songId: String, year: Int, month: Int)
 
@@ -1357,7 +1369,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "UPDATE song SET libraryAddToken = :libraryAddToken, libraryRemoveToken = :libraryRemoveToken WHERE id = :songId"
+    "UPDATE song SET libraryAddToken = :libraryAddToken, libraryRemoveToken = :libraryRemoveToken WHERE id = :songId",
   )
   fun addLibraryTokens(
     songId: String,
@@ -1386,7 +1398,7 @@ interface DatabaseDao {
              song
              ON song.id = map.relatedSongId
         WHERE songId = :songId
-        """
+        """,
   )
   fun relatedSongs(songId: String): List<Song>
 
@@ -1497,7 +1509,7 @@ interface DatabaseDao {
           id = artistId,
           name = artist.name,
           channelId = artist.id,
-        )
+        ),
       )
 
       insert(
@@ -1505,7 +1517,7 @@ interface DatabaseDao {
           songId = mediaMetadata.id,
           artistId = artistId,
           position = index,
-        )
+        ),
       )
     }
   }
@@ -1577,7 +1589,7 @@ interface DatabaseDao {
         albumId = mediaMetadata.album?.id,
         albumName = mediaMetadata.album?.title,
         libraryAddToken = mediaMetadata.libraryAddToken,
-        libraryRemoveToken = mediaMetadata.libraryRemoveToken
+        libraryRemoveToken = mediaMetadata.libraryRemoveToken,
       ),
     )
     songArtistMap(song.id).forEach(::delete)
@@ -1617,8 +1629,8 @@ interface DatabaseDao {
       artist.copy(
         name = artistPage.artist.title,
         thumbnailUrl = artistPage.artist.thumbnail?.resize(544, 544),
-        lastUpdateTime = LocalDateTime.now()
-      )
+        lastUpdateTime = LocalDateTime.now(),
+      ),
     )
   }
 
@@ -1695,8 +1707,8 @@ interface DatabaseDao {
           playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
         playEndpointParams = playlistItem.playEndpoint?.params,
         shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
-        radioEndpointParams = playlistItem.radioEndpoint?.params
-      )
+        radioEndpointParams = playlistItem.radioEndpoint?.params,
+      ),
     )
   }
 
@@ -1710,8 +1722,27 @@ interface DatabaseDao {
 
   @Upsert fun upsert(beatInfo: BeatInfoEntity)
 
+  @Upsert fun upsert(mixSource: echo.music.iad1tya.db.entities.MixSourceEntity)
+
+  @Query("SELECT * FROM mix_source WHERE sourceKey = :sourceKey")
+  fun mixSource(sourceKey: String): kotlinx.coroutines.flow.Flow<echo.music.iad1tya.db.entities.MixSourceEntity?>
+
+  @Query("SELECT * FROM mix_source WHERE sourceKey = :sourceKey")
+  fun mixSourceNow(sourceKey: String): echo.music.iad1tya.db.entities.MixSourceEntity?
+
   @Query("SELECT * FROM beat_info WHERE songId = :songId")
   fun beatInfo(songId: String): BeatInfoEntity?
+
+  /** The stored analyses of many songs at once: choosing the next song looks further than the next. */
+  @Query("SELECT * FROM beat_info WHERE songId IN (:songIds)")
+  fun beatInfos(songIds: List<String>): List<BeatInfoEntity>
+
+  /**
+   * Drops the grids measured by an older analysis (the onset statistics, before Beat This! was
+   * there): the mix must not work on two different grids, so those songs are measured again.
+   */
+  @Query("DELETE FROM beat_info WHERE analysisVersion < :version AND analysisVersion != :kept")
+  fun deleteBeatInfoBelow(version: Int, kept: Int): Int
 
   @Upsert fun upsert(song: SongEntity)
 
@@ -1743,7 +1774,7 @@ interface DatabaseDao {
 
   @Transaction
   @Query(
-    "SELECT * FROM playlist_song_map WHERE playlistId = :playlistId AND position >= :from ORDER BY position"
+    "SELECT * FROM playlist_song_map WHERE playlistId = :playlistId AND position >= :from ORDER BY position",
   )
   fun playlistSongMaps(
     playlistId: String,
@@ -1765,12 +1796,12 @@ interface DatabaseDao {
   @Query("DELETE FROM song WHERE isLocal = 1") fun clearLocalSongs()
 
   @Query(
-    "DELETE FROM album WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT albumId FROM song WHERE isLocal = 1 AND albumId IS NOT NULL)"
+    "DELETE FROM album WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT albumId FROM song WHERE isLocal = 1 AND albumId IS NOT NULL)",
   )
   fun pruneLocalAlbums()
 
   @Query(
-    "DELETE FROM artist WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT song_artist_map.artistId FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE song.isLocal = 1)"
+    "DELETE FROM artist WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT song_artist_map.artistId FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE song.isLocal = 1)",
   )
   fun pruneLocalArtists()
 
@@ -1796,31 +1827,238 @@ interface DatabaseDao {
   fun deleteAlbumArtistMapsByAlbumIds(albumIds: List<String>)
 
   @Query(
-    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp"
+    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp",
   )
   fun getPlayTimeForDay(fromTimeStamp: Long, toTimeStamp: Long): kotlinx.coroutines.flow.Flow<Long>
 
   @Query(
-    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp"
+    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp",
   )
   fun getSongsPlayTimeForDay(
     fromTimeStamp: Long,
-    toTimeStamp: Long
+    toTimeStamp: Long,
   ): kotlinx.coroutines.flow.Flow<Long>
 
   @Query(
-    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp"
+    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp",
   )
   fun getArtistPlayTimeForDay(
     fromTimeStamp: Long,
-    toTimeStamp: Long
+    toTimeStamp: Long,
   ): kotlinx.coroutines.flow.Flow<Long>
 
   @Query(
-    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp"
+    "SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp",
   )
   fun getAlbumPlayTimeForDay(
     fromTimeStamp: Long,
-    toTimeStamp: Long
+    toTimeStamp: Long,
   ): kotlinx.coroutines.flow.Flow<Long>
+
+  @Transaction
+  @Query(
+    """
+        SELECT * FROM event
+        WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
+        ORDER BY timestamp ASC, id ASC
+        LIMIT 1
+    """,
+  )
+  fun firstSongEventInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<EventWithSong?>
+
+  @Transaction
+  @Query(
+    """
+        SELECT * FROM event
+        WHERE timestamp >= :fromTimeStamp AND timestamp <= :toTimeStamp
+        ORDER BY timestamp ASC, id ASC
+    """,
+  )
+  fun eventsInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<List<EventWithSong>>
+
+  @Query(
+    """
+        SELECT songId,
+               MIN(timestamp) AS firstPlayedAt,
+               MAX(timestamp) AS lastPlayedAt,
+               COUNT(1) AS playCount,
+               COALESCE(SUM(playTime), 0) AS totalPlayTimeMs
+        FROM event
+        WHERE songId IN (:songIds)
+          AND timestamp >= :fromTimeStamp
+          AND timestamp <= :toTimeStamp
+        GROUP BY songId
+    """,
+  )
+  suspend fun songPlaySpansInRange(
+    songIds: List<String>,
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+  ): List<WrappedSongPlaySpan>
+
+  @Query(
+    """
+        SELECT songId,
+               MIN(timestamp) AS firstPlayedAt,
+               MAX(timestamp) AS lastPlayedAt,
+               COUNT(1) AS playCount,
+               COALESCE(SUM(playTime), 0) AS totalPlayTimeMs
+        FROM event
+        WHERE songId IN (:songIds)
+        GROUP BY songId
+    """,
+  )
+  suspend fun lifetimeSongPlaySpans(songIds: List<String>): List<WrappedSongPlaySpan>
+
+  @Query(
+    """
+        SELECT a.id AS artistId,
+               a.name AS name,
+               a.thumbnailUrl AS thumbnailUrl,
+               COUNT(DISTINCT e.songId) AS uniqueSongsPlayed,
+               COUNT(e.id) AS playCount,
+               COALESCE(SUM(e.playTime), 0) AS totalPlayTimeMs,
+               COALESCE(
+                   (SELECT MIN(e_all.timestamp)
+                    FROM song_artist_map sam_all
+                    JOIN event e_all ON sam_all.songId = e_all.songId
+                    WHERE sam_all.artistId = a.id),
+                   MIN(e.timestamp)
+               ) AS firstPlayedAt
+        FROM artist a
+        JOIN song_artist_map sam ON a.id = sam.artistId
+        JOIN event e ON sam.songId = e.songId
+        WHERE e.timestamp >= :fromTimeStamp
+          AND e.timestamp <= :toTimeStamp
+        GROUP BY a.id
+        ORDER BY totalPlayTimeMs DESC
+        LIMIT :limit
+    """,
+  )
+  fun mostPlayedArtistStatsInRange(
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+    limit: Int = 20,
+  ): Flow<List<WrappedArtistStatsRow>>
+
+  @Query(
+    """
+        SELECT COUNT(1)
+        FROM (
+            SELECT sam.artistId, MIN(e.timestamp) AS firstPlayedAt
+            FROM song_artist_map sam
+            JOIN event e ON sam.songId = e.songId
+            GROUP BY sam.artistId
+            HAVING firstPlayedAt >= :fromTimeStamp AND firstPlayedAt <= :toTimeStamp
+        )
+    """,
+  )
+  fun countFirstPlayedArtistsInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
+
+  @Query(
+    """
+        SELECT p.id AS playlistId,
+               p.name AS name,
+               p.browseId AS browseId,
+               COALESCE(
+                   p.thumbnailUrl,
+                   (SELECT s.thumbnailUrl
+                    FROM playlist_song_map psm_t
+                    JOIN song s ON psm_t.songId = s.id
+                    WHERE psm_t.playlistId = p.id
+                      AND s.thumbnailUrl IS NOT NULL
+                    ORDER BY psm_t.position ASC
+                    LIMIT 1)
+               ) AS thumbnailUrl,
+               p.isLocal AS isLocal,
+               p.isEditable AS isEditable,
+               (SELECT COUNT(1) FROM playlist_song_map psm_c WHERE psm_c.playlistId = p.id) AS songCount,
+               COUNT(DISTINCT e.songId) AS songsPlayed,
+               COUNT(e.id) AS playCount,
+               COALESCE(SUM(e.playTime), 0) AS totalPlayTimeMs
+        FROM playlist p
+        JOIN (SELECT DISTINCT playlistId, songId FROM playlist_song_map) psm ON p.id = psm.playlistId
+        JOIN event e ON psm.songId = e.songId
+        WHERE e.timestamp >= :fromTimeStamp
+          AND e.timestamp <= :toTimeStamp
+        GROUP BY p.id
+        ORDER BY totalPlayTimeMs DESC, playCount DESC
+        LIMIT :limit
+    """,
+  )
+  fun mostPlayedPlaylistsInRange(
+    fromTimeStamp: Long,
+    toTimeStamp: Long,
+    limit: Int = 20,
+  ): Flow<List<WrappedPlaylistStatsRow>>
+
+  @Query(
+    """
+        SELECT p.id AS playlistId,
+               p.name AS name,
+               p.browseId AS browseId,
+               COALESCE(
+                   p.thumbnailUrl,
+                   (SELECT s.thumbnailUrl
+                    FROM playlist_song_map psm_t
+                    JOIN song s ON psm_t.songId = s.id
+                    WHERE psm_t.playlistId = p.id
+                      AND s.thumbnailUrl IS NOT NULL
+                    ORDER BY psm_t.position ASC
+                    LIMIT 1)
+               ) AS thumbnailUrl,
+               p.isLocal AS isLocal,
+               p.isEditable AS isEditable,
+               COUNT(DISTINCT psm.songId) AS songCount,
+               0 AS songsPlayed,
+               0 AS playCount,
+               COALESCE(SUM(s.totalPlayTime), 0) AS totalPlayTimeMs
+        FROM playlist p
+        LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
+        LEFT JOIN song s ON psm.songId = s.id
+        GROUP BY p.id
+        ORDER BY totalPlayTimeMs DESC, songCount DESC
+        LIMIT :limit
+    """,
+  )
+  fun allPlaylistsWithStats(limit: Int = 20): Flow<List<WrappedPlaylistStatsRow>>
+
+  @Query("SELECT * FROM playlist_song_map") fun allPlaylistSongMaps(): Flow<List<PlaylistSongMap>>
+
+  @Transaction
+  @Query(
+    "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist ORDER BY lastUpdateTime DESC",
+  )
+  fun allPlaylistsWithThumbnails(): Flow<List<Playlist>>
+
+  @Query(
+    """
+        SELECT year_stats.year AS year,
+               year_stats.totalPlayTimeMs AS totalPlayTimeMs,
+               year_stats.uniqueSongs AS uniqueSongs,
+               (SELECT COUNT(DISTINCT sam.artistId)
+                FROM event e2
+                JOIN song_artist_map sam ON e2.songId = sam.songId
+                WHERE CAST(strftime('%Y', e2.timestamp / 1000, 'unixepoch') AS INTEGER) = year_stats.year
+               ) AS uniqueArtists,
+               year_stats.totalEvents AS totalEvents
+        FROM (
+            SELECT CAST(strftime('%Y', timestamp / 1000, 'unixepoch') AS INTEGER) AS year,
+                   COALESCE(SUM(playTime), 0) AS totalPlayTimeMs,
+                   COUNT(DISTINCT songId) AS uniqueSongs,
+                   COUNT(1) AS totalEvents
+            FROM event
+            GROUP BY year
+            HAVING year > 1970
+        ) AS year_stats
+        ORDER BY year_stats.year ASC
+    """,
+  )
+  fun yearlyListeningEvolution(): Flow<List<WrappedYearSummaryRow>>
+
+  @Query("UPDATE song SET year = :year WHERE id = :songId AND (year IS NULL OR year <= 0)")
+  suspend fun updateSongYearIfMissing(songId: String, year: Int)
+
+  @Query("UPDATE album SET year = :year WHERE id = :albumId AND (year IS NULL OR year <= 0)")
+  suspend fun updateAlbumYearIfMissing(albumId: String, year: Int)
 }

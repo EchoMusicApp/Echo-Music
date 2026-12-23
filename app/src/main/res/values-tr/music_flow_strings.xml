@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_flow">Music Flow</string>
+    <string name="music_flow_caption">Keşfetmek için kaydır</string>
+    <string name="music_flow_open">Music Flow\'u Aç</string>
+    <string name="music_flow_offline">Çevrimdışısınız. Yeni müzikler keşfetmek için internete bağlanın.</string>
+    <string name="music_flow_offline_banner">Çevrimdışı · indirilen şarkılar gösteriliyor</string>
+    <string name="music_flow_empty">Henüz keşfedilecek bir şey yok. Birkaç şarkı dinleyin veya tekrar deneyin.</string>
+    <string name="music_flow_failed">Öneriler yüklenemedi.</string>
+    <string name="music_flow_end">Bu akışın sonuna ulaştınız</string>
+    <string name="music_flow_start_over">Yeni bir akış başlat</string>
+    <string name="music_flow_next">Sonraki şarkı</string>
+    <string name="music_flow_previous">Önceki şarkı</string>
+    <string name="music_flow_unlike">Beğeniyi kaldır</string>
+    <string name="music_flow_open_player">Oynatıcıyı aç</string>
+    <string name="music_flow_restore_queue">Önceki sırayı geri yükle</string>
+    <string name="music_flow_queue_restored">Önceki sıra geri yüklendi</string>
+    <string name="music_flow_queue_restore_unavailable">Önceki sıra artık kullanılamıyor</string>
+    <string name="music_flow_feedback">Geri bildirim</string>
+    <string name="music_flow_not_interested">İlgilenmiyorum</string>
+    <string name="music_flow_never_recommend">Bir daha önerme</string>
+    <string name="music_flow_less_like_this">Buna benzer daha az göster</string>
+    <string name="music_flow_feedback_saved">Teşekkürler, akış buna göre güncellenecek</string>
+    <string name="music_flow_blocked_casting">Yayın yapılırken Music Flow şarkı değiştiremez</string>
+    <string name="music_flow_blocked_listen_together">Birlikte Dinle modunda şarkıları yalnızca oturum sahibi değiştirebilir</string>
+    <string name="music_flow_external">Başka bir sıradan çalınıyor · buradan dinlemek için oynat\'a dokunun</string>
+    <string name="music_flow_playback_error">Bu şarkı çalınamadı</string>
+    <string name="music_flow_skip">Atla</string>
+    <string name="music_flow_buffering">Şarkı yükleniyor</string>
+
+    <string name="music_flow_settings_description">Dikey kaydırma ile keşif</string>
+    <string name="music_flow_enable">Music Flow\'u Göster</string>
+    <string name="music_flow_enable_description">Ana sayfaya Music Flow kısayolu ekler</string>
+    <string name="music_flow_autoplay">Otomatik oynat</string>
+    <string name="music_flow_autoplay_description">Şarkı ekrana geldiği anda çalmaya başla</string>
+    <string name="music_flow_auto_next">Otomatik ilerle</string>
+    <string name="music_flow_auto_next_description">Bir şarkı bittiğinde sonrakine geç</string>
+    <string name="music_flow_animated_background">Hareketli arka planlar</string>
+    <string name="music_flow_animated_background_description">Mevcutsa Canvas döngülerini göster. Veri tasarrufunda kapalıdır</string>
+    <string name="music_flow_lyrics">Şarkı sözü önizlemesi</string>
+    <string name="music_flow_lyrics_description">Her şarkıda geçerli şarkı sözü satırını göster</string>
+    <string name="music_flow_cellular_prefetch">Mobil veride kapakları önceden yükle</string>
+    <string name="music_flow_cellular_prefetch_description">Yalnızca kapak görseli ve şarkı bilgileri önceden yüklenir, ses yüklenmez</string>
+    <string name="music_flow_hide_recent">Yakın zamanda çalınanları gizle</string>
+    <string name="music_flow_hide_recent_description">Yakın zamanda çaldığınız şarkıları atla</string>
+</resources>

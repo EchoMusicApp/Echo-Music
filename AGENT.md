@@ -79,6 +79,7 @@ hub for all design decisions, component usage, and style choices in the Echo Mus
 - **Clean and Minimal:** Emphasize the Nothing OS 5.0 aesthetic. Focus on high-contrast, typography-driven layouts, monochrome or minimal color palettes, and distinct geometry.
 - **Avoid standard M3 containers:** Do not use standard M3 containers or generic Material You bouncy/rounded components. Replace them with stark, clean Nothing-style UI.
 - **Do not refactor to strict M3:** Do not replace existing minimal components with `LargeTopAppBar` or standard M3 cards.
+- **Song action icons:** Use 28.dp in the bottom-sheet action grids so Share, Start radio and Add line up.
 
 If a new feature needs a UI pattern not covered in `DESIGN.md`, create a minimal, Nothing-OS-inspired pattern rather than pulling from the official Material 3 guidelines.
 
@@ -224,6 +225,21 @@ widget/         Home-screen widget
   (spec `SPEC_2025`, style `TonalSpot`). See `ui/theme/Theme.kt`.
   A custom "pure black" dark mode variant is supported.
   Users can override the seed color from settings.
+
+- `AlbumArtThemeRecoloringKey` is an independent, opt-in Appearance setting
+  (default `false`). When enabled, `MainActivity` extracts a theme color from
+  the current track artwork only while `PlayerConnection.isEffectivelyPlaying`
+  is true, covering both local and Cast playback. When disabled, playback is
+  inactive, metadata or artwork is unavailable, or extraction fails, the app
+  falls back to the selected theme seed. With the default `DefaultThemeColor`
+  seed, Android 12+ continues to use system wallpaper colors. Monochrome mode
+  retains precedence. Selecting a palette must never change this preference.
+- Manual verification: on a fresh install, confirm album-art recoloring is off
+  and the default system palette remains active. Verify local and Cast playback
+  do not recolor the app while it is off; enable the setting and verify artwork
+  recoloring occurs only during effective playback. Pause or stop playback,
+  clear the current track, or test missing/invalid artwork and confirm the
+  selected/system palette is restored.
 - Adaptive layouts (`androidx.compose.material3.adaptive`) are used —
   design new screens to work across phone/tablet/foldable widths.
   A "floating tab bar" custom component exists at
@@ -236,6 +252,56 @@ widget/         Home-screen widget
 - Shimmer loading placeholders (`ui/component/shimmer/`, `libs.shimmer`) are
   the standard loading-state pattern — use them for new async-loading UI
   instead of spinners.
+- Song share card (`ui/component/SongShareCardDialog.kt`): "Share as card" in
+  the player, library and YouTube song menus (the library menu hides it for
+  local files). One
+  `SongCardRenderer` draws the 9:16 card on a `Canvas` at a 1080-wide design
+  size scaled to any width, so the live preview and both exports match exactly.
+  `SongCardExporter` saves a 1080-wide PNG or a 540x960 looping GIF (72 frames,
+  80 ms) made by the built-in `utils/GifEncoder` (shared palette, light ordered
+  dithering, changed-area frames; covered by `GifEncoderTest`), writes it to
+  the cache and shares it through the FileProvider with the song link.
+- Settings landing page (`SettingsScreen.kt`): the **Account** group comes
+  first (category `ACCOUNT`, then Audio, Personalize, Library, System). Its
+  Account row shows the signed-in name and email when the cookie has `SAPISID`,
+  else the generic Account text. `LoginScreen` clears the stored name, email
+  and handle when a new cookie belongs to another account and its account info
+  cannot be fetched, so the row never pairs one account's identity with
+  another's cookie. Entries reachable elsewhere (Echo Wrapped, Listen Together)
+  live in `searchOnlyItems` and appear only while searching; Listen Together
+  also sits under Integrations on the Account page, and Listening Summary is in
+  Library & Data.
+- Settings sub-pages with a live preview (Appearance › Player style uses
+  `PlayerLivePreviewCard`, Liquid Glass uses `GlassLivePreviewCard`): the
+  preview is pinned above the list only while the list keeps at least 240dp
+  below it, otherwise it scrolls inline. Tapping a preview part highlights and
+  scrolls to its setting; bump a counter and provide it through
+  `LocalHighlightRequest` so repeat taps re-scroll, and provide the pinned
+  preview's bottom edge through `LocalHighlightVisibleTop` so
+  `scrollToOnHighlight` centres the row in the visible area. Name the target row
+  with `previewPartTargetName` and keep the preview in sync with the real
+  player/glass behaviour when a setting changes how it looks.
+- Launch intro (`ui/component/LaunchIntro.kt`, video `res/raw/launch_intro.mp4`):
+  `MainActivity` shows it over the app in a fading `AnimatedVisibility` only on
+  a fresh start from a launcher icon (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, no
+  saved state), while `LaunchIntroKey` (Appearance, default on) is on and the
+  system animator scale is above 0. The app composes underneath while it plays,
+  so the video is on a `SurfaceView` (a `TextureView` drops and freezes frames
+  while the main thread is busy) and starts only once its first frame is
+  rendered; it is skipped if that takes over 3 s. A SurfaceView cannot fade, so
+  the background covers it until that first frame and fades over it at the end
+  before the overlay fades out. It ends on the video's end, a tap, back, leaving
+  the app, a playback error or an 8 s timeout. Its sound is off when other
+  audio plays as it starts (checked again right before it plays; once it plays
+  its own sound counts as active audio) and turns off if the ringer leaves
+  normal mode. `MainActivity` drives it with a `MutableTransitionState`;
+  `launchIntroShowing` stays true until the fade-out has finished, and startup
+  dialogs and the notification permission prompt wait for it to turn false
+  (`onStart` asks instead if the app was left during the intro). Gate new
+  startup dialogs the same way. The
+  video is a square 1080x1080 clip whose edges fade into `0xFF050407`, the
+  intro's background, so it blends into any screen shape; keep both in step if
+  the video is replaced.
 
 ## Commit message format (required)
 
@@ -335,7 +401,7 @@ Run tests with:
 
 ## CI
 
-- `.github/workflows/android-build.yml` — runs `:core:testDebugUnitTest :app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
+- `.github/workflows/android-build.yml` — runs `:domain:test`, `:dsp-core:test`, `:metadata:test`, `:canvas:test`, `:lrclib:testDebugUnitTest`, `:audio-dsp:testDebugUnitTest`, `:playback:testGmsDebugUnitTest`, `:core:testDebugUnitTest`, `:lyrics:testDebugUnitTest`, and `:app:testUniversalGmsDebugUnitTest` unit tests before assembling APK artifacts.
 - `.github/workflows/codeql.yml` — static analysis / security scanning.
 
 ## Local Taste Engine
@@ -375,3 +441,44 @@ Optional full-screen vertical swipe discovery (`echo.music.iad1tya.musicflow`, r
 ## Ambient Mode Canvas
 
 Ambient Mode keeps the existing album-art square and layers muted Canvas artwork inside that same clipped square. The normal album art remains underneath as the fallback; Canvas follows playback state and is non-interactive.
+
+## Library UI Separation
+
+`LibraryScreen.kt` separates the Library overview into two equal-width custom `Row`-based swipeable underlined source tabs (`In App Library` and `Spotify`, driven by `HorizontalPager` with a live sliding underline indicator and session UI state without a new DataStore preference) positioned directly below the `ChipsRow` category filter bar (`Playlists`, `Songs`, `Albums`, `Artists`, `Podcasts`, `Local`). `LibraryFilter.SPOTIFY` is omitted from `ChipsRow` and the Appearance Settings default-chip picker while remaining in `LibraryFilter` for legacy preference fallback (`SPOTIFY` maps to the `Spotify` source tab and resets `ChipSortTypeKey` to `LIBRARY`). `LibraryMixScreen.kt` has its own `SortHeader` (`MixSortType`), renders In-App shortcut cards (`AutoPlaylistButton` 2-column grid), a simple `Playlists` heading and horizontal circular `LazyRow` thumbnail preview (`PlaylistThumbnail` with `CircleShape`), followed by `Artists` and `Albums`. `LibrarySpotifyScreen.kt` renders exclusively inside the `Spotify` tab using `LazyVerticalGrid` + `GridItem` cards (`GridItemsSizeKey`), with its own `SortHeader` (`Default`, `Name`, `Song count`), shimmer placeholders while loading, existing Spotify content with an animated rotating refresh button and Toast sync feedback (`spotify_sync_success` / `spotify_sync_failed`) when available, and a minimal empty state with no login prompt or CTA when unavailable. `SpotifyPlaylistDetailScreen.kt` includes inline TopAppBar search filtering by track title or artist alongside an animated rotating refresh button and Toast sync feedback.
+
+
+## Automatic Downloads
+
+- Player Settings exposes a configurable cap for **Auto-download frequently played songs**: 10, 25, 50, 100, or unlimited (stored as 0); default is 25.
+- A track becomes eligible after at least two completed plays overall and a listen within the last 7 days; tracks with more skips than completed plays are excluded.
+- Listening-history eligibility comes from the existing `song_play_stats` table for frequently played downloads. **Auto-download liked songs** is separate: `MusicService.toggleLike` calls `enqueueAutomaticDownload` when `AutoDownloadOnLikeKey` is enabled.
+- On-like downloads and frequently played downloads share the same automatic-download cap. Existing downloaded or in-progress automatic downloads count toward it, while manual downloads do not.
+- The cap counts only auto-download requests, including queued, paused, downloading, and completed requests. Manual downloads do not count toward it and are never deleted by the cap.
+- Automatic requests are marked in `DownloadRequest.data` with `DownloadUtil.AUTO_DOWNLOAD_DATA_PREFIX`; display titles strip that marker before being saved to the song database.
+- `MusicService.enqueueAutomaticDownload` serializes new automatic requests and reserves IDs while the DownloadManager is catching up, preventing repeated playback events from exceeding the cap.
+
+## Spotify Authentication Architecture
+
+Spotify authentication is adapted from Vivi Music (`com.music.spotify`):
+- **WebView Login:** Rendered full-screen via `SpotifyLoginScreen.kt` (route `settings/spotify_login`). Uses an Android mobile Chrome User-Agent (`Linux; Android 14; SM-S921U...`) to avoid Google OAuth `disallowed_useragent` blocks and bot challenges. Navigation allows normal redirects (`return false`), extracting `sp_dc` and `sp_key` cookies directly from `CookieManager.getCookie("https://open.spotify.com")` on navigation events.
+- **Token Acquisition & Nuance Fallback:** `SpotifyAuth.kt` generates TOTP tokens using a hardcoded `DEFAULT_NUANCE` (v=61) and in-memory `cachedNuance`, avoiding blocking calls to GitHub during normal authentication. When an anonymous token is received, it executes a single retry with `forceRefreshNuance = true` via the GitHub Gist API. Server time offset is cached (`serverTimeOffsetSec`) with fallback to local epoch time (`System.currentTimeMillis() / 1000`).
+- **Session Management:** `SpotifySessionManager.kt` and `SpotifyImportRepository.kt` manage token caching, 60s expiration grace periods, and distinguish 401 unauthenticated errors (clears session and prompts re-login) from network failures (preserves cached session). All legacy DataStore keys (`SpotifySpDcKey`, `SpotifyAccessTokenKey`, etc.) are preserved.
+
+## Echo Wrapped & Listening Age
+
+Full-screen story experience under `com.music.echo.ui.screens.wrapped` (`WrappedScreen`, `EchoWrappedViewModel`, `WrappedAnalytics`, `WrappedModels`, `WrappedDesign`, `WrappedIllustrations`, `WrappedSlides`, `WrappedSlidesPart2`, `WrappedHistoryStore`, `WrappedShareCard`, `WrappedShareEditor`, `WrappedShareHelper`):
+- **17 Canonical Slides + Summary Poster (`WrappedSlideKind`, 18 slides total):** Intro Track (`firstSongEventInRange`), Total Minutes + streaks/circadian habits, Listening Age (`#1006` weighted release-year era model + returning-user guess-before-reveal via `WrappedHistoryStore` & prior DB year), 6 Sound Statuses with Canvas illustrations, interactive tap-to-sample Top 5 Genres, Song Stats + Top 50 playlist creation, Top 3 Song Journeys with lifetime discovery dates, flippable 3D Top Album Crate (`AlbumCrate3D`), Top Playlists (`mostPlayedPlaylistsInRange`), Podcast Stats (`PodcastProgress` + `PodcastShowStore`), rich Artist Stats & shareable Trading Cards (`ArtistTradingCardsSlide`), SoundAtlas Listening Place (inferred from genres, peak hours & `ContentCountryKey`), flippable Year as a Book (`BookCover3D`), multi-year Time Machine (`yearlyListeningEvolution`), thermal-style month-by-month Listening Receipts (`ListeningReceiptsSlide` & `ListeningReceiptSheet` drill-down across Songs/Artists/Albums/Playlists/Podcasts), Top Artist & Podcast Thank You cards, and the 9:16 Summary Poster (`RecapSlide` + per-slide `WrappedCardLayout.SLIDE_HIGHLIGHT`).
+- **Story Gestures & Polish:** Top progress segments, tap left/right, hold to pause, horizontal swipe, swipe down to close, dynamic `Palette` artwork tinting over `SlidePalettes`, audio preview playback with corner mute button, and `ANIMATOR_DURATION_SCALE == 0f` reduced-motion support.
+
+## Nothing OS Design System
+
+Selectable app-wide visual theme system unlocked via **Settings → Appearance → Theme** (`Nothing` dark `#000000` and `Nothing Light` `#F4F4F4`, stored in `IsNothingThemeKey` alongside `DarkModeKey` / `PureBlackKey` and indexed in `SearchableSettings`):
+- **Design Tokens (`ui/theme/NothingTokens.kt`, `Theme.kt`, `PlayerSliderColors.kt`):** Provides `LocalIsNothingTheme` / `MaterialTheme.isNothingTheme` and `LocalNothingTokens` / `MaterialTheme.nothing` (`NothingDarkTokens` & `NothingLightTokens`), `NothingRed = Color(0xFFD71921)`, bundled fonts (`res/font/dot_gothic_16.ttf`, `inter.ttf`, `jetbrains_mono.ttf`), uppercase `DotGothic16` display/section headers, `Inter` track/body typography, tabular `JetBrains Mono` timers/indices (`"tnum"`), flat `0.dp` surfaces (`canvas`/`surface1`/`surface2`), `1.dp` hairline borders (`border`), `CircleShape`/`999.dp` pills, and spring-damped `NothingMotion`.
+- **Reusable Components (`ui/component/NothingComponents.kt`):** `NothingDotEqualizer`, `NothingDottedSeekbar` (solid active line + Nothing Red thumb + dotted remaining track, shared by seekbar and volume slider), `NothingCircularProgressArtwork`, `NothingMiniProgressLine`, `NothingSwitch` + theme-aware `EchoSwitch`, `NothingDottedDivider`, `NothingSectionHeader`, `NothingCard`, `NothingStatusPill`, `NothingPillButton`, `NothingCircleTransportButton`, and `NothingArtworkFrame`.
+- **Chrome, Players & Screens:** `MainActivity`, `FloatingNavBar`, `FloatingNavigationToolbar`, `AppNavigation`, `MiniPlayer`, `FloatingMiniPlayer`, `Player`, `Thumbnail`, `Queue`, `Lyrics`, `MetroLyrics`, `PlayerSyncedLyricsView`, `HomeScreen`, `HomeShortcutTile`, `SearchScreen`, `OnlineSearchResult`, `OnlineSearchScreen`, `LocalSearchScreen`, `LibraryScreen`, `LibraryPlaylistsScreen`, `AutoPlaylistButton`, `LocalSongScreen`, `Items`, `AlbumScreen`, `LocalPlaylistScreen`, `OnlinePlaylistScreen`, `AutoPlaylistScreen`, `TopPlaylistScreen`, `BottomPlaylistScreen`, `CachePlaylistScreen`, `SpotifyPlaylistDetailScreen`, `ArtistScreen`, `AmbientGlowBackground`, `AmbientModeScreen`, `OnlineBlur`, `HeartBurstIcon`, `NavigationTitle`, `ChipsRow`, `SortHeader`, `Dialog`, `BottomSheetMenu`, `Material3SettingsGroup`, `AxionEqScreen`, and settings screens suppress rainbow blur/glass washes and adopt monochrome hardware styling when `MaterialTheme.isNothingTheme` is enabled without altering playback, database, API, or business logic.
+
+## Mix Analysis Policy & Model Lifecycle
+
+- **Bounded look-ahead (`MixAnalysisPolicy` + `AnalysisQueue`):** Upcoming Mix pre-analysis (`LIMITS`) pauses (`0` ahead) on `THERMAL_STATUS_SEVERE` (`Android 10+`) or OS low-memory trim pressure (`60s` pause on `TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_RUNNING_CRITICAL`, or `>= TRIM_MEMORY_BACKGROUND`, ignoring `TRIM_MEMORY_UI_HIDDEN` alone), caps at `1` on low battery (`<20%`) or Battery Saver, `3` on metered networks, `8` on unplugged Wi-Fi (with a `2s` battery cooldown pause between consecutive look-ahead analyses), and leaves look-ahead unbounded only when charging on an unmetered network.
+- **Serialization, preemption & rendering isolation (`MusicService`):** Look-ahead and immediate track analyses serialize behind `beatAnalysisMutex` on single-thread `analysisDispatcher` (`mix-analysis`), while deadline-bound blend rendering runs on a dedicated single-thread `renderDispatcher` (`mix-render`) so renders do not queue behind blocking look-ahead network fetches. Look-ahead yields to immediate pairs, active renders (`analysisQueue.suspended`), or low-memory pressure without consuming retry attempts (`MAX_TRIES = 2`), and re-evaluating `wakeUp` drains stale tokens without skipping unplugged battery cooling.
+- **Lazy ONNX lifecycle & memory shrinkage:** `BeatThisTracker`, `SileroVocalDetector`, and `StemSeparator` load lazily when Mix runs (`ensureBeatModelsLoaded()`) and close safely off the main thread (`mix-model-close`) guarded by `ReentrantReadWriteLock` (`closed` check) when Mix turns off, pending starts expire, or idle memory trim arrives after `beatAnalysisMutex` unlocks. `BeatThisTracker` and `StemSeparator` configure `OrtSession.RunOptions` `"memory.enable_memory_arena_shrinkage" = "cpu:0"` to keep full inference speed while freeing BFCArena slabs immediately after each run, while the small `SileroVocalDetector` disables the CPU arena (`setCPUArenaAllocator(false)`). `App.onTrimMemory` trims Coil via a `WeakReference<ImageLoader>` so trims never initialize a new loader after `SingletonImageLoader.reset()`.
