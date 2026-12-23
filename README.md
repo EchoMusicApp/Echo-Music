@@ -14,12 +14,6 @@
   <a href="https://support.iad1tya.cyou">Support</a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/github/stars/EchoMusicApp/Echo-Music?style=flat" alt="GitHub stars">
-  <img src="https://img.shields.io/github/v/release/EchoMusicApp/Echo-Music?style=flat" alt="Latest release">
-  <img src="https://img.shields.io/github/license/EchoMusicApp/Echo-Music?style=flat" alt="License: GPL-3.0">
-  <img src="https://img.shields.io/badge/platform-Android-green?style=flat" alt="Platform: Android">
-</p>
 
 ---
 
