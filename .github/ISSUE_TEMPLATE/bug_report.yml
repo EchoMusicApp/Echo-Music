@@ -1,47 +1,109 @@
 name: Bug Report
-description: Submit a bug report to help improve Echo Music
+description: Report a reproducible bug in Echo Music (Android). Incomplete reports are closed.
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: "Please provide detailed information about the issue you are experiencing."
+      value: |
+        ## Before you submit
+
+        - Search existing issues first — duplicates are closed.
+        - Update to the **latest Echo Music release** and confirm the bug still happens.
+        - Support questions and setup help belong on [Discord](https://discord.gg/Xt5hgsJJuA), not here.
+        - Desktop bugs belong in [EchoMusicApp/Desktop](https://github.com/EchoMusicApp/Desktop/issues/new/choose).
+
+        **Every field below is required, including a screenshot or screen recording.
+        Reports that do not follow this template are closed automatically.**
+        Edit the report to add the missing details and it will be reopened.
   - type: textarea
     id: description
     attributes:
       label: Description
-      description: A clear and concise description of the bug.
-      placeholder: Describe the issue...
+      description: What is the bug? Be specific — which screen, which action, what goes wrong.
+      placeholder: e.g. Tapping a song in a downloaded playlist shows "Loading" forever and playback never starts.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to Reproduce
-      description: Steps to consistently reproduce the behavior.
+      label: Steps to reproduce
+      description: Exact steps, starting from opening the app. Someone else must be able to reproduce it from these steps alone.
       placeholder: |
-        1. Go to '...'
-        2. Click on '...'
-        3. See error
+        1. Open Echo Music
+        2. Go to Library > Downloaded
+        3. Tap any song
+        4. Playback stays on "Loading"
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected Behavior
-      description: What you expected to happen.
+      label: Expected behaviour
+      description: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What actually happened? Include any error message exactly as shown.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recording
+      description: Required. Drag and drop a screenshot or screen recording showing the bug. For audio-only bugs, attach a recording with sound or a screenshot of the player state.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Echo Music version
+      description: Settings > About shows the version. Reports on old versions are closed.
+      placeholder: e.g. 1.4.12
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: Device Information
-      description: Device model and Android version.
-      placeholder: Pixel 7, Android 14
+      label: Device model
+      placeholder: e.g. Pixel 7, Samsung Galaxy S23, Redmi Note 12
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and ROM
+      placeholder: e.g. Android 15, stock / Android 14, LineageOS 21
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Crash Logs (Optional)
-      description: Relevant stack traces or logcat output.
+      label: Crash logs
+      description: Required for crashes. Paste the stack trace / logcat here, or write "Not a crash" if the app does not crash. Remove personal information first.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true
+        - label: I am on the latest Echo Music release and the bug still happens
+          required: true
+        - label: I attached a screenshot or screen recording above
+          required: true
