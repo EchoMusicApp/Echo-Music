@@ -894,6 +894,8 @@
     <string name="play_all">Tout lire</string>
     <string name="enable_high_refresh_rate">Activer le taux de rafraîchissement élevé</string>
     <string name="enable_high_refresh_rate_desc">Forcer l\'affichage à fonctionner au taux de rafraîchissement maximal pris en charge (par exemple 120 Hz)</string>
+	<string name="launch_intro">Animation d\'ouverture</string>
+    <string name="launch_intro_desc">Lire l\'animation du logo Echo à l\'ouverture de l\'application. Touchez pour passer</string>
 
 	<!-- Music Recognition -->
     <string name="recognition">Reconnaissance</string>
