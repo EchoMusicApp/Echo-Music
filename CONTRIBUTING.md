@@ -165,7 +165,7 @@ We welcome various types of contributions:
 - **UI/UX Improvements**: Enhance user interface and experience
 - **Performance**: Optimize app performance and memory usage
 - **Testing**: Add or improve tests and test coverage
-- **Translations**: Add new language support and improve existing translations
+- **Translations**: Add new language support and improve existing translations on [Hosted Weblate](https://hosted.weblate.org/engage/echo-music/) (see [Translations](#translations) below)
 - **Code Quality**: Refactor code, improve architecture, and fix code smells
 - **Security**: Identify and fix security vulnerabilities
 
@@ -175,6 +175,16 @@ We welcome various types of contributions:
 2. **Create an issue** for significant changes to discuss the approach
 3. **Fork the repository** and create a feature branch
 4. **Follow the coding standards** outlined below
+
+## Translations
+
+Echo Music translations are managed on [Hosted Weblate](https://hosted.weblate.org/engage/echo-music/). To add or improve a translation, sign in there, pick your language, and translate — no coding or pull request needed from you. Weblate sends finished translations back to this repository as pull requests.
+
+Please do not edit the `values-*/` translation files directly in a pull request; changes made there can be overwritten by Weblate. New English strings belong in the `values/` source files in a normal code pull request, and they will appear on Weblate for translators.
+
+When translating, keep placeholders such as `%1$s` and `%d` exactly as they are, do not translate the app name "Echo Music", and keep formatting and markup unchanged.
+
+Maintainers: merge Weblate pull requests with a merge commit, not squash, so Weblate stays in sync with the repository.
 
 ## Pull Request Process
 
