@@ -81,7 +81,7 @@ internal class ScreenOffVolumeKeyController(
   private var currentPlaybackState = PlaybackState.STATE_NONE
   private var playPauseToggleGestureConsumed = false
   private var pendingPlayPauseToggle: Runnable? = null
-  private var userEnabled = true
+  private var userEnabled = false
   private var lastPlayWhenReady = false
   private var lastPlaybackState = Player.STATE_IDLE
 

@@ -1654,7 +1654,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     observeFailedLikedAutoDownloads()
     scope.launch {
       dataStore.data
-        .map { it[ScreenOffVolumeKeyControlsKey] ?: true }
+        .map { it[ScreenOffVolumeKeyControlsKey] ?: false }
         .distinctUntilChanged()
         .collect { screenOffVolumeKeyController?.setUserEnabled(it) }
     }
