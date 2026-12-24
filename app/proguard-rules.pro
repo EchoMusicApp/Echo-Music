@@ -198,3 +198,7 @@
 # NewObject lookup misses with NoSuchMethodError, and every lyrics search crashes in
 # release builds (#1119, #1128, #1140).
 -keep class com.music.echo.metadata.models.** { *; }
+-keep class com.music.echo.metadata.cleaner.NativeMetadataCleaner { *; }
+-keepclassmembers class com.music.echo.metadata.cleaner.NativeMetadataCleaner {
+    native <methods>;
+}

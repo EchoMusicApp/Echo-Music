@@ -7,7 +7,13 @@ object MetadataCleaner {
 
   fun clean(rawTitle: String, rawArtist: String = ""): CleanedMetadata {
     if (NativeMetadataCleaner.nativeLoaded) {
-      NativeMetadataCleaner.nativeClean(rawTitle, rawArtist)?.let { return it }
+      val nativeResult =
+        try {
+          NativeMetadataCleaner.nativeClean(rawTitle, rawArtist)
+        } catch (_: LinkageError) {
+          null
+        }
+      nativeResult?.let { return it }
     }
     val junkTags = mutableListOf<String>()
     val featuredArtists = mutableListOf<String>()
