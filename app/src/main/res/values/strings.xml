@@ -976,11 +976,6 @@
         <item quantity="other">Do you really want to remove %d selected songs from Downloaded Songs?</item>
     </plurals>
     <string name="select_songs">Select songs</string>
-    <plurals name="remove_selected_downloads_confirm">
-        <item quantity="one">Do you really want to remove %d selected song from Downloaded Songs?</item>
-        <item quantity="other">Do you really want to remove %d selected songs from Downloaded Songs?</item>
-    </plurals>
-    <string name="select_songs">Select songs</string>
     <string name="removed_from_queue">Removed from queue</string>
     <string name="shuffle_queue">Shuffle queue</string>
     <string name="sort_album">Album</string>
