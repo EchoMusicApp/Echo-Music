@@ -292,7 +292,8 @@ constructor(
           ?.value
           ?.takeIf { playerConnection.player.mediaItemCount > 0 }
           ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
-      session.refresh(nowPlaying)
+      val refreshed = session.refresh(nowPlaying)
+      if (!refreshed) return@launch
       val freshFirst = session.state.value.items.firstOrNull()?.songId
       if (freshFirst != null && preferences.value.autoplay) {
         request(freshFirst, playWhenReady = true)
@@ -467,6 +468,10 @@ constructor(
         inFlightVideoLookups.remove(songId)
       }
     }
+  }
+
+  fun markVideoUnavailable(songId: String) {
+    _videoStates.update { it + (songId to MusicFlowVideoState.Unavailable) }
   }
 
   fun prefetchVideosAround(index: Int) {

@@ -235,13 +235,6 @@ fun MusicFlowScreen(
     }
   }
   var shownItemCount by remember { mutableIntStateOf(items.size) }
-  var wasRefreshing by remember { mutableStateOf(false) }
-  LaunchedEffect(state.isRefreshing) {
-    if (wasRefreshing && !state.isRefreshing && items.isNotEmpty() && pagerState.currentPage != 0) {
-      pagerState.scrollToPage(0)
-    }
-    wasRefreshing = state.isRefreshing
-  }
   LaunchedEffect(state.selectedIndex, items.size) {
     val settled = pagerState.settledPage
     val wasOnTrailingPage = shownItemCount > 0 && settled >= shownItemCount
@@ -343,8 +336,6 @@ fun MusicFlowScreen(
                   lyricsAvailable = isCurrent && lyricsReady,
                   showLyrics = isCurrent && preferences.lyrics,
                   lyricsText = currentLyricsText,
-                  cardCornerRadiusDp = preferences.cardCornerRadiusDp,
-                  cardMaxSizeDp = preferences.cardMaxSizeDp,
                   backgroundBlurDp = preferences.backgroundBlurDp,
                   showActionPanel = preferences.showActionPanel,
                   showModeToggle = preferences.showModeToggle,
@@ -352,6 +343,7 @@ fun MusicFlowScreen(
                   showTransportControls = preferences.showTransportControls,
                   doubleTapLike = preferences.doubleTapLike,
                   hapticsEnabled = preferences.hapticsEnabled,
+                  onVideoError = { viewModel.markVideoUnavailable(item.songId) },
                   progress = { progress },
                   position = { if (isCurrent) positionMs else 0L },
                   duration = { if (isCurrent && durationMs > 0) durationMs else songDuration },

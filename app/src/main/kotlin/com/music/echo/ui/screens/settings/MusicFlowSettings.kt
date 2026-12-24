@@ -41,8 +41,6 @@ import echo.music.iad1tya.constants.MusicFlowAnimatedBackgroundKey
 import echo.music.iad1tya.constants.MusicFlowAutoNextKey
 import echo.music.iad1tya.constants.MusicFlowAutoplayKey
 import echo.music.iad1tya.constants.MusicFlowBackgroundBlurKey
-import echo.music.iad1tya.constants.MusicFlowCardCornerRadiusKey
-import echo.music.iad1tya.constants.MusicFlowCardSizeKey
 import echo.music.iad1tya.constants.MusicFlowCellularPrefetchKey
 import echo.music.iad1tya.constants.MusicFlowDefaultVideoModeKey
 import echo.music.iad1tya.constants.MusicFlowDoubleTapLikeKey
@@ -70,28 +68,10 @@ fun MusicFlowSettings(
   val scrollState = rememberScrollState()
   val (inheritedCanvas) = rememberPreference(CanvasThumbnailAnimationKey, defaultValue = false)
 
-  var showCornerDialog by remember { mutableStateOf(false) }
-  var showSizeDialog by remember { mutableStateOf(false) }
   var showBlurDialog by remember { mutableStateOf(false) }
 
-  val (cardCorner, setCardCorner) =
-    rememberPreference(MusicFlowCardCornerRadiusKey, defaultValue = 24)
-  val (cardSize, setCardSize) = rememberPreference(MusicFlowCardSizeKey, defaultValue = 310)
   val (bgBlur, setBgBlur) = rememberPreference(MusicFlowBackgroundBlurKey, defaultValue = 80)
 
-  val cornerOptions =
-    listOf(
-      8 to R.string.music_flow_card_corner_sharp,
-      16 to R.string.music_flow_card_corner_soft,
-      24 to R.string.music_flow_card_corner_rounded,
-      36 to R.string.music_flow_card_corner_pill,
-    )
-  val sizeOptions =
-    listOf(
-      240 to R.string.music_flow_card_size_compact,
-      280 to R.string.music_flow_card_size_medium,
-      310 to R.string.music_flow_card_size_large,
-    )
   val blurOptions =
     listOf(
       0 to R.string.music_flow_bg_blur_none,
@@ -159,32 +139,6 @@ fun MusicFlowSettings(
 
   val layoutVisuals =
     listOf(
-      Material3SettingsItem(
-        icon = painterResource(R.drawable.crop),
-        title = { Text(stringResource(R.string.music_flow_card_corner)) },
-        description = {
-          Text(
-            stringResource(
-              cornerOptions.firstOrNull { it.first == cardCorner }?.second
-                ?: R.string.music_flow_card_corner_rounded,
-            ),
-          )
-        },
-        onClick = { showCornerDialog = true },
-      ),
-      Material3SettingsItem(
-        icon = painterResource(R.drawable.grid_view),
-        title = { Text(stringResource(R.string.music_flow_card_size)) },
-        description = {
-          Text(
-            stringResource(
-              sizeOptions.firstOrNull { it.first == cardSize }?.second
-                ?: R.string.music_flow_card_size_large,
-            ),
-          )
-        },
-        onClick = { showSizeDialog = true },
-      ),
       Material3SettingsItem(
         icon = painterResource(R.drawable.palette),
         title = { Text(stringResource(R.string.music_flow_bg_blur)) },
@@ -266,32 +220,6 @@ fun MusicFlowSettings(
         R.string.music_flow_haptics_description,
       ),
     )
-
-  if (showCornerDialog) {
-    IntOptionDialog(
-      title = stringResource(R.string.music_flow_card_corner),
-      options = cornerOptions.map { it.first to stringResource(it.second) },
-      selectedValue = cardCorner,
-      onSelect = {
-        setCardCorner(it)
-        showCornerDialog = false
-      },
-      onDismiss = { showCornerDialog = false },
-    )
-  }
-
-  if (showSizeDialog) {
-    IntOptionDialog(
-      title = stringResource(R.string.music_flow_card_size),
-      options = sizeOptions.map { it.first to stringResource(it.second) },
-      selectedValue = cardSize,
-      onSelect = {
-        setCardSize(it)
-        showSizeDialog = false
-      },
-      onDismiss = { showSizeDialog = false },
-    )
-  }
 
   if (showBlurDialog) {
     IntOptionDialog(

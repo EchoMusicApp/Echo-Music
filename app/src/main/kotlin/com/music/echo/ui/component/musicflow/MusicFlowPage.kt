@@ -3,7 +3,6 @@ package echo.music.iad1tya.ui.component.musicflow
 import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -57,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,8 +86,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -152,8 +156,6 @@ fun MusicFlowPage(
   lyricsAvailable: Boolean,
   showLyrics: Boolean,
   lyricsText: String?,
-  cardCornerRadiusDp: Int = 24,
-  cardMaxSizeDp: Int = 310,
   backgroundBlurDp: Int = 80,
   showActionPanel: Boolean = true,
   showModeToggle: Boolean = true,
@@ -161,6 +163,7 @@ fun MusicFlowPage(
   showTransportControls: Boolean = true,
   doubleTapLike: Boolean = true,
   hapticsEnabled: Boolean = true,
+  onVideoError: () -> Unit = {},
   progress: () -> Float,
   position: () -> Long,
   duration: () -> Long,
@@ -194,7 +197,6 @@ fun MusicFlowPage(
   val context = LocalContext.current
   val playPauseLabel = stringResource(if (isPlaying) R.string.pause else R.string.play)
   val hdThumbnailUrl = remember(song.thumbnail) { song.thumbnail.resize(1200, 1200) }
-  val cardShape = RoundedCornerShape(cardCornerRadiusDp.dp)
   val metadataEndPadding = if (showActionPanel) 74.dp else 20.dp
   val readyVideoTrack = (videoState as? MusicFlowVideoState.Ready)?.track
   var isVideoFirstFrameReady by
@@ -233,7 +235,7 @@ fun MusicFlowPage(
             Modifier.fillMaxSize()
               .then(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                  Modifier.blur(backgroundBlurDp.coerceAtLeast(100).dp)
+                  Modifier.blur(backgroundBlurDp.dp)
                 } else {
                   Modifier
                 },
@@ -291,6 +293,7 @@ fun MusicFlowPage(
         isPlaying = isCurrentPlayback && isPlaying,
         playbackPosition = position,
         onFirstFrame = { isVideoFirstFrameReady = true },
+        onVideoError = onVideoError,
         modifier = Modifier.fillMaxSize().clipToBounds(),
       )
     }
@@ -587,17 +590,52 @@ private fun MediaModeSegment(
   }
 }
 
-@OptIn(UnstableApi::class)
+private fun hostMatches(host: String, domain: String): Boolean =
+  host.equals(domain, ignoreCase = true) || host.endsWith(".$domain", ignoreCase = true)
+
+private val YOUTUBE_MEDIA_HOSTS =
+  listOf(
+    "googlevideo.com",
+    "googleusercontent.com",
+    "youtube.com",
+    "youtube-nocookie.com",
+    "ytimg.com",
+  )
+
+private val YOUTUBE_COOKIE_HOSTS = listOf("youtube.com", "googlevideo.com", "youtube-nocookie.com")
+
+private const val MAX_VIDEO_RETRIES = 1
+
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun MusicFlowVideoReelBackground(
   track: VideoTrackOption,
   isPlaying: Boolean,
   playbackPosition: () -> Long,
   onFirstFrame: () -> Unit,
+  onVideoError: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
+  val currentOnVideoError by rememberUpdatedState(onVideoError)
+  var isScreenVisible by remember { mutableStateOf(true) }
+  var retryCount by remember(track.videoUrl) { mutableIntStateOf(0) }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> isScreenVisible = true
+        Lifecycle.Event.ON_PAUSE,
+        Lifecycle.Event.ON_STOP -> isScreenVisible = false
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    isScreenVisible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   val okHttpClient = remember {
     OkHttpClient.Builder()
@@ -605,12 +643,7 @@ private fun MusicFlowVideoReelBackground(
       .addInterceptor { chain ->
         val request = chain.request()
         val host = request.url.host
-        val isYouTubeMediaHost =
-          host.endsWith("googlevideo.com") ||
-            host.endsWith("googleusercontent.com") ||
-            host.endsWith("youtube.com") ||
-            host.endsWith("youtube-nocookie.com") ||
-            host.endsWith("ytimg.com")
+        val isYouTubeMediaHost = YOUTUBE_MEDIA_HOSTS.any { hostMatches(host, it) }
         if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
 
         val url = request.url.toString()
@@ -620,7 +653,9 @@ private fun MusicFlowVideoReelBackground(
         for ((k, v) in extraHeaders) {
           builder.header(k, v)
         }
-        YouTube.cookie?.let { cookie -> builder.header("Cookie", cookie) }
+        if (YOUTUBE_COOKIE_HOSTS.any { hostMatches(host, it) }) {
+          YouTube.cookie?.let { cookie -> builder.header("Cookie", cookie) }
+        }
         chain.proceed(builder.build())
       }
       .build()
@@ -639,6 +674,16 @@ private fun MusicFlowVideoReelBackground(
       object : Player.Listener {
         override fun onRenderedFirstFrame() {
           currentOnFirstFrame()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+          if (retryCount < MAX_VIDEO_RETRIES) {
+            retryCount++
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = isPlaying && isScreenVisible
+          } else {
+            currentOnVideoError()
+          }
         }
       }
     exoPlayer.addListener(listener)
@@ -666,12 +711,12 @@ private fun MusicFlowVideoReelBackground(
     if (initialPos > 1000L) {
       exoPlayer.seekTo(initialPos)
     }
-    exoPlayer.playWhenReady = isPlaying
+    exoPlayer.playWhenReady = isPlaying && isScreenVisible
     exoPlayer.prepare()
   }
 
-  LaunchedEffect(exoPlayer, isPlaying) {
-    exoPlayer.playWhenReady = isPlaying
+  LaunchedEffect(exoPlayer, isPlaying, isScreenVisible) {
+    exoPlayer.playWhenReady = isPlaying && isScreenVisible
   }
 
   val targetPos = playbackPosition()
@@ -906,7 +951,7 @@ private fun RightActionPanel(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaybackControlsSection(
   isCurrentPlayback: Boolean,
