@@ -17,6 +17,11 @@ class IconUtilsTest {
     val values = AppIconType.entries.map { it.value }
     assertEquals(values.size, values.toSet().size)
     assertEquals(20, AppIconType.GTA_6.value)
+    assertEquals(21, AppIconType.SPIDEY.value)
+    assertEquals(22, AppIconType.GRAMOPHONE.value)
+    assertEquals(23, AppIconType.LOFI_CAT.value)
+    assertEquals(24, AppIconType.SCREAM_CAT.value)
+    assertEquals(25, AppIconType.RETRO_TAPE.value)
   }
 
   @Test
@@ -42,6 +47,11 @@ class IconUtilsTest {
         "echo.music.iad1tya.MainActivityNeonGlass",
         "echo.music.iad1tya.MainActivityMillie",
         "echo.music.iad1tya.MainActivityGta6",
+        "echo.music.iad1tya.MainActivitySpidey",
+        "echo.music.iad1tya.MainActivityGramophone",
+        "echo.music.iad1tya.MainActivityLofiCat",
+        "echo.music.iad1tya.MainActivityScreamCat",
+        "echo.music.iad1tya.MainActivityRetroTape",
       )
 
     IconUtils.setIcon(context, AppIconType.GTA_6)
