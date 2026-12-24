@@ -54,30 +54,42 @@ class IconUtilsTest {
         "echo.music.iad1tya.MainActivityRetroTape",
       )
 
-    IconUtils.setIcon(context, AppIconType.GTA_6)
+    val selectedCases =
+      listOf(
+        AppIconType.GTA_6 to "echo.music.iad1tya.MainActivityGta6",
+        AppIconType.SPIDEY to "echo.music.iad1tya.MainActivitySpidey",
+        AppIconType.GRAMOPHONE to "echo.music.iad1tya.MainActivityGramophone",
+        AppIconType.LOFI_CAT to "echo.music.iad1tya.MainActivityLofiCat",
+        AppIconType.SCREAM_CAT to "echo.music.iad1tya.MainActivityScreamCat",
+        AppIconType.RETRO_TAPE to "echo.music.iad1tya.MainActivityRetroTape",
+      )
 
-    val gta6Component = ComponentName(context, "echo.music.iad1tya.MainActivityGta6")
-    assertEquals(
-      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-      pm.getComponentEnabledSetting(gta6Component),
-    )
-    aliases
-      .filter { it != "echo.music.iad1tya.MainActivityGta6" }
-      .forEach { other ->
-        assertEquals(
-          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-          pm.getComponentEnabledSetting(ComponentName(context, other)),
-        )
-      }
+    selectedCases.forEach { (iconType, expectedAlias) ->
+      IconUtils.setIcon(context, iconType)
+      assertEquals(
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+        pm.getComponentEnabledSetting(ComponentName(context, expectedAlias)),
+      )
+      aliases
+        .filter { it != expectedAlias }
+        .forEach { other ->
+          assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(ComponentName(context, other)),
+          )
+        }
+    }
 
     IconUtils.setIcon(context, AppIconType.DEFAULT)
     assertEquals(
       PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
       pm.getComponentEnabledSetting(ComponentName(context, "echo.music.iad1tya.MainActivityAlias")),
     )
-    assertEquals(
-      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-      pm.getComponentEnabledSetting(gta6Component),
-    )
+    selectedCases.forEach { (_, alias) ->
+      assertEquals(
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+        pm.getComponentEnabledSetting(ComponentName(context, alias)),
+      )
+    }
   }
 }

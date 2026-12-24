@@ -266,32 +266,32 @@ fun AppIconSettingsScreen(
           ),
           AppIconOption(
             AppIconType.SPIDEY,
-            "Spidey",
-            "Spider-Verse hanging hero on dark crimson",
+            stringResource(R.string.app_icon_spidey_title),
+            stringResource(R.string.app_icon_spidey_desc),
             R.mipmap.ic_launcher_spidey,
           ),
           AppIconOption(
             AppIconType.GRAMOPHONE,
-            "Gramophone",
-            "Vintage floral gramophone on kraft paper",
+            stringResource(R.string.app_icon_gramophone_title),
+            stringResource(R.string.app_icon_gramophone_desc),
             R.mipmap.ic_launcher_gramophone,
           ),
           AppIconOption(
             AppIconType.LOFI_CAT,
-            "Lofi Cat",
-            "Cozy sketched cat vibing in headphones",
+            stringResource(R.string.app_icon_lofi_cat_title),
+            stringResource(R.string.app_icon_lofi_cat_desc),
             R.mipmap.ic_launcher_lofi_cat,
           ),
           AppIconOption(
             AppIconType.SCREAM_CAT,
-            "Screaming Cat",
-            "Halftone cat belting out AAAAA!!!",
+            stringResource(R.string.app_icon_scream_cat_title),
+            stringResource(R.string.app_icon_scream_cat_desc),
             R.mipmap.ic_launcher_scream_cat,
           ),
           AppIconOption(
             AppIconType.RETRO_TAPE,
-            "Retro Tape",
-            "Paper-craft headphones with cassette & lightning",
+            stringResource(R.string.app_icon_retro_tape_title),
+            stringResource(R.string.app_icon_retro_tape_desc),
             R.mipmap.ic_launcher_retro_tape,
           ),
         )
@@ -459,14 +459,12 @@ fun AppIconRow(option: AppIconOption, isSelected: Boolean, onClick: () -> Unit) 
         style = MaterialTheme.typography.titleMedium,
         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
         text = option.description,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
       )
     }
 

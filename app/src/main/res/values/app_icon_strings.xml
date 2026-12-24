@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_spidey_title">Spidey</string>
+    <string name="app_icon_spidey_desc">Spider-Verse hanging hero on dark crimson</string>
+    <string name="app_icon_gramophone_title">Gramophone</string>
+    <string name="app_icon_gramophone_desc">Vintage floral gramophone on kraft paper</string>
+    <string name="app_icon_lofi_cat_title">Lofi Cat</string>
+    <string name="app_icon_lofi_cat_desc">Cozy sketched cat vibing in headphones</string>
+    <string name="app_icon_scream_cat_title">Screaming Cat</string>
+    <string name="app_icon_scream_cat_desc">Halftone cat belting out AAAAA!!!</string>
+    <string name="app_icon_retro_tape_title">Retro Tape</string>
+    <string name="app_icon_retro_tape_desc">Paper-craft headphones with cassette &amp; lightning</string>
+</resources>
