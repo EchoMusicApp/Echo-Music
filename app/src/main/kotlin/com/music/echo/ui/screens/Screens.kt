@@ -28,6 +28,14 @@ sealed class Screens(
       route = "podcasts",
     )
 
+  object Discover :
+    Screens(
+      titleId = R.string.music_flow_discover,
+      iconIdInactive = R.drawable.swipe_vertical,
+      iconIdActive = R.drawable.swipe_vertical,
+      route = "music_flow",
+    )
+
   object Search :
     Screens(
       titleId = R.string.search,
@@ -61,6 +69,6 @@ sealed class Screens(
     )
 
   companion object {
-    val MainScreens = listOf(Home, Podcast, Search, ListenTogether, Library)
+    val MainScreens = listOf(Home, Podcast, Discover, Search, ListenTogether, Library)
   }
 }

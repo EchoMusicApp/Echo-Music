@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_OMV
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import echo.music.iad1tya.R
@@ -24,7 +25,10 @@ import echo.music.iad1tya.musicflow.PlayerConnectionMusicFlowPlayer
 import echo.music.iad1tya.musicflow.toMusicFlowSongItem
 import echo.music.iad1tya.musicflow.trackKey
 import echo.music.iad1tya.playback.PlayerConnection
+import echo.music.iad1tya.podcast.PodcastVideoProvider
+import echo.music.iad1tya.podcast.VideoTrackOption
 import echo.music.iad1tya.utils.dataStore
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,8 +47,17 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+sealed interface MusicFlowVideoState {
+  data object Loading : MusicFlowVideoState
+
+  data class Ready(val track: VideoTrackOption) : MusicFlowVideoState
+
+  data object Unavailable : MusicFlowVideoState
+}
 
 private data class PlaybackRequest(
   val requestId: Long,
@@ -79,6 +93,7 @@ constructor(
           selectedIndex = feed.selectedIndex,
           isInitialLoading = feed.isInitialLoading,
           isLoadingMore = feed.isLoadingMore,
+          isRefreshing = feed.isRefreshing,
           error = feed.error,
           hasMore = feed.hasMore,
           playbackStatus = status,
@@ -268,6 +283,25 @@ constructor(
     }
   }
 
+  fun refreshFeed() {
+    viewModelScope.launch {
+      val playerConnection = connection
+      val nowPlaying =
+        playerConnection
+          ?.mediaMetadata
+          ?.value
+          ?.takeIf { playerConnection.player.mediaItemCount > 0 }
+          ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
+      session.refresh(nowPlaying)
+      val freshFirst = session.state.value.items.firstOrNull()?.songId
+      if (freshFirst != null && preferences.value.autoplay) {
+        request(freshFirst, playWhenReady = true)
+      }
+      prefetchIfNeeded()
+      prefetchUpcomingLyrics(session.state.value.items, 1)
+    }
+  }
+
   fun loadMoreIfNeeded() = prefetchIfNeeded()
 
   fun notInterested(item: MusicFlowItem, persist: Boolean) {
@@ -393,6 +427,52 @@ constructor(
   override fun onCleared() {
     detach()
     super.onCleared()
+  }
+
+  private val _videoStates = MutableStateFlow<Map<String, MusicFlowVideoState>>(emptyMap())
+  val videoStates: StateFlow<Map<String, MusicFlowVideoState>> = _videoStates.asStateFlow()
+  private val inFlightVideoLookups = ConcurrentHashMap.newKeySet<String>()
+
+  fun ensureVideoResolved(item: MusicFlowItem) {
+    val songId = item.songId
+    val existing = _videoStates.value[songId]
+    if (existing is MusicFlowVideoState.Ready || existing is MusicFlowVideoState.Unavailable) return
+    if (!inFlightVideoLookups.add(songId)) return
+
+    _videoStates.update { it + (songId to MusicFlowVideoState.Loading) }
+    viewModelScope.launch(Dispatchers.IO) {
+      try {
+        val videoId =
+          if (item.song.musicVideoType == MUSIC_VIDEO_TYPE_OMV) {
+            songId
+          } else {
+            val artist = item.song.artists.joinToString(", ") { it.name }
+            PodcastVideoProvider.findOfficialMusicVideoId(item.song.title, artist) ?: songId
+          }
+        val tracks = PodcastVideoProvider.resolveVideoTracks(videoId)
+        val chosen =
+          tracks.firstOrNull {
+            it.height in 480..720 && it.videoUrl.contains("mp4", ignoreCase = true)
+          }
+            ?: tracks.firstOrNull { it.height in 360..720 }
+            ?: tracks.firstOrNull { it.videoUrl.contains("mp4", ignoreCase = true) }
+            ?: tracks.firstOrNull()
+        val resultState =
+          if (chosen != null) MusicFlowVideoState.Ready(chosen) else MusicFlowVideoState.Unavailable
+        _videoStates.update { it + (songId to resultState) }
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        _videoStates.update { it + (songId to MusicFlowVideoState.Unavailable) }
+      } finally {
+        inFlightVideoLookups.remove(songId)
+      }
+    }
+  }
+
+  fun prefetchVideosAround(index: Int) {
+    val items = session.state.value.items
+    items.getOrNull(index)?.let(::ensureVideoResolved)
+    items.getOrNull(index + 1)?.let(::ensureVideoResolved)
   }
 
   private companion object {

@@ -16,6 +16,7 @@ data class MusicFlowFeedState(
   val selectedIndex: Int = 0,
   val isInitialLoading: Boolean = false,
   val isLoadingMore: Boolean = false,
+  val isRefreshing: Boolean = false,
   val error: MusicFlowFeedError? = null,
   val hasMore: Boolean = true,
   val isOffline: Boolean = false,
@@ -96,6 +97,7 @@ class MusicFlowSession @Inject constructor(private val source: MusicFlowFeedSour
     _state.update { current ->
       current.copy(
         isInitialLoading = false,
+        isRefreshing = false,
         hasMore = cursor?.hasMore == true && !current.isOffline,
         error =
           when {
@@ -105,6 +107,97 @@ class MusicFlowSession @Inject constructor(private val source: MusicFlowFeedSour
           },
       )
     }
+  }
+
+  /**
+   * Instagram-style pull-to-refresh: keeps the current screen visible while loading a fresh batch
+   * seeded from the user's top played, liked, and recent songs, then swaps smoothly to page 0.
+   */
+  suspend fun refresh(nowPlaying: MusicFlowItem?) = mutex.withLock {
+    if (_state.value.isRefreshing || _state.value.isInitialLoading) return@withLock
+    _state.update { it.copy(isRefreshing = true, error = null) }
+
+    val previousState = _state.value
+    val freshSignals =
+      try {
+        source.signals()
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Timber.tag(TAG).w(e, "Music Flow refresh signals unavailable; keeping previous feed")
+        _state.update { it.copy(isRefreshing = false) }
+        return@withLock
+      }
+
+    val freshCursor = source.open(nowPlaying?.song)
+    val freshSeenIds = mutableSetOf<String>()
+    val freshSeenKeys = mutableSetOf<String>()
+    val collected = mutableListOf<MusicFlowItem>()
+
+    val rawBatches =
+      try {
+        buildList<MusicFlowItem> {
+          var fetches = 0
+          while (size < INITIAL_TARGET && freshCursor.hasMore && fetches < MAX_FETCHES_PER_LOAD) {
+            fetches++
+            addAll(freshCursor.next())
+          }
+        }
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Timber.tag(TAG).w(e, "Music Flow pull-to-refresh failed; keeping previous feed")
+        _state.update { it.copy(isRefreshing = false) }
+        return@withLock
+      }
+
+    // Avoid repeating the song currently sitting at page 0 if we have plenty of fresh picks
+    val previousFirstId = previousState.items.firstOrNull()?.songId
+    val filter =
+      freshSignals.filter.copy(
+        seenSongIds = freshSeenIds,
+        seenTrackKeys = freshSeenKeys,
+        hiddenSongIds = freshSignals.filter.hiddenSongIds + hiddenSongIds,
+      )
+    val rankedAll =
+      rankMusicFlowCandidates(
+        candidates = filterMusicFlowCandidates(rawBatches, filter),
+        likedArtists = freshSignals.likedArtists,
+        topArtists = freshSignals.topArtists,
+        recentArtists = freshSignals.recentArtists,
+        lessLikeArtists = lessLikeArtists,
+        config = rankingConfig,
+      )
+    val prioritized =
+      if (previousFirstId != null && rankedAll.size > 1) {
+        val withoutFirst = rankedAll.filterNot { it.songId == previousFirstId }
+        if (withoutFirst.isNotEmpty()) withoutFirst else rankedAll
+      } else {
+        rankedAll
+      }
+    collected.addAll(prioritized.take(MAX_FEED_SIZE))
+
+    if (collected.isEmpty()) {
+      _state.update { it.copy(isRefreshing = false) }
+      return@withLock
+    }
+
+    seenSongIds.clear()
+    seenTrackKeys.clear()
+    collected.forEach(::markSeen)
+    signals = freshSignals
+    cursor = freshCursor
+    queueHandle = null
+    generation++
+    _state.value =
+      MusicFlowFeedState(
+        items = collected,
+        selectedIndex = 0,
+        isInitialLoading = false,
+        isLoadingMore = false,
+        isRefreshing = false,
+        error = null,
+        hasMore = freshCursor.hasMore,
+        isOffline = false,
+      )
   }
 
   /** Appends at most one bounded round of candidates and returns exactly the newly added items. */
@@ -200,6 +293,8 @@ class MusicFlowSession @Inject constructor(private val source: MusicFlowFeedSour
           feedTailArtists =
             current.takeLast(rankingConfig.artistSpacing).map { it.primaryArtistKey },
           likedArtists = signals.likedArtists,
+          topArtists = signals.topArtists,
+          recentArtists = signals.recentArtists,
           lessLikeArtists = lessLikeArtists,
           config = rankingConfig,
         )
@@ -234,9 +329,9 @@ class MusicFlowSession @Inject constructor(private val source: MusicFlowFeedSour
 
   companion object {
     private const val TAG = "MusicFlowSession"
-    const val INITIAL_TARGET = 12
-    const val PREFETCH_THRESHOLD = 4
-    const val MAX_FETCHES_PER_LOAD = 3
+    const val INITIAL_TARGET = 10
+    const val PREFETCH_THRESHOLD = 6
+    const val MAX_FETCHES_PER_LOAD = 2
     const val MAX_FEED_SIZE = 300
   }
 }
