@@ -81,6 +81,7 @@ import echo.music.iad1tya.ui.component.Material3MenuItemData
 import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.SongShareCardDialog
+import echo.music.iad1tya.ui.component.SongShareOptionsDialog
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
 import echo.music.iad1tya.ui.utils.resize
 import echo.music.iad1tya.utils.SongCardData
@@ -172,7 +173,25 @@ fun YouTubeSongMenu(
   }
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showShareOptionsDialog by remember { mutableStateOf(false) }
   var showShareCardDialog by remember { mutableStateOf(false) }
+
+  if (showShareOptionsDialog) {
+    SongShareOptionsDialog(
+      onShareAsCard = { showShareCardDialog = true },
+      onShareAsUrl = {
+        val intent =
+          Intent().apply {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, song.shareLink)
+          }
+        context.startActivity(Intent.createChooser(intent, null))
+        onDismiss()
+      },
+      onDismiss = { showShareOptionsDialog = false },
+    )
+  }
 
   if (showShareCardDialog) {
     SongShareCardDialog(
@@ -371,28 +390,7 @@ fun YouTubeSongMenu(
                 )
               },
               text = stringResource(R.string.share),
-              onClick = {
-                val intent =
-                  Intent().apply {
-                    action = Intent.ACTION_SEND
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, song.shareLink)
-                  }
-                context.startActivity(Intent.createChooser(intent, null))
-                onDismiss()
-              },
-            ),
-            NewAction(
-              icon = {
-                Icon(
-                  painter = painterResource(R.drawable.image),
-                  contentDescription = null,
-                  modifier = Modifier.size(28.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              },
-              text = stringResource(R.string.share_card_title),
-              onClick = { showShareCardDialog = true },
+              onClick = { showShareOptionsDialog = true },
             ),
           ),
         columns = 3,
