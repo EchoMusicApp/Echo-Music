@@ -247,6 +247,49 @@ fun AutoPlaylistScreen(
   }
 
   var showRemoveDownloadDialog by remember { mutableStateOf(false) }
+  var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
+
+  if (showRemoveSelectedDownloadsDialog) {
+    DefaultDialog(
+      onDismiss = { showRemoveSelectedDownloadsDialog = false },
+      content = {
+        Text(
+          text =
+            pluralStringResource(
+              R.plurals.remove_selected_downloads_confirm,
+              selection.size,
+              selection.size,
+            ),
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(horizontal = 18.dp),
+        )
+      },
+      buttons = {
+        TextButton(
+          onClick = { showRemoveSelectedDownloadsDialog = false },
+        ) {
+          Text(text = stringResource(android.R.string.cancel))
+        }
+
+        TextButton(
+          onClick = {
+            showRemoveSelectedDownloadsDialog = false
+            selection.toList().forEach { songId ->
+              DownloadService.sendRemoveDownload(
+                context,
+                ExoDownloadService::class.java,
+                songId,
+                false,
+              )
+            }
+            onExitSelectionMode()
+          },
+        ) {
+          Text(text = stringResource(android.R.string.ok))
+        }
+      },
+    )
+  }
 
   if (showRemoveDownloadDialog) {
     DefaultDialog(
@@ -543,6 +586,17 @@ fun AutoPlaylistScreen(
       },
       actions = {
         if (inSelectMode) {
+          if (playlistType == PlaylistType.DOWNLOAD) {
+            IconButton(
+              enabled = selection.isNotEmpty(),
+              onClick = { showRemoveSelectedDownloadsDialog = true },
+            ) {
+              Icon(
+                painter = painterResource(R.drawable.delete),
+                contentDescription = stringResource(R.string.remove_download),
+              )
+            }
+          }
           Checkbox(
             checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
             onCheckedChange = {
@@ -569,6 +623,14 @@ fun AutoPlaylistScreen(
             Icon(painter = painterResource(R.drawable.more_vert), contentDescription = null)
           }
         } else if (!isSearching) {
+          if (filteredSongs.isNotEmpty()) {
+            IconButton(onClick = { inSelectMode = true }) {
+              Icon(
+                painter = painterResource(R.drawable.select_all),
+                contentDescription = stringResource(R.string.select_songs),
+              )
+            }
+          }
           IconButton(onClick = { isSearching = true }) {
             Icon(painter = painterResource(R.drawable.search), contentDescription = null)
           }

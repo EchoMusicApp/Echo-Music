@@ -180,6 +180,7 @@ fun YouTubeSelectionSongMenu(
         TextButton(
           onClick = {
             showRemoveDownloadDialog = false
+            onDismiss()
             songSelection.forEach { song ->
               DownloadService.sendRemoveDownload(
                 context,
@@ -188,6 +189,7 @@ fun YouTubeSelectionSongMenu(
                 false,
               )
             }
+            clearAction()
           },
         ) {
           Text(text = stringResource(android.R.string.ok))
