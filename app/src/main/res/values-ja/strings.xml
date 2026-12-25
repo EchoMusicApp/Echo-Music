@@ -403,11 +403,17 @@
     <string name="echo_brain_learning_level">学習レベル</string>
     <string name="echo_brain_initiate">開始</string>
     <string name="echo_brain_total_interactions">合計インタラクション数</string>
-    <string name="echo_brain_interactions_tracked">%1$d件のインタラクションを追跡済み</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">%1$d件のインタラクションを追跡済み</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">検出されたジャンル</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d個の異なるジャンルを特定済み</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">%1$d個の異なるジャンルを特定済み</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">分析済みのアーティスト</string>
-    <string name="echo_brain_artists_mapped">%1$d組のアーティストをマッピング済み</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">%1$d組のアーティストをマッピング済み</item>
+    </plurals>
     <string name="echo_brain_data_management">データ管理</string>
     <string name="echo_brain_export_profile">プロフィールをエクスポート</string>
     <string name="echo_brain_export_profile_desc">ニューラルマップをファイルに保存します</string>

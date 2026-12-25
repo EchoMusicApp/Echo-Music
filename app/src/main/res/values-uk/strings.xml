@@ -397,11 +397,26 @@
     <string name="echo_brain_learning_level">Рівень навчання</string>
     <string name="echo_brain_initiate">Початок</string>
     <string name="echo_brain_total_interactions">Загальна кількість взаємодій</string>
-    <string name="echo_brain_interactions_tracked">Відстежено %1$d взаємодій</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Відстежено %1$d взаємодій</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Виявлені жанри</string>
-    <string name="echo_brain_distinct_genres_identified">Виявлено %1$d різних жанрів</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Виявлено %1$d різних жанрів</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Проаналізовані виконавці</string>
-    <string name="echo_brain_artists_mapped">%1$d виконавців зіставлено</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d виконавців зіставлено</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Керування даними</string>
     <string name="echo_brain_export_profile">Експортувати профіль</string>
     <string name="echo_brain_export_profile_desc">Збережіть свою нейронну мапу у файл</string>
