@@ -413,14 +413,17 @@
     <string name="echo_brain_total_interactions">ആകെ ഇടപെടലുകൾ</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d ഇടപെടലുകൾ നിരീക്ഷിച്ചു</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">കണ്ടെത്തിയ സംഗീത വിഭാഗങ്ങൾ</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d വ്യത്യസ്ത സംഗീത വിഭാഗങ്ങൾ തിരിച്ചറിഞ്ഞു</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">വിശകലനം ചെയ്ത കലാകാരന്മാർ</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d കലാകാരന്മാരെ മാപ്പ് ചെയ്തു</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">ഡാറ്റ മാനേജ്മെന്റ്</string>
     <string name="echo_brain_export_profile">പ്രൊഫൈൽ എക്‌സ്‌പോർട്ട് ചെയ്യുക</string>
