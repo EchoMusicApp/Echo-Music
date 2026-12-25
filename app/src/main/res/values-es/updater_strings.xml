@@ -77,5 +77,4 @@
     <string name="new_update">Nueva actualización</string>
     <string name="release_date_v">Fecha de lanzamiento: %1$s</string>
     <string name="update_size_v">Tamaño: %1$s MB</string>
-    <string name="update_notifications"></string>
 </resources>
