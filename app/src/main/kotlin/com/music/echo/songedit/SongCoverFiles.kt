@@ -12,6 +12,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Scale
 import coil3.toBitmap
+import echo.music.iad1tya.db.entities.SongEntity
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,6 @@ import kotlinx.coroutines.withContext
  * breaks custom song artwork.
  */
 object SongCoverFiles {
-  private const val FOLDER = "song_covers"
   private const val SIZE = 1200
 
   suspend fun save(context: Context, songId: String, picked: Uri): String? =
@@ -54,7 +54,8 @@ object SongCoverFiles {
     }
   }
 
-  private fun folder(context: Context) = File(context.filesDir, FOLDER).apply { mkdirs() }
+  private fun folder(context: Context) =
+    File(context.filesDir, SongEntity.CUSTOM_COVERS_FOLDER).apply { mkdirs() }
 
   private fun safe(songId: String) = songId.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
