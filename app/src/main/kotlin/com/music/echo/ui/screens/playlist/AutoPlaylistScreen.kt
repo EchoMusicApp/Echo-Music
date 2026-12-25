@@ -680,6 +680,7 @@ private fun AutoPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.shuffled().map { it.toMediaItem() },
+                sourceKey = "auto-playlist:${viewModel.playlist}",
               ),
             )
           },
@@ -729,6 +730,7 @@ private fun AutoPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.map { it.toMediaItem() },
+                sourceKey = "auto-playlist:${viewModel.playlist}",
               ),
             )
           },
