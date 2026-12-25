@@ -404,14 +404,17 @@
     <string name="echo_brain_total_interactions">Totalt antal interaktioner</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d interaktioner registrerade</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Upptäckta genrer</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d unika genrer identifierade</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Analyserade artister</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d artister kartlagda</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Datahantering</string>
     <string name="echo_brain_export_profile">Exportera profil</string>
