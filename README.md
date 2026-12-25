@@ -344,8 +344,6 @@ Download the latest pre-compiled APK from the [Releases Page](https://github.com
 
 Echo Music is translated by the community on [Hosted Weblate](https://hosted.weblate.org/engage/echo-music/). Anyone can help translate the app into their language — no coding needed. Translations are sent back to this repository as pull requests.
 
-[![Translation status](https://hosted.weblate.org/widget/echo-music/svg-badge.svg)](https://hosted.weblate.org/engage/echo-music/)
-
 [![Translation status](https://hosted.weblate.org/widget/echo-music/open-graph.png)](https://hosted.weblate.org/engage/echo-music/)
 
 ---
