@@ -413,14 +413,17 @@
     <string name="echo_brain_total_interactions">మొత్తం పరస్పర చర్యలు</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d పరస్పర చర్యలు ట్రాక్ చేయబడ్డాయి</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">కనుగొన్న శైలులు</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d విభిన్న శైలులు గుర్తించబడ్డాయి</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">విశ్లేషించిన కళాకారులు</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d కళాకారులు మ్యాప్ చేయబడ్డారు</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">డేటా నిర్వహణ</string>
     <string name="echo_brain_export_profile">ప్రొఫైల్‌ను ఎగుమతి చేయండి</string>
