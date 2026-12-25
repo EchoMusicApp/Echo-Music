@@ -255,6 +255,8 @@
     <string name="auto_download_on_listen">Auto-download frequently played songs</string>
     <string name="spatial_audio">Spatial Audio</string>
     <string name="spatial_audio_desc">Widens stereo tracks for a more immersive feel</string>
+    <string name="play_on_another_device">Play on another device</string>
+    <string name="play_on_another_device_desc">Create or join a Listen Together room. Requires a configured server; each phone uses its own audio output.</string>
     <string name="audio_loudness_preset">Loudness Preset</string>
     <string name="loudness_preset_quiet">Quiet</string>
     <string name="loudness_preset_normal">Normal</string>

@@ -143,6 +143,7 @@ import echo.music.iad1tya.ui.menu.PlayerMenu
 import echo.music.iad1tya.ui.menu.QueueMenu
 import echo.music.iad1tya.ui.menu.SelectionMediaMetadataMenu
 import echo.music.iad1tya.ui.screens.CommentSheet
+import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.cyberpunk
@@ -638,7 +639,10 @@ fun Queue(
         }
       }
       if (showAudioDeviceBottomSheet) {
-        AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+        AudioDeviceBottomSheet(
+          onDismiss = { showAudioDeviceBottomSheet = false },
+          onLaunchListenTogether = { navController.navigate(Screens.ListenTogether.route) }
+        )
       }
 
       if (showSleepTimerDialog) {

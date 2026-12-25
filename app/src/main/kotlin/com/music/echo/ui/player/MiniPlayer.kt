@@ -193,6 +193,7 @@ fun MiniPlayer(
   modifier: Modifier = Modifier,
   isInlineWithNav: Boolean = false,
   onClick: () -> Unit = {},
+  onLaunchListenTogether: () -> Unit = {},
 ) {
   val useNewMiniPlayerDesign by rememberPreference(UseNewMiniPlayerDesignKey, true)
 
@@ -289,6 +290,7 @@ fun MiniPlayer(
     NewMiniPlayer(
       progressState = progressState,
       isInlineWithNav = isInlineWithNav,
+      onLaunchListenTogether = onLaunchListenTogether,
       modifier = modifier,
     )
   } else {
@@ -316,7 +318,8 @@ fun MiniPlayer(
 @Composable
 private fun NewMiniPlayer(
   progressState: ProgressState,
-  isInlineWithNav: Boolean = false,
+  isInlineWithNav: Boolean,
+  onLaunchListenTogether: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val playerConnection = LocalPlayerConnection.current ?: return
@@ -647,7 +650,10 @@ private fun NewMiniPlayer(
   }
 
   if (showAudioDeviceBottomSheet) {
-    AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+    AudioDeviceBottomSheet(
+      onDismiss = { showAudioDeviceBottomSheet = false },
+      onLaunchListenTogether = onLaunchListenTogether
+    )
   }
 }
 

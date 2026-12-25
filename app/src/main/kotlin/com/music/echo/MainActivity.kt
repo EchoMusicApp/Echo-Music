@@ -2058,7 +2058,10 @@ class MainActivity : ComponentActivity() {
           )
 
           if (showAudioDeviceBottomSheet) {
-            AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+            AudioDeviceBottomSheet(
+              onDismiss = { showAudioDeviceBottomSheet = false },
+              onLaunchListenTogether = { navController.navigate(Screens.ListenTogether.route) }
+            )
           }
 
           val incomingPair by lanSyncManager.incomingPairRequest.collectAsState()

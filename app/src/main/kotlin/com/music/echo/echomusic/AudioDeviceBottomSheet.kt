@@ -141,7 +141,11 @@ enum class AudioDeviceType {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AudioDeviceBottomSheet(
+  onDismiss: () -> Unit,
+  onLaunchListenTogether: () -> Unit = {},
+  modifier: Modifier = Modifier
+) {
   val context = LocalContext.current
   var audioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
   var isLoading by remember { mutableStateOf(true) }
@@ -446,6 +450,40 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
+            Surface(
+              onClick = {
+                onDismiss()
+                onLaunchListenTogether()
+              },
+              shape = RoundedCornerShape(24.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PhoneAndroid,
+                  contentDescription = null,
+                  modifier = Modifier.size(20.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = stringResource(R.string.play_on_another_device),
+                    style = MaterialTheme.typography.bodyLarge
+                  )
+                  Text(
+                    text = stringResource(R.string.play_on_another_device_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                  )
+                }
+              }
+            }
+
             activeDevice?.let { device ->
               Surface(
                 shape = MaterialTheme.shapes.large,
