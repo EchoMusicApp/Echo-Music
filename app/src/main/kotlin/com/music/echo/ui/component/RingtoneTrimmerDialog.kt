@@ -63,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import echo.music.iad1tya.utils.RingtoneTrimSelection
 import echo.music.iad1tya.utils.makeTimeString
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -88,7 +89,7 @@ fun RingtoneTrimmerDialog(
 
     val context = LocalContext.current
     val totalDurationSec = remember(duration) {
-        max(1f, duration.toFloat())
+        max(1f, RingtoneTrimSelection.sliderDurationSeconds(duration))
     }
     val maxPresetLimit = remember(totalDurationSec) {
         min(30f, totalDurationSec)
@@ -177,8 +178,8 @@ fun RingtoneTrimmerDialog(
     }
 
     val selectedDurationSec = (rangeSec.endInclusive - rangeSec.start).coerceAtLeast(1f)
-    val startMs = (rangeSec.start * 1000f).toLong()
-    val endMs = (rangeSec.endInclusive * 1000f).toLong()
+    val (startMs, endMs) =
+        RingtoneTrimSelection.toMilliseconds(rangeSec.start, rangeSec.endInclusive)
 
     Dialog(
         onDismissRequest = {

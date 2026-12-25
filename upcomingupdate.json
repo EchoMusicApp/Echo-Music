@@ -57,7 +57,8 @@
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
     "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; shrink ONNX CPU memory arenas after inference, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)",
     "Video: the app follows auto-rotate again after returning from the video screen (#1097)",
-    "Song Editor: keep a custom song cover after leaving and reopening its album, instead of replacing it with the original cover when the album refreshes (#1233)"
+    "Song Editor: keep a custom song cover after leaving and reopening its album, instead of replacing it with the original cover when the album refreshes (#1233)",
+    "Ringtone trimmer: convert song duration from milliseconds to seconds for the slider, so selected clip positions export correctly"
   ],
   "contributors": [
     "PurveshShinde"
