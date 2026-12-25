@@ -57,6 +57,7 @@ jobs:
           body = re.sub(r'<[^>]+>', '', body)
           body = html.unescape(body)
           lines = []
+          pr_lines = []
           skipping = False
           for line in body.splitlines():
               heading = re.match(r'^\s*#{1,6}\s+(.*\S)\s*$', line)
@@ -69,7 +70,9 @@ jobs:
                   continue
               if re.match(r'^\s*\**full changelog\**\s*:', line, re.I):
                   continue
-              if re.match(r'^\s*[-*+]\s+.*\bby\s+@[\w-]+\s+in\s+https?://github\.com/\S+/pull/\d+\s*$', line):
+              pr_match = re.match(r'^\s*[-*+]\s+(.*?)\s+by\s+@[\w-]+\s+in\s+https?://github\.com/\S+/pull/\d+\s*$', line)
+              if pr_match:
+                  pr_lines.append(f"- {pr_match.group(1)}")
                   continue
               lines.append(line.rstrip())
           body = "\n".join(lines)
@@ -78,6 +81,8 @@ jobs:
           body = re.sub(r'([^\n])\n(#{2,3}\s)', r'\1\n\n\2', body)
           body = re.sub(r'\n{3,}', '\n\n', body).strip()
           body = re.sub(r"(?im)^#{1,6}\s+what's changed\s*\n+(?=#{1,6}\s|\Z)", '', body).strip()
+          if pr_lines and not [entry for entry in body.splitlines() if entry.strip() and not entry.lstrip().startswith("#")]:
+              body = "## What's Changed\n" + "\n".join(pr_lines)
           if len(body) > 3500:
               body = body[:3500].rsplit("\n", 1)[0].rstrip() + f"\n\n[Read full release notes]({url})"
 
