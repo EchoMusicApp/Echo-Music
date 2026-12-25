@@ -254,7 +254,7 @@
     </plurals>
     <string name="error_no_stream">Aucun flux disponible</string>
     <string name="error_no_internet">Aucune connexion réseau</string>
-    <string name="error_timeout">Temps mort</string>
+    <string name="error_timeout">Délai d\'attente dépassé</string>
     <string name="error_unknown">Erreur inconnue</string>
     <!-- Player action -->
     <string name="action_like">J\'aime</string>
@@ -270,7 +270,7 @@
     <string name="queue_all_songs">Tous les titres</string>
     <string name="queue_searched_songs">Titres recherchés</string>
     <!-- Notification name -->
-    <string name="music_player">Lecteur de Musique</string>
+    <string name="music_player">Lecteur de musique</string>
     <!-- Settings -->
     <string name="settings">Paramètres</string>
     <string name="appearance">Apparence</string>
@@ -285,7 +285,7 @@
     <string name="album_art_theme_recoloring_desc">Recolorer le thème de l\'application à partir de la pochette d\'album pendant une lecture locale ou Cast active</string>
     <string name="dark_theme">Thème sombre</string>
     <string name="dark_theme_on">On</string>
-    <string name="dark_theme_off">Off</string>
+    <string name="dark_theme_off">Désactivé</string>
     <string name="dark_theme_follow_system">Suivre le système</string>
     <string name="pure_black">Noir pur</string>
     <string name="customize_navigation_tabs">Personnaliser les onglets de navigation</string>
@@ -545,7 +545,7 @@
     <string name="liquid_glass_performance_warning">Le rendu du verre liquide est très gourmand en ressources et peut nuire à la fluidité d\'affichage et réduire l\'autonomie de la batterie sur certains appareils.</string>
     <string name="liquid_glass_requires_floating_nav_bar">Nécessite l\'activation de la barre de navigation flottante</string>
     <string name="nav_bar_style">Style de la barre de navigation</string>
-    <string name="floating_nav_bar">Barre de navigation flottante</string>
+    <string name="floating_nav_bar">Barre de navigation de type Apple</string>
     <string name="floating_nav_bar_desc">Barre d\'onglets flottante de style iOS qui se rétrécit lors du défilement</string>
     <string name="color_picker_hex">Hex</string>
     <string name="color_white">Blanc</string>
@@ -564,7 +564,7 @@
     <!-- Echo Brain -->
     <string name="echo_brain_analyzed_artists">Artistes analysés</string>
     <plurals name="echo_brain_artists_mapped">
-        <item quantity="one">%1$d artistes répertoriés</item>
+        <item quantity="one">%1$d artiste répertorié</item>
         <item quantity="many">%1$d artistes répertoriés</item>
         <item quantity="other">%1$d artistes répertoriés</item>
     </plurals>
@@ -572,7 +572,7 @@
     <string name="echo_brain_data_management">Gestion des données</string>
     <string name="echo_brain_discovered_genres">Genres découverts</string>
     <plurals name="echo_brain_distinct_genres_identified">
-        <item quantity="one">%1$d genres distincts identifiés</item>
+        <item quantity="one">%1$d genre distinct identifié</item>
         <item quantity="many">%1$d genres distincts identifiés</item>
         <item quantity="other">%1$d genres distincts identifiés</item>
     </plurals>
@@ -586,7 +586,7 @@
     <string name="echo_brain_import_profile_desc">Charger une carte neuronale précédemment enregistrée</string>
     <string name="echo_brain_initiate">Initié</string>
     <plurals name="echo_brain_interactions_tracked">
-        <item quantity="one">%1$d interactions enregistrées</item>
+        <item quantity="one">%1$d interaction enregistrée</item>
         <item quantity="many">%1$d interactions enregistrées</item>
         <item quantity="other">%1$d interactions enregistrées</item>
     </plurals>
@@ -638,4 +638,71 @@
     <!-- Theme & UI -->
     <string name="theme_mode_monochrome">Monochrome</string>
     <string name="theme_mode_monochrome_desc">Niveaux de gris neutres purs à fort contraste</string>
+    <string name="enter_fullscreen">Passer en plein écran</string>
+    <string name="exit_fullscreen">Quitter le mode plein écran</string>
+    <string name="create_playlist_normally">Normalement</string>
+    <string name="create_playlist_with_ai">Créer avec l\'IA</string>
+    <string name="import_from_spotify">Importer depuis Spotify</string>
+    <string name="import_from_youtube_music">Importer depuis YouTube Music</string>
+    <string name="import_youtube_music_playlist_title">Importer une playlist depuis YouTube Music</string>
+    <string name="import_youtube_music_playlist_desc">Collez ci-dessous le lien vers la playlist publique de YouTube Music</string>
+    <string name="invalid_playlist_url">URL de la playlist non valide</string>
+    <string name="setting_desc_account">Gérer les identifiants de connexion et les intégrations</string>
+    <string name="setting_desc_ai">Paroles et traductions générées par l\'IA</string>
+    <string name="setting_desc_appearance">Thèmes, couleurs et mise en page de l\'interface utilisateur</string>
+    <string name="setting_desc_player">Lecture, qualité et égaliseur</string>
+    <string name="setting_desc_listen_together">Synchroniser la lecture avec ses amis</string>
+    <string name="setting_desc_content">Langue, région et prestataires</string>
+    <string name="setting_desc_privacy">Historique et suivi</string>
+    <string name="setting_desc_storage">Cache et téléchargements</string>
+    <string name="setting_desc_update">Vérifier s\'il existe de nouvelles versions</string>
+    <string name="setting_desc_about">Informations sur l\'application et licences</string>
+    <string name="setting_desc_settings_main">Préférences et paramètres de l\'application</string>
+    <string name="liquid_glass_global_enabled_desc">Activer ou désactiver Liquid Glass</string>
+    <string name="liquid_glass_lens_height_desc">Gérer les paramètres de hauteur de réfraction des verres</string>
+    <string name="liquid_glass_lens_amount_desc">Gérer les paramètres de correction de la réfraction des verres</string>
+    <string name="liquid_glass_chromatic_aberration_desc">Gérer les paramètres d\'aberration chromatique</string>
+    <string name="liquid_glass_depth_effect_desc">Gérer les paramètres de l\'effet de profondeur</string>
+    <string name="setting_desc_backup">Exporter et importer des données</string>
+    <string name="liquid_glass_player_desc">Gérer les paramètres de Glass Player</string>
+    <string name="liquid_glass_mini_player_desc">Gérer les paramètres de Glass Mini Player</string>
+    <string name="liquid_glass_nav_bar_desc">Gérer les paramètres de la barre de navigation Glass</string>
+    <string name="liquid_glass_settings_desc">Gérer les paramètres de Liquid Glass (Bêta)</string>
+    <string name="liquid_glass_desc">Gérez les paramètres de Liquid Glass (bêta)</string>
+    <string name="collapse_nav_bar_on_scroll">Masquer la barre de navigation lors du défilement</string>
+    <string name="collapse_nav_bar_on_scroll_desc">Réduire la barre du bas à un bouton « Accueil » et ancrer le mini-lecteur à côté de celui-ci pendant le défilement</string>
+    <string name="about_desc">Gérer À propos des paramètres</string>
+    <string name="account_desc">Gérer les paramètres du compte</string>
+    <string name="action_exported_desc">Gérer les paramètres exportés</string>
+    <string name="action_logout_desc">Gérer les paramètres de déconnexion</string>
+    <string name="advanced_login_desc">Gérer les paramètres de connexion avec jeton</string>
+    <string name="ai_api_key_desc">Configurer les paramètres d\'IA pour la clé API</string>
+    <string name="ai_base_url_desc">Configurer les paramètres d\'IA pour l\'URL de base</string>
+    <string name="ai_deepl_formality_desc">Configurer les paramètres d\'IA pour « Formality »</string>
+    <string name="ai_deepl_formality_default_desc">Configurer les paramètres d\'IA pour « Par défaut »</string>
+    <string name="ai_deepl_formality_less_desc">Configurer les paramètres d\'IA pour un style moins formel</string>
+    <string name="ai_deepl_formality_more_desc">Configurer les paramètres d\'IA pour un style plus formel</string>
+    <string name="ai_lyrics_translation_desc">Configurer les paramètres d\'IA pour AI Hub</string>
+    <string name="ai_model_desc">Configurer les paramètres d\'IA pour le modèle</string>
+    <string name="ai_provider_desc">Configurer les paramètres d\'IA pour le fournisseur</string>
+    <string name="ai_provider_claude_help_desc">Configurer les paramètres d\'IA pour Visit console.anthropic.com/settings/keys</string>
+    <string name="ai_provider_deepl_help_desc">Configurer les paramètres d\'IA : rendez-vous sur deepl.com/pro-api pour obtenir des clés gratuites et payantes</string>
+    <string name="ai_provider_gemini_help_desc">Configurer les paramètres d\'IA pour Visit aistudio.google.com/apikey</string>
+    <string name="ai_provider_help_desc">Configurer les paramètres d\'IA pour « Obtenir des clés API »</string>
+    <string name="ai_provider_mistral_help_desc">Configurer les paramètres d\'IA pour Visit console.mistral.ai/api-keys</string>
+    <string name="ai_provider_nvidia_help_desc">Configurer les paramètres d\'IA pour Visit. Rendez-vous sur build.nvidia.com pour obtenir les clés API</string>
+    <string name="artist_page_settings_desc">Gérer les paramètres de la page de l\'artiste</string>
+    <string name="artists_desc">Gérer les paramètres des artistes</string>
+    <string name="audio_normalization_desc">Gérer les paramètres de normalisation audio</string>
+    <string name="audio_offload_desc">Activer ou désactiver le déchargement</string>
+    <string name="audio_offload_disabled_by_crossfade_desc">Gérer les paramètres désactivés en raison de l\'activation de la fonction « Fondu enchaîné »</string>
+    <string name="audio_quality_desc">Gérer les paramètres de qualité audio</string>
+    <string name="auto_playlists_desc">Gérer les paramètres des playlists automatiques</string>
+    <string name="backup_restore_desc">Gérer les paramètres de sauvegarde et de restauration</string>
+    <string name="default_style_desc">Gérer les paramètres par défaut</string>
+    <string name="density_restart_message_desc">Gérer La modification de la densité d\'affichage prendra effet après le redémarrage de l\'application. Voulez-vous redémarrer maintenant ? Paramètres</string>
+    <string name="disable_desc">Gérer les paramètres de désactivation</string>
+    <string name="display_density_desc">Gérer les paramètres de densité d\'affichage</string>
+    <string name="download_quality_title_desc">Gérer les paramètres de qualité de téléchargement</string>
+    <string name="downloaded_songs_desc">Gérer les paramètres des titres téléchargés</string>
 </resources>
