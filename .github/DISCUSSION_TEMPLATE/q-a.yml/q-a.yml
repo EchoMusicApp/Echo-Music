@@ -1,0 +1,42 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for asking. Please search existing discussions and issues first — your question may already be answered.
+
+        Bugs and crashes belong in Issues using the bug template, not in Discussions. Use Q&A for questions about using Echo Music, with one question per discussion and a clear, specific title.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question summary
+      description: What are you trying to do, and what is happening instead?
+      placeholder: Describe your question clearly.
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Echo Music version
+      description: The exact version from Settings, for example v1.4.13.
+      placeholder: v1.4.13
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 8, Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you already tried?
+      description: List the steps you have already taken so answers do not repeat them.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or recording (optional)
+      description: Add a screenshot or screen recording if it helps explain the question.
