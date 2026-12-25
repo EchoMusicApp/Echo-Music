@@ -79,17 +79,19 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * A floating tab bar that can transition between inline and expanded states.
@@ -770,9 +772,8 @@ private fun SharedTransitionScope.ExpandedTabs(
     }
 
     // Laid out like a Row, except that the selected tab is measured last, with the width the other
-    // tabs leave but never less than theirs: when the labels do not fit only its title is
-    // shortened (with an ellipsis), and its icon stays even when the bar is too narrow for every
-    // icon.
+    // tabs leave but never less than an icon-only tab: when the labels do not fit only its title is
+    // shortened (with an ellipsis). When even the icons do not fit, the row is scaled down to fit.
     Layout(
       content = {
         scope.tabs.forEachIndexed { index, tab ->
@@ -810,9 +811,11 @@ private fun SharedTransitionScope.ExpandedTabs(
             isInline = false,
             modifier =
               Modifier.onGloballyPositioned { coords ->
-                  tabWidths[index] = with(density) { coords.size.width.toDp() }
-                  tabHeights[index] = with(density) { coords.size.height.toDp() }
-                  tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
+                  // Bounds after the row's fit-to-width scale, so the indicator follows it.
+                  val bounds = coords.boundsInParent()
+                  tabWidths[index] = with(density) { bounds.width.toDp() }
+                  tabHeights[index] = with(density) { bounds.height.toDp() }
+                  tabOffsets[index] = with(density) { bounds.left.toDp() }
                 }
                 .skipToLookaheadSize()
                 .clip(shapes.tabShape)
@@ -835,7 +838,9 @@ private fun SharedTransitionScope.ExpandedTabs(
       }
       measurables.getOrNull(selectedIndex)?.let { selected ->
         val othersWidth = placeables.sumOf { it?.width ?: 0 } + gap * (measurables.size - 1)
-        val iconOnlyWidth = placeables.maxOf { it?.width ?: 0 }
+        // The narrowest of the others is an icon-only tab; the widest can be the tab that was
+        // selected before, still showing its label while it animates out.
+        val iconOnlyWidth = placeables.filterNotNull().minOfOrNull { it.width } ?: 0
         val left =
           if (constraints.hasBoundedWidth) constraints.maxWidth - othersWidth
           else Constraints.Infinity
@@ -846,11 +851,28 @@ private fun SharedTransitionScope.ExpandedTabs(
       val width = measured.sumOf { it.width } + gap * (measured.size - 1).coerceAtLeast(0)
       val tallest = measured.maxOfOrNull { it.height } ?: 0
       val height = tallest.coerceIn(constraints.minHeight, constraints.maxHeight)
+      // Too narrow even for icon-only tabs (a small screen with a large display size): the row is
+      // scaled down to fit rather than clipped, so the trailing tabs stay visible and tappable.
+      val scale =
+        if (constraints.hasBoundedWidth && width > constraints.maxWidth) {
+          constraints.maxWidth.toFloat() / width
+        } else {
+          1f
+        }
       layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
-        var x = 0
+        var x = 0f
         measured.forEach {
-          it.place(x, (height - it.height) / 2)
-          x += it.width + gap
+          val y = (height - it.height) / 2
+          if (scale < 1f) {
+            it.placeWithLayer(x.roundToInt(), y) {
+              scaleX = scale
+              scaleY = scale
+              transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+          } else {
+            it.place(x.roundToInt(), y)
+          }
+          x += (it.width + gap) * scale
         }
       }
     }
