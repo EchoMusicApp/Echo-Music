@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Leerniveau</string>
     <string name="echo_brain_initiate">Initialiseren</string>
     <string name="echo_brain_total_interactions">Totaal aantal interacties</string>
-    <string name="echo_brain_interactions_tracked">%1$d interacties bijgehouden</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d interacties bijgehouden</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Ontdekte genres</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d verschillende genres geïdentificeerd</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d verschillende genres geïdentificeerd</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Geanalyseerde artiesten</string>
-    <string name="echo_brain_artists_mapped">%1$d artiesten in kaart gebracht</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d artiesten in kaart gebracht</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Gegevensbeheer</string>
     <string name="echo_brain_export_profile">Profiel exporteren</string>
     <string name="echo_brain_export_profile_desc">Sla je neurale kaart op in een bestand</string>

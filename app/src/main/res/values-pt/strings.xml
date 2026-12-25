@@ -421,11 +421,23 @@
     <string name="echo_brain_learning_level">Nível de aprendizagem</string>
     <string name="echo_brain_initiate">Iniciar</string>
     <string name="echo_brain_total_interactions">Total de interações</string>
-    <string name="echo_brain_interactions_tracked">%1$d interações monitorizadas</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d interações monitorizadas</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Géneros descobertos</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d géneros distintos identificados</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d géneros distintos identificados</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Artistas analisados</string>
-    <string name="echo_brain_artists_mapped">%1$d artistas mapeados</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d artistas mapeados</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Gestão de dados</string>
     <string name="echo_brain_export_profile">Exportar perfil</string>
     <string name="echo_brain_export_profile_desc">Guardar o seu mapa neural num ficheiro</string>

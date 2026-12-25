@@ -401,11 +401,17 @@
     <string name="echo_brain_learning_level">学习等级</string>
     <string name="echo_brain_initiate">开始</string>
     <string name="echo_brain_total_interactions">互动总数</string>
-    <string name="echo_brain_interactions_tracked">已追踪 %1$d 次互动</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">已追踪 %1$d 次互动</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">已发现的流派</string>
-    <string name="echo_brain_distinct_genres_identified">已识别 %1$d 种不同流派</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">已识别 %1$d 种不同流派</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">已分析的艺人</string>
-    <string name="echo_brain_artists_mapped">已映射 %1$d 位艺人</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">已映射 %1$d 位艺人</item>
+    </plurals>
     <string name="echo_brain_data_management">数据管理</string>
     <string name="echo_brain_export_profile">导出配置文件</string>
     <string name="echo_brain_export_profile_desc">将你的神经映射保存到文件</string>

@@ -8,6 +8,7 @@
     <plurals name="n_selected">
         <item quantity="one">Vybrána %d</item>
         <item quantity="few">Vybrány %d</item>
+        <item quantity="many">Vybráno %d</item>
         <item quantity="other">Vybráno %d</item>
     </plurals>
     <string name="history">Historie</string>
@@ -107,36 +108,43 @@
     <plurals name="n_song">
         <item quantity="one">%d skladba</item>
         <item quantity="few">%d skladby</item>
+        <item quantity="many">%d skladeb</item>
         <item quantity="other">%d skladeb</item>
     </plurals>
     <plurals name="n_artist">
         <item quantity="one">%d umělec</item>
         <item quantity="few">%d umělci</item>
+        <item quantity="many">%d umělců</item>
         <item quantity="other">%d umělců</item>
     </plurals>
     <plurals name="n_album">
         <item quantity="one">%d album</item>
         <item quantity="few">%d alba</item>
+        <item quantity="many">%d alb</item>
         <item quantity="other">%d alb</item>
     </plurals>
     <plurals name="n_playlist">
         <item quantity="one">%d playlist</item>
         <item quantity="few">%d playlisty</item>
+        <item quantity="many">%d playlistů</item>
         <item quantity="other">%d playlistů</item>
     </plurals>
     <plurals name="n_week">
         <item quantity="one">%d týden</item>
         <item quantity="few">%d týdny</item>
+        <item quantity="many">%d týdnů</item>
         <item quantity="other">%d týdnů</item>
     </plurals>
     <plurals name="n_month">
         <item quantity="one">%d měsíc</item>
         <item quantity="few">%d měsíce</item>
+        <item quantity="many">%d měsíců</item>
         <item quantity="other">%d měsíců</item>
     </plurals>
     <plurals name="n_year">
         <item quantity="one">%d rok</item>
         <item quantity="few">%d roky</item>
+        <item quantity="many">%d let</item>
         <item quantity="other">%d let</item>
     </plurals>
     <string name="playlist_imported">Playlist importován</string>
@@ -149,6 +157,7 @@
     <plurals name="minute">
         <item quantity="one">1 minuta</item>
         <item quantity="few">%d minuty</item>
+        <item quantity="many">%d minut</item>
         <item quantity="other">%d minut</item>
     </plurals>
     <string name="error_no_stream">Není dostupný žádný stream</string>
@@ -319,6 +328,7 @@
     <plurals name="n_apk_found">
         <item quantity="one">Nalezen %d APK</item>
         <item quantity="few">Nalezeny %d APK</item>
+        <item quantity="many">Nalezeno %d APK</item>
         <item quantity="other">Nalezeno %d APK</item>
     </plurals>
     <!-- Settings -->
@@ -421,11 +431,26 @@
     <string name="echo_brain_learning_level">Úroveň učení</string>
     <string name="echo_brain_initiate">Zahájit</string>
     <string name="echo_brain_total_interactions">Celkový počet interakcí</string>
-    <string name="echo_brain_interactions_tracked">Sledovaných interakcí: %1$d</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Sledovaných interakcí: %1$d</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Objevené žánry</string>
-    <string name="echo_brain_distinct_genres_identified">Rozpoznaných různých žánrů: %1$d</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Rozpoznaných různých žánrů: %1$d</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analyzovaní interpreti</string>
-    <string name="echo_brain_artists_mapped">Zmapovaných interpretů: %1$d</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Zmapovaných interpretů: %1$d</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Správa dat</string>
     <string name="echo_brain_export_profile">Exportovat profil</string>
     <string name="echo_brain_export_profile_desc">Uložit neuronovou mapu do souboru</string>

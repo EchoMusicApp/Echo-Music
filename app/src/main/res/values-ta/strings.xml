@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">கற்றல் நிலை</string>
     <string name="echo_brain_initiate">தொடங்கு</string>
     <string name="echo_brain_total_interactions">மொத்த ஊடாடல்கள்</string>
-    <string name="echo_brain_interactions_tracked">%1$d ஊடாடல்கள் கண்காணிக்கப்பட்டன</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d ஊடாடல்கள் கண்காணிக்கப்பட்டன</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">கண்டறியப்பட்ட இசை வகைகள்</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d தனித்துவமான இசை வகைகள் அடையாளம் காணப்பட்டன</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d தனித்துவமான இசை வகைகள் அடையாளம் காணப்பட்டன</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">பகுப்பாய்வு செய்யப்பட்ட கலைஞர்கள்</string>
-    <string name="echo_brain_artists_mapped">%1$d கலைஞர்கள் வரைபடமாக்கப்பட்டனர்</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d கலைஞர்கள் வரைபடமாக்கப்பட்டனர்</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">தரவு மேலாண்மை</string>
     <string name="echo_brain_export_profile">சுயவிவரத்தை ஏற்றுமதி செய்</string>
     <string name="echo_brain_export_profile_desc">உங்கள் நரம்பியல் வரைபடத்தைக் கோப்பில் சேமி</string>

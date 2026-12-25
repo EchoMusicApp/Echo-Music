@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Oppimistaso</string>
     <string name="echo_brain_initiate">Aloita</string>
     <string name="echo_brain_total_interactions">Vuorovaikutuksia yhteensä</string>
-    <string name="echo_brain_interactions_tracked">%1$d vuorovaikutusta seurattu</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d vuorovaikutusta seurattu</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Löydetyt tyylilajit</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d eri tyylilajia tunnistettu</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d eri tyylilajia tunnistettu</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analysoidut artistit</string>
-    <string name="echo_brain_artists_mapped">%1$d artistia kartoitettu</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d artistia kartoitettu</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Tietojen hallinta</string>
     <string name="echo_brain_export_profile">Vie profiili</string>
     <string name="echo_brain_export_profile_desc">Tallenna neuroverkkokarttasi tiedostoon</string>
