@@ -541,7 +541,7 @@
     <string name="liquid_glass_settings_desc"></string>
     <string name="liquid_glass_desc"></string>
     <string name="nav_bar_style">Estilo de la barra de navegación</string>
-    <string name="floating_nav_bar">Barra de navegación estilo Apple</string>
+    <string name="floating_nav_bar">Barra de navegación flotante</string>
     <string name="floating_nav_bar_desc">Barra de pestañas flotante estilo iOS que se encoge al desplazarse</string>
     <string name="color_picker_hex">Hex</string>
     <string name="color_white">Blanco</string>
