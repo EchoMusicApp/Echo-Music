@@ -434,14 +434,23 @@
     <string name="echo_brain_total_interactions">Общее количество взаимодействий</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">Отслежено взаимодействий: %1$d</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Обнаруженные жанры</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">Обнаружено %1$d различных жанров</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Проанализированные исполнители</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">Сопоставлено исполнителей: %1$d</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Управление данными</string>
     <string name="echo_brain_export_profile">Экспорт профиля</string>
