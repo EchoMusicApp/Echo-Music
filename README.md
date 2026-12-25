@@ -27,6 +27,7 @@
 - [320 kbps Audio Extension](#320-kbps-audio-extension)
 - [Lossless Audio Extension](#lossless-audio-extension)
 - [Installation & Setup](#installation--setup)
+- [Translations](#translations)
 - [Community](#community)
 - [Support the Project](#support-the-project)
 - [Contributors](#contributors)
@@ -339,6 +340,14 @@ Download the latest pre-compiled APK from the [Releases Page](https://github.com
 
 ---
 
+## Translations
+
+Echo Music is translated by the community on [Hosted Weblate](https://hosted.weblate.org/engage/echo-music/). Anyone can help translate the app into their language — no coding needed. Translations are sent back to this repository as pull requests.
+
+[![Translation status](https://hosted.weblate.org/widget/echo-music/open-graph.png)](https://hosted.weblate.org/engage/echo-music/)
+
+---
+
 ## Community
 
 
@@ -429,6 +438,8 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 
 
 [![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
+
+Translations are managed with [Weblate](https://hosted.weblate.org/engage/echo-music/).
 
 ---
 

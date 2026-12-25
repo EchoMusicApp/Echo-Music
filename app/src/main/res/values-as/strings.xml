@@ -402,11 +402,20 @@
     <string name="echo_brain_learning_level">শিক্ষণৰ স্তৰ</string>
     <string name="echo_brain_initiate">আৰম্ভ কৰক</string>
     <string name="echo_brain_total_interactions">মুঠ পাৰস্পৰিক ক্ৰিয়া</string>
-    <string name="echo_brain_interactions_tracked">%1$dটা পাৰস্পৰিক ক্ৰিয়া অনুসৰণ কৰা হৈছে</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$dটা পাৰস্পৰিক ক্ৰিয়া অনুসৰণ কৰা হৈছে</item>
+        <item quantity="other">%1$dটা পাৰস্পৰিক ক্ৰিয়া অনুসৰণ কৰা হৈছে</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">আৱিষ্কৃত সংগীতৰ ধৰণসমূহ</string>
-    <string name="echo_brain_distinct_genres_identified">%1$dটা পৃথক সংগীতৰ ধৰণ চিনাক্ত কৰা হৈছে</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$dটা পৃথক সংগীতৰ ধৰণ চিনাক্ত কৰা হৈছে</item>
+        <item quantity="other">%1$dটা পৃথক সংগীতৰ ধৰণ চিনাক্ত কৰা হৈছে</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">বিশ্লেষণ কৰা শিল্পীসকল</string>
-    <string name="echo_brain_artists_mapped">%1$dজন শিল্পীৰ মানচিত্ৰ প্ৰস্তুত কৰা হৈছে</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$dজন শিল্পীৰ মানচিত্ৰ প্ৰস্তুত কৰা হৈছে</item>
+        <item quantity="other">%1$dজন শিল্পীৰ মানচিত্ৰ প্ৰস্তুত কৰা হৈছে</item>
+    </plurals>
     <string name="echo_brain_data_management">তথ্য ব্যৱস্থাপনা</string>
     <string name="echo_brain_export_profile">প্ৰ’ফাইল ৰপ্তানি কৰক</string>
     <string name="echo_brain_export_profile_desc">আপোনাৰ স্নায়ৱিক মানচিত্ৰ এটা ফাইলত সংৰক্ষণ কৰক</string>

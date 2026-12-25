@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Tanulási szint</string>
     <string name="echo_brain_initiate">Kezdeti</string>
     <string name="echo_brain_total_interactions">Összes interakció</string>
-    <string name="echo_brain_interactions_tracked">%1$d interakció követve</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d interakció követve</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Felfedezett műfajok</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d különböző műfaj azonosítva</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d különböző műfaj azonosítva</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Elemzett előadók</string>
-    <string name="echo_brain_artists_mapped">%1$d előadó feltérképezve</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d előadó feltérképezve</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Adatkezelés</string>
     <string name="echo_brain_export_profile">Profil exportálása</string>
     <string name="echo_brain_export_profile_desc">A neurális térképed mentése fájlba</string>

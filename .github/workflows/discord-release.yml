@@ -3,6 +3,11 @@ name: Discord release announcement
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (e.g. v1.4.13)"
+        required: true
 
 permissions:
   contents: read
@@ -14,14 +19,12 @@ jobs:
       - name: Post release to Discord #updates
         env:
           DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
-          RELEASE_NAME: ${{ github.event.release.name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_URL: ${{ github.event.release.html_url }}
-          RELEASE_BODY: ${{ github.event.release.body }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
           REPO_NAME: ${{ github.event.repository.name }}
         run: |
           python3 - << 'PY'
-          import json, os, urllib.request
+          import html, json, os, re, subprocess, urllib.request
 
           webhook = os.environ.get("DISCORD_RELEASE_WEBHOOK", "").strip()
           if not webhook:
@@ -29,26 +32,81 @@ jobs:
 
           repo = os.environ["REPO_NAME"]
           app = "Echo Music Desktop" if repo == "Desktop" else "Echo Music"
-          tag = os.environ.get("RELEASE_TAG", "")
-          name = os.environ.get("RELEASE_NAME", "") or tag
-          url = os.environ["RELEASE_URL"]
-          body = (os.environ.get("RELEASE_BODY") or "").strip()
+          tag = os.environ["RELEASE_TAG"]
+          raw = subprocess.check_output(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}"],
+              text=True,
+          )
+          release = json.loads(raw)
+          url = release["html_url"]
+          body = (release.get("body") or "").strip()
+
+          image = None
+          candidates = [
+              m for m in (
+                  re.search(r'<img[^>]+src=["\'](https://[^"\']+)["\']', body, re.I),
+                  re.search(r'!\[[^\]]*\]\((https://[^)\s]+)', body),
+              ) if m
+          ]
+          if candidates:
+              image = html.unescape(min(candidates, key=lambda m: m.start()).group(1))
+          body = re.sub(r'<img[^>]*>', '', body, flags=re.I)
+          body = re.sub(r'!\[[^\]]*\]\([^)]+\)', '', body)
+
+          # Clean the release notes for Discord markdown.
+          body = re.sub(r'<br\s*/?>', '\n', body, flags=re.I)
+          body = re.sub(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', r'[\2](\1)', body, flags=re.I | re.S)
+          body = re.sub(r'</?(?:p|div|h[1-6]|li|ul|ol|blockquote)(?:\s[^>]*)?/?>', '\n', body, flags=re.I)
+          body = re.sub(r'<(https?://[^>\s]+)>', r'\1', body)
+          body = re.sub(r'</?(?:b|strong|i|em|u|s|code|pre|span|small|sub|sup|details|summary|table|thead|tbody|tr|td|th|hr|kbd|mark|abbr|cite|q|time|wbr)(?:\s[^>]*)?/?>', '', body, flags=re.I)
+          body = html.unescape(body)
+          lines = []
+          skipping = False
+          for line in body.splitlines():
+              heading = re.match(r'^\s*#{1,6}\s+(.*\S)\s*$', line)
+              if heading:
+                  title = heading.group(1).strip().lower()
+                  skipping = title.startswith(("new contributors", "full changelog"))
+                  if skipping:
+                      continue
+              if skipping:
+                  continue
+              if re.match(r'^\s*\**full changelog\**\s*:', line, re.I):
+                  continue
+              pr_match = re.match(r'^\s*[-*+]\s+(.*?)\s+by\s+@[\w-]+\s+in\s+https?://github\.com/\S+/pull/\d+\s*$', line)
+              if pr_match:
+                  lines.append(f"- {pr_match.group(1)}")
+                  continue
+              lines.append(line.rstrip())
+          body = "\n".join(lines)
+          body = re.sub(r'(?m)^(\s*)[*+]\s+', r'\1- ', body)
+          body = re.sub(r'(?m)^\s*(#{2,3}\s+.*\S)\s*$', r'\1', body)
+          body = re.sub(r'([^\n#\s`\[\(/])(#{2,3} )', r'\1\n\n\2', body)
+          body = re.sub(r'([^\n])\n(#{2,3}\s)', r'\1\n\n\2', body)
+          body = re.sub(r'\n{3,}', '\n\n', body).strip()
+          body = re.sub(r"(?im)^#{1,6}\s+what's changed\s*\n+(?=#{1,6}\s|\Z)", '', body).strip()
           if len(body) > 3500:
-              body = body[:3500].rsplit("\n", 1)[0] + "\n\n..."
+              body = body[:3500].rsplit("\n", 1)[0].rstrip() + f"\n\n[Read full release notes]({url})"
+
+          embed = {
+              "title": f"{app} {tag} released",
+              "description": body or f"A new version of {app} is available.",
+              "url": url,
+              "color": 15158332,
+              "fields": [
+                  {"name": "Version", "value": tag, "inline": True},
+                  {"name": "Download", "value": f"[GitHub Release]({url})", "inline": True},
+              ],
+              "footer": {"text": "Echo Music - free and open-source music player"},
+          }
+          if image:
+              embed["image"] = {"url": image}
 
           payload = {
               "username": "Echo Music",
-              "embeds": [{
-                  "title": f"{app} {tag} released",
-                  "description": body or f"A new version of {app} is available.",
-                  "url": url,
-                  "color": 15158332,
-                  "fields": [
-                      {"name": "Version", "value": tag or name, "inline": True},
-                      {"name": "Download", "value": f"[GitHub Release]({url})", "inline": True},
-                  ],
-                  "footer": {"text": "Echo Music - free and open-source music player"},
-              }],
+              "content": f"@everyone **{app} {tag} is out!**",
+              "allowed_mentions": {"parse": ["everyone"]},
+              "embeds": [embed],
           }
           req = urllib.request.Request(
               webhook,

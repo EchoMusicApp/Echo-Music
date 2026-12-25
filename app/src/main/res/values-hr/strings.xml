@@ -422,11 +422,23 @@
     <string name="echo_brain_learning_level">Razina učenja</string>
     <string name="echo_brain_initiate">Pokreni</string>
     <string name="echo_brain_total_interactions">Ukupan broj interakcija</string>
-    <string name="echo_brain_interactions_tracked">Praćene su %1$d interakcije</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Praćene su %1$d interakcije</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Otkriveni žanrovi</string>
-    <string name="echo_brain_distinct_genres_identified">Identificirano je %1$d različitih žanrova</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Identificirano je %1$d različitih žanrova</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analizirani umjetnici</string>
-    <string name="echo_brain_artists_mapped">Mapirano je %1$d umjetnika</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Mapirano je %1$d umjetnika</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Upravljanje podacima</string>
     <string name="echo_brain_export_profile">Izvoz profila</string>
     <string name="echo_brain_export_profile_desc">Spremite svoju neuronsku mapu u datoteku</string>

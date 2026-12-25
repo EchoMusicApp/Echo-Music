@@ -6,6 +6,7 @@
     <string name="albums">Album</string>
     <string name="playlists">Danh sách phát</string>
     <plurals name="n_selected">
+        <item quantity="one">Đã chọn %d</item>
         <item quantity="other">Đã chọn %d</item>
     </plurals>
     <string name="history">Lịch sử</string>
@@ -103,24 +104,31 @@
     <string name="artist_name">Tên nghệ sĩ</string>
     <string name="error_artist_name_empty">Tên nghệ sĩ không được để trống.</string>
     <plurals name="n_song">
+        <item quantity="one">%d bài hát</item>
         <item quantity="other">%d bài hát</item>
     </plurals>
     <plurals name="n_artist">
+        <item quantity="one">%d nghệ sĩ</item>
         <item quantity="other">%d nghệ sĩ</item>
     </plurals>
     <plurals name="n_album">
+        <item quantity="one">%d album</item>
         <item quantity="other">%d album</item>
     </plurals>
     <plurals name="n_playlist">
+        <item quantity="one">%d danh sách phát</item>
         <item quantity="other">%d danh sách phát</item>
     </plurals>
     <plurals name="n_week">
+        <item quantity="one">%d tuần</item>
         <item quantity="other">%d tuần</item>
     </plurals>
     <plurals name="n_month">
+        <item quantity="one">%d tháng</item>
         <item quantity="other">%d tháng</item>
     </plurals>
     <plurals name="n_year">
+        <item quantity="one">%d năm</item>
         <item quantity="other">%d năm</item>
     </plurals>
     <string name="playlist_imported">Danh sách phát đã được nhập vào</string>
@@ -131,6 +139,7 @@
     <string name="sleep_timer">Hẹn giờ ngủ</string>
     <string name="end_of_song">Kết thúc bài hát</string>
     <plurals name="minute">
+        <item quantity="one">%d phút</item>
         <item quantity="other">%d phút</item>
     </plurals>
     <string name="error_no_stream">Không có luồng nào khả dụng</string>
@@ -293,6 +302,7 @@
     <string name="picker_not_available">Trình chọn tài liệu không có sẵn trên thiết bị này. Đang sử dụng thư mục xuất mặc định của ứng dụng.</string>
     <!-- Plurals -->
     <plurals name="n_apk_found">
+        <item quantity="one">%d tệp APK được tìm thấy</item>
         <item quantity="other">%d tệp APK được tìm thấy</item>
     </plurals>
     <!-- Settings -->
@@ -398,11 +408,20 @@
     <string name="echo_brain_learning_level">Mức độ học hỏi</string>
     <string name="echo_brain_initiate">Khởi tạo</string>
     <string name="echo_brain_total_interactions">Tổng số lượt tương tác</string>
-    <string name="echo_brain_interactions_tracked">Đã theo dõi %1$d lượt tương tác</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Đã theo dõi %1$d lượt tương tác</item>
+        <item quantity="other">Đã theo dõi %1$d lượt tương tác</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Thể loại đã khám phá</string>
-    <string name="echo_brain_distinct_genres_identified">Đã xác định %1$d thể loại riêng biệt</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Đã xác định %1$d thể loại riêng biệt</item>
+        <item quantity="other">Đã xác định %1$d thể loại riêng biệt</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Nghệ sĩ đã phân tích</string>
-    <string name="echo_brain_artists_mapped">Đã lập bản đồ %1$d nghệ sĩ</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Đã lập bản đồ %1$d nghệ sĩ</item>
+        <item quantity="other">Đã lập bản đồ %1$d nghệ sĩ</item>
+    </plurals>
     <string name="echo_brain_data_management">Quản lý dữ liệu</string>
     <string name="echo_brain_export_profile">Xuất hồ sơ</string>
     <string name="echo_brain_export_profile_desc">Lưu bản đồ nơ-ron của bạn vào một tệp</string>
