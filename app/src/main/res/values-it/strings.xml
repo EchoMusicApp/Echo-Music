@@ -448,14 +448,20 @@
     <string name="echo_brain_total_interactions">Interazioni totali</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d interazioni monitorate</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Generi scoperti</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d generi distinti identificati</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Artisti analizzati</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d artisti mappati</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Gestione dei dati</string>
     <string name="echo_brain_export_profile">Esporta profilo</string>
