@@ -64,6 +64,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/** Ids per `IN (...)` query, under SQLite's 999 bound variables on older Android. */
+private const val SQL_BATCH_SIZE = 900
+
 @Dao
 interface DatabaseDao {
   @Transaction
@@ -659,6 +662,10 @@ interface DatabaseDao {
   @Transaction
   @Query("SELECT * FROM song WHERE id IN (:songIds)")
   fun getSongsByIdsFlow(songIds: List<String>): Flow<List<Song>>
+
+  @Transaction
+  @Query("SELECT * FROM song WHERE id IN (:songIds)")
+  fun getSongsByIdsBlocking(songIds: List<String>): List<Song>
 
   @Transaction
   @Query("SELECT * FROM song_artist_map WHERE songId = :songId")
@@ -1650,6 +1657,29 @@ interface DatabaseDao {
       }
     }
     return filled != saved || addArtists
+  }
+
+  /**
+   * Fills in, from [fetched] (a synced playlist's songs), what the saved ones among them are
+   * missing, as [fillMissingMetadata] does for one. Playlist rows are not touched, so a sync
+   * repairs songs whether or not their order changed. Returns whether any song changed.
+   */
+  @Transaction
+  fun fillMissingMetadata(fetched: List<MediaMetadata>): Boolean {
+    var changed = false
+    fetched
+      .distinctBy { it.id }
+      .chunked(SQL_BATCH_SIZE)
+      .forEach { batch ->
+        val byId = batch.associateBy { it.id }
+        getSongsByIdsBlocking(batch.map { it.id })
+          .filter { it.isMissingMetadata }
+          .forEach { saved ->
+            val metadata = byId[saved.id] ?: return@forEach
+            if (fillMissingMetadata(saved, metadata)) changed = true
+          }
+      }
+    return changed
   }
 
   @Update fun update(song: SongEntity)

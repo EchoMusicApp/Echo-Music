@@ -125,9 +125,6 @@ constructor(
     private const val MAX_RETRIES = 3
     private const val INITIAL_RETRY_DELAY_MS = 1000L
     private const val DB_OPERATION_DELAY_MS = 50L
-
-    /** Ids per `IN (...)` query, under SQLite's 999 bound variables on older Android. */
-    private const val SQL_BATCH_SIZE = 900
   }
 
   init {
@@ -1095,15 +1092,7 @@ constructor(
                   // A song a download saved before its metadata was known shows as "Unknown 0:00";
                   // the fetched metadata fills in what it is missing, whether or not the order
                   // changes below.
-                  remoteIds.distinct().chunked(SQL_BATCH_SIZE).forEach { ids ->
-                    database
-                      .getSongsByIds(ids)
-                      .filter { it.isMissingMetadata }
-                      .forEach { saved ->
-                        val fetched = songsById[saved.id] ?: return@forEach
-                        if (database.fillMissingMetadata(saved, fetched)) wrote = true
-                      }
-                  }
+                  if (database.fillMissingMetadata(songs)) wrote = true
 
                   // Read inside the transaction: a song added while the fetch was in flight is part
                   // of the plan instead of being wiped by the rebuild below.
