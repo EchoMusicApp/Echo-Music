@@ -1094,6 +1094,4 @@
     <string name="mix_special_effects_desc">Écho, backspin, arrêt bande, gate et autres effets dans le mix</string>
     <string name="mix_export_log">Exporter le journal du Mix</string>
     <string name="mix_export_log_desc">Partager le journal de diagnostic du Mix sous forme de fichier texte</string>
-    <string name="launch_intro_desc"></string>
-    <string name="launch_intro"></string>
 </resources>
