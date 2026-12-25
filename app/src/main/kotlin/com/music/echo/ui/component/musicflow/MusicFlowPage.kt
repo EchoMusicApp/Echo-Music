@@ -620,8 +620,9 @@ private fun MusicFlowVideoReelBackground(
   val lifecycleOwner = LocalLifecycleOwner.current
   val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
   val currentOnVideoError by rememberUpdatedState(onVideoError)
+  val currentIsPlaying by rememberUpdatedState(isPlaying)
   var isScreenVisible by remember { mutableStateOf(true) }
-  var retryCount by remember(track.videoUrl) { mutableIntStateOf(0) }
+  val currentIsScreenVisible by rememberUpdatedState(isScreenVisible)
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -668,6 +669,7 @@ private fun MusicFlowVideoReelBackground(
         repeatMode = Player.REPEAT_MODE_ONE
       }
     }
+  val retryCount = remember(exoPlayer) { mutableIntStateOf(0) }
 
   DisposableEffect(exoPlayer) {
     val listener =
@@ -677,10 +679,10 @@ private fun MusicFlowVideoReelBackground(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-          if (retryCount < MAX_VIDEO_RETRIES) {
-            retryCount++
+          if (retryCount.intValue < MAX_VIDEO_RETRIES) {
+            retryCount.intValue++
             exoPlayer.prepare()
-            exoPlayer.playWhenReady = isPlaying && isScreenVisible
+            exoPlayer.playWhenReady = currentIsPlaying && currentIsScreenVisible
           } else {
             currentOnVideoError()
           }
@@ -694,6 +696,7 @@ private fun MusicFlowVideoReelBackground(
   }
 
   LaunchedEffect(exoPlayer, track.videoUrl) {
+    retryCount.intValue = 0
     val okHttpFactory = OkHttpDataSource.Factory(okHttpClient)
     val chunkedFactory = ChunkedDataSource.Factory(okHttpFactory, 1024 * 1024L)
     val upstreamFactory = DefaultDataSource.Factory(context, chunkedFactory)
