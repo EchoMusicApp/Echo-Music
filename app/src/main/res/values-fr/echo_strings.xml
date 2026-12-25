@@ -112,10 +112,12 @@
     <string name="already_in_playlist">Déjà dans la playlist :</string>
     <plurals name="n_element">
         <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
         <item quantity="other">%d éléments</item>
     </plurals>
     <plurals name="n_time">
         <item quantity="one">%d fois</item>
+        <item quantity="many">%d fois</item>
         <item quantity="other">%d fois</item>
     </plurals>
     <string name="seek_backward">5 secondes en arrière</string>
@@ -254,6 +256,7 @@
     <string name="auto_download_limit_finite_desc">Limiter les nouveaux téléchargements automatiques à %d titres. Les téléchargements existants ne sont pas supprimés</string>
     <plurals name="auto_download_limit_songs">
         <item quantity="one">%d titre</item>
+        <item quantity="many">%d titres</item>
         <item quantity="other">%d titres</item>
     </plurals>
     <string name="swipe_sensitivity">Sensibilité du balayage du mini-lecteur</string>
@@ -294,6 +297,7 @@
     <string name="empty_playlist_desc">Cette playlist ne contient aucun titre</string>
     <plurals name="seconds">
         <item quantity="one">1 seconde</item>
+        <item quantity="many">%d secondes</item>
         <item quantity="other">%d secondes</item>
     </plurals>
     <!-- Player Settings -->
@@ -506,6 +510,7 @@
     <!-- Equalizer UI -->
     <plurals name="profiles_count">
         <item quantity="one">%d profil</item>
+        <item quantity="many">%d profils</item>
         <item quantity="other">%d profils</item>
     </plurals>
     <string name="equalizer_header">Égaliseur</string>
@@ -515,6 +520,7 @@
     <string name="eq_disabled">Désactivé</string>
     <plurals name="band_count">
         <item quantity="one">%d bande</item>
+        <item quantity="many">%d bandes</item>
         <item quantity="other">%d bandes</item>
     </plurals>
     <string name="delete_profile_desc">Supprimer le profil</string>
