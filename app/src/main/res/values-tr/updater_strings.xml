@@ -49,8 +49,6 @@
     <string name="auto_update_check_subtitle">Güncelleme ekranını açtığınızda otomatik olarak güncellemeleri kontrol et</string>
     <string name="update_notifications">Güncelleme bildirimleri</string>
     <string name="update_notifications_subtitle">Yeni bir güncelleme bulunduğunda bir bildirim göster</string>
-
-
     <string name="echo_music_title">Echo Music</string>
     <string name="developer_section">GELİŞTİRİCİ</string>
     <string name="collaborator_section">İŞBİRLİKÇİ</string>
@@ -72,4 +70,12 @@
     <string name="support_development">Geliştirmeyi Destekle</string>
     <string name="beta_updates">Beta Güncellemeleri</string>
     <string name="beta_updates_subtitle">Beta güncellemeleri almak istiyorsanız bunu etkinleştirin (örn. b5.0.1)</string>
+    <string name="new_update"></string>
+    <string name="update_to_v"></string>
+    <string name="settings_check_updates_title"></string>
+    <string name="current_version_v"></string>
+    <string name="update_size_v"></string>
+    <string name="release_date_v"></string>
+    <string name="on_latest_version"></string>
+    <string name="later"></string>
 </resources>
