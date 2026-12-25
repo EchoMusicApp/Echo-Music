@@ -11,9 +11,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.getSystemService
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
 import echo.music.iad1tya.constants.AudioQuality
 import java.io.File
+import java.util.Locale
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 object RingtoneHelper {
@@ -49,6 +54,9 @@ object RingtoneHelper {
   ) =
     withContext(Dispatchers.IO) {
       try {
+        require(startMs >= 0 && endMs > startMs) {
+          "Ringtone range must have a positive duration"
+        }
         onProgress(0.05f, "Getting audio stream...")
 
         val streamUrl = getStreamUrl(context, songId)
@@ -95,9 +103,11 @@ object RingtoneHelper {
         val trimmedFile = File(context.cacheDir, "trimmed_ringtone_$songId.m4a")
         if (trimmedFile.exists()) trimmedFile.delete()
 
-        val success = trimAudio(context, tempFile, trimmedFile, startMs, endMs)
+        val success = trimAudio(tempFile, trimmedFile, startMs, endMs)
 
         if (!success || !trimmedFile.exists() || trimmedFile.length() == 0L) {
+          tempFile.delete()
+          trimmedFile.delete()
           withContext(Dispatchers.Main) {
             onComplete(false, "Failed to process audio or output is empty", null)
           }
@@ -184,21 +194,28 @@ object RingtoneHelper {
     }
 
   private suspend fun trimAudio(
-    context: Context,
     inputFile: File,
     outputFile: File,
     startMs: Long,
     endMs: Long,
-  ): Boolean =
-    withContext(Dispatchers.IO) {
-      try {
-        inputFile.copyTo(outputFile, overwrite = true)
-        true
-      } catch (e: Exception) {
-        e.printStackTrace()
-        false
+  ): Boolean = suspendCancellableCoroutine { continuation ->
+    val session =
+      FFmpegKit.executeWithArgumentsAsync(
+        RingtoneTrimCommand.arguments(
+          inputFile.absolutePath,
+          outputFile.absolutePath,
+          startMs,
+          endMs,
+        ),
+      ) { completed ->
+        if (!continuation.isActive) return@executeWithArgumentsAsync
+        val returnCode = completed.returnCode
+        continuation.resume(
+          returnCode != null && ReturnCode.isSuccess(returnCode) && outputFile.length() > 0L,
+        )
       }
-    }
+    continuation.invokeOnCancellation { FFmpegKit.cancel(session.sessionId) }
+  }
 
   fun openRingtoneSettings(context: Context, ringtoneUri: Uri? = null) {
     try {
@@ -226,4 +243,28 @@ object RingtoneHelper {
   fun requestSettingsPermission(context: Context) {
     // Do nothing, permission is no longer requested
   }
+}
+
+internal object RingtoneTrimCommand {
+  fun arguments(inputPath: String, outputPath: String, startMs: Long, endMs: Long): Array<String> {
+    require(startMs >= 0 && endMs > startMs) { "Ringtone range must have a positive duration" }
+    return arrayOf(
+      "-y",
+      "-ss",
+      seconds(startMs),
+      "-i",
+      inputPath,
+      "-t",
+      seconds(endMs - startMs),
+      "-vn",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      outputPath,
+    )
+  }
+
+  private fun seconds(milliseconds: Long): String =
+    String.format(Locale.ROOT, "%.3f", milliseconds / 1000.0)
 }
