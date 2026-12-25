@@ -52,6 +52,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -459,11 +460,27 @@ constructor(
    * writes would otherwise stay "Unknown 0:00" with no artists.
    */
   private suspend fun saveSongMetadata(mediaId: String) {
-    val metadata =
-      YouTube.queue(listOf(mediaId))
-        .getOrNull()
-        ?.firstOrNull { it.id == mediaId }
-        ?.toMediaMetadata() ?: return
+    // Retried here: the stream is already resolved and cached, so nothing else asks for this
+    // song's metadata again before the next save or playlist sync.
+    val result =
+      retryOnFailure(METADATA_LOOKUP_ATTEMPTS, METADATA_RETRY_DELAY_MS) {
+        YouTube.queue(listOf(mediaId))
+      }
+    val metadata = result.getOrNull()?.firstOrNull { it.id == mediaId }?.toMediaMetadata()
+    if (metadata == null) {
+      val error = result.exceptionOrNull()
+      if (error != null) {
+        Timber.w(
+          error,
+          "Gave up on the metadata of download %s after %d attempts",
+          mediaId,
+          METADATA_LOOKUP_ATTEMPTS,
+        )
+      } else {
+        Timber.w("YouTube returned no metadata for download %s", mediaId)
+      }
+      return
+    }
     try {
       // Saves a new row, or fills in only what a saved one is missing.
       database.insert(metadata)
@@ -479,6 +496,32 @@ constructor(
   companion object {
     /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
     const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
+
+    /** Tries for a download's metadata, so a brief request failure does not leave it "Unknown". */
+    internal const val METADATA_LOOKUP_ATTEMPTS = 3
+
+    /** Wait before the first retry of the metadata lookup, doubled before each next one. */
+    internal const val METADATA_RETRY_DELAY_MS = 2_000L
+
+    /**
+     * Runs [block] until it succeeds, at most [attempts] times, waiting [firstDelayMs] before the
+     * first retry and twice as long before each next one. Returns the last result.
+     */
+    internal suspend fun <T> retryOnFailure(
+      attempts: Int,
+      firstDelayMs: Long,
+      block: suspend () -> Result<T>,
+    ): Result<T> {
+      var result = block()
+      var delayMs = firstDelayMs
+      repeat(attempts - 1) {
+        if (result.isSuccess) return result
+        delay(delayMs)
+        delayMs *= 2
+        result = block()
+      }
+      return result
+    }
 
     fun autoDownloadData(title: String): ByteArray =
       (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)
