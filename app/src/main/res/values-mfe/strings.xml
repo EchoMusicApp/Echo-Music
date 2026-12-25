@@ -8,6 +8,7 @@
     <string name="albums">Albim</string>
     <string name="playlists">List lekout</string>
     <plurals name="n_selected">
+        <item quantity="one">%d seleksione</item>
         <item quantity="other">%d seleksione</item>
     </plurals>
     <string name="history">Istorik</string>
@@ -403,14 +404,17 @@
     <string name="echo_brain_total_interactions">Total interaksion</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d interaksion swiv</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Zanr dekouver</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d zanr diferan idantifie</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Artis analize</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d artis kartografie</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Zestion done</string>
     <string name="echo_brain_export_profile">Eksport profil</string>
