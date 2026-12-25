@@ -424,14 +424,23 @@
     <string name="echo_brain_total_interactions">Iš viso sąveikų</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">Užfiksuota sąveikų: %1$d</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Atrasti žanrai</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">Nustatyta skirtingų žanrų: %1$d</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Išanalizuoti atlikėjai</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">Susieta atlikėjų: %1$d</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Duomenų valdymas</string>
     <string name="echo_brain_export_profile">Eksportuoti profilį</string>
