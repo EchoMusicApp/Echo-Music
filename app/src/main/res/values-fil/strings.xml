@@ -426,14 +426,17 @@
     <string name="echo_brain_total_interactions">Kabuuang mga Interaksyon</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d interaksyon ang nasubaybayan</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Mga Natuklasang Genre</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d natatanging genre ang natukoy</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Mga Nasuring Artist</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d artist ang na-map</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Pamamahala ng Data</string>
     <string name="echo_brain_export_profile">I-export ang Profile</string>
