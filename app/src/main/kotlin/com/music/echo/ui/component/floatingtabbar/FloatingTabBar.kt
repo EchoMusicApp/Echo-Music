@@ -44,8 +44,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -609,9 +610,7 @@ private fun SharedTransitionScope.ExpandedBar(
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(sizes.componentSpacing),
-    modifier =
-      if (accessory != null) Modifier.widthIn(max = 480.dp).fillMaxWidth()
-      else Modifier.width(IntrinsicSize.Min),
+    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
   ) {
     if (accessory != null) {
       ExpandedAccessory(
@@ -625,35 +624,54 @@ private fun SharedTransitionScope.ExpandedBar(
       )
     }
 
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(sizes.componentSpacing),
-      verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.height(56.dp),
-    ) {
-      if (hasTabGroup) {
-        ExpandedTabs(
-          scope = scope,
-          selectedTabKey = selectedTabKey,
-          shapes = shapes,
-          sizes = sizes,
-          colors = colors,
-          elevations = elevations,
-          animatedVisibilityScope = animatedVisibilityScope,
-          tabBarContentModifier = tabBarContentModifier,
-          modifier = Modifier.fillMaxHeight(),
-        )
-      }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+      val standaloneReserve = if (standaloneTab != null) 56.dp + sizes.componentSpacing else 0.dp
+      val availableForTabs = (maxWidth - standaloneReserve).coerceAtLeast(0.dp)
+      val tabCount = scope.tabs.size.coerceAtLeast(1)
+      val isCompact = tabCount >= 5 || availableForTabs < (64.dp * tabCount + 48.dp)
+      val showTitle = !isCompact || availableForTabs >= (46.dp * tabCount + 68.dp)
+      val evenTabsWhenConstrained = isCompact && !showTitle
+      val tabPadding =
+        when {
+          !isCompact -> sizes.tabExpandedContentPadding
+          showTitle -> PaddingValues(vertical = 2.dp, horizontal = 10.dp)
+          else -> PaddingValues(vertical = 2.dp, horizontal = 4.dp)
+        }
 
-      if (standaloneTab != null) {
-        ExpandedStandaloneTab(
-          standaloneTab = standaloneTab,
-          shapes = shapes,
-          colors = colors,
-          elevations = elevations,
-          animatedVisibilityScope = animatedVisibilityScope,
-          tabBarContentModifier = tabBarContentModifier,
-          modifier = Modifier.fillMaxHeight().aspectRatio(1f),
-        )
+      Row(
+        horizontalArrangement =
+          Arrangement.spacedBy(sizes.componentSpacing, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        if (hasTabGroup) {
+          ExpandedTabs(
+            scope = scope,
+            selectedTabKey = selectedTabKey,
+            shapes = shapes,
+            sizes = sizes,
+            colors = colors,
+            elevations = elevations,
+            animatedVisibilityScope = animatedVisibilityScope,
+            tabBarContentModifier = tabBarContentModifier,
+            tabPadding = tabPadding,
+            showTitle = showTitle,
+            evenTabsWhenConstrained = evenTabsWhenConstrained,
+            modifier = Modifier.weight(1f, fill = evenTabsWhenConstrained).fillMaxHeight(),
+          )
+        }
+
+        if (standaloneTab != null) {
+          ExpandedStandaloneTab(
+            standaloneTab = standaloneTab,
+            shapes = shapes,
+            colors = colors,
+            elevations = elevations,
+            animatedVisibilityScope = animatedVisibilityScope,
+            tabBarContentModifier = tabBarContentModifier,
+            modifier = Modifier.size(56.dp),
+          )
+        }
       }
     }
   }
@@ -705,6 +723,9 @@ private fun SharedTransitionScope.ExpandedTabs(
   animatedVisibilityScope: AnimatedVisibilityScope,
   modifier: Modifier,
   tabBarContentModifier: Modifier,
+  tabPadding: PaddingValues = sizes.tabExpandedContentPadding,
+  showTitle: Boolean = true,
+  evenTabsWhenConstrained: Boolean = false,
 ) {
   val inlineTab = scope.getInlineTab(selectedTabKey)
   val tabWidths = remember { mutableStateMapOf<Int, Dp>() }
@@ -750,14 +771,13 @@ private fun SharedTransitionScope.ExpandedTabs(
         .clip(shapes.tabBarShape)
         .then(tabBarContentModifier)
         .padding(sizes.tabBarContentPadding)
-        .wrapContentWidth(align = Alignment.Start, unbounded = true)
         .animateContentSize(),
   ) {
     if (targetWidth > 0.dp) {
       Box(
         Modifier.offset(x = animatedOffset)
           .width(animatedWidth)
-          .height(52.dp)
+          .fillMaxHeight()
           .clip(shapes.tabShape)
           .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f)),
       )
@@ -766,10 +786,20 @@ private fun SharedTransitionScope.ExpandedTabs(
     Row(
       horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
       verticalAlignment = Alignment.CenterVertically,
+      modifier =
+        Modifier.fillMaxHeight()
+          .then(if (evenTabsWhenConstrained) Modifier.fillMaxWidth() else Modifier),
     ) {
       scope.tabs.forEachIndexed { index, tab ->
+        val isSelected = tab.key == selectedTabKey
+        val itemWeightModifier =
+          when {
+            evenTabsWhenConstrained -> Modifier.weight(1f)
+            isSelected && showTitle -> Modifier.weight(1f, fill = false)
+            else -> Modifier
+          }
         Tab(
-          isSelected = (tab.key == selectedTabKey),
+          isSelected = isSelected && showTitle,
           icon = {
             Box(
               modifier =
@@ -801,7 +831,9 @@ private fun SharedTransitionScope.ExpandedTabs(
           },
           isInline = false,
           modifier =
-            Modifier.onGloballyPositioned { coords ->
+            itemWeightModifier
+              .fillMaxHeight()
+              .onGloballyPositioned { coords ->
                 tabWidths[index] = with(density) { coords.size.width.toDp() }
                 tabHeights[index] = with(density) { coords.size.height.toDp() }
                 tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
@@ -814,7 +846,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                 indication = tab.indication?.invoke(),
                 interactionSource = remember { MutableInteractionSource() },
               )
-              .padding(sizes.tabExpandedContentPadding),
+              .padding(tabPadding),
         )
       }
     }

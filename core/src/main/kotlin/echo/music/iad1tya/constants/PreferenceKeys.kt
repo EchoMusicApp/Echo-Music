@@ -372,6 +372,17 @@ val MusicFlowAnimatedBackgroundKey = booleanPreferencesKey("music_flow_animated_
 val MusicFlowLyricsKey = booleanPreferencesKey("music_flow_lyrics")
 val MusicFlowCellularPrefetchKey = booleanPreferencesKey("music_flow_cellular_prefetch")
 val MusicFlowHideRecentKey = booleanPreferencesKey("music_flow_hide_recent")
+// 10 Discover UI & behavior customizations
+val MusicFlowDefaultVideoModeKey = booleanPreferencesKey("music_flow_default_video_mode")
+val MusicFlowCardCornerRadiusKey = intPreferencesKey("music_flow_card_corner_radius")
+val MusicFlowCardSizeKey = intPreferencesKey("music_flow_card_size")
+val MusicFlowBackgroundBlurKey = intPreferencesKey("music_flow_background_blur")
+val MusicFlowShowActionPanelKey = booleanPreferencesKey("music_flow_show_action_panel")
+val MusicFlowShowModeToggleKey = booleanPreferencesKey("music_flow_show_mode_toggle")
+val MusicFlowShowAlbumInfoKey = booleanPreferencesKey("music_flow_show_album_info")
+val MusicFlowShowTransportControlsKey = booleanPreferencesKey("music_flow_show_transport_controls")
+val MusicFlowDoubleTapLikeKey = booleanPreferencesKey("music_flow_double_tap_like")
+val MusicFlowHapticsKey = booleanPreferencesKey("music_flow_haptics")
 val PreferExtensionAudioKey = booleanPreferencesKey("prefer_extension_audio")
 val PreferredAudioAddonIdKey = stringPreferencesKey("preferred_audio_addon_id")
 
