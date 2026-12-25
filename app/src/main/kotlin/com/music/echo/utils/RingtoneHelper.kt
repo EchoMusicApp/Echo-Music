@@ -268,3 +268,10 @@ internal object RingtoneTrimCommand {
   private fun seconds(milliseconds: Long): String =
     String.format(Locale.ROOT, "%.3f", milliseconds / 1000.0)
 }
+
+internal object RingtoneTrimSelection {
+  fun sliderDurationSeconds(durationMs: Long): Float = durationMs / 1000f
+
+  fun toMilliseconds(startSeconds: Float, endSeconds: Float): Pair<Long, Long> =
+    (startSeconds * 1000f).toLong() to (endSeconds * 1000f).toLong()
+}
