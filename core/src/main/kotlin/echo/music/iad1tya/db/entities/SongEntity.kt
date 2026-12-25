@@ -81,4 +81,9 @@ data class SongEntity(
   fun toggleUploaded() = copy(isUploaded = !isUploaded)
 
   fun toggleHideFromQuickPicks() = copy(hideFromQuickPicks = !hideFromQuickPicks)
+
+  companion object {
+    /** The title a row gets before its real one is known, as a download's placeholder does. */
+    const val PLACEHOLDER_TITLE = "Unknown"
+  }
 }

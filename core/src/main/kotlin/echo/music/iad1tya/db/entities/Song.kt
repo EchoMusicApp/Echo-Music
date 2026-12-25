@@ -56,4 +56,25 @@ constructor(
 
   val romanizeLyrics: Boolean
     get() = song.romanizeLyrics
+
+  /**
+   * Still titled with the stand-in a row gets before its metadata is known, as a download does when
+   * it starts before the song is in the library. Only this title is replaced by real metadata; any
+   * other, such as one the user edited, stays.
+   */
+  val hasPlaceholderTitle: Boolean
+    get() = !song.isLocal && (song.title.isBlank() || song.title == SongEntity.PLACEHOLDER_TITLE)
+
+  /**
+   * Not a local file and still missing artists, artwork or duration, or still titled with the
+   * stand-in, such as a placeholder that metadata or playback only partly filled in, so later
+   * metadata can fill in the rest.
+   */
+  val isMissingMetadata: Boolean
+    get() =
+      !song.isLocal &&
+        (artists.isEmpty() ||
+          song.thumbnailUrl == null ||
+          song.duration <= 0 ||
+          hasPlaceholderTitle)
 }

@@ -32,6 +32,7 @@ import echo.music.iad1tya.di.DownloadCache
 import echo.music.iad1tya.di.PlayerCache
 import echo.music.iad1tya.lyrics.LyricsProviderRegistry
 import echo.music.iad1tya.lyrics.LyricsUtils
+import echo.music.iad1tya.models.toMediaMetadata
 import echo.music.iad1tya.ui.utils.resize
 import echo.music.iad1tya.utils.YTPlayerUtils
 import echo.music.iad1tya.utils.dataStore
@@ -51,6 +52,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -62,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import timber.log.Timber
 
 @Singleton
 class DownloadUtil
@@ -82,6 +85,7 @@ constructor(
     )
   private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
+  private val metadataLookups = MetadataLookups(METADATA_RETRY_AFTER_MS)
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -145,6 +149,10 @@ constructor(
       songUrlCache["${mediaId}_${downloadQuality.name}"]
         ?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
         ?.let {
+          // A cached stream skips the lookup below, so a song whose lookup failed asks again here.
+          if (metadataLookups.isDue(mediaId)) {
+            metadataLookups.launch(scope, mediaId) { id -> saveSongMetadata(id) }
+          }
           return@Factory it.resolve(dataSpec)
         }
 
@@ -239,7 +247,7 @@ constructor(
           } else {
             SongEntity(
               id = mediaId,
-              title = playbackData.videoDetails?.title ?: "Unknown",
+              title = playbackData.videoDetails?.title ?: SongEntity.PLACEHOLDER_TITLE,
               duration = playbackData.videoDetails?.lengthSeconds?.toIntOrNull() ?: 0,
               thumbnailUrl =
                 playbackData.videoDetails
@@ -254,6 +262,10 @@ constructor(
           }
 
         upsert(updatedSong)
+
+        if (existingSongInfo == null || existingSongInfo.isMissingMetadata) {
+          metadataLookups.launch(scope, mediaId) { id -> saveSongMetadata(id) }
+        }
 
         updatedSong.thumbnailUrl?.let { url ->
           val request =
@@ -447,6 +459,44 @@ constructor(
 
   fun getDownload(songId: String): Flow<Download?> = downloads.map { it[songId] }
 
+  /**
+   * Saves the metadata of a song whose download started before it was in the library, or fills in
+   * what its row is missing. InnerTubeX streams carry no video details, so the row the download
+   * writes would otherwise stay "Unknown 0:00" with no artists. Returns false when the lookup or
+   * the save failed, so [metadataLookups] tries again on the song's next stream request.
+   */
+  private suspend fun saveSongMetadata(mediaId: String): Boolean {
+    // A few quick tries ride out a brief failure.
+    val result =
+      retryOnFailure(METADATA_LOOKUP_ATTEMPTS, METADATA_RETRY_DELAY_MS) {
+        YouTube.queue(listOf(mediaId))
+      }
+    val metadata = result.getOrNull()?.firstOrNull { it.id == mediaId }?.toMediaMetadata()
+    if (metadata == null) {
+      val error = result.exceptionOrNull()
+      if (error != null) {
+        Timber.w(
+          error,
+          "Gave up on the metadata of download %s after %d attempts",
+          mediaId,
+          METADATA_LOOKUP_ATTEMPTS,
+        )
+        return false
+      }
+      // YouTube answered without this song, so asking again would not help.
+      Timber.w("YouTube returned no metadata for download %s", mediaId)
+      return true
+    }
+    return try {
+      // Saves a new row, or fills in only what a saved one is missing.
+      database.insert(metadata)
+      true
+    } catch (e: Exception) {
+      Timber.w(e, "Could not save the metadata of download %s", mediaId)
+      false
+    }
+  }
+
   fun release() {
     scope.cancel()
   }
@@ -454,6 +504,35 @@ constructor(
   companion object {
     /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
     const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
+
+    /** Tries for a download's metadata, so a brief request failure does not leave it "Unknown". */
+    internal const val METADATA_LOOKUP_ATTEMPTS = 3
+
+    /** Wait before the first retry of the metadata lookup, doubled before each next one. */
+    internal const val METADATA_RETRY_DELAY_MS = 2_000L
+
+    /** Wait after a failed metadata lookup before the song's next stream request tries again. */
+    internal const val METADATA_RETRY_AFTER_MS = 30_000L
+
+    /**
+     * Runs [block] until it succeeds, at most [attempts] times, waiting [firstDelayMs] before the
+     * first retry and twice as long before each next one. Returns the last result.
+     */
+    internal suspend fun <T> retryOnFailure(
+      attempts: Int,
+      firstDelayMs: Long,
+      block: suspend () -> Result<T>,
+    ): Result<T> {
+      var result = block()
+      var delayMs = firstDelayMs
+      repeat(attempts - 1) {
+        if (result.isSuccess) return result
+        delay(delayMs)
+        delayMs *= 2
+        result = block()
+      }
+      return result
+    }
 
     fun autoDownloadData(title: String): ByteArray =
       (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)
@@ -473,7 +552,7 @@ constructor(
     fun decodeDownloadTitle(data: ByteArray): String =
       androidx.media3.common.util.Util.fromUtf8Bytes(data)
         .removePrefix(AUTO_DOWNLOAD_DATA_PREFIX)
-        .takeIf { it.isNotBlank() } ?: "Unknown"
+        .takeIf { it.isNotBlank() } ?: SongEntity.PLACEHOLDER_TITLE
 
     /**
      * Computes the aggregated download state for a collection of song IDs.
