@@ -404,14 +404,17 @@
     <string name="echo_brain_total_interactions">Interakzioak guztira</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$d interakzioren jarraipena egin da</item>
+        <item quantity="other">%1$d interakzioren jarraipena egin da</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Aurkitutako generoak</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$d genero desberdin identifikatu dira</item>
+        <item quantity="other">%1$d genero desberdin identifikatu dira</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Aztertutako artistak</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d artista mapatu dira</item>
+        <item quantity="other">%1$d artista mapatu dira</item>
     </plurals>
     <string name="echo_brain_data_management">Datuen kudeaketa</string>
     <string name="echo_brain_export_profile">Esportatu profila</string>
