@@ -413,14 +413,17 @@
     <string name="echo_brain_total_interactions">Общо взаимодействия</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">Проследени взаимодействия: %1$d</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Открити жанрове</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">Разпознати отделни жанрове: %1$d</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Анализирани изпълнители</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">Картографирани изпълнители: %1$d</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Управление на данните</string>
     <string name="echo_brain_export_profile">Експортиране на профила</string>
