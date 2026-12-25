@@ -85,6 +85,7 @@ constructor(
     )
   private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
+  private val metadataLookups = MetadataLookups(METADATA_RETRY_AFTER_MS)
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -148,6 +149,10 @@ constructor(
       songUrlCache["${mediaId}_${downloadQuality.name}"]
         ?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
         ?.let {
+          // A cached stream skips the lookup below, so a song whose lookup failed asks again here.
+          if (metadataLookups.isDue(mediaId)) {
+            metadataLookups.launch(scope, mediaId) { id -> saveSongMetadata(id) }
+          }
           return@Factory it.resolve(dataSpec)
         }
 
@@ -259,7 +264,7 @@ constructor(
         upsert(updatedSong)
 
         if (existingSongInfo == null || existingSongInfo.isMissingMetadata) {
-          scope.launch { saveSongMetadata(mediaId) }
+          metadataLookups.launch(scope, mediaId) { id -> saveSongMetadata(id) }
         }
 
         updatedSong.thumbnailUrl?.let { url ->
@@ -457,11 +462,11 @@ constructor(
   /**
    * Saves the metadata of a song whose download started before it was in the library, or fills in
    * what its row is missing. InnerTubeX streams carry no video details, so the row the download
-   * writes would otherwise stay "Unknown 0:00" with no artists.
+   * writes would otherwise stay "Unknown 0:00" with no artists. Returns false when the lookup or
+   * the save failed, so [metadataLookups] tries again on the song's next stream request.
    */
-  private suspend fun saveSongMetadata(mediaId: String) {
-    // Retried here: the stream is already resolved and cached, so nothing else asks for this
-    // song's metadata again before the next save or playlist sync.
+  private suspend fun saveSongMetadata(mediaId: String): Boolean {
+    // A few quick tries ride out a brief failure.
     val result =
       retryOnFailure(METADATA_LOOKUP_ATTEMPTS, METADATA_RETRY_DELAY_MS) {
         YouTube.queue(listOf(mediaId))
@@ -476,16 +481,19 @@ constructor(
           mediaId,
           METADATA_LOOKUP_ATTEMPTS,
         )
-      } else {
-        Timber.w("YouTube returned no metadata for download %s", mediaId)
+        return false
       }
-      return
+      // YouTube answered without this song, so asking again would not help.
+      Timber.w("YouTube returned no metadata for download %s", mediaId)
+      return true
     }
-    try {
+    return try {
       // Saves a new row, or fills in only what a saved one is missing.
       database.insert(metadata)
+      true
     } catch (e: Exception) {
       Timber.w(e, "Could not save the metadata of download %s", mediaId)
+      false
     }
   }
 
@@ -502,6 +510,9 @@ constructor(
 
     /** Wait before the first retry of the metadata lookup, doubled before each next one. */
     internal const val METADATA_RETRY_DELAY_MS = 2_000L
+
+    /** Wait after a failed metadata lookup before the song's next stream request tries again. */
+    internal const val METADATA_RETRY_AFTER_MS = 30_000L
 
     /**
      * Runs [block] until it succeeds, at most [attempts] times, waiting [firstDelayMs] before the
