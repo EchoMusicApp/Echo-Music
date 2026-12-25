@@ -52,6 +52,7 @@
     <string name="download_cancelled">डाउनलोड रद्द किया गया</string>
     <plurals name="downloading_n_songs">
         <item quantity="one">%d गाने डाउनलोड हो रहे हैं</item>
+        <item quantity="other">%1$d गाने डाउनलोड हो रहे हैं</item>
     </plurals>
     <string name="filter_playlists">प्लेलिस्ट फ़िल्टर करें</string>
     <string name="lyrics_not_found">बोल नहीं मिले</string>
