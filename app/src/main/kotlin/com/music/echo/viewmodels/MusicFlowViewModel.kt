@@ -436,6 +436,7 @@ constructor(
   private val inFlightVideoLookups = ConcurrentHashMap.newKeySet<String>()
 
   fun ensureVideoResolved(item: MusicFlowItem) {
+    if (preferences.value.dataSaver) return
     val songId = item.songId
     val existing = _videoStates.value[songId]
     if (existing is MusicFlowVideoState.Ready || existing is MusicFlowVideoState.Unavailable) return
@@ -476,6 +477,7 @@ constructor(
   }
 
   fun prefetchVideosAround(index: Int) {
+    if (preferences.value.dataSaver) return
     val items = session.state.value.items
     items.getOrNull(index)?.let(::ensureVideoResolved)
     items.getOrNull(index + 1)?.let(::ensureVideoResolved)

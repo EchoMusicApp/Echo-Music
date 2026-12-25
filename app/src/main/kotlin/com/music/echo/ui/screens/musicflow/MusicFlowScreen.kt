@@ -189,11 +189,16 @@ fun MusicFlowScreen(
   val lyricsReady = currentLyrics.isUsableFor(currentMediaId)
 
   var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
+  val allowVideoMode = !preferences.dataSaver
   var videoModeInitialized by rememberSaveable { mutableStateOf(false) }
-  var videoMode by rememberSaveable { mutableStateOf(preferences.defaultVideoMode) }
+  var videoMode by rememberSaveable {
+    mutableStateOf(preferences.defaultVideoMode && allowVideoMode)
+  }
   val haptics = LocalHapticFeedback.current
-  LaunchedEffect(preferences.defaultVideoMode) {
-    if (!videoModeInitialized && preferences.defaultVideoMode) {
+  LaunchedEffect(preferences.defaultVideoMode, allowVideoMode) {
+    if (!allowVideoMode) {
+      videoMode = false
+    } else if (!videoModeInitialized && preferences.defaultVideoMode) {
       videoMode = true
       videoModeInitialized = true
     }
@@ -233,8 +238,8 @@ fun MusicFlowScreen(
       )
     }
   }
-  LaunchedEffect(videoMode, state.selectedIndex, items.size) {
-    if (videoMode && items.isNotEmpty()) {
+  LaunchedEffect(videoMode, allowVideoMode, state.selectedIndex, items.size) {
+    if (videoMode && allowVideoMode && items.isNotEmpty()) {
       viewModel.prefetchVideosAround(state.selectedIndex)
     }
   }
@@ -335,14 +340,14 @@ fun MusicFlowScreen(
                   canGoNext = page < items.lastIndex,
                   downloadState = download?.state,
                   showCanvas = showCanvas && page == state.selectedIndex,
-                  videoMode = videoMode,
+                  videoMode = videoMode && allowVideoMode,
                   videoState = videoStates[item.songId],
                   lyricsAvailable = isCurrent && lyricsReady,
                   showLyrics = isCurrent && preferences.lyrics,
                   lyricsText = currentLyricsText,
                   backgroundBlurDp = preferences.backgroundBlurDp,
                   showActionPanel = preferences.showActionPanel,
-                  showModeToggle = preferences.showModeToggle,
+                  showModeToggle = preferences.showModeToggle && allowVideoMode,
                   showAlbumInfo = preferences.showAlbumInfo,
                   showTransportControls = preferences.showTransportControls,
                   doubleTapLike = preferences.doubleTapLike,
@@ -384,9 +389,10 @@ fun MusicFlowScreen(
                       onPrevious = viewModel::previous,
                       onNext = viewModel::next,
                       onToggleVideoMode = { enable ->
+                        if (enable && !allowVideoMode) return@MusicFlowPageActions
                         videoModeInitialized = true
                         videoMode = enable
-                        if (enable) {
+                        if (enable && allowVideoMode) {
                           viewModel.prefetchVideosAround(page)
                         }
                       },
