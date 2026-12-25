@@ -481,12 +481,14 @@
     <string name="echo_brain_analyzed_artists">বিশ্লেষিত শিল্পী</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">%1$d জন শিল্পী ম্যাপ করা হয়েছে</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_beta">Echo Brain (বিটা)</string>
     <string name="echo_brain_data_management">ডেটা ব্যবস্থাপনা</string>
     <string name="echo_brain_discovered_genres">আবিষ্কৃত ঘরানা</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">%1$dটি স্বতন্ত্র ঘরানা শনাক্ত করা হয়েছে</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_enable">Echo Brain চালু করুন</string>
     <string name="echo_brain_enable_desc">আপনার শোনার অভ্যাসের ভিত্তিতে স্বয়ংক্রিয়ভাবে AI সুপারিশ যোগ করুন</string>
@@ -499,6 +501,7 @@
     <string name="echo_brain_initiate">শুরু করুন</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">%1$dটি ইন্টারঅ্যাকশন ট্র্যাক করা হয়েছে</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_learning_level">শেখার স্তর</string>
     <string name="echo_brain_profile_exported_successfully">প্রোফাইল সফলভাবে এক্সপোর্ট করা হয়েছে</string>
