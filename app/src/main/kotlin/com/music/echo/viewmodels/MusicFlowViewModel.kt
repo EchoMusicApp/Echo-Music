@@ -292,10 +292,11 @@ constructor(
           ?.value
           ?.takeIf { playerConnection.player.mediaItemCount > 0 }
           ?.let { MusicFlowItem(it.toMusicFlowSongItem(), MusicFlowSource.NOW_PLAYING) }
-      val refreshed = session.refresh(nowPlaying)
+      val replaceQueue = preferences.value.autoplay
+      val refreshed = session.refresh(nowPlaying, replaceQueue = replaceQueue)
       if (!refreshed) return@launch
       val freshFirst = session.state.value.items.firstOrNull()?.songId
-      if (freshFirst != null && preferences.value.autoplay) {
+      if (freshFirst != null && replaceQueue) {
         request(freshFirst, playWhenReady = true)
       }
       prefetchIfNeeded()

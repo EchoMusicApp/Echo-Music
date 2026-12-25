@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -206,11 +207,14 @@ fun MusicFlowScreen(
   val pageCount = items.size + if (hasTrailingPage) 1 else 0
   val pagerState = rememberPagerState(initialPage = state.selectedIndex) { pageCount }
 
+  val currentItems by rememberUpdatedState(items)
+  val currentSelectedIndex by rememberUpdatedState(state.selectedIndex)
+  val currentHapticsEnabled by rememberUpdatedState(preferences.hapticsEnabled)
   LaunchedEffect(pagerState) {
     snapshotFlow { pagerState.settledPage }
       .distinctUntilChanged()
       .collect { settled ->
-        if (preferences.hapticsEnabled && settled != state.selectedIndex && items.isNotEmpty()) {
+        if (currentHapticsEnabled && settled != currentSelectedIndex && currentItems.isNotEmpty()) {
           haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         viewModel.onPageSettled(settled)
