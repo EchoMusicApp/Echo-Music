@@ -424,14 +424,20 @@
     <string name="echo_brain_total_interactions">Total interacțiuni</string>
     <plurals name="echo_brain_interactions_tracked">
         <item quantity="one">Număr de interacțiuni monitorizate: %1$d</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
     </plurals>
     <string name="echo_brain_discovered_genres">Genuri descoperite</string>
     <plurals name="echo_brain_distinct_genres_identified">
         <item quantity="one">Număr de genuri distincte identificate: %1$d</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
     </plurals>
     <string name="echo_brain_analyzed_artists">Artiști analizați</string>
     <plurals name="echo_brain_artists_mapped">
         <item quantity="one">Număr de artiști cartografiați: %1$d</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
     </plurals>
     <string name="echo_brain_data_management">Gestionarea datelor</string>
     <string name="echo_brain_export_profile">Exportă profilul</string>
