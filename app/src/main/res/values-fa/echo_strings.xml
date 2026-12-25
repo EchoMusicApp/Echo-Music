@@ -4,10 +4,8 @@
     <string name="tab_explore">گشت و گذار</string>
     <string name="tab_Suggestions">پیشنهادها</string>
     <string name="tab_album">آلبوم</string>
-
     <string name="local_history">داخلی (دستگاه)</string>
     <string name="remote_history">آنلاین (حساب)</string>
-
     <string name="charts">برترین‌ها</string>
     <string name="back_button_desc">بازگشت</string>
     <string name="no_title">بدون عنوان</string>
@@ -25,15 +23,13 @@
     <string name="other_results">سایر نتایج</string>
     <string name="parsed_from_link">از طریق لینک</string>
     <string name="album_text">آلبوم</string>
-	<string name="by_text">اثری از </string>
-	<string name="artist">هنرمند </string>
-	<string name="explicit">دارای محتوای بی‌پرده (Explicit)</string>
-	
+    <string name="by_text">اثری از</string>
+    <string name="artist">هنرمند</string>
+    <string name="explicit">دارای محتوای بی‌پرده (Explicit)</string>
     <string name="weeks">هفته‌ها</string>
     <string name="months">ماه‌ها</string>
     <string name="years">سال‌ها</string>
     <string name="continuous">مداوم</string>
-
     <string name="liked">محبوب‌ها</string>
     <string name="offline">دانلود شده</string>
     <string name="my_top">برترین‌های من</string>
@@ -57,7 +53,6 @@
     <string name="text_color">رنگ متن</string>
     <string name="secondary_text_color">رنگ متن ثانویه</string>
     <string name="background_color">رنگ پس‌زمینه</string>
-
     <string name="added_to_play_next">به پخش بعدی اضافه شد</string>
     <string name="added_to_queue">به صف پخش اضافه شد</string>
     <string name="remove_from_cache">حذف از حافظه پنهان (کِش)</string>
@@ -76,7 +71,6 @@
     <string name="show_artist_video_desc">نمایش یک ویدیوی حلقه‌ای کنار نام هنرمند در صفحه او</string>
     <string name="show_artist_background_video">نمایش ویدیوی پس‌زمینه هنرمند</string>
     <string name="show_artist_background_video_desc">نمایش یک ویدیوی متحرک پشت تصویر هنرمند</string>
-
     <!-- Menu descriptions -->
     <string name="download_playlist_desc">دانلود تمام آهنگ‌ها برای پخش آفلاین</string>
     <string name="remove_download_playlist_desc">حذف تمام آهنگ‌های دانلود شده از این لیست پخش</string>
@@ -92,7 +86,6 @@
     <string name="link_copied">لینک در حافظه موقت کپی شد</string>
     <string name="starting_radio">در حال راه‌اندازی رادیو</string>
     <string name="now_playing">در حال پخش</string>
-
     <string name="lyrics">متن آهنگ</string>
     <string name="close">بستن</string>
     <string name="minimum_volume">حداقل صدا</string>
@@ -109,9 +102,7 @@
     <string name="show_album_canvas_desc">نمایش کاور متحرک در بخش آلبوم</string>
     <string name="rotating_thumbnail">کاور چرخان</string>
     <string name="rotating_thumbnail_desc">فعال‌سازی افکت انیمیشنی چرخش کاور آهنگ</string>
-
     <string name="already_in_playlist">از قبل در لیست پخش موجود است:</string>
-
     <plurals name="n_element">
         <item quantity="one">%d آیتم</item>
         <item quantity="other">%d آیتم</item>
@@ -120,23 +111,19 @@
         <item quantity="one">%d بار</item>
         <item quantity="other">%d بار</item>
     </plurals>
-
     <string name="seek_backward">۵ ثانیه به عقب</string>
     <string name="seek_forward">۵ ثانیه به جلو</string>
     <string name="seek_forward_dynamic">%1$d+ ثانیه به جلو</string>
     <string name="seek_backward_dynamic">%1$d- ثانیه به عقب</string>
     <string name="seek_seconds_addup">جلو/عقب بردن تصاعدی</string>
     <string name="seek_seconds_addup_description">در صورت فعال بودن، با هر بار زدن متوالی روی دکمه جلو/عقب، ۵ ثانیه بیشتر اعمال می‌شود</string>
-
     <string name="continue_playing_next_in_queue">ادامه پخش آیتم بعدی در صف</string>
     <string name="next_in_queue">آیتم بعدی در صف</string>
     <string name="upcoming_recommendations">پیشنهادهای بعدی</string>
     <string name="continue_playing">ادامه پخش</string>
     <string name="similar_content">محتوای مشابه</string>
-
     <string name="login_settings">تنظیمات ورود</string>
     <string name="general_settings">تنظیمات عمومی</string>
-
     <string name="player_background_style">سبک پس‌زمینه پلیر</string>
     <string name="player_background_solid">رنگ یکدست</string>
     <string name="follow_theme">هماهنگ با پوسته</string>
@@ -185,7 +172,6 @@
     <string name="skip_silence_desc">رد شدن سریع از بخش‌های بی‌صدای آهنگ</string>
     <string name="skip_silence_instant">رد شدن آنی از سکوت</string>
     <string name="skip_silence_instant_desc">پرش مستقیم به بخش بعدی صدا در لحظات سکوت، به جای افزایش سرعت پخش</string>
-
     <string name="google">گوگل</string>
     <string name="discord">دیسکورد</string>
     <string name="advanced_login">ورود با توکن</string>
@@ -195,14 +181,12 @@
     <string name="ytm_sync">همگام‌سازی خودکار با حساب یوتیوب موزیک شما</string>
     <string name="yt_sync">همگام‌سازی خودکار با حساب کاربری</string>
     <string name="more_content">محتوای بیشتر</string>
-    
     <!-- Playlist cover edit -->
     <string name="edit_playlist_cover">ویرایش کاور لیست پخش</string>
     <string name="edit_playlist_cover_note">توجه: برای تغییر کاور لیست پخش، حساب شما باید به یک شماره تلفن متصل و در یوتیوب موزیک تأیید شده باشد.</string>
     <string name="edit_playlist_cover_note_wait">پس از انتخاب تصویر، لطفاً چند لحظه صبر کنید تا کاور جدید در لیست پخش ظاهر شود.</string>
     <string name="choose_from_library">انتخاب از گالری</string>
     <string name="remove_custom_image">حذف تصویر سفارشی</string>
-
     <!-- General -->
     <string name="general">عمومی</string>
     <string name="proxy">پروکسی</string>
@@ -224,7 +208,6 @@
     <string name="enable_authentication">فعال‌سازی احراز هویت</string>
     <string name="discord_use_details">استفاده از جزئیات به جای وضعیت</string>
     <string name="discord_use_details_description">نمایش برجسته عنوان آهنگ به جای نام هنرمندان</string>
-
     <string name="audio_quality_max">حداکثر کیفیت (بتا)</string>
     <string name="enable_similar_content">فعال‌سازی محتوای مشابه</string>
     <string name="similar_content_desc">افزودن خودکار آهنگ‌های مشابه بیشتر پس از به پایان رسیدن صف پخش</string>
@@ -236,18 +219,14 @@
     <string name="min_playback_duration_description">حداقل زمانی که یک آهنگ باید پخش شود تا در تاریخچه به عنوان «پخش‌شده» ثبت شود</string>
     <string name="percentage_format">%d%%</string>
     <string name="minimum_playback_duration">حداقل مدت زمان پخش</string>
-
-    <string name="import_online">وارد کردن لیست پخش "m3u"</string>
-    <string name="import_csv">وارد کردن لیست پخش "csv"</string>
+    <string name="import_online">وارد کردن لیست پخش m3u</string>
+    <string name="import_csv">وارد کردن لیست پخش csv</string>
     <string name="playlist_add_local_to_synced_note">توجه: افزودن آهنگ‌های محلی به لیست‌های پخش همگام‌سازی‌شده/آنلاین پشتیبانی نمی‌شود. سایر ترکیب‌ها مجاز هستند.</string>
-
     <string name="auto_download_on_like">دانلود خودکار هنگام پسندیدن</string>
     <string name="auto_download_on_like_desc">دانلود خودکار آهنگ‌ها بلافاصله پس از لایک کردن آن‌ها</string>
-
     <string name="swipe_sensitivity">حساسیت جسچر مینی‌پلیر</string>
     <string name="swipe_sensitivity_desc">تنظیم میزان حساسیت حرکت دست (Swipe) برای تغییر آهنگ</string>
     <string name="sensitivity_percentage">%1$d%%</string>
-
     <string name="clear_song_cache_dialog">آیا مطمئنید که می‌خواهید تمام آهنگ‌های حافظه پنهان را پاک کنید؟</string>
     <string name="clear_image_cache_dialog">آیا مطمئنید که می‌خواهید تمام تصاویر حافظه پنهان را پاک کنید؟</string>
     <string name="clear_downloads_dialog">آیا مطمئنید که می‌خواهید تمام فایل‌های دانلود شده را پاک کنید؟</string>
@@ -255,17 +234,12 @@
     <string name="logout_dialog_message">آیا مایلید اطلاعات کتابخانه و سایر داده‌ها حفظ شوند؟</string>
     <string name="logout_keep_data">حفظ داده‌ها</string>
     <string name="logout_clear_data">پاک‌سازی داده‌ها</string>
-
     <string name="disable">غیرفعال‌سازی</string>
-
     <string name="pause_remote_listen_history">توقف اشتراک‌گذاری تاریخچه پخش با یوتیوب موزیک</string>
     <string name="not_logged_in_youtube">به یوتیوب وارد نشده‌اید</string>
-
     <string name="default_links">باز کردن لینک‌های پشتیبانی‌شده</string>
     <string name="open_app_settings_error">خطا در باز کردن تنظیمات برنامه</string>
-
     <string name="release_notes">یادداشت‌های انتشار</string>
-
     <string name="all_time">کل دوره</string>
     <string name="past_24_hours">۲۴ ساعت گذشته</string>
     <string name="past_week">هفته گذشته</string>
@@ -290,14 +264,12 @@
         <item quantity="one">۱ ثانیه</item>
         <item quantity="other">%d ثانیه</item>
     </plurals>
-
     <!-- Player Settings -->
     <string name="disable_load_more_when_repeat_all">غیرفعال کردن بارگذاری بیشتر در حالت تکرار همه</string>
     <string name="disable_load_more_when_repeat_all_desc">هنگامی که حالت «تکرار همه» فعال است، آهنگ‌های جدید یا مشابه به صورت خودکار بارگذاری نشوند</string>
     <string name="pause_music_when_media_is_muted">توقف پخش موسیقی هنگام بی‌صدا شدن دستگاه</string>
     <string name="resume_on_bluetooth_connect">ادامه پخش هنگام اتصال بلوتوث</string>
     <string name="keep_screen_on_when_player_is_expanded">روشن نگه داشتن صفحه نمایش هنگام باز بودن پلیر</string>
-
     <string name="crossfade">پخش پیوسته (Crossfade)</string>
     <string name="crossfade_desc">ادغام و محو شدن انتهای آهنگ قبلی در ابتدای آهنگ بعدی</string>
     <string name="crossfade_duration">مدت زمان پخش پیوسته</string>
@@ -305,7 +277,6 @@
     <string name="crossfade_gapless_desc">عدم اعمال افکت پیوستگی در صورتی که آلبوم ذاتا بدون وقفه تنظیم شده باشد</string>
     <string name="crossfade_beta_title">قابلیت آزمایشی (بتا)</string>
     <string name="crossfade_beta_message">قابلیت Crossfade نوپا است و ممکن است باگ داشته باشد. در صورت بروز هرگونه مشکل، آن را گزارش دهید.\n\nاین قابلیت به دلیل محدودیت‌های فنی، فرآیند صوتی سیستم (audio offload) را غیرفعال می‌کند.</string>
-
     <!-- Romanization Settings -->
     <string name="lyrics_romanization_cyrillic">سیریلیک</string>
     <string name="lyrics_romanize_title">رومانیزاسیون (لاتین‌نویسی)</string>
@@ -328,10 +299,8 @@
     <string name="line_by_line_dialog_desc">این یک قابلیت تجربی با احتمال خطا است.\n\nبه طور پیش‌فرض، زبان بر اساس کل آهنگ مشخص می‌شود، اما با فعال کردن این گزینه، این کار خط به خط انجام خواهد شد. این قابلیت اجازه می‌دهد تا آهنگ‌های چندزبانه به درستی کار کنند، اما ممکن است زبان همیشه دقیق تشخیص داده نشود.\n\nاگر مشکلی ندارید، توصیه می‌شود این گزینه را غیرفعال نگه دارید.</string>
     <string name="line_by_line_dialog_enable">فعال‌سازی</string>
     <string name="romanize_current_track">لاتین‌نویسی آهنگ فعلی</string>
-
     <!-- Lyrics Offset Settings -->
     <string name="lyrics_offset">جابه‌جایی زمانی متن آهنگ</string>
-
     <!-- Material 3 Settings Sections -->
     <string name="settings_section_ui">رابط کاربری</string>
     <string name="settings_section_privacy">حریم خصوصی و امنیت</string>
@@ -339,30 +308,24 @@
     <string name="settings_section_player_content">پلیر و محتوا</string>
     <string name="settings_section_storage">ذخیره‌سازی و داده‌ها</string>
     <string name="settings_section_system">سیستم و درباره برنامه</string>
-
     <!-- Updater -->
     <string name="updater">به‌روزرسان</string>
     <string name="check_for_updates">بررسی خودکار برای به‌روزرسانی‌ها</string>
     <string name="update_available_title">نسخه جدید در دسترس است</string>
     <string name="update_channel_name">به‌روزرسانی‌های برنامه</string>
     <string name="update_channel_desc">اعلان‌های مربوط به نسخه‌های جدید</string>
-
     <!-- Offload -->
     <string name="audio_offload">فعال‌سازی Audio Offload</string>
     <string name="audio_offload_description">استفاده از مسیر صوتی سخت‌افزاری مجزا برای پخش. غیرفعال کردن این گزینه ممکن است مصرف باتری را افزایش دهد اما برای حل مشکلات پخش یا پردازش‌های صوتی مفید است.</string>
     <string name="audio_offload_disabled_by_crossfade">به دلیل فعال بودن Crossfade غیرفعال شد</string>
-
     <!-- Google Cast -->
     <string name="google_cast">گوگل کست (Google Cast)</string>
     <string name="google_cast_description">فعال‌سازی پخش صدا روی کروم‌کست و سایر دستگاه‌های مجهز به ویژگی کست</string>
-
     <string name="lyrics_romanize_macedonian">لاتین‌نویسی متن‌های مقدونی</string>
     <string name="lyrics_romanize_as_main">نمایش متن لاتین‌نویسی‌شده به عنوان متن اصلی</string>
-
     <string name="integrations">اتصال‌ها (ادغام)</string>
     <string name="username">نام کاربری</string>
     <string name="password">رمز عبور</string>
-
     <!-- Last.fm -->
     <string name="lastfm_integration">اتصال به Last.fm</string>
     <string name="enable_scrobbling">فعال‌سازی اسکرابل (ثبت سوابق پخش)</string>
@@ -370,14 +333,12 @@
     <string name="last_fm_send_likes">ارسال لایک‌ها/دیس‌لایک‌ها</string>
     <string name="last_fm_send_likes_description">ثبت آهنگ‌ها به عنوان محبوب/نامحبوب در Last.fm متناسب با لایک‌های داخل برنامه</string>
     <string name="logging_in">در حال ورود…</string>
-
     <string name="scrobbling_configuration">تنظیمات اسکرابل</string>
     <string name="scrobble_min_track_duration">اسکرابل آهنگ‌های طولانی‌تر از</string>
     <string name="scrobble_delay_percent">درصد تاخیر اسکرابل</string>
     <string name="scrobble_delay_minutes">دقیقه تاخیر اسکرابل</string>
     <string name="hide_video_songs">پنهان کردن موزیک‌ویدیوها</string>
     <string name="hide_youtube_shorts">پنهان کردن یوتیوب شورتس (Shorts)</string>
-
     <string name="details_desc">مشاهده اطلاعات آهنگ</string>
     <string name="edit_desc">تغییر عنوان یا هنرمند</string>
     <string name="start_radio_desc">ایجاد ایستگاه رادیویی بر اساس این آیتم</string>
@@ -415,7 +376,6 @@
     <string name="cache_size_warning_title">کمی صبر کنید!</string>
     <string name="cache_size_warning_message">شما محدودیتی برای حافظه پنهان انتخاب کرده‌اید که از مقدار فعلی مورد استفاده برنامه (%1$s) کمتر است. در صورت ادامه، ممکن است برنامه برای رسیدن به حد جدید برخی از فایل‌های %2$s کِش‌شده را حذف کند. آیا ادامه می‌دهید؟</string>
     <string name="cache_size_warning_confirm">ادامه</string>
-
     <!-- Lyrics Animation Styles -->
     <string name="lyrics_animation_style">سبک انیمیشن کلمه به کلمه</string>
     <string name="none">بدون انیمیشن</string>
@@ -472,7 +432,6 @@
     <string name="wrapped_playlist_title">مرور سالانه %s شما</string>
     <string name="wrapped_create_playlist">ساخت لیست پخش</string>
     <string name="wrapped_playlist_saved">لیست پخش ذخیره شد</string>
-
     <!-- Equalizer UI -->
     <plurals name="profiles_count">
         <item quantity="one">%d پروفایل</item>
@@ -488,13 +447,12 @@
         <item quantity="other">%d باند</item>
     </plurals>
     <string name="delete_profile_desc">حذف پروفایل</string>
-    <string name="delete_profile_confirmation">آیا مطمئن هستید که می‌خواهید "%1$s" را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
+    <string name="delete_profile_confirmation">آیا مطمئن هستید که می‌خواهید %1$s را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
     <string name="error_file_read">خطا در خواندن فایل</string>
     <string name="error_file_open">خطا در باز کردن فایل: %1$s</string>
     <string name="import_error_title">خطا در وارد کردن</string>
     <string name="error_title">خطا</string>
     <string name="error_eq_apply_failed">خطا در اعمال پروفایل اکولایزر: %1$s</string>
-
     <!-- Equalizer Strings -->
     <string name="echo_equalizer">اکولایزر</string>
     <string name="echo_equalizer_desc">تنظیم آکوستیک و افکت‌های حرفه‌ای صدا</string>
@@ -535,7 +493,6 @@
     <string name="eq_manage_presets">مدیریت پیش‌تنظیم‌ها</string>
     <string name="eq_delete_selected">حذف</string>
     <string name="eq_no_custom_presets">هیچ پیش‌تنظیم سفارشی یافت نشد</string>
-
     <!-- Hardcoded strings -->
     <string name="found_in_settings_content">موجود در تنظیمات &gt; محتوا</string>
     <string name="plays">بار پخش</string>
@@ -550,13 +507,11 @@
     <string name="copied_artist">نام هنرمند کپی شد</string>
     <string name="error_playing">خطا در پخش آهنگ</string>
     <string name="failed_to_parse_proxy">خطا در پردازش آدرس پروکسی.</string>
-
     <!-- Playback errors -->
     <string name="error_playback_failed">خطا در پخش</string>
     <string name="error_copied">اطلاعات خطا در حافظه کپی شد</string>
     <string name="copy_error">کپی خطا</string>
     <string name="error_copy_hint">اطلاعات خطا را برای کمک به توسعه‌دهندگان جهت عیب‌یابی کپی کنید</string>
-
     <!-- Widget strings -->
     <string name="album_art">کاور آلبوم</string>
     <string name="no_song_playing">آهنگی در حال پخش نیست</string>
@@ -572,21 +527,18 @@
     <string name="turntable_widget_description">ویجت دایره‌ای موسیقی با کنترل‌های پخش و لایک</string>
     <string name="widget_music_player">پلیر موسیقی</string>
     <string name="widget_turntable">گرامافون (چرخان)</string>
-
     <!-- Player Client Settings -->
     <string name="player_client">کلاینت پخش‌کننده</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">سریع‌ترین گزینه. دریافت مستقیم آدرس استریم بدون رمزگشایی امضا. به اکثر کاربران توصیه می‌شود.</string>
     <string name="player_client_web_remix">Web Remix</string>
     <string name="player_client_web_remix_desc">کندتر اما با پشتیبانی از فرمت‌های پرمیوم. از رمزگشایی امضای جاوا اسکریپت استفاده می‌کند که حدود ۵ تا ۱۰ ثانیه به زمان شروع پخش اضافه می‌کند.</string>
-
     <!-- Decryption Library Settings -->
     <string name="decryption_library">کتابخانه رمزگشایی</string>
     <string name="decryption_library_newpipe">NewPipe Extractor (رسمی)</string>
     <string name="decryption_library_newpipe_desc">کتابخانه رسمی تیم NewPipe. هماهنگ‌ترین گزینه با آخرین تغییرات یوتیوب. به عنوان پیش‌فرض توصیه می‌شود. در صورت بروز خطا، به طور خودکار به PipePipe API سوئیچ می‌کند.</string>
     <string name="decryption_library_pipepipe_api">PipePipe API</string>
     <string name="decryption_library_pipepipe_api_desc">رمزگشایی مبتنی بر API با استفاده از MetroExtractor. سریع‌تر است اما به API خارجی وابسته است. در صورت بروز خطا به صورت خودکار به NewPipe برمی‌گردد.</string>
-
     <!-- Listen Together -->
     <string name="together">هم‌پخش</string>
     <string name="listen_together">پخش همزمان با دوستان</string>
@@ -681,7 +633,6 @@
     <string name="listen_together_no_blocked_users">هیچ کاربر مسدودی وجود ندارد</string>
     <string name="unblock">رفع مسدودیت</string>
     <string name="user_blocked_by_host">کاربر توسط میزبان مسدود شد</string>
-
     <!-- AI Lyrics Translation -->
     <string name="ai_lyrics_translation">ترجمه هوش مصنوعی متن آهنگ</string>
     <string name="ai_translating_lyrics">در حال ترجمه متن آهنگ...</string>
@@ -722,7 +673,6 @@
     <string name="ai_deepl_formality_default">پیش‌فرض</string>
     <string name="ai_deepl_formality_more">رسمی‌تر</string>
     <string name="ai_deepl_formality_less">عاميانه‌تر / دوستانه‌تر</string>
-
     <!-- Crash Handler -->
     <string name="crash_title">برنامه متوقف شد</string>
     <string name="crash_description">یک خطای غیرمنتظره رخ داده است. لطفاً گزارش خطا را به اشتراک بگذارید تا به ما در رفع مشکل کمک کنید.</string>
@@ -732,7 +682,6 @@
     <string name="crash_report_subject">گزارش خرابی echomusic</string>
     <string name="crash_close">بستن</string>
     <string name="crash_no_log">هیچ لاگی از خرابی برنامه در دسترس نیست</string>
-
     <!-- Theme Palette Names -->
     <string name="palette_dynamic">پویا (Dynamic)</string>
     <string name="palette_crimson">قرمز ارغوانی (Crimson)</string>
@@ -754,7 +703,6 @@
     <string name="palette_brown">قهوه‌ای (Brown)</string>
     <string name="palette_grey">خاکستری (Grey)</string>
     <string name="palette_blue_grey">خاکستری آبی (Blue Grey)</string>
-
     <!-- Theme Content Descriptions -->
     <string name="cd_back">بازگشت</string>
     <string name="cd_pure_black_mode">حالت مشکی مطلق</string>
@@ -765,7 +713,6 @@
     <string name="play_all">پخش همه</string>
     <string name="enable_high_refresh_rate">فعال‌سازی نرخ نوسازی بالا</string>
     <string name="enable_high_refresh_rate_desc">اجبار صفحه نمایش به اجرا در بالاترین نرخ نوسازی پشتیبانی‌شده (مانند ۱۲۰ هرتز)</string>
-
     <!-- Music Recognition -->
     <string name="recognition">تشخیص موسیقی</string>
     <string name="recognize_music">تشخیص آهنگ</string>
@@ -783,7 +730,6 @@
     <string name="hold_to_recognize">برای تشخیص موسیقی، آیکون جستجو را نگه دارید</string>
     <string name="play_on_app">پخش در Echo Music</string>
     <string name="recognized_track">آهنگ شناسایی شده</string>
-
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">انطباق ستون‌های CSV</string>
     <string name="first_row_is_header">ردیف اول سربرگ (Header) است</string>
@@ -796,7 +742,6 @@
     <string name="column_label">ستون %d</string>
     <string name="csv_import_failed">خطا در وارد کردن فایل CSV</string>
     <string name="csv_preview_failed">خطا در پیش‌نمایش فایل CSV</string>
-
     <!-- Discord Integration Redesign -->
     <string name="discord_integration_settings">اتصال به دیسکورد</string>
     <string name="discord_status">وضعیت</string>
@@ -832,7 +777,6 @@
     <string name="unpin_from_speed_dial">برداشتن سنجاق از شماره‌گیری سریع</string>
     <string name="randomize_home_order">تصادفی‌سازی ترتیب صفحه اصلی</string>
     <string name="randomize_home_order_desc">تغییر ترتیب بخش‌های صفحه اصلی به صورت تصادفی بر اساس اولویت‌های وزن‌دهی‌شده</string>
-
     <!-- Daily Discover -->
     <string name="daily_discover_sounds_like">شبیه به %1$s</string>
     <string name="your_daily_discover">کشف روزانه شما</string>
@@ -846,7 +790,7 @@
     <string name="monthly_listeners">ماهانه</string>
     <string name="unlock_queue">باز کردن قفل صف</string>
     <string name="lock_queue">قفل کردن صف</string>
-<!--    //Members-->
+    <!--    //Members-->
 
     <!-- ShowMediaInfo -->
     <string name="song_info">اطلاعات آهنگ</string>
@@ -858,8 +802,7 @@
     <string name="song_info_views_count">%s بازدید</string>
     <string name="song_info_likes_count">%s لایک</string>
     <string name="song_info_no_description">توضیحاتی در دسترس نیست</string>
-
-<!--    changelog-->
+    <!--    changelog-->
     <string name="error_loading_changelog">خطا در بارگذاری لیست تغییرات</string>
     <string name="no_old_releases_with_changelog">هیچ نسخه قدیمی با لیست تغییرات یافت نشد</string>
     <string name="failed_to_fetch_changelog">خطا در دریافت لیست تغییرات</string>
@@ -872,43 +815,32 @@
     <string name="version_code">کد نسخه</string>
     <string name="namespace">فضای نام (Namespace)</string>
     <string name="telegram_channel">تلگرام</string>
-
     <!-- Onboarding -->
     <string name="welcome_to">خوش آمدید به</string>
     <string name="welcome_preparing_subtitle">بیایید همه‌چیز را برای شما آماده کنیم.</string>
     <string name="get_started">شروع کنید</string>
-
     <string name="perm_required">الزامی</string>
     <string name="perm_permissions">دسترسی‌ها</string>
     <string name="perm_intro_text">این دسترسی‌ها برای کارکرد صحیح echomusic الزامی هستند. لطفاً برای ادامه آن‌ها را اعطا کنید.</string>
-
     <string name="perm_notif_title">اعلان‌ها</string>
     <string name="perm_notif_desc">بلافاصله از پخش موسیقی مطلع شوید و آن را از طریق نوار اعلان‌ها کنترل کنید.</string>
-
     <string name="perm_install_title">نصب برنامه</string>
     <string name="perm_install_desc">برای دانلود و نصب بی‌وقفه به‌روزرسانی‌های برنامه الزامی است.</string>
-
     <string name="feat_discover">کشف کردن</string>
     <string name="feat_features">قابلیت‌ها</string>
     <string name="feat_intro">تمام چیزهایی که echomusic برای سفر موسیقیایی شما ارائه می‌دهد را کاوش کنید.</string>
-
     <string name="feat_lyrics_title">متن آهنگ هوشمند</string>
     <string name="feat_lyrics_desc">از متن‌های همگام‌سازی‌شده کلمه به کلمه برای میلیون‌ها آهنگ لذت ببرید.</string>
-
     <string name="feat_download_title">پخش آفلاین</string>
     <string name="feat_download_desc">آهنگ‌های مورد علاقه خود را دانلود کرده و در هر زمان و مکانی به آن‌ها گوش دهید.</string>
-
     <string name="feat_quality_title">کیفیت عالی</string>
     <string name="feat_quality_desc">پخش آنلاین و دانلود.</string>
-
     <string name="feat_update_title">به‌روزرسانی‌های پویا</string>
     <string name="feat_update_desc">با به‌روزرسان داخلی ما همیشه به‌روز بمانید.</string>
-
     <string name="feat_license_title">پروانه انتشار</string>
     <string name="feat_license_desc">General Public License v3.0</string>
     <string name="feat_github_title">گیت‌هاب</string>
     <string name="feat_github_desc">پروژه متن‌باز</string>
-
     <string name="join_telegram">به کانال تلگرام ما بپیوندید</string>
     <string name="welcome_update_check">همیشه</string>
     <string name="welcome_update_status">به‌روز باشید</string>
@@ -931,7 +863,6 @@
     <string name="update_info_title">اطلاعات به‌روزرسانی</string>
     <string name="manual_delete_hint_title">پاک‌سازی دستی</string>
     <string name="manual_delete_hint_desc">می‌توانید به صورت دستی نیز حذف کنید. پاک کردن فایل‌های apk قدیمی به عملکرد بهتر به‌روزرسان کمک می‌کند.</string>
-
     <!-- Playback Log -->
     <string name="logs_heading">لاگ‌ها</string>
     <string name="playback_logs">لاگ‌های پخش</string>
@@ -986,10 +917,181 @@
     <string name="widget_recognizer_notification_text">در حال ضبط صدا برای شناسایی آهنگ…</string>
     <string name="widget_playlists">لیست‌های پخش</string>
     <string name="widget_playlists_description">میانبرهای لیست پخش به همراه کنترل‌های مینی‌پلیر</string>
-
     <string name="choose_something_below">یک گزینه را در زیر انتخاب کنید</string>
-
     <string name="download_quality_title">کیفیت دانلود</string>
     <string name="enable_lossless_audio">فعال‌سازی صدای بدون افت کیفیت (Lossless)</string>
     <string name="lossless_audio_warning">صدا با کیفیت عالی (Lossless) نیازمند اینترنت پرسرعت است. این کار ممکن است داده و باتری بیشتری مصرف کند. ادامه می‌دهید؟</string>
+    <string name="automix_pick_best_next_desc"></string>
+    <string name="contribute_to_lossless"></string>
+    <string name="ai_provider_nvidia_help"></string>
+    <string name="automix_debug_desc"></string>
+    <string name="widget_device_desc"></string>
+    <string name="artist_name_hint"></string>
+    <string name="whats_new_title"></string>
+    <string name="listen_together_allow_participant_control_desc"></string>
+    <string name="listen_together_participant_control_enabled"></string>
+    <string name="mix_source_beta"></string>
+    <string name="autoplay_on_automotive_connect_desc"></string>
+    <string name="home_made_for_you"></string>
+    <string name="wavy_play_pause"></string>
+    <string name="home_featured_carousel_desc"></string>
+    <string name="file_format_error"></string>
+    <string name="local_songs_folder_filter_mode_desc"></string>
+    <string name="widget_adaptive_name"></string>
+    <string name="local_songs_scan_included_folders_desc"></string>
+    <string name="lossless_desc"></string>
+    <string name="remove"></string>
+    <string name="home_surprise_me"></string>
+    <string name="mix_source_settings_desc"></string>
+    <string name="loudness_preset_normal"></string>
+    <string name="widget_vinyl_name"></string>
+    <string name="mix_source_desc"></string>
+    <string name="auto_download_limit"></string>
+    <string name="ai_provider_puter_help"></string>
+    <string name="transitions_summary_crossfade_off"></string>
+    <string name="widget_modern_desc"></string>
+    <string name="charts_country"></string>
+    <string name="uploading_track"></string>
+    <string name="mix_special_effects"></string>
+    <string name="local_songs_scan_included_folders_empty"></string>
+    <string name="show_bottom_playlist"></string>
+    <string name="custom_icon_desc"></string>
+    <string name="spatial_audio"></string>
+    <string name="launch_intro_desc"></string>
+    <string name="sync_completed_partial"></string>
+    <string name="loudness_preset_loud"></string>
+    <string name="choose_file"></string>
+    <string name="widget_vinyl_desc"></string>
+    <string name="download_on_wifi_only"></string>
+    <string name="my_bottom"></string>
+    <string name="listen_together_allow_participant_control"></string>
+    <string name="clear_queue_confirm"></string>
+    <string name="widget_this_phone"></string>
+    <string name="mix_export_log"></string>
+    <string name="auto_download_limit_finite_desc"></string>
+    <string name="custom_icon_unsupported"></string>
+    <string name="auto_download_on_listen_desc"></string>
+    <string name="playback_progress"></string>
+    <string name="upload_failed"></string>
+    <string name="ai_provider_groq_help"></string>
+    <string name="transitions_mode_auto"></string>
+    <string name="mix_export_log_desc"></string>
+    <string name="loudness_preset_quiet"></string>
+    <string name="widget_modern_name"></string>
+    <string name="transitions_mode_auto_desc"></string>
+    <string name="widget_square_desc"></string>
+    <string name="mix_ask_pick_best_yes"></string>
+    <string name="loudness_preset_aggressive"></string>
+    <string name="automix_debug"></string>
+    <string name="upload_success"></string>
+    <string name="car_mix_turn_on"></string>
+    <string name="local_songs_folder_filter_exclude"></string>
+    <string name="automixing"></string>
+    <string name="transitions_advanced"></string>
+    <string name="best_part_description"></string>
+    <string name="file_size_error"></string>
+    <string name="unhide_from_home"></string>
+    <string name="transitions_mode_manual_desc"></string>
+    <string name="legacy_icon"></string>
+    <string name="show_best_part"></string>
+    <string name="ai_provider_orcarouter_help"></string>
+    <string name="automix"></string>
+    <string name="lossless_audio_file"></string>
+    <string name="transitions_length_short"></string>
+    <string name="widget_adaptive_desc"></string>
+    <string name="mix_source"></string>
+    <string name="song_title_hint"></string>
+    <string name="transitions_summary_crossfade_on"></string>
+    <string name="auto_download_limit_unlimited_desc"></string>
+    <string name="spatial_audio_desc"></string>
+    <string name="transitions_effects_desc"></string>
+    <string name="custom_icon_note"></string>
+    <string name="crossfade_manual_skip_desc"></string>
+    <string name="widget_aurora_name"></string>
+    <string name="transitions_length_long"></string>
+    <string name="custom_icon_add"></string>
+    <string name="widget_echo_music"></string>
+    <string name="custom_icon_updated"></string>
+    <string name="home_community_desc"></string>
+    <string name="custom_icon_failed"></string>
+    <string name="widget_cast"></string>
+    <string name="mix_ask_pick_best_no"></string>
+    <string name="home_mood_and_genres_desc"></string>
+    <string name="launch_intro"></string>
+    <string name="mix_in_seconds"></string>
+    <string name="submit_to_github"></string>
+    <string name="widget_aurora_desc"></string>
+    <string name="transitions_length"></string>
+    <string name="widget_slim_desc"></string>
+    <string name="hide_from_home_desc"></string>
+    <string name="widget_slim_name"></string>
+    <string name="widget_device_name"></string>
+    <string name="automix_pick_best_next"></string>
+    <string name="screen_off_volume_key_controls"></string>
+    <string name="syncing_progress"></string>
+    <string name="unpin_playlist"></string>
+    <string name="sync_completed_success"></string>
+    <string name="widget_showcase_desc"></string>
+    <string name="widget_vintage_desc"></string>
+    <string name="best_part"></string>
+    <string name="transitions"></string>
+    <string name="auto_download_on_listen"></string>
+    <string name="crossfade_manual_skip_requires_crossfade"></string>
+    <string name="home_shortcuts"></string>
+    <string name="pin_playlist"></string>
+    <string name="local_songs_scan_included_folders_title"></string>
+    <string name="custom_icon_hint"></string>
+    <string name="transitions_mode"></string>
+    <string name="home_featured_carousel"></string>
+    <string name="login_with_github"></string>
+    <string name="crossfading"></string>
+    <string name="legacy_icon_desc"></string>
+    <string name="wavy_play_pause_desc"></string>
+    <string name="lossless_music_hub"></string>
+    <string name="mix_analysis_done"></string>
+    <string name="playlist_uploaded"></string>
+    <string name="custom_icon_confirm"></string>
+    <string name="autoplay_on_automotive_connect"></string>
+    <string name="mix_beta_notice"></string>
+    <string name="remove_api_key"></string>
+    <string name="widget_queue"></string>
+    <string name="cancel_exports"></string>
+    <string name="show_best_part_subtitle"></string>
+    <string name="custom_icon_name"></string>
+    <string name="mix_data_warning"></string>
+    <string name="transitions_crossfade_group"></string>
+    <string name="transitions_style"></string>
+    <string name="download_on_wifi_only_desc"></string>
+    <string name="car_tag_lossless"></string>
+    <string name="home_shortcuts_desc"></string>
+    <string name="widget_showcase_name"></string>
+    <string name="widget_vintage_name"></string>
+    <string name="mix_analysis_progress"></string>
+    <string name="screen_off_volume_key_controls_desc"></string>
+    <string name="local_songs_folder_filter_include"></string>
+    <string name="hide_from_home"></string>
+    <string name="mix_special_effects_desc"></string>
+    <plurals name="auto_download_limit_songs">
+        </plurals>
+    <string name="transitions_mode_manual"></string>
+    <string name="ai_provider_kilo_help"></string>
+    <string name="bottom_playlist_description"></string>
+    <string name="ai_no_api_key_required"></string>
+    <string name="widget_options"></string>
+    <string name="car_mix_turn_off"></string>
+    <string name="local_songs_folder_filter_mode_title"></string>
+    <string name="widget_playing_on"></string>
+    <string name="crossfade_manual_skip"></string>
+    <string name="automix_desc"></string>
+    <string name="transitions_length_medium"></string>
+    <string name="automix_mix_in"></string>
+    <string name="audio_loudness_preset"></string>
+    <string name="widget_square_name"></string>
+    <string name="custom_icon_title"></string>
+    <string name="mix_next_up"></string>
+    <string name="mix_now_mixing"></string>
+    <string name="auto_download_limit_unlimited"></string>
+    <string name="mix_ask_pick_best"></string>
+    <string name="transitions_effects"></string>
+    <string name="widget_queue_empty"></string>
 </resources>
