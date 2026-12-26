@@ -705,4 +705,5 @@
     <string name="display_density_desc">Gérer les paramètres de densité d\'affichage</string>
     <string name="download_quality_title_desc">Gérer les paramètres de qualité de téléchargement</string>
     <string name="downloaded_songs_desc">Gérer les paramètres des titres téléchargés</string>
+    <string name="ai_provider_openai_help_desc">Configurez les paramètres d\'IA pour Visit platform.openai.com/api-keys</string>
 </resources>
