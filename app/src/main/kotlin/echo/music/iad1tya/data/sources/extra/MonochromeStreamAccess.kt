@@ -29,16 +29,14 @@ internal fun classifyMonochromeProbe(httpCode: Int?): MonochromeStreamAccess =
     else -> MonochromeStreamAccess.Unreachable
   }
 
-/** The line "Test Extra Sources" shows for Monochrome, saying what the probe proved. */
-internal fun monochromeStatus(access: MonochromeStreamAccess, httpCode: Int? = null): String =
-  when (access) {
-    MonochromeStreamAccess.Available -> "Monochrome reachable (Lossless FLAC)"
-    MonochromeStreamAccess.SessionRequired ->
-      "Monochrome search works, but its stream endpoint wants a Monochrome session " +
-        "(HTTP ${httpCode ?: 401}), so FLAC falls back to the next source"
-    MonochromeStreamAccess.Unreachable ->
-      "Monochrome: ${httpCode?.let { "HTTP $it" } ?: "no response"}"
-  }
+/**
+ * What the reachability test proved: the source's state, plus the status it answered with, so the
+ * caller can put it into a localized string.
+ */
+internal data class MonochromeProbeResult(
+  val access: MonochromeStreamAccess,
+  val httpCode: Int? = null,
+)
 
 /**
  * Remembers a probe that came back "session required" so the source is skipped instead of costing a

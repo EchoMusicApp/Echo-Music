@@ -54,25 +54,10 @@ class MonochromeStreamAccessTest {
   }
 
   @Test
-  fun theStatusLineNamesTheSessionGate() {
-    val status = monochromeStatus(MonochromeStreamAccess.SessionRequired, 401)
+  fun theProbeResultCarriesTheStatusItSaw() {
+    val result = MonochromeProbeResult(MonochromeStreamAccess.SessionRequired, 401)
 
-    assertTrue(status.contains("401"))
-    assertTrue(status.contains("session", ignoreCase = true))
-    assertTrue(status.contains("falls back", ignoreCase = true))
-  }
-
-  @Test
-  fun anAvailableSourceStillReportsLossless() {
-    assertEquals(
-      "Monochrome reachable (Lossless FLAC)",
-      monochromeStatus(MonochromeStreamAccess.Available, 206),
-    )
-  }
-
-  @Test
-  fun aSilentHostIsReportedAsNoResponse() {
-    assertEquals("Monochrome: no response", monochromeStatus(MonochromeStreamAccess.Unreachable))
-    assertEquals("Monochrome: HTTP 404", monochromeStatus(MonochromeStreamAccess.Unreachable, 404))
+    assertEquals(MonochromeStreamAccess.SessionRequired, result.access)
+    assertEquals(401, result.httpCode ?: 0)
   }
 }
