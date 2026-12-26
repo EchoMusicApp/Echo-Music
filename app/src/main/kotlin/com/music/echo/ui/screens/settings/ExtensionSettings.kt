@@ -180,7 +180,13 @@ fun ExtensionSettingsScreen(
           ),
           Material3SettingsItem(
             title = { Text("Monochrome (Lossless FLAC)") },
-            description = { Text("Lossless FLAC fallback via Monochrome track servers") },
+            description = {
+              Text(
+                "Lossless FLAC via Monochrome track servers. Their stream endpoint now asks " +
+                  "for a Monochrome session, so songs fall back to the next source until Echo " +
+                  "can sign in."
+              )
+            },
             icon = painterResource(R.drawable.graphic_eq),
             trailingContent = {
               EchoSwitch(
