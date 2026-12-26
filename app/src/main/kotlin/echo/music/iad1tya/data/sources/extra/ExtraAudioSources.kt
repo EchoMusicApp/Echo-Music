@@ -72,7 +72,7 @@ object ExtraAudioSources {
    * check calls a source that cannot play a single track "reachable"; the stream endpoint is probed
    * as well, and the result says which of the two worked.
    */
-  suspend fun testMonochrome(): Result<MonochromeProbeResult> =
+  internal suspend fun testMonochrome(): Result<MonochromeProbeResult> =
     withContext(Dispatchers.IO) {
       runCatching {
         val url = "$MONOCHROME_SERVER/search/tracks?q=${encode("daft punk")}&limit=1"
