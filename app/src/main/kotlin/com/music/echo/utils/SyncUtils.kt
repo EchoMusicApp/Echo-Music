@@ -7,6 +7,7 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.echo.utils.LibrarySyncHistory
 import com.music.echo.utils.LibrarySyncPolicy
 import com.music.echo.utils.PlaylistSyncMerge
 import com.music.innertube.utils.completed
@@ -122,9 +123,10 @@ constructor(
 
   private var lastfmSendLikes = false
 
-  // What the last pass of each library collection fetched. A complete but far smaller list is only
-  // believed once it comes back twice, so one bad page cannot empty a library on its own.
-  private val lastLibraryFetchCounts = mutableMapOf<String, Int>()
+  // What the last believable fetch of each library collection returned. A complete but far smaller
+  // list is only believed once it comes back twice, so one bad page cannot empty a library on its
+  // own.
+  private val libraryFetchHistory = LibrarySyncHistory()
 
   /**
    * Whether this pass may un-mark the stored entries the fetch did not return.
@@ -143,9 +145,9 @@ constructor(
         fetched = fetched,
         truncated = truncated,
         local = local,
-        previousFetched = lastLibraryFetchCounts[collection],
+        previousFetched = libraryFetchHistory.previous(collection),
       )
-    lastLibraryFetchCounts[collection] = fetched
+    libraryFetchHistory.record(collection, decision, fetched)
     val allowed = LibrarySyncPolicy.mayRemove(decision)
     if (!allowed) {
       android.util.Log.i(
@@ -473,9 +475,16 @@ constructor(
 
                 val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
 
-                if (remoteSongs.isEmpty() && localSongs.isNotEmpty()) {
+                if (
+                  !mayRemoveFromLibrary(
+                    collection = "liked songs on YouTube",
+                    fetched = remoteSongs.size,
+                    truncated = page.truncated,
+                    local = localSongs.size,
+                  )
+                ) {
                   Timber.w(
-                    "syncLikedSongs: Remote LM returned empty with ${localSongs.size} local liked songs; skipping removal to preserve local likes",
+                    "syncLikedSongs: Remote LM returned ${remoteSongs.size} of ${localSongs.size} liked songs; skipping removal to preserve local likes",
                   )
                 } else {
                   localSongs
@@ -1183,7 +1192,8 @@ constructor(
                 val expectedCount =
                   fetchedCount ?: database.playlist(playlistId).first()?.playlist?.remoteSongCount
                 val dropMissing =
-                  expectedCount == null || expectedCount <= 0 || songs.size >= expectedCount
+                  !page.truncated &&
+                    (expectedCount == null || expectedCount <= 0 || songs.size >= expectedCount)
                 var wrote = false
 
                 database.withTransaction {

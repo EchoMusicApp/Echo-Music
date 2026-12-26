@@ -65,3 +65,25 @@ object LibrarySyncPolicy {
         "fetch returned $fetched of $local, too few to trust on one pass, keeping stored entries"
     }
 }
+
+/**
+ * Remembers what the last believable fetch of each collection returned.
+ *
+ * Only a pass that was allowed or that asked for confirmation is worth remembering. An empty or
+ * truncated fetch clears the record instead of storing its count: otherwise a later short fetch
+ * would compare against zero, count as confirmed, and remove the library on the strength of one
+ * empty answer followed by one short one.
+ */
+internal class LibrarySyncHistory {
+  private val lastEligible = mutableMapOf<String, Int>()
+
+  fun previous(collection: String): Int? = lastEligible[collection]
+
+  fun record(collection: String, decision: LibrarySyncPolicy.Decision, fetched: Int) {
+    when (decision) {
+      LibrarySyncPolicy.Decision.EmptyFetch,
+      LibrarySyncPolicy.Decision.TruncatedFetch -> lastEligible.remove(collection)
+      else -> lastEligible[collection] = fetched
+    }
+  }
+}

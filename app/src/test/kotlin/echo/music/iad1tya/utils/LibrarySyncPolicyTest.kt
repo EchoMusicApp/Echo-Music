@@ -1,8 +1,11 @@
 package echo.music.iad1tya.utils
 
+import com.music.echo.utils.LibrarySyncHistory
 import com.music.echo.utils.LibrarySyncPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,5 +90,44 @@ class LibrarySyncPolicyTest {
       assertTrue(reason.contains("1000"))
       assertTrue(reason.contains("keeping"))
     }
+  }
+
+  @Test
+  fun anEmptyFetchClearsTheConfirmationHistory() {
+    val history = LibrarySyncHistory()
+    val short = LibrarySyncPolicy.decide(300, false, 1000, history.previous("liked songs"))
+    history.record("liked songs", short, 300)
+    assertNotNull(history.previous("liked songs"))
+
+    val empty = LibrarySyncPolicy.decide(0, false, 1000, history.previous("liked songs"))
+    history.record("liked songs", empty, 0)
+    assertNull(history.previous("liked songs"))
+
+    val afterEmpty = LibrarySyncPolicy.decide(100, false, 1000, history.previous("liked songs"))
+    assertEquals(LibrarySyncPolicy.Decision.NeedsConfirmation, afterEmpty)
+    assertFalse(LibrarySyncPolicy.mayRemove(afterEmpty))
+  }
+
+  @Test
+  fun aTruncatedFetchClearsTheConfirmationHistory() {
+    val history = LibrarySyncHistory()
+    val short = LibrarySyncPolicy.decide(300, false, 1000, history.previous("liked albums"))
+    history.record("liked albums", short, 300)
+
+    val truncated = LibrarySyncPolicy.decide(200, true, 1000, history.previous("liked albums"))
+    history.record("liked albums", truncated, 200)
+    assertNull(history.previous("liked albums"))
+
+    val afterTruncated = LibrarySyncPolicy.decide(200, false, 1000, history.previous("liked albums"))
+    assertEquals(LibrarySyncPolicy.Decision.NeedsConfirmation, afterTruncated)
+  }
+
+  @Test
+  fun aConfirmedFetchIsRemembered() {
+    val history = LibrarySyncHistory()
+    val allowed = LibrarySyncPolicy.decide(980, false, 1000, history.previous("liked songs"))
+    history.record("liked songs", allowed, 980)
+
+    assertEquals(980, history.previous("liked songs") ?: 0)
   }
 }
