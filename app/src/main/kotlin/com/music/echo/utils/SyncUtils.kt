@@ -7,6 +7,8 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.echo.utils.LibrarySyncHistory
+import com.music.echo.utils.LibrarySyncPolicy
 import com.music.echo.utils.PlaylistSyncMerge
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
@@ -120,6 +122,41 @@ constructor(
   val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
   private var lastfmSendLikes = false
+
+  // What the last believable fetch of each library collection returned. A complete but far smaller
+  // list is only believed once it comes back twice, so one bad page cannot empty a library on its
+  // own.
+  private val libraryFetchHistory = LibrarySyncHistory()
+
+  /**
+   * Whether this pass may un-mark the stored entries the fetch did not return.
+   *
+   * Refusals are logged in release builds: a library that silently stops syncing is as confusing as
+   * one that empties itself.
+   */
+  private fun mayRemoveFromLibrary(
+    collection: String,
+    fetched: Int,
+    truncated: Boolean,
+    local: Int,
+  ): Boolean {
+    val decision =
+      LibrarySyncPolicy.decide(
+        fetched = fetched,
+        truncated = truncated,
+        local = local,
+        previousFetched = libraryFetchHistory.previous(collection),
+      )
+    libraryFetchHistory.record(collection, decision, fetched)
+    val allowed = LibrarySyncPolicy.mayRemove(decision)
+    if (!allowed) {
+      android.util.Log.i(
+        "LibrarySync",
+        "$collection: ${LibrarySyncPolicy.reason(decision, fetched, local)}",
+      )
+    }
+    return allowed
+  }
 
   companion object {
     private const val MAX_RETRIES = 3
@@ -438,9 +475,16 @@ constructor(
 
                 val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
 
-                if (remoteSongs.isEmpty() && localSongs.isNotEmpty()) {
+                if (
+                  !mayRemoveFromLibrary(
+                    collection = "liked songs on YouTube",
+                    fetched = remoteSongs.size,
+                    truncated = page.truncated,
+                    local = localSongs.size,
+                  )
+                ) {
                   Timber.w(
-                    "syncLikedSongs: Remote LM returned empty with ${localSongs.size} local liked songs; skipping removal to preserve local likes",
+                    "syncLikedSongs: Remote LM returned ${remoteSongs.size} of ${localSongs.size} liked songs; skipping removal to preserve local likes",
                   )
                 } else {
                   localSongs
@@ -547,16 +591,27 @@ constructor(
                 val remoteIds = remoteSongs.map { it.id }.toSet()
                 val localSongs = database.songsByNameAsc().first()
 
-                localSongs
-                  .filterNot { it.id in remoteIds }
-                  .forEach { song ->
-                    try {
-                      database.update(song.song.toggleLibrary())
-                      delay(DB_OPERATION_DELAY_MS)
-                    } catch (e: Exception) {
-                      Timber.e(e, "Failed to update song: ${song.id}")
-                    }
+                val removals =
+                  if (
+                    mayRemoveFromLibrary(
+                      collection = "liked songs",
+                      fetched = remoteSongs.size,
+                      truncated = page.truncated,
+                      local = localSongs.size,
+                    )
+                  ) {
+                    localSongs.filterNot { it.id in remoteIds }
+                  } else {
+                    emptyList()
                   }
+                removals.forEach { song ->
+                  try {
+                    database.update(song.song.toggleLibrary())
+                    delay(DB_OPERATION_DELAY_MS)
+                  } catch (e: Exception) {
+                    Timber.e(e, "Failed to update song: ${song.id}")
+                  }
+                }
 
                 remoteSongs.forEach { song ->
                   try {
@@ -634,7 +689,19 @@ constructor(
                 val localSongs = database.uploadedSongsByNameAsc().first()
                 Timber.d("[UPLOAD_DEBUG] Local uploaded songs count: ${localSongs.size}")
 
-                val songsToRemove = localSongs.filterNot { it.id in remoteIds }
+                val songsToRemove =
+                  if (
+                    mayRemoveFromLibrary(
+                      collection = "uploaded songs",
+                      fetched = remoteSongs.size,
+                      truncated = page.truncated,
+                      local = localSongs.size,
+                    )
+                  ) {
+                    localSongs.filterNot { it.id in remoteIds }
+                  } else {
+                    emptyList()
+                  }
                 Timber.d("[UPLOAD_DEBUG] Songs to remove from uploaded: ${songsToRemove.size}")
                 songsToRemove.forEach { song ->
                   try {
@@ -707,16 +774,27 @@ constructor(
                 val remoteIds = remoteAlbums.map { it.id }.toSet()
                 val localAlbums = database.albumsLikedByNameAsc().first()
 
-                localAlbums
-                  .filterNot { it.id in remoteIds }
-                  .forEach { album ->
-                    try {
-                      database.update(album.album.localToggleLike())
-                      delay(DB_OPERATION_DELAY_MS)
-                    } catch (e: Exception) {
-                      Timber.e(e, "Failed to update album: ${album.id}")
-                    }
+                val removals =
+                  if (
+                    mayRemoveFromLibrary(
+                      collection = "liked albums",
+                      fetched = remoteAlbums.size,
+                      truncated = page.truncated,
+                      local = localAlbums.size,
+                    )
+                  ) {
+                    localAlbums.filterNot { it.id in remoteIds }
+                  } else {
+                    emptyList()
                   }
+                removals.forEach { album ->
+                  try {
+                    database.update(album.album.localToggleLike())
+                    delay(DB_OPERATION_DELAY_MS)
+                  } catch (e: Exception) {
+                    Timber.e(e, "Failed to update album: ${album.id}")
+                  }
+                }
 
                 remoteAlbums.forEach { album ->
                   try {
@@ -775,16 +853,27 @@ constructor(
                 val remoteIds = remoteAlbums.map { it.id }.toSet()
                 val localAlbums = database.albumsUploadedByNameAsc().first()
 
-                localAlbums
-                  .filterNot { it.id in remoteIds }
-                  .forEach { album ->
-                    try {
-                      database.update(album.album.toggleUploaded())
-                      delay(DB_OPERATION_DELAY_MS)
-                    } catch (e: Exception) {
-                      Timber.e(e, "Failed to update album: ${album.id}")
-                    }
+                val removals =
+                  if (
+                    mayRemoveFromLibrary(
+                      collection = "uploaded albums",
+                      fetched = remoteAlbums.size,
+                      truncated = page.truncated,
+                      local = localAlbums.size,
+                    )
+                  ) {
+                    localAlbums.filterNot { it.id in remoteIds }
+                  } else {
+                    emptyList()
                   }
+                removals.forEach { album ->
+                  try {
+                    database.update(album.album.toggleUploaded())
+                    delay(DB_OPERATION_DELAY_MS)
+                  } catch (e: Exception) {
+                    Timber.e(e, "Failed to update album: ${album.id}")
+                  }
+                }
 
                 remoteAlbums.forEach { album ->
                   try {
@@ -847,16 +936,27 @@ constructor(
                 val remoteIds = remoteArtists.map { it.id }.toSet()
                 val localArtists = database.artistsBookmarkedByNameAsc().first()
 
-                localArtists
-                  .filterNot { it.id in remoteIds }
-                  .forEach { artist ->
-                    try {
-                      database.update(artist.artist.localToggleLike())
-                      delay(DB_OPERATION_DELAY_MS)
-                    } catch (e: Exception) {
-                      Timber.e(e, "Failed to update artist: ${artist.id}")
-                    }
+                val removals =
+                  if (
+                    mayRemoveFromLibrary(
+                      collection = "artist subscriptions",
+                      fetched = remoteArtists.size,
+                      truncated = page.truncated,
+                      local = localArtists.size,
+                    )
+                  ) {
+                    localArtists.filterNot { it.id in remoteIds }
+                  } else {
+                    emptyList()
                   }
+                removals.forEach { artist ->
+                  try {
+                    database.update(artist.artist.localToggleLike())
+                    delay(DB_OPERATION_DELAY_MS)
+                  } catch (e: Exception) {
+                    Timber.e(e, "Failed to update artist: ${artist.id}")
+                  }
+                }
 
                 remoteArtists.forEach { artist ->
                   try {
@@ -951,7 +1051,14 @@ constructor(
                 val remoteIds = remotePlaylists.map { it.id }.toSet()
 
                 val localPlaylists = database.playlistsByNameAsc().first()
-                if (remotePlaylists.isNotEmpty()) {
+                if (
+                  mayRemoveFromLibrary(
+                    collection = "saved playlists",
+                    fetched = remotePlaylists.size,
+                    truncated = page.truncated,
+                    local = localPlaylists.size,
+                  )
+                ) {
                   localPlaylists
                     .filterNot { it.playlist.browseId in remoteIds }
                     .filterNot { it.playlist.browseId == null }
@@ -1085,7 +1192,8 @@ constructor(
                 val expectedCount =
                   fetchedCount ?: database.playlist(playlistId).first()?.playlist?.remoteSongCount
                 val dropMissing =
-                  expectedCount == null || expectedCount <= 0 || songs.size >= expectedCount
+                  !page.truncated &&
+                    (expectedCount == null || expectedCount <= 0 || songs.size >= expectedCount)
                 var wrote = false
 
                 database.withTransaction {
