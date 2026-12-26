@@ -145,3 +145,5 @@ When enabled via **Settings → Appearance → Theme** (`Nothing` OLED Dark or `
 ## Browser companion design (proposal #1245)
 
 The isolated browser UI adapts Echo's existing official mark, seed color, artwork-led home, floating mini-player, responsive desktop navigation and full player. Small glass surfaces have clear centers, rounded optical edges and controlled shadows; `GlassControls.tsx` reuses optical controls, native range inputs, spring-like selected indicators and restrained thumb transitions. Artwork stays unobstructed. Keyboard focus is visible, browser tap highlights are suppressed, and optional glass plus reduced-motion preferences provide a fallback. This is a proposed web adaptation and does not alter the Android theme.
+
+The full-screen player uses cover-led composition, a dedicated lyrics view with active-line emphasis, optical transport controls, and responsive mobile reflow. The review lyrics are fictional and silent.

@@ -36,7 +36,7 @@ Use `web/` as the Vercel root, Vite preset, build `npm run build`, output `dist`
 
 ## Attribution and licensing
 
-GPL-3.0; see LICENSE. The Echo application mark at `public/brand/echo.png` is reused unchanged from the upstream repository's `assets/Echo-new.png`, solely within this contribution. Native app screenshots and DESIGN.md are the design references. Review-only artwork is original CSS and fictional. No audio, lyrics, credentials or client data are bundled. The web contribution is not endorsed or released by Echo maintainers yet.
+GPL-3.0; see LICENSE. The Echo application mark at `public/brand/echo.png` is reused unchanged from the upstream repository's `assets/Echo-new.png`, solely within this contribution. Native app screenshots and DESIGN.md are the design references. Review-only artwork is original CSS and fictional. No audio, third-party lyrics, credentials or client data are bundled. The silent review fixture uses independently written example text. The web contribution is not endorsed or released by Echo maintainers yet.
 
 ## Liquid glass rendering
 
@@ -53,4 +53,7 @@ Compact buttons, player transport, mood/filter chips, library actions, panel con
 
 ## Review and testing
 
-The hosted design review at https://echo-web-pwa-preview.vercel.app/?preview=1 uses the same v0.10 interface with fictional artwork; the review branch keeps source and documentation only, not a generated source ZIP. This is a browser companion proposal, not an installable PWA or a native Android release. Android source/build configuration is untouched. Physical Android and cross-browser optical parity remain unverified.
+The hosted design review at https://echo-web-pwa-preview.vercel.app/?preview=1 uses the same v0.11 interface with fictional artwork; the review branch keeps source and documentation only, not a generated source ZIP. This is a browser companion proposal, not an installable PWA or a native Android release. Android source/build configuration is untouched. Physical Android and cross-browser optical parity remain unverified.
+
+### Fullscreen player and lyrics (0.11)
+The player fills the viewport on desktop and mobile; the optional fullscreen control uses the browser's Fullscreen API where allowed. The lyrics panel reads locally supplied LRC timestamps or plain text files (select a local song, open Lyrics, then import). Timestamped lines highlight as local audio advances and can seek; plain text remains untimed. Files stay in memory and are never uploaded. The opt-in fictional design-review catalogue includes a silent, independently written lyric UI demonstration; it is not audio playback or real song lyrics.

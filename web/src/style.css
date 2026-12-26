@@ -117,3 +117,48 @@ svg[data-icon]{display:block;flex-shrink:0;pointer-events:none}.header-actions .
 .player-tabs.liquid-segment{width:fit-content;min-width:188px}
 .player-tabs.liquid-segment > button{justify-content:center;white-space:nowrap;min-width:0}
 .player-tabs .liquid-selection{background:#ffffff22}
+
+/* Immersive now-playing view, with a real viewport-wide lyric reading pane. */
+.full-player-modal{padding:0;align-items:stretch;justify-content:stretch;background:transparent;backdrop-filter:none}
+.full-player-sheet{width:100%;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;padding:0;overscroll-behavior:contain;overflow:hidden;animation:full-reveal .35s ease-out}
+@keyframes full-reveal{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+.full-player{position:relative;height:100%;display:flex;flex-direction:column;padding:clamp(14px,3vw,40px) clamp(20px,5vw,78px) max(20px,env(safe-area-inset-bottom));overflow:hidden;background:radial-gradient(ellipse at 19% 30%,#ffffff12,transparent 48%),radial-gradient(ellipse at 80% 60%,#0002,transparent 50%)}
+.full-player-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:15px;margin-bottom:14px;flex:none}
+.full-player-label{text-align:center;display:grid;gap:5px}.full-player-label span,.full-eyebrow{font-size:10px;letter-spacing:2px;font-weight:700;color:#fef9eea0}.full-player-label strong{font-size:19px;letter-spacing:-.3px}
+.full-player-actions{justify-self:end;display:flex;gap:10px}.full-player-top .icon{width:46px;height:46px}
+.full-tabs{margin:0 auto 14px;min-width:236px;padding:4px;flex:none}.full-tabs button{font-size:13px;padding:11px 20px}
+.full-player-layout{min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:center;align-items:center;gap:28px clamp(35px,7vw,112px);max-width:1320px;width:100%;margin:auto;overflow:hidden}
+.full-cover{min-width:0;max-width:min(100%,540px);width:100%;justify-self:center}
+.full-art{width:100%;max-height:min(60dvh,540px);aspect-ratio:1;overflow:hidden;border-radius:24px;box-shadow:0 26px 66px #0005;border:1px solid #ffffff18}
+.full-cover-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:13px 0 0;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#ffffff9c}
+.full-controls{min-width:0;max-width:520px;width:100%;justify-self:center;display:flex;flex-direction:column;gap:6px}
+.full-track-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:14px}.full-track-heading>div{min-width:0}.full-track-heading h1{font-size:clamp(28px,4.3vw,62px);font-weight:780;letter-spacing:-.045em;line-height:1.04;margin:11px 0 8px;word-break:break-word}.full-track-heading p{font-size:clamp(14px,1.7vw,22px);color:#fff9}.full-track-heading .icon{width:48px;height:48px}
+.full-controls .transport{gap:clamp(8px,1.9vw,22px);margin:20px 0 10px}.full-controls .big-play{width:80px;height:80px}.full-controls .skip-button{width:59px;height:59px;border-radius:22px}
+.glass-enabled .full-controls .big-play{background:#ffffff38;color:#fff;box-shadow:0 3px 1px #0003,0 8px 25px #0003}
+.full-controls .player-foot{margin-top:4px}.full-controls .time-row{font-size:12px}.full-controls .liquid-range{height:38px}
+.full-lyrics .full-player-layout{grid-template-columns:minmax(0, .72fr) minmax(0,1.28fr);grid-template-rows:minmax(0,1fr) auto;gap:18px clamp(30px,5vw,80px);align-content:stretch;align-items:center;max-width:1510px}
+.full-lyrics .full-cover{max-width:min(100%,340px,38dvh);grid-column:1;grid-row:1;align-self:end}
+.full-lyrics .full-cover-meta{font-size:8px;flex-wrap:wrap}
+.full-lyrics .full-controls{max-width:390px;grid-column:1;grid-row:2;align-self:start}
+.full-lyrics .full-track-heading{margin-bottom:4px}.full-lyrics .full-track-heading h1{font-size:clamp(24px,3vw,40px)}.full-lyrics .full-track-heading p{font-size:15px}
+.full-lyrics .full-controls .transport{margin:10px 0 5px}.full-lyrics .big-play{width:64px;height:64px}.full-lyrics .skip-button{width:49px;height:49px}
+.full-lyric-panel{grid-column:2;grid-row:1/3;min-height:0;height:100%;display:flex;flex-direction:column;max-height:100%;overflow:hidden;padding:16px 0 0}
+.lyric-heading{display:flex;justify-content:space-between;align-items:center;gap:15px;flex:none;padding:0 15px 15px;border-bottom:1px solid #ffffff20}.lyric-heading h2{font-size:clamp(18px,2vw,27px);margin-top:6px}.lyric-heading .pill{color:#fff;background:#ffffff10!important;flex:none}
+.lyric-scroll{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:flex-start;gap:13px;padding:20px 16px 45%;mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent)}
+.lyric-line{text-align:left;font-weight:780;letter-spacing:-.035em;font-size:clamp(24px,3.5vw,50px);line-height:1.17;padding:7px 0;color:#fff7;transition:opacity .3s,color .3s,transform .3s;white-space:normal;max-width:100%;opacity:1!important;flex:none;cursor:pointer}
+.lyric-line.past{color:#ffffff3d}.lyric-line.active{color:#fff;transform:translateX(5px);text-shadow:0 3px 24px #ffffff30}.lyric-line:disabled:not(.past):not(.active){color:#ffffffb3;cursor:default}
+.lyric-footer{padding:14px 16px;color:#ffffff94;font-size:11px;border-top:1px solid #ffffff18;flex:none}
+.full-lyric-empty{flex:1;display:grid;align-content:center;justify-items:center;gap:16px;text-align:center;min-height:0;color:#fff9;padding:20px}.full-lyric-empty h3{color:#fff}.full-lyric-empty p{max-width:310px;font-size:14px;line-height:1.6}
+@media(max-width:680px){
+ .full-player{padding:12px 19px max(12px,env(safe-area-inset-bottom));overflow:hidden}
+ .full-player-top{margin-bottom:12px;gap:6px}.full-player-top .icon{width:39px;height:39px}.full-player-actions{gap:4px}.full-player-label strong{font-size:16px}.full-player-label span{font-size:8px}
+ .full-tabs{margin-bottom:14px;min-width:202px}.full-tabs button{padding:9px 15px}
+ .full-player-layout{display:flex;flex-direction:column;justify-content:space-evenly;gap:12px;overflow-y:auto}
+ .full-cover{max-width:min(100%,42dvh,375px)}.full-art{max-height:42dvh;border-radius:22px}.full-cover-meta{font-size:8px;margin-top:8px}
+ .full-controls{gap:3px;max-width:450px}.full-track-heading h1{font-size:clamp(25px,7vw,36px);margin:5px 0}.full-track-heading p{font-size:15px}.full-track-heading{margin-bottom:4px}.full-track-heading .icon{width:43px;height:43px}
+ .full-controls .transport{margin:8px 0 3px;gap:10px}.full-controls .big-play{width:68px;height:68px}.full-controls .skip-button{width:48px;height:48px}.full-controls .player-foot{margin:0}.full-controls .liquid-range{height:32px}
+ .full-lyrics .full-player-layout{display:flex;flex-direction:column;align-items:stretch;gap:6px;justify-content:flex-start;overflow:hidden}
+ .full-lyrics .full-cover{display:none}.full-lyrics .full-controls{order:2;max-width:none;flex:none}.full-lyrics .full-track-heading{margin:0}.full-lyrics .full-track-heading h1{font-size:19px;margin:2px 0}.full-lyrics .full-track-heading .full-eyebrow{display:none}.full-lyrics .full-track-heading p{font-size:12px}.full-lyrics .full-controls .player-foot{display:none}.full-lyrics .full-controls .transport{margin:4px 0;gap:12px}.full-lyrics .full-controls .big-play{width:54px;height:54px}.full-lyrics .skip-button{width:43px;height:43px}
+ .full-lyric-panel{order:1;flex:1;min-height:0;padding:0}.lyric-heading{padding:3px 3px 8px;gap:8px}.lyric-heading h2{font-size:19px}.lyric-heading .full-eyebrow{font-size:8px;letter-spacing:1px}.lyric-heading .pill{font-size:10px;padding:9px 10px}.lyric-scroll{padding:10px 5px 30%;gap:10px}.lyric-line{font-size:clamp(24px,7.5vw,34px)}.lyric-footer{padding:8px 3px;font-size:9px}
+}
+@media(max-height:480px) and (min-width:681px){.full-player{padding:8px 30px}.full-player-top{margin-bottom:4px}.full-tabs{margin-bottom:4px}.full-cover{max-width:38dvh}.full-controls .transport{margin:2px 0}.full-lyrics .full-cover{display:none}.full-lyrics .full-controls{grid-row:1/3;align-self:center}.full-lyrics .full-player-layout{grid-template-rows:1fr}.full-lyrics .full-lyric-panel{grid-row:1}}
