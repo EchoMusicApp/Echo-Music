@@ -21,6 +21,11 @@ enum class AppIconType(val value: Int) {
   NEON_GLASS(18),
   MILLIE_BOBBY_BROWN(19),
   GTA_6(20),
+  SPIDEY(21),
+  GRAMOPHONE(22),
+  LOFI_CAT(23),
+  SCREAM_CAT(24),
+  RETRO_TAPE(25),
 }
 
 object IconUtils {
@@ -43,6 +48,11 @@ object IconUtils {
     val neonGlass = ComponentName(context, "echo.music.iad1tya.MainActivityNeonGlass")
     val millie = ComponentName(context, "echo.music.iad1tya.MainActivityMillie")
     val gta6 = ComponentName(context, "echo.music.iad1tya.MainActivityGta6")
+    val spidey = ComponentName(context, "echo.music.iad1tya.MainActivitySpidey")
+    val gramophone = ComponentName(context, "echo.music.iad1tya.MainActivityGramophone")
+    val lofiCat = ComponentName(context, "echo.music.iad1tya.MainActivityLofiCat")
+    val screamCat = ComponentName(context, "echo.music.iad1tya.MainActivityScreamCat")
+    val retroTape = ComponentName(context, "echo.music.iad1tya.MainActivityRetroTape")
 
     pm.setComponentEnabledSetting(
       dynamic,
@@ -138,6 +148,36 @@ object IconUtils {
     pm.setComponentEnabledSetting(
       gta6,
       if (iconType == AppIconType.GTA_6) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    pm.setComponentEnabledSetting(
+      spidey,
+      if (iconType == AppIconType.SPIDEY) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    pm.setComponentEnabledSetting(
+      gramophone,
+      if (iconType == AppIconType.GRAMOPHONE) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    pm.setComponentEnabledSetting(
+      lofiCat,
+      if (iconType == AppIconType.LOFI_CAT) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    pm.setComponentEnabledSetting(
+      screamCat,
+      if (iconType == AppIconType.SCREAM_CAT) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    pm.setComponentEnabledSetting(
+      retroTape,
+      if (iconType == AppIconType.RETRO_TAPE) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
       else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
       PackageManager.DONT_KILL_APP,
     )

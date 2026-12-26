@@ -264,6 +264,36 @@ fun AppIconSettingsScreen(
             "Vice City sunset gradient with palm silhouettes",
             R.mipmap.ic_launcher_gta6,
           ),
+          AppIconOption(
+            AppIconType.SPIDEY,
+            stringResource(R.string.app_icon_spidey_title),
+            stringResource(R.string.app_icon_spidey_desc),
+            R.mipmap.ic_launcher_spidey,
+          ),
+          AppIconOption(
+            AppIconType.GRAMOPHONE,
+            stringResource(R.string.app_icon_gramophone_title),
+            stringResource(R.string.app_icon_gramophone_desc),
+            R.mipmap.ic_launcher_gramophone,
+          ),
+          AppIconOption(
+            AppIconType.LOFI_CAT,
+            stringResource(R.string.app_icon_lofi_cat_title),
+            stringResource(R.string.app_icon_lofi_cat_desc),
+            R.mipmap.ic_launcher_lofi_cat,
+          ),
+          AppIconOption(
+            AppIconType.SCREAM_CAT,
+            stringResource(R.string.app_icon_scream_cat_title),
+            stringResource(R.string.app_icon_scream_cat_desc),
+            R.mipmap.ic_launcher_scream_cat,
+          ),
+          AppIconOption(
+            AppIconType.RETRO_TAPE,
+            stringResource(R.string.app_icon_retro_tape_title),
+            stringResource(R.string.app_icon_retro_tape_desc),
+            R.mipmap.ic_launcher_retro_tape,
+          ),
         )
         .sortedBy { it.title.lowercase() }
 
@@ -398,7 +428,7 @@ fun AppIconRow(option: AppIconOption, isSelected: Boolean, onClick: () -> Unit) 
     modifier =
       Modifier.fillMaxWidth()
         .clickable(onClick = onClick)
-        .padding(horizontal = 20.dp, vertical = 16.dp),
+        .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     val context = LocalContext.current
@@ -409,30 +439,31 @@ fun AppIconRow(option: AppIconOption, isSelected: Boolean, onClick: () -> Unit) 
       }
 
     Box(
-      modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
+      modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
       contentAlignment = Alignment.Center,
     ) {
       if (bitmap != null) {
         Image(
           bitmap = bitmap,
           contentDescription = null,
-          modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+          modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
         )
       }
     }
 
-    Spacer(modifier = Modifier.width(20.dp))
+    Spacer(modifier = Modifier.width(16.dp))
 
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = option.title,
         style = MaterialTheme.typography.titleMedium,
+        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
         text = option.description,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
