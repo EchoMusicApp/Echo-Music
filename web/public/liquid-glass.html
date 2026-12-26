@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Liquid glass — optical material study</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#e6e8e5;color:#182728;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}.title{position:absolute;top:clamp(20px,5vw,56px);left:clamp(20px,5vw,64px);pointer-events:none;mix-blend-mode:multiply}.title p{font-size:11px;font-weight:640;letter-spacing:.18em;text-transform:uppercase;margin:0 0 9px}.title h1{font-size:clamp(28px,6vw,72px);font-weight:550;letter-spacing:-.065em;margin:0;line-height:1}.hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.08em;text-align:center;background:#f3f5efc9;border:1px solid #fff9;padding:10px 16px;border-radius:40px;white-space:nowrap;pointer-events:none}.fallback{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;background:#e6e8e5}.fallback[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Interactive clear glass slab with an animated pattern behind it"></canvas>
+<div class="title"><p>Optical material / 01</p><h1>Liquid glass.</h1></div>
+<div class="hint">Move pointer or touch to shift the light</div>
+<div class="fallback" id="fallback" hidden>This demo needs WebGL. Enable graphics acceleration or try a compatible browser.</div>
+<script>
+(() => {
+const canvas=document.getElementById('scene'),fallback=document.getElementById('fallback');
+const gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
+if(!gl){fallback.hidden=false;return;}
+const vertex=`attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+const fragment=`precision highp float;
+uniform vec2 resolution,cssSize,pointer;
+uniform float time;
+float sdRound(vec2 p,vec2 h,float r){vec2 q=abs(p)-h+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+vec2 edgeNormal(vec2 p,vec2 h,float r){vec2 q=abs(p)-h+r;vec2 n=max(q,0.);if(length(n)<.001)n=q.x>q.y?vec2(1,0):vec2(0,1);return normalize(n)*sign(p+vec2(.00001));}
+float lensProfile(float d,float bevel){float t=clamp(1.+d/bevel,0.,1.);return pow(t,1.45)*(.72+.28*t);}
+float aastep(float d,float px){return 1.-smoothstep(-px,px,d);}
+mat2 rot(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+vec3 backdrop(vec2 p){
+ // A moving, sharp graphic scene: repeated parallel lines and large colored
+ // shapes make optical bending visible. No blur and no external textures.
+ vec2 q=p/cssSize.y;
+ vec2 grid=rot(.20)*q;
+ float drift=time*.045;
+ vec3 base=mix(vec3(.89,.91,.86),vec3(.80,.86,.83),smoothstep(-.6,.5,q.y));
+ float stripe=aastep(abs(fract((grid.x+drift)*8.)-.5)-.065,.008);
+ base=mix(base,vec3(.22,.35,.32),stripe*.60);
+ vec2 a=rot(-.34)*(q-vec2(sin(time*.42)*.29,-.07));
+ float rounded=sdRound(a,vec2(.23,.16),.045);
+ vec3 jade=vec3(.18,.46,.40);
+ base=mix(base,jade,aastep(rounded,.002));
+ vec2 b=q-vec2(.32*cos(time*.35),.15+sin(time*.19)*.16);
+ base=mix(base,vec3(.86,.57,.36),aastep(length(b)-.17,.002));
+ vec2 c=rot(.26)*(q+vec2(.42+sin(time*.32)*.10,-.18));
+ float box=sdRound(c,vec2(.15,.23),.012);
+ base=mix(base,vec3(.24,.32,.48),aastep(box,.002));
+ float thin=aastep(abs(fract((q.y+q.x*.17)*12.+time*.09)-.5)-.025,.009);
+ base=mix(base,vec3(.96,.96,.89),thin*.67);
+ return base;
+}
+void main(){
+ vec2 p=(gl_FragCoord.xy/resolution-.5)*cssSize;
+ float width=min(cssSize.x*.39,330.);
+ float height=min(min(max(55.,cssSize.y*.157),132.),width*.51);
+ vec2 h=vec2(width,height);
+ float r=min(height*.72,82.);
+ float d=sdRound(p,h,r);
+ float bevel=clamp(height*.34,18.,42.);
+ vec2 n=edgeNormal(p,h,r);
+ float edge=lensProfile(d,bevel);
+ float aa=cssSize.y/resolution.y;
+ vec3 outside=backdrop(p);
+ // A soft contact shadow and a second, darker lower side give real thickness.
+ float shadow=exp(-max(0.,sdRound(p-vec2(0.,-15.),h+vec2(4.),r))/18.);
+ outside*=1.-shadow*.21;
+ float depth=aastep(sdRound(p+vec2(0.,12.),h+vec2(2.,1.),r),aa);
+ outside=mix(outside,backdrop(p+vec2(0.,13.))*.75+vec3(.05),depth*.84);
+ // Bevel refraction follows the local surface normal; RGB channels split
+ // only at the steepest edge, leaving the flat central face sharp.
+ vec2 offset=-n*edge*min(84.,bevel*2.0);
+ float dispersion=pow(edge,2.8)*2.4;
+ vec3 optics;
+ optics.r=backdrop(p+offset+n*dispersion).r;
+ optics.g=backdrop(p+offset).g;
+ optics.b=backdrop(p+offset-n*dispersion).b;
+ vec2 light=normalize(vec2(-.65,.90)+pointer*.85);
+ float facing=pow(max(0.,dot(n,light)),3.);
+ float opposed=pow(max(0.,dot(n,-light)),4.);
+ float rim=exp(-pow((d+1.7)/1.4,2.));
+ float inner=exp(-pow((d+bevel*.82)/max(1.6,bevel*.13),2.));
+ float fresnel=pow(edge,2.);
+ // Broad restrained reflections, tight specular rim, internal caustic-like line.
+ optics=mix(optics,vec3(.99,.99,.96),fresnel*(.06+.23*facing));
+ optics*=1.-fresnel*.15*opposed;
+ optics=mix(optics,vec3(1.,.99,.96),rim*(.20+.70*facing)+inner*.23*opposed);
+ float gleam=exp(-pow((p.x-pointer.x*width*.7)/max(22.,width*.20),2.))*pow(edge,4.);
+ optics=mix(optics,vec3(1.,.99,.96),gleam*.14);
+ gl_FragColor=vec4(mix(outside,optics,aastep(d,aa)),1.);
+}`;
+function compile(type,source){const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));return shader;}
+let program;
+try{program=gl.createProgram();const v=compile(gl.VERTEX_SHADER,vertex),f=compile(gl.FRAGMENT_SHADER,fragment);gl.attachShader(program,v);gl.attachShader(program,f);gl.linkProgram(program);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));}catch(err){console.error(err);fallback.hidden=false;return;}
+gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const a=gl.getAttribLocation(program,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+const u={resolution:gl.getUniformLocation(program,'resolution'),cssSize:gl.getUniformLocation(program,'cssSize'),pointer:gl.getUniformLocation(program,'pointer'),time:gl.getUniformLocation(program,'time')};
+let W=1,H=1,x=0,y=0,tx=0,ty=0,frame=0,lost=false;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function resize(){W=canvas.clientWidth;H=canvas.clientHeight;const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(2200000/(W*H)));canvas.width=Math.max(1,Math.round(W*ratio));canvas.height=Math.max(1,Math.round(H*ratio));gl.viewport(0,0,canvas.width,canvas.height);gl.uniform2f(u.resolution,canvas.width,canvas.height);gl.uniform2f(u.cssSize,W,H);}
+function pointer(e){tx=(e.clientX/W-.5)*2;ty=(.5-e.clientY/H)*2;}
+function render(now){if(lost)return;x+=(tx-x)*.13;y+=(ty-y)*.13;gl.uniform2f(u.pointer,x,y);gl.uniform1f(u.time,reduced.matches?0:now*.001);gl.drawArrays(gl.TRIANGLES,0,6);frame=requestAnimationFrame(render);}
+window.addEventListener('resize',resize);window.addEventListener('pointermove',pointer,{passive:true});canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;cancelAnimationFrame(frame);fallback.hidden=false;});document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(frame);if(!document.hidden&&!lost)frame=requestAnimationFrame(render);});resize();frame=requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
