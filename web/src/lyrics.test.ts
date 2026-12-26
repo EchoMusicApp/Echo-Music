@@ -10,3 +10,11 @@ test('plain lyrics remain readable without invented timing',()=>{
  assert.deepEqual(parseLyrics('first\n\nsecond'),[{time:null,text:'first'},{time:null,text:'second'}])
  assert.equal(activeLyric(parseLyrics('first'),45),-1)
 })
+test('empty timestamped cues clear highlights during instrumental breaks',()=>{
+ const lines=parseLyrics('[00:01]Original example\n[00:05]\n[00:10]Another line')
+ assert.deepEqual(lines,[{time:1,text:'Original example'},{time:5,text:''},{time:10,text:'Another line'}])
+ assert.equal(activeLyric(lines,4),0)
+ assert.equal(activeLyric(lines,5),-1)
+ assert.equal(activeLyric(lines,9),-1)
+ assert.equal(activeLyric(lines,10),2)
+})

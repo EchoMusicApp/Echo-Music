@@ -147,6 +147,6 @@ export function createOpticalGlass(canvas:HTMLCanvasElement){
    return {red,green,blue,span}
   },
   shine(x:number,y:number){draw(3,x,y)},
-  dispose(){gl.deleteBuffer(buffer);gl.deleteProgram(program)}
+  dispose(){gl.deleteBuffer(buffer);gl.deleteProgram(program);queueMicrotask(()=>{if(!canvas.isConnected)gl.getExtension('WEBGL_lose_context')?.loseContext()})}
  }
 }

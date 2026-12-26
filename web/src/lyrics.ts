@@ -9,7 +9,6 @@ export function parseLyrics(text:string):LyricLine[]{
   const stamps=[...line.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)]
   if(stamps.length){
    const words=line.replace(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g,'').trim()
-   if(!words)continue
    for(const m of stamps)if(Number(m[2])<60)result.push({time:Math.max(0,Number(m[1])*60+Number(m[2])+Number('0.'+(m[3]||'0'))+offset),text:words})
   }else if(!/^\[[a-z]+:/i.test(line))result.push({time:null,text:line})
  }
@@ -18,7 +17,7 @@ export function parseLyrics(text:string):LyricLine[]{
 export function activeLyric(lines:LyricLine[],seconds:number):number{
  let active=-1
  for(let i=0;i<lines.length;i++){const t=lines[i].time;if(t!==null&&t<=seconds)active=i;else if(t!==null&&t>seconds)break}
- return active
+ return active>=0&&lines[active].text?active:-1
 }
 // Entirely original fictional text for the opt-in visual review; not lyrics
 // from a recording. The preview advances a silent UI clock only.

@@ -23,3 +23,25 @@ export function formatTime(seconds: number): string {
  if (!Number.isFinite(seconds) || seconds<0) return '0:00'
  return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
 }
+
+// Do not discard a discovered track merely because a new search replaces its
+// results. Newer metadata wins, and local object URLs remain session-only.
+export function mergeTracks(...collections: Track[][]): Track[] {
+ const result=new Map<string,Track>()
+ for(const tracks of collections)for(const track of tracks)result.set(track.id,track)
+ return [...result.values()]
+}
+export function collectionQueue(tracks: Track[], selected: Track): string[] {
+ return [...new Set(tracks.filter(t=>t.source===selected.source&&(t.source!=='local'||!!t.url)).map(t=>t.id).concat(selected.id))]
+}
+// All failed IDs are excluded; at most one pass through the active queue.
+// Unlike normal Next, automatic recovery cannot revisit a failed track.
+export function recoveryTrack(queue: string[], failedId: string, failed: ReadonlySet<string>, tracks: Track[]): Track|undefined {
+ const start=queue.indexOf(failedId)
+ for(let step=1;step<=queue.length;step++){
+  const id=queue[(start+step+queue.length)%queue.length]
+  if(id===failedId||failed.has(id))continue
+  const t=tracks.find(t=>t.id===id&&t.source==='local'&&!!t.url)
+  if(t)return t
+ }
+}
