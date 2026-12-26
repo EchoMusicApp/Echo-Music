@@ -10,8 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -26,6 +28,7 @@ import echo.music.iad1tya.constants.MonochromeSourceEnabledKey
 import echo.music.iad1tya.constants.PreferExtensionAudioKey
 import echo.music.iad1tya.constants.PreferredAudioAddonIdKey
 import echo.music.iad1tya.data.sources.extra.ExtraAudioSources
+import echo.music.iad1tya.data.sources.extra.MonochromeStreamAccess
 import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
@@ -118,6 +121,7 @@ fun ExtensionSettingsScreen(
     Spacer(Modifier.height(16.dp))
 
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
 
     Material3SettingsGroup(
       title = "Playback Priority",
@@ -180,7 +184,7 @@ fun ExtensionSettingsScreen(
           ),
           Material3SettingsItem(
             title = { Text("Monochrome (Lossless FLAC)") },
-            description = { Text("Lossless FLAC fallback via Monochrome track servers") },
+            description = { Text(stringResource(R.string.monochrome_source_desc)) },
             icon = painterResource(R.drawable.graphic_eq),
             trailingContent = {
               EchoSwitch(
@@ -201,7 +205,24 @@ fun ExtensionSettingsScreen(
                 val saavn = ExtraAudioSources.testJioSaavn()
                 val mono = ExtraAudioSources.testMonochrome()
                 val saavnMsg = saavn.getOrElse { "JioSaavn: ${it.message ?: "offline"}" }
-                val monoMsg = mono.getOrElse { "Monochrome: ${it.message ?: "offline"}" }
+                val monoMsg =
+                  mono.fold(
+                    onSuccess = { result ->
+                      when (result.access) {
+                        MonochromeStreamAccess.Available ->
+                          context.getString(R.string.monochrome_reachable_lossless)
+                        MonochromeStreamAccess.SessionRequired ->
+                          context.getString(
+                            R.string.monochrome_session_required,
+                            result.httpCode ?: 401,
+                          )
+                        MonochromeStreamAccess.Unreachable ->
+                          result.httpCode?.let { context.getString(R.string.monochrome_http, it) }
+                            ?: context.getString(R.string.monochrome_no_response)
+                      }
+                    },
+                    onFailure = { "Monochrome: ${it.message ?: "offline"}" },
+                  )
                 extraSourceStatus = "$saavnMsg\n$monoMsg"
               }
             },

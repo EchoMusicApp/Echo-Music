@@ -40,6 +40,8 @@ object ExtraAudioSources {
       .readTimeout(20, TimeUnit.SECONDS)
       .build()
 
+  private val monochromeGate = MonochromeStreamGate()
+
   private const val SAAVN_API = "https://www.jiosaavn.com/api.php"
   private const val SAAVN_MEDIA_KEY = "38346591"
   private const val MONOCHROME_SERVER = "https://tracks.monochrome.st"
@@ -65,22 +67,52 @@ object ExtraAudioSources {
       }
     }
 
-  suspend fun testMonochrome(): Result<String> =
+  /**
+   * Tests what the Monochrome source can actually do. Search answers anonymously, so a search-only
+   * check calls a source that cannot play a single track "reachable"; the stream endpoint is probed
+   * as well, and the result says which of the two worked.
+   */
+  internal suspend fun testMonochrome(): Result<MonochromeProbeResult> =
     withContext(Dispatchers.IO) {
       runCatching {
-        val url = "$MONOCHROME_SERVER/search/tracks?q=test&limit=1"
+        val url = "$MONOCHROME_SERVER/search/tracks?q=${encode("daft punk")}&limit=1"
         val req =
           Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("User-Agent", USER_AGENT)
             .build()
-        httpClient.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) error("HTTP ${resp.code}")
-          "Monochrome reachable (Lossless FLAC)"
-        }
+        val body =
+          httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("search HTTP ${resp.code}")
+            resp.body?.string()
+          } ?: error("search returned nothing")
+        val trackId =
+          parseMonochromeCandidates(body).firstOrNull()?.item ?: error("no playable track found")
+
+        val code = probeMonochromeStream(trackId)
+        val access = classifyMonochromeProbe(code)
+        monochromeGate.record(access, System.currentTimeMillis())
+        MonochromeProbeResult(access, code)
       }
     }
+
+  /**
+   * Status of a 42-byte range request against a track's stream URL, or null when nothing answered.
+   * OkHttp follows Monochrome's redirect from the track host to its API host, so the status is the
+   * stream endpoint's own answer rather than the redirect's.
+   */
+  private fun probeMonochromeStream(trackId: String): Int? =
+    runCatching {
+        val req =
+          Request.Builder()
+            .url("$MONOCHROME_SERVER/track/$trackId")
+            .header("User-Agent", USER_AGENT)
+            .header("Range", "bytes=0-41")
+            .build()
+        httpClient.newCall(req).execute().use { it.code }
+      }
+      .getOrNull()
 
   suspend fun resolveAsAddonStream(
     title: String?,
@@ -134,6 +166,10 @@ object ExtraAudioSources {
     durationMs: Long?,
   ): ExtraStreamResult? =
     runCatching {
+      // A recent probe already proved the endpoint wants a session: searching for every song to
+      // learn that again only delays playback from the source that will actually serve it.
+      if (!monochromeGate.isOpen(System.currentTimeMillis())) return@runCatching null
+
       var matchedId: String? = null
       for ((query, wantTitle, wantArtist) in queries) {
         val url = "$MONOCHROME_SERVER/search/tracks?q=${encode(query)}&limit=5"
@@ -154,18 +190,13 @@ object ExtraAudioSources {
       }
       val trackId = matchedId ?: return@runCatching null
 
-      val streamUrl = "$MONOCHROME_SERVER/track/$trackId"
-      val headReq =
-        Request.Builder()
-          .url(streamUrl)
-          .header("User-Agent", USER_AGENT)
-          .header("Range", "bytes=0-41")
-          .build()
-      val ok = httpClient.newCall(headReq).execute().use { it.isSuccessful }
-      if (!ok) return@runCatching null
+      val code = probeMonochromeStream(trackId)
+      val access = classifyMonochromeProbe(code)
+      monochromeGate.record(access, System.currentTimeMillis())
+      if (access != MonochromeStreamAccess.Available) return@runCatching null
 
       ExtraStreamResult(
-        url = streamUrl,
+        url = "$MONOCHROME_SERVER/track/$trackId",
         sourceName = "Monochrome",
         qualityLabel = "FLAC Lossless",
         codec = "FLAC",
