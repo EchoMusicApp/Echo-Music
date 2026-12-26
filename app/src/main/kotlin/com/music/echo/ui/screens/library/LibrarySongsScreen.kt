@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
@@ -61,8 +63,10 @@ import echo.music.iad1tya.constants.SongSortType
 import echo.music.iad1tya.constants.SongSortTypeKey
 import echo.music.iad1tya.constants.YtmSyncKey
 import echo.music.iad1tya.extensions.toMediaItem
+import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.ChipsRow
+import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.HideOnScrollFAB
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.SongListItem
@@ -104,6 +108,50 @@ fun LibrarySongsScreen(
   val onExitSelectionMode = {
     inSelectMode = false
     selection.clear()
+  }
+
+  var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
+
+  if (showRemoveSelectedDownloadsDialog) {
+    DefaultDialog(
+      onDismiss = { showRemoveSelectedDownloadsDialog = false },
+      content = {
+        Text(
+          text =
+            pluralStringResource(
+              R.plurals.remove_selected_downloads_confirm,
+              selection.size,
+              selection.size,
+            ),
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(horizontal = 18.dp),
+        )
+      },
+      buttons = {
+        TextButton(
+          onClick = { showRemoveSelectedDownloadsDialog = false },
+        ) {
+          Text(text = stringResource(android.R.string.cancel))
+        }
+
+        TextButton(
+          onClick = {
+            showRemoveSelectedDownloadsDialog = false
+            selection.toList().forEach { songId ->
+              DownloadService.sendRemoveDownload(
+                context,
+                ExoDownloadService::class.java,
+                songId,
+                false,
+              )
+            }
+            onExitSelectionMode()
+          },
+        ) {
+          Text(text = stringResource(android.R.string.ok))
+        }
+      },
+    )
   }
 
   LaunchedEffect(Unit) {
@@ -213,6 +261,15 @@ fun LibrarySongsScreen(
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.secondary,
             )
+
+            if (!inSelectMode && filteredSongs.isNotEmpty() && filter == SongFilter.DOWNLOADED) {
+              IconButton(onClick = { inSelectMode = true }) {
+                Icon(
+                  painter = painterResource(R.drawable.select_all),
+                  contentDescription = stringResource(R.string.select_songs),
+                )
+              }
+            }
           }
         }
 
@@ -314,6 +371,17 @@ fun LibrarySongsScreen(
             }
           },
           actions = {
+            if (filter == SongFilter.DOWNLOADED) {
+              IconButton(
+                enabled = selection.isNotEmpty(),
+                onClick = { showRemoveSelectedDownloadsDialog = true },
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.delete),
+                  contentDescription = stringResource(R.string.remove_download),
+                )
+              }
+            }
             Checkbox(
               checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
               onCheckedChange = {
