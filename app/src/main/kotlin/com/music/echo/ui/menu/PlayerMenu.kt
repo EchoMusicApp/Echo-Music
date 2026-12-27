@@ -286,8 +286,13 @@ fun PlayerMenu(
         if (onLaunchListenTogether != null) {
           onLaunchListenTogether()
         } else {
-          playerBottomSheetState.collapseSoft()
-          navController.navigate(Screens.ListenTogether.route)
+          if (
+            !playerBottomSheetState.isDismissedOrDismissing &&
+              playerBottomSheetState.progress > 0f
+          ) {
+            playerBottomSheetState.collapseSoft()
+          }
+          navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
         }
       },
     )

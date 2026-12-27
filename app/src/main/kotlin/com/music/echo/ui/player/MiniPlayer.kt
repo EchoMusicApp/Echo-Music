@@ -652,7 +652,7 @@ private fun NewMiniPlayer(
   if (showAudioDeviceBottomSheet) {
     AudioDeviceBottomSheet(
       onDismiss = { showAudioDeviceBottomSheet = false },
-      onLaunchListenTogether = onLaunchListenTogether
+      onLaunchListenTogether = onLaunchListenTogether,
     )
   }
 }

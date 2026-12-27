@@ -299,6 +299,17 @@ fun Queue(
   val (showCommentButton) = rememberPreference(ShowCommentButtonKey, defaultValue = false)
 
   val coroutineScope = rememberCoroutineScope()
+  val launchListenTogether: () -> Unit = {
+    coroutineScope.launch {
+      if (!state.isDismissedOrDismissing && state.progress > 0f) {
+        state.collapseSoft()
+      }
+      if (!playerBottomSheetState.isDismissedOrDismissing && playerBottomSheetState.progress > 0f) {
+        playerBottomSheetState.collapseSoftAndWait()
+      }
+      navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
+    }
+  }
   val snackbarHostState = remember { SnackbarHostState() }
   var dismissJob: Job? by remember { mutableStateOf(null) }
 
@@ -500,11 +511,7 @@ fun Queue(
                       mediaMetadata = mediaMetadata,
                       navController = navController,
                       playerBottomSheetState = playerBottomSheetState,
-                      onLaunchListenTogether = {
-                        state.collapseSoft()
-                        playerBottomSheetState.collapseSoft()
-                        navController.navigate(Screens.ListenTogether.route)
-                      },
+                      onLaunchListenTogether = launchListenTogether,
                       isQueueLocked = locked,
                       inSelectMode = inSelectMode,
                       onShowDetailsDialog = {
@@ -646,11 +653,7 @@ fun Queue(
       if (showAudioDeviceBottomSheet) {
         AudioDeviceBottomSheet(
           onDismiss = { showAudioDeviceBottomSheet = false },
-          onLaunchListenTogether = {
-            state.collapseSoft()
-            playerBottomSheetState.collapseSoft()
-            navController.navigate(Screens.ListenTogether.route)
-          },
+          onLaunchListenTogether = launchListenTogether,
         )
       }
 
@@ -935,11 +938,7 @@ fun Queue(
                     mediaMetadata = mediaMetadata,
                     navController = navController,
                     playerBottomSheetState = playerBottomSheetState,
-                    onLaunchListenTogether = {
-                      state.collapseSoft()
-                      playerBottomSheetState.collapseSoft()
-                      navController.navigate(Screens.ListenTogether.route)
-                    },
+                    onLaunchListenTogether = launchListenTogether,
                     isQueueLocked = locked,
                     inSelectMode = inSelectMode,
                     onShowDetailsDialog = {

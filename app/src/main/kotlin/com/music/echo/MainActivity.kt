@@ -2061,8 +2061,15 @@ class MainActivity : ComponentActivity() {
             AudioDeviceBottomSheet(
               onDismiss = { showAudioDeviceBottomSheet = false },
               onLaunchListenTogether = {
-                playerBottomSheetState.collapseSoft()
-                navController.navigate(Screens.ListenTogether.route)
+                coroutineScope.launch {
+                  if (
+                    !playerBottomSheetState.isDismissedOrDismissing &&
+                      playerBottomSheetState.progress > 0f
+                  ) {
+                    playerBottomSheetState.collapseSoftAndWait()
+                  }
+                  navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
+                }
               },
             )
           }

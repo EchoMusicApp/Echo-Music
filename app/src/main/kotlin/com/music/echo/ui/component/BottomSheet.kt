@@ -193,6 +193,11 @@ class BottomSheetState(
     collapse(spring(stiffness = Spring.StiffnessMediumLow))
   }
 
+  suspend fun collapseSoftAndWait() {
+    onAnchorChanged(collapsedAnchor)
+    animatable.animateTo(collapsedBound, spring(stiffness = Spring.StiffnessMediumLow))
+  }
+
   fun expandSoft() {
     expand(spring(stiffness = Spring.StiffnessMediumLow))
   }

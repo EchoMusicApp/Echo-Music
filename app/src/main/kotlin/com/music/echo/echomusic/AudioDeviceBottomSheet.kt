@@ -146,9 +146,10 @@ enum class AudioDeviceType {
 fun AudioDeviceBottomSheet(
   onDismiss: () -> Unit,
   onLaunchListenTogether: () -> Unit = {},
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
   var audioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
   var isLoading by remember { mutableStateOf(true) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -390,8 +391,11 @@ fun AudioDeviceBottomSheet(
 
       Surface(
         onClick = {
-          onDismiss()
-          onLaunchListenTogether()
+          coroutineScope.launch {
+            bottomSheetState.hide()
+            onDismiss()
+            onLaunchListenTogether()
+          }
         },
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -460,7 +464,24 @@ fun AudioDeviceBottomSheet(
               onClick = {
                 errorMessage = null
                 isLoading = true
-                refreshDevices()
+                if (checkBluetoothPermission(context)) {
+                  loadDevices(
+                    context,
+                    service?.preferredDeviceId,
+                    onSuccess = { devices ->
+                      audioDevices = devices
+                      isLoading = false
+                    },
+                    onError = { error ->
+                      errorMessage = error
+                      isLoading = false
+                    },
+                  )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                  bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                } else {
+                  isLoading = false
+                }
               },
             ) {
               Text(text = stringResource(R.string.retry))
