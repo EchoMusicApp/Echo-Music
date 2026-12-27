@@ -1,1 +1,7 @@
-
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Troubleshoot page: sign-out confirmation before the playback fix runs -->
+    <string name="troubleshoot_sign_out_title">Sign out to fix playback?</string>
+    <string name="troubleshoot_sign_out_message">This fix signs you out of YouTube Music (your library and downloads stay). You will need to sign in again.</string>
+    <string name="troubleshoot_sign_out_confirm">Sign out and fix</string>
+</resources>
