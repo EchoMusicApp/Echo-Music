@@ -244,29 +244,34 @@ constructor(
     withContext(Dispatchers.IO) {
       val addons = getAddons().filter { it.enabled }
       val results = mutableListOf<SongItem>()
+      // While the host is pacing, asking again only extends the window; YouTube results are
+      // better than a slow search.
+      if (isPacing()) return@withContext results
 
       for (addon in addons) {
         try {
           val baseUrl = baseUrlFor(addon)
           val searchUrl = "${baseUrl.removeSuffix("/")}/search?q=${encodeQuery(query)}"
           val request = Request.Builder().url(searchUrl).build()
-          val response = httpClient.newCall(request).execute()
-          val body = response.body?.string()
+          httpClient.newCall(request).execute().use { response ->
+            val body = response.body?.string()
+            if (isPacingStatus(response.code)) noteRateLimit(response.code)
 
-          if (response.isSuccessful && !body.isNullOrEmpty()) {
-            val addonResponse: AddonSearchResponse = json.decodeFromString(body)
-            val addonResults = addonResponse.tracks
-            results.addAll(
-              addonResults.map {
-                SongItem(
-                  id = "addon_${addon.id}_${it.id}",
-                  title = it.title,
-                  artists = listOf(Artist(name = it.artist, id = null)),
-                  thumbnail = it.artworkURL ?: it.albumArtworkURL ?: "",
-                  duration = it.duration,
-                )
-              },
-            )
+            if (response.isSuccessful && !body.isNullOrEmpty()) {
+              val addonResponse: AddonSearchResponse = json.decodeFromString(body)
+              val addonResults = addonResponse.tracks
+              results.addAll(
+                addonResults.map {
+                  SongItem(
+                    id = "addon_${addon.id}_${it.id}",
+                    title = it.title,
+                    artists = listOf(Artist(name = it.artist, id = null)),
+                    thumbnail = it.artworkURL ?: it.albumArtworkURL ?: "",
+                    duration = it.duration,
+                  )
+                },
+              )
+            }
           }
         } catch (e: Exception) {
           e.printStackTrace()
@@ -282,6 +287,8 @@ constructor(
       val (addon, trackId) = findAddonForFullId(fullId, addons) ?: return@withContext null
       if (trackId.isBlank()) return@withContext null
 
+      if (isPacing()) return@withContext null
+
       try {
         val baseUrl = baseUrlFor(addon)
         // BitChord contract is /stream/:id (path param), not /stream?id=.
@@ -289,12 +296,14 @@ constructor(
         val streamUrlReq =
           "${baseUrl.removeSuffix("/")}/stream/${Uri.encode(trackId)}?quality=LOSSLESS"
         val request = Request.Builder().url(streamUrlReq).build()
-        val response = httpClient.newCall(request).execute()
-        val body = response.body?.string()
+        httpClient.newCall(request).execute().use { response ->
+          val body = response.body?.string()
+          if (isPacingStatus(response.code)) noteRateLimit(response.code)
 
-        if (response.isSuccessful && !body.isNullOrEmpty()) {
-          val streamRes: AddonStreamResponse = json.decodeFromString(body)
-          return@withContext streamRes.url
+          if (response.isSuccessful && !body.isNullOrEmpty()) {
+            val streamRes: AddonStreamResponse = json.decodeFromString(body)
+            return@withContext streamRes.url
+          }
         }
       } catch (e: Exception) {
         e.printStackTrace()
