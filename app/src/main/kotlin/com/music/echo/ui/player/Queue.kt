@@ -500,6 +500,11 @@ fun Queue(
                       mediaMetadata = mediaMetadata,
                       navController = navController,
                       playerBottomSheetState = playerBottomSheetState,
+                      onLaunchListenTogether = {
+                        state.collapseSoft()
+                        playerBottomSheetState.collapseSoft()
+                        navController.navigate(Screens.ListenTogether.route)
+                      },
                       isQueueLocked = locked,
                       inSelectMode = inSelectMode,
                       onShowDetailsDialog = {
@@ -641,7 +646,11 @@ fun Queue(
       if (showAudioDeviceBottomSheet) {
         AudioDeviceBottomSheet(
           onDismiss = { showAudioDeviceBottomSheet = false },
-          onLaunchListenTogether = { navController.navigate(Screens.ListenTogether.route) }
+          onLaunchListenTogether = {
+            state.collapseSoft()
+            playerBottomSheetState.collapseSoft()
+            navController.navigate(Screens.ListenTogether.route)
+          },
         )
       }
 
@@ -926,6 +935,11 @@ fun Queue(
                     mediaMetadata = mediaMetadata,
                     navController = navController,
                     playerBottomSheetState = playerBottomSheetState,
+                    onLaunchListenTogether = {
+                      state.collapseSoft()
+                      playerBottomSheetState.collapseSoft()
+                      navController.navigate(Screens.ListenTogether.route)
+                    },
                     isQueueLocked = locked,
                     inSelectMode = inSelectMode,
                     onShowDetailsDialog = {

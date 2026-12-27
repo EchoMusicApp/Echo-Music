@@ -42,8 +42,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Cast
@@ -371,6 +373,7 @@ fun AudioDeviceBottomSheet(
         Modifier.fillMaxWidth()
           .padding(horizontal = 16.dp)
           .padding(bottom = 24.dp)
+          .verticalScroll(rememberScrollState())
           .animateContentSize(),
     ) {
       val enabledAddons = availableAddons.filter { it.enabled }
@@ -384,6 +387,42 @@ fun AudioDeviceBottomSheet(
       }
 
       EchoConnectQuickSwitcher(onDismiss = onDismiss)
+
+      Surface(
+        onClick = {
+          onDismiss()
+          onLaunchListenTogether()
+        },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.PhoneAndroid,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.play_on_another_device),
+              style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+              text = stringResource(R.string.play_on_another_device_desc),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
 
       when {
         isLoading -> {
@@ -450,40 +489,6 @@ fun AudioDeviceBottomSheet(
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
-            Surface(
-              onClick = {
-                onDismiss()
-                onLaunchListenTogether()
-              },
-              shape = RoundedCornerShape(24.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.PhoneAndroid,
-                  contentDescription = null,
-                  modifier = Modifier.size(20.dp),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = stringResource(R.string.play_on_another_device),
-                    style = MaterialTheme.typography.bodyLarge
-                  )
-                  Text(
-                    text = stringResource(R.string.play_on_another_device_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                  )
-                }
-              }
-            }
-
             activeDevice?.let { device ->
               Surface(
                 shape = MaterialTheme.shapes.large,
