@@ -738,12 +738,27 @@ fun PlaylistMenu(
                         while (attempt < maxAttempts) {
                           try {
                             browseId = YouTube.createPlaylist(playlist.playlist.name)
-                            if (browseId != null) break
                           } catch (e: Exception) {
-                            attempt++
-                            if (attempt >= maxAttempts) throw e
-                            kotlinx.coroutines.delay(1000)
+                            if (attempt == maxAttempts - 1) throw e
                           }
+                          // A null playlist id is a failed create as much as an exception is.
+                          // Counting it only in the catch let this loop run forever with no delay,
+                          // and the sync dialog could never be dismissed.
+                          if (browseId != null) break
+                          attempt++
+                          if (attempt < maxAttempts) kotlinx.coroutines.delay(1000)
+                        }
+                        if (browseId == null) {
+                          kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.sync_failed),
+                                Toast.LENGTH_SHORT,
+                              )
+                              .show()
+                            isSyncing = false
+                          }
+                          return@launch
                         }
                         if (browseId != null) {
                           database.query { update(playlist.playlist.copy(browseId = browseId)) }
