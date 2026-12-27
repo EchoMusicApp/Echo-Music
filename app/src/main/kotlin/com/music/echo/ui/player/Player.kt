@@ -1023,6 +1023,7 @@ fun BottomSheetPlayer(
 
   val (sideButtonContainerColor, sideButtonContentColor) =
     when {
+      isCyberpunk -> Pair(cyberTokens.surface1, cyberTokens.textPrimary)
       isNothing -> Pair(nothingTokens.surface1, nothingTokens.textPrimary)
       playerButtonsStyle == PlayerButtonsStyle.DEFAULT ->
         Pair(Color.White.copy(alpha = 0.2f), Color.White)

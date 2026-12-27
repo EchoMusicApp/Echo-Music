@@ -486,13 +486,24 @@ fun Queue(
 
           Spacer(modifier = Modifier.weight(1f))
 
+          val moreShape = if (isCyberpunk) cyber.pillShape else CircleShape
           Box(
             modifier =
               Modifier.size(buttonSize)
-                .clip(CircleShape)
-                .background(if (isNothing) nothingTokens.surface1 else textButtonColor)
                 .then(
-                  if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape)
+                  if (isCyberpunk) Modifier.cyberpunkNeonBorder(moreShape)
+                  else Modifier
+                )
+                .clip(moreShape)
+                .background(
+                  when {
+                    isCyberpunk -> cyber.surface1
+                    isNothing -> nothingTokens.surface1
+                    else -> textButtonColor
+                  },
+                )
+                .then(
+                  if (isNothing && !isCyberpunk) Modifier.border(1.dp, nothingTokens.border, CircleShape)
                   else Modifier,
                 )
                 .clickable {
@@ -517,7 +528,12 @@ fun Queue(
               painter = painterResource(id = R.drawable.more_vert),
               contentDescription = null,
               modifier = Modifier.size(iconSize),
-              tint = if (isNothing) nothingTokens.textPrimary else iconButtonColor,
+              tint =
+                when {
+                  isCyberpunk -> cyber.accentCyan
+                  isNothing -> nothingTokens.textPrimary
+                  else -> iconButtonColor
+                },
             )
           }
         }
