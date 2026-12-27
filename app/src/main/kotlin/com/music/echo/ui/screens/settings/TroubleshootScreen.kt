@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -107,6 +109,7 @@ fun TroubleshootScreen(
   var isRunning by remember { mutableStateOf(false) }
   var progress by remember { mutableFloatStateOf(0f) }
   var statusText by remember { mutableStateOf<String?>(null) }
+  var showSignOutConfirm by remember { mutableStateOf(false) }
   val steps = remember {
     mutableStateListOf(
       FixStep("Checking active sessions"),
@@ -207,7 +210,10 @@ fun TroubleshootScreen(
       cardColor = cardColor,
       cardBorder = cardBorder,
       onPrimaryColor = onPrimaryColor,
-      onFixClick = { fixMusicStuck() },
+      onFixClick = {
+        // Step 2 signs the account out. Only do that after the user says so.
+        if (hasAccountSession) showSignOutConfirm = true else fixMusicStuck()
+      },
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -216,6 +222,30 @@ fun TroubleshootScreen(
       Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom),
       ),
+    )
+  }
+
+  if (showSignOutConfirm) {
+    AlertDialog(
+      onDismissRequest = { showSignOutConfirm = false },
+      title = { Text("Sign out to fix playback?") },
+      text = {
+        Text(
+          "This fix signs you out of YouTube Music (your library and downloads stay). " +
+            "You will need to sign in again."
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showSignOutConfirm = false
+            fixMusicStuck()
+          }
+        ) { Text("Sign out and fix") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showSignOutConfirm = false }) { Text("Cancel") }
+      },
     )
   }
 
