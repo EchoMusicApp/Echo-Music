@@ -220,7 +220,10 @@ object AiPlaylistModifier {
                   duration = songItem.duration ?: 0,
                   thumbnailUrl = songItem.thumbnail,
                 )
-              database.upsert(songEntity)
+              // insert() is IGNORE on conflict: a song that is already in the database keeps its
+              // liked state, library flag, download and play time. upsert() replaces the whole
+              // row with this stub and silently resets all of them.
+              database.insert(songEntity)
               database.insert(
                 PlaylistSongMap(
                   playlistId = playlistId,
