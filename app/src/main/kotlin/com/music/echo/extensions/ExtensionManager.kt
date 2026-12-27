@@ -332,6 +332,9 @@ constructor(
       val preferredAddon = addons.firstOrNull { it.id == preferredAddonId }
       val selectedAddons = if (preferredAddon == null) addons else listOf(preferredAddon)
       if (selectedAddons.isEmpty()) return@withContext null
+      // Playback resolves streams through this path. While the host is pacing, asking again only
+      // extends the window, so return null and let playback fall back to YouTube.
+      if (isPacing()) return@withContext null
 
       if (videoId.startsWith("addon_")) {
         val directMatch = findAddonForFullId(videoId, selectedAddons)
@@ -395,6 +398,7 @@ constructor(
               try {
                 searchResponse.use { response ->
                   val body = response.body?.string()
+                  if (isPacingStatus(response.code)) noteRateLimit(response.code)
                   if (!response.isSuccessful || body.isNullOrEmpty()) {
                     android.util.Log.e(
                       "ExtensionManager",
@@ -414,6 +418,9 @@ constructor(
                 android.util.Log.e("ExtensionManager", "Add-on response failed for $searchBase", e)
                 null
               }
+
+            // A pacing answer came back: stop here rather than try the next base or query.
+            if (isPacing()) return@withContext null
 
             if (currentMatch != null) {
               match = currentMatch
@@ -437,6 +444,7 @@ constructor(
             "${searchBase.removeSuffix("/")}/stream/${Uri.encode(matchedTrack.id)}?quality=LOSSLESS"
           val streamData = fetchStream(streamUrlReq)
           if (streamData != null) return@withContext streamData
+          if (isPacing()) return@withContext null
         }
       }
       null
@@ -446,6 +454,7 @@ constructor(
     try {
       httpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
         val body = response.body?.string()
+        if (isPacingStatus(response.code)) noteRateLimit(response.code)
         if (response.isSuccessful && !body.isNullOrEmpty()) {
           json.decodeFromString<AddonStreamResponse>(body)
         } else {
