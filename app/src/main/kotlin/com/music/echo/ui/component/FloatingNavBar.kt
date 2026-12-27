@@ -35,6 +35,7 @@ import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBarDefaults
 import echo.music.iad1tya.ui.component.floatingtabbar.FloatingTabBarScrollConnection
 import echo.music.iad1tya.ui.player.FloatingMiniPlayer
 import echo.music.iad1tya.ui.screens.Screens
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.cyberpunk
 import echo.music.iad1tya.ui.theme.isCyberpunkTheme
@@ -112,7 +113,7 @@ fun AppFloatingNavBar(
 
   val tabBarContentModifier =
     when {
-      isCyberpunk -> Modifier.border(1.dp, cyber.glowBorder, cyber.cardShape)
+      isCyberpunk -> Modifier.cyberpunkNeonBorder(cyber.cardShape, highlighted = true)
       isNothing -> Modifier.border(1.dp, tokens.border, RoundedCornerShape(percent = 50))
       useGlass ->
         Modifier.liquidGlass(
@@ -132,6 +133,7 @@ fun AppFloatingNavBar(
 
   val accessoryContentColor =
     when {
+      isCyberpunk -> cyber.textPrimary
       isNothing -> tokens.textPrimary
       useGlass -> adaptiveTextColor
       pureBlack -> Color.White
@@ -175,18 +177,29 @@ fun AppFloatingNavBar(
     tabBarContentModifier = tabBarContentModifier,
     inlineAccessory = inlineAccessory,
     expandedAccessory = expandedAccessory,
+    shapes =
+      if (isCyberpunk) {
+        FloatingTabBarDefaults.shapes(
+          tabBarShape = cyber.cardShape,
+          tabShape = cyber.pillShape,
+          standaloneTabShape = cyber.pillShape,
+          accessoryShape = cyber.cardShape,
+        )
+      } else {
+        FloatingTabBarDefaults.shapes()
+      },
     colors =
       FloatingTabBarDefaults.colors(
         backgroundColor = backgroundColor,
         accessoryBackgroundColor =
-          if (isNothing) {
-            if (tokens.isDark) tokens.canvas else tokens.surface1
-          } else {
-            backgroundColor
+          when {
+            isCyberpunk -> cyber.surface1
+            isNothing -> if (tokens.isDark) tokens.canvas else tokens.surface1
+            else -> backgroundColor
           },
       ),
     elevations =
-      if (isNothing) FloatingTabBarDefaults.elevations(0.dp, 0.dp)
+      if (isNothing || isCyberpunk) FloatingTabBarDefaults.elevations(0.dp, 0.dp)
       else FloatingTabBarDefaults.elevations(),
     // The tab content lambdas are captured once per contentKey, so anything they
     // close over (selection, colors, recognition callback/label) must be part of the
@@ -200,6 +213,7 @@ fun AppFloatingNavBar(
         onMusicRecognitionClick,
         musicRecognitionContentDescription,
         isNothing,
+        isCyberpunk,
       ),
   ) {
     tabScreens.forEach { screen ->
@@ -208,7 +222,12 @@ fun AppFloatingNavBar(
           key = "music_recognition",
           title = {
             Text(
-              text = musicRecognitionContentDescription,
+              text =
+                if (isCyberpunk) musicRecognitionContentDescription.uppercase()
+                else musicRecognitionContentDescription,
+              style =
+                if (isCyberpunk) CyberpunkTextStyles.monoBadge
+                else MaterialTheme.typography.labelMedium,
               color = unselectedContentColor,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -231,8 +250,11 @@ fun AppFloatingNavBar(
         title = {
           Text(
             text =
-              if (isNothing) stringResource(screen.titleId).uppercase()
+              if (isNothing || isCyberpunk) stringResource(screen.titleId).uppercase()
               else stringResource(screen.titleId),
+            style =
+              if (isCyberpunk) CyberpunkTextStyles.monoBadge
+              else MaterialTheme.typography.labelMedium,
             color = if (isSelected) selectedContentColor else unselectedContentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -249,7 +271,9 @@ fun AppFloatingNavBar(
               contentDescription = stringResource(screen.titleId),
               tint = if (isSelected) selectedContentColor else unselectedContentColor,
             )
-            if (isNothing && isSelected) {
+            if (isCyberpunk && isSelected) {
+              Box(modifier = Modifier.size(width = 10.dp, height = 2.dp).background(cyber.accentCyan))
+            } else if (isNothing && isSelected) {
               Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(NothingRed))
             }
           }
@@ -273,7 +297,9 @@ fun AppFloatingNavBar(
               contentDescription = stringResource(screen.titleId),
               tint = if (isSelected) selectedContentColor else unselectedContentColor,
             )
-            if (isNothing && isSelected) {
+            if (isCyberpunk && isSelected) {
+              Box(modifier = Modifier.size(width = 10.dp, height = 2.dp).background(cyber.accentCyan))
+            } else if (isNothing && isSelected) {
               Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(NothingRed))
             }
           }

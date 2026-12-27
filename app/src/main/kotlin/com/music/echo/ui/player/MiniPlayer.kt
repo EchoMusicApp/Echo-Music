@@ -123,6 +123,7 @@ import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.playback.CastConnectionHandler
 import echo.music.iad1tya.playback.PlayerConnection
 import echo.music.iad1tya.ui.component.CyberpunkMiniProgressLine
+import echo.music.iad1tya.ui.component.cyberpunkNeonBorder
 import echo.music.iad1tya.ui.component.GlassComponent
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.Icon as MIcon
@@ -244,9 +245,9 @@ fun MiniPlayer(
     val tabBarContentModifier =
       when {
         isCyberpunk ->
-          Modifier.clip(cyber.cardShape)
+          Modifier.cyberpunkNeonBorder(cyber.cardShape, highlighted = true)
+            .clip(cyber.cardShape)
             .background(bgTint)
-            .border(1.dp, cyber.glowBorder, cyber.cardShape)
         isNothing ->
           Modifier.clip(RoundedCornerShape(percent = 50))
             .background(bgTint)
@@ -274,6 +275,7 @@ fun MiniPlayer(
         isInline = false,
         contentColor =
           when {
+            isCyberpunk -> cyber.textPrimary
             isNothing -> tokens.textPrimary
             useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
               glassConfig.textColor
@@ -895,21 +897,30 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
         .widthIn(max = if (isTabletLandscape) 480.dp else if (isNothing) 420.dp else 340.dp)
         .height(MiniPlayerHeight)
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+        .then(
+          if (isCyberpunk) Modifier.cyberpunkNeonBorder(cyber.cardShape, highlighted = true)
+          else Modifier
+        )
         .clip(
-          RoundedCornerShape(
-            topStart = if (isNothing) 20.dp else 16.dp,
-            topEnd = if (isNothing) 20.dp else 16.dp,
-          ),
+          when {
+            isCyberpunk -> cyber.cardShape
+            else ->
+              RoundedCornerShape(
+                topStart = if (isNothing) 20.dp else 16.dp,
+                topEnd = if (isNothing) 20.dp else 16.dp,
+              )
+          },
         )
         .background(
           when {
+            isCyberpunk -> cyber.surface1
             isNothing -> tokens.surface1
             pureBlack && isSystemInDarkTheme() -> Color.Black
             else -> MaterialTheme.colorScheme.surfaceContainer
           },
         )
         .then(
-          if (isNothing) {
+          if (isNothing && !isCyberpunk) {
             Modifier.border(
               1.dp,
               tokens.border,
