@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -228,23 +229,20 @@ fun TroubleshootScreen(
   if (showSignOutConfirm) {
     AlertDialog(
       onDismissRequest = { showSignOutConfirm = false },
-      title = { Text("Sign out to fix playback?") },
-      text = {
-        Text(
-          "This fix signs you out of YouTube Music (your library and downloads stay). " +
-            "You will need to sign in again."
-        )
-      },
+      title = { Text(stringResource(R.string.troubleshoot_sign_out_title)) },
+      text = { Text(stringResource(R.string.troubleshoot_sign_out_message)) },
       confirmButton = {
         TextButton(
           onClick = {
             showSignOutConfirm = false
             fixMusicStuck()
           }
-        ) { Text("Sign out and fix") }
+        ) { Text(stringResource(R.string.troubleshoot_sign_out_confirm)) }
       },
       dismissButton = {
-        TextButton(onClick = { showSignOutConfirm = false }) { Text("Cancel") }
+        TextButton(onClick = { showSignOutConfirm = false }) {
+          Text(stringResource(android.R.string.cancel))
+        }
       },
     )
   }
