@@ -52,6 +52,7 @@ fun echomusicTheme(
         AppFont.SANS_FLEX -> SansFlexFontFamily
         AppFont.OUTFIT -> OutfitFontFamily
         AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
+        AppFont.SHARE_TECH_MONO -> ShareTechMonoFontFamily
         AppFont.CUSTOM -> {
           try {
             if (customFontPathValue.isNotEmpty() && java.io.File(customFontPathValue).exists()) {
@@ -126,7 +127,7 @@ fun echomusicTheme(
   val activeTypography =
     remember(isNothingTheme, isCyberpunkTheme, brandFont) {
       when {
-        isCyberpunkTheme -> cyberpunkTypography()
+        isCyberpunkTheme -> cyberpunkTypography(brandFont)
         isNothingTheme -> nothingTypography()
         else -> getTypography(brandFont)
       }

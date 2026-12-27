@@ -776,7 +776,10 @@ private fun NewMiniPlayerSongInfo(
               fontWeight = FontWeight.Medium,
             )
           } else {
-            androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            MaterialTheme.typography.titleSmall.copy(
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Medium,
+            )
           },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -799,7 +802,7 @@ private fun NewMiniPlayerSongInfo(
               else onSurfaceColor.copy(alpha = 0.7f),
             style =
               if (isNothing) NothingTextStyles.meta.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
-              else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+              else MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier =

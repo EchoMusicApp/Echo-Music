@@ -100,6 +100,8 @@ val OutfitFontFamily =
     ),
   )
 
+val ShareTechMonoFontFamily = FontFamily(Font(resId = R.font.share_tech_mono, weight = FontWeight.Normal))
+
 @OptIn(ExperimentalTextApi::class)
 val PlusJakartaSansFontFamily =
   FontFamily(

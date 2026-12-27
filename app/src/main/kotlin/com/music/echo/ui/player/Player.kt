@@ -2118,37 +2118,58 @@ fun BottomSheetPlayer(
 
         if (useNewPlayerDesign) {
           val shareShape =
-            if (isNothing) {
-              CircleShape
-            } else {
-              RoundedCornerShape(
-                topStart = 50.dp,
-                bottomStart = 50.dp,
-                topEnd = 3.dp,
-                bottomEnd = 3.dp,
-              )
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 50.dp,
+                  bottomStart = 50.dp,
+                  topEnd = 3.dp,
+                  bottomEnd = 3.dp,
+                )
             }
 
           val favShape =
-            if (isNothing) {
-              CircleShape
-            } else {
-              RoundedCornerShape(
-                topStart = 3.dp,
-                bottomStart = 3.dp,
-                topEnd = 50.dp,
-                bottomEnd = 50.dp,
-              )
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 3.dp,
+                  bottomStart = 3.dp,
+                  topEnd = 50.dp,
+                  bottomEnd = 50.dp,
+                )
             }
 
-          val middleShape = if (isNothing) CircleShape else RoundedCornerShape(3.dp)
-          val actionButtonBg = if (isNothing) nothingTokens.surface1 else textButtonColor
-          val actionButtonFg = if (isNothing) nothingTokens.textPrimary else iconButtonColor
+          val middleShape =
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else -> RoundedCornerShape(3.dp)
+            }
+          val actionButtonBg =
+            when {
+              isCyberpunk -> cyberTokens.surface1
+              isNothing -> nothingTokens.surface1
+              else -> textButtonColor
+            }
+          val actionButtonFg =
+            when {
+              isCyberpunk -> cyberTokens.accentCyan
+              isNothing -> nothingTokens.textPrimary
+              else -> iconButtonColor
+            }
           val actionBorderModifier =
-            if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
+            when {
+              isCyberpunk -> Modifier.cyberpunkNeonBorder(cyberTokens.pillShape)
+              isNothing -> Modifier.border(1.dp, nothingTokens.border, CircleShape)
+              else -> Modifier
+            }
 
           Row(
-            horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics
@@ -2275,7 +2296,8 @@ fun BottomSheetPlayer(
                 }
               } else {
                 Row(
-                  horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
+                  horizontalArrangement =
+                    Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   FilledIconButton(
@@ -2285,25 +2307,34 @@ fun BottomSheetPlayer(
                       IconButtonDefaults.filledIconButtonColors(
                         containerColor =
                           if (isDisliked)
-                            if (isNothing) nothingTokens.surface2
-                            else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                            when {
+                              isCyberpunk -> cyberTokens.accentMagenta.copy(alpha = 0.2f)
+                              isNothing -> nothingTokens.surface2
+                              else -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                            }
                           else actionButtonBg,
                         contentColor =
                           if (isDisliked)
-                            if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                            when {
+                              isCyberpunk -> cyberTokens.accentMagenta
+                              isNothing -> NothingRed
+                              else -> MaterialTheme.colorScheme.error
+                            }
                           else actionButtonFg,
                       ),
                     modifier =
                       Modifier.size(42.dp)
                         .then(
-                          if (isNothing) {
-                            Modifier.border(
-                              1.dp,
-                              if (isDisliked) NothingRed else nothingTokens.border,
-                              CircleShape,
-                            )
-                          } else {
-                            Modifier
+                          when {
+                            isCyberpunk ->
+                              Modifier.cyberpunkNeonBorder(middleShape, highlighted = isDisliked)
+                            isNothing ->
+                              Modifier.border(
+                                1.dp,
+                                if (isDisliked) NothingRed else nothingTokens.border,
+                                CircleShape,
+                              )
+                            else -> Modifier
                           },
                         ),
                   ) {
@@ -2315,7 +2346,11 @@ fun BottomSheetPlayer(
                       contentDescription = "Dislike",
                       tint =
                         if (isDisliked)
-                          if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                          when {
+                            isCyberpunk -> cyberTokens.accentMagenta
+                            isNothing -> NothingRed
+                            else -> MaterialTheme.colorScheme.error
+                          }
                         else actionButtonFg,
                       modifier = Modifier.size(22.dp),
                     )
@@ -2332,15 +2367,20 @@ fun BottomSheetPlayer(
                     modifier =
                       Modifier.size(42.dp)
                         .then(
-                          if (isNothing) {
-                            Modifier.border(
-                              1.dp,
-                              if (currentSong?.song?.liked == true) NothingRed
-                              else nothingTokens.border,
-                              CircleShape,
-                            )
-                          } else {
-                            Modifier
+                          when {
+                            isCyberpunk ->
+                              Modifier.cyberpunkNeonBorder(
+                                favShape,
+                                highlighted = currentSong?.song?.liked == true,
+                              )
+                            isNothing ->
+                              Modifier.border(
+                                1.dp,
+                                if (currentSong?.song?.liked == true) NothingRed
+                                else nothingTokens.border,
+                                CircleShape,
+                              )
+                            else -> Modifier
                           },
                         ),
                   ) {

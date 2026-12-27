@@ -73,12 +73,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import echo.music.iad1tya.R
+import echo.music.iad1tya.constants.AppFont
 import echo.music.iad1tya.constants.DarkModeKey
 import echo.music.iad1tya.constants.IsCyberpunkThemeKey
 import echo.music.iad1tya.constants.IsMonochromeThemeKey
 import echo.music.iad1tya.constants.IsNothingThemeKey
 import echo.music.iad1tya.constants.PureBlackKey
 import echo.music.iad1tya.constants.PureBlackMiniPlayerKey
+import echo.music.iad1tya.constants.SelectedFontKey
 import echo.music.iad1tya.constants.SelectedThemeColorKey
 import echo.music.iad1tya.ui.component.CyberpunkDivider
 import echo.music.iad1tya.ui.component.CyberpunkSectionHeader
@@ -117,6 +119,8 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
     rememberPreference(IsNothingThemeKey, defaultValue = false)
   val (isCyberpunkTheme, onCyberpunkThemeChange) =
     rememberPreference(IsCyberpunkThemeKey, defaultValue = false)
+  val (_, onSelectedFontChange) =
+    rememberPreference(SelectedFontKey, defaultValue = AppFont.SYSTEM.value)
 
   val onPureBlackChange: (Boolean) -> Unit = { enabled ->
     onPureBlackChangeRaw(enabled)
@@ -250,6 +254,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                 onDarkModeChange(DarkMode.ON)
                 onPureBlackChange(true)
                 onMonochromeChange(false)
+                onSelectedFontChange(AppFont.SHARE_TECH_MONO.value)
               },
             )
             CyberpunkThemeModeCard(
@@ -263,6 +268,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
                 onDarkModeChange(DarkMode.OFF)
                 onPureBlackChange(false)
                 onMonochromeChange(false)
+                onSelectedFontChange(AppFont.SHARE_TECH_MONO.value)
               },
             )
           }

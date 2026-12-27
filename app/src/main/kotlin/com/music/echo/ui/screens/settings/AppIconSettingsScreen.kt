@@ -264,6 +264,12 @@ fun AppIconSettingsScreen(
             "Vice City sunset gradient with palm silhouettes",
             R.mipmap.ic_launcher_gta6,
           ),
+          AppIconOption(
+            AppIconType.CYBERPUNK,
+            "Cyberpunk",
+            "Neon pink & cyan HUD music icon",
+            R.mipmap.ic_launcher_cyberpunk,
+          ),
         )
         .sortedBy { it.title.lowercase() }
 

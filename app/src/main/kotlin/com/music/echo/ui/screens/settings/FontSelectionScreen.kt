@@ -47,6 +47,7 @@ import echo.music.iad1tya.ui.theme.GoogleSansFontFamily
 import echo.music.iad1tya.ui.theme.OutfitFontFamily
 import echo.music.iad1tya.ui.theme.PlusJakartaSansFontFamily
 import echo.music.iad1tya.ui.theme.SansFlexFontFamily
+import echo.music.iad1tya.ui.theme.ShareTechMonoFontFamily
 import echo.music.iad1tya.utils.launchSafely
 import echo.music.iad1tya.utils.rememberPreference
 import java.io.File
@@ -101,6 +102,7 @@ fun FontSelectionScreen(
         AppFont.SANS_FLEX -> SansFlexFontFamily
         AppFont.OUTFIT -> OutfitFontFamily
         AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
+        AppFont.SHARE_TECH_MONO -> ShareTechMonoFontFamily
         AppFont.CUSTOM -> {
           try {
             if (customFontPath.isNotEmpty() && File(customFontPath).exists()) {
@@ -270,6 +272,27 @@ fun FontSelectionScreen(
                 )
               },
               onClick = { onSelectedFontChange(AppFont.PLUS_JAKARTA_SANS.value) },
+            ),
+            Material3SettingsItem(
+              customIcon = {
+                AnimatedRadioButton(
+                  selected = selectedFont == AppFont.SHARE_TECH_MONO.value,
+                  onClick = null,
+                )
+              },
+              title = {
+                Text(
+                  text = stringResource(R.string.font_share_tech_mono),
+                  fontFamily = ShareTechMonoFontFamily,
+                )
+              },
+              description = {
+                Text(
+                  text = stringResource(R.string.font_share_tech_mono_desc),
+                  fontFamily = ShareTechMonoFontFamily,
+                )
+              },
+              onClick = { onSelectedFontChange(AppFont.SHARE_TECH_MONO.value) },
             ),
             Material3SettingsItem(
               customIcon = {

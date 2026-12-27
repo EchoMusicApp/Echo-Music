@@ -42,6 +42,7 @@ class IconUtilsTest {
         "echo.music.iad1tya.MainActivityNeonGlass",
         "echo.music.iad1tya.MainActivityMillie",
         "echo.music.iad1tya.MainActivityGta6",
+        "echo.music.iad1tya.MainActivityCyberpunk",
       )
 
     IconUtils.setIcon(context, AppIconType.GTA_6)
