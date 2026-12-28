@@ -63,6 +63,7 @@ import echo.music.iad1tya.ui.screens.settings.EchoConnectSettingsScreen
 import echo.music.iad1tya.ui.screens.settings.GlassEffectSettings
 import echo.music.iad1tya.ui.screens.settings.MusicFlowSettings
 import echo.music.iad1tya.ui.screens.settings.PlayerSettings
+import echo.music.iad1tya.ui.screens.settings.TroubleshootScreen
 import echo.music.iad1tya.ui.screens.settings.PrivacySettings
 import echo.music.iad1tya.ui.screens.settings.SettingsScreen
 import echo.music.iad1tya.ui.screens.settings.StorageSettings
@@ -341,6 +342,10 @@ fun NavGraphBuilder.navigationBuilder(
       scrollBehavior,
       highlightKey = backStackEntry.arguments?.getString("highlightKey"),
     )
+  }
+
+  composable(route = "settings/troubleshoot") {
+    TroubleshootScreen(navController, scrollBehavior)
   }
 
   composable(

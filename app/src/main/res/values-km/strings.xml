@@ -392,11 +392,17 @@
     <string name="echo_brain_learning_level">កម្រិតសិក្សា</string>
     <string name="echo_brain_initiate">ចាប់ផ្តើម</string>
     <string name="echo_brain_total_interactions">អន្តរកម្មសរុប</string>
-    <string name="echo_brain_interactions_tracked">បានតាមដានអន្តរកម្ម %1$d</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">បានតាមដានអន្តរកម្ម %1$d</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">ប្រភេទតន្ត្រីដែលបានរកឃើញ</string>
-    <string name="echo_brain_distinct_genres_identified">បានសម្គាល់ប្រភេទតន្ត្រីខុសៗគ្នា %1$d</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">បានសម្គាល់ប្រភេទតន្ត្រីខុសៗគ្នា %1$d</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">សិល្បករដែលបានវិភាគ</string>
-    <string name="echo_brain_artists_mapped">បានផ្គូផ្គងសិល្បករ %1$d នាក់</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">បានផ្គូផ្គងសិល្បករ %1$d នាក់</item>
+    </plurals>
     <string name="echo_brain_data_management">ការគ្រប់គ្រងទិន្នន័យ</string>
     <string name="echo_brain_export_profile">នាំចេញប្រវត្តិរូប</string>
     <string name="echo_brain_export_profile_desc">រក្សាទុកផែនទីសរសៃប្រសាទរបស់អ្នកទៅក្នុងឯកសារ</string>

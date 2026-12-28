@@ -35,7 +35,6 @@
     <string name="max_selection_limit">Maksimalni broj izbora</string>
     <string name="share_selected">Podeli izabrano</string>
     <string name="customize_colors">Izmeni boje</string>
-
     <string name="text_color">Boja teksta</string>
     <string name="secondary_text_color">Sekundarna boja teksta</string>
     <string name="background_color">Boja pozadine</string>

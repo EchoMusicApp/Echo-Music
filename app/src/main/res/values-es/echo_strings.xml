@@ -4,10 +4,8 @@
     <string name="tab_explore">Explorar</string>
     <string name="tab_Suggestions">Sugerencias</string>
     <string name="tab_album">Álbum</string>
-
     <string name="local_history">Local</string>
     <string name="remote_history">Remoto</string>
-
     <string name="charts">Listas de éxitos</string>
     <string name="back_button_desc">Atrás</string>
     <string name="no_title">Sin título</string>
@@ -25,15 +23,13 @@
     <string name="other_results">Otros</string>
     <string name="parsed_from_link">Desde enlace</string>
     <string name="album_text">Álbum</string>
-    <string name="by_text">De </string>
-    <string name="artist">Artista </string>
+    <string name="by_text">De</string>
+    <string name="artist">Artista</string>
     <string name="explicit">Explícito</string>
-
     <string name="weeks">Semanas</string>
     <string name="months">Meses</string>
     <string name="years">Años</string>
     <string name="continuous">Continuo</string>
-
     <string name="liked">Canciones que me gustan</string>
     <string name="offline">Descargadas</string>
     <string name="my_top">Mi Top</string>
@@ -63,7 +59,6 @@
     <string name="text_color">Color del texto</string>
     <string name="secondary_text_color">Color del texto secundario</string>
     <string name="background_color">Color de fondo</string>
-
     <string name="added_to_play_next">Añadido para reproducir a continuación</string>
     <string name="added_to_queue">Añadido a la cola</string>
     <string name="remove_from_cache">Eliminar de la caché</string>
@@ -82,7 +77,6 @@
     <string name="show_artist_video_desc">Muestra un video en bucle junto al nombre del artista en su página</string>
     <string name="show_artist_background_video">Mostrar video de fondo del artista</string>
     <string name="show_artist_background_video_desc">Muestra un video animado en bucle detrás de la imagen del artista</string>
-
     <!-- Menu descriptions -->
     <string name="download_playlist_desc">Descargar todas las canciones para escucharlas sin conexión</string>
     <string name="remove_download_playlist_desc">Eliminar todas las canciones descargadas de esta lista de reproducción</string>
@@ -98,7 +92,6 @@
     <string name="link_copied">Enlace copiado al portapapeles</string>
     <string name="starting_radio">Iniciando radio</string>
     <string name="now_playing">Reproduciendo ahora</string>
-
     <string name="lyrics">Letra</string>
     <string name="close">Cerrar</string>
     <string name="minimum_volume">Volumen mínimo</string>
@@ -115,34 +108,30 @@
     <string name="show_album_canvas_desc">Muestra un fondo animado (Canvas) en la vista del álbum</string>
     <string name="rotating_thumbnail">Portada giratoria</string>
     <string name="rotating_thumbnail_desc">Activa un efecto de rotación en la miniatura del álbum</string>
-
     <string name="already_in_playlist">Ya está en la lista de reproducción:</string>
-
     <plurals name="n_element">
         <item quantity="one">%d elemento</item>
+        <item quantity="many">%d elementos</item>
         <item quantity="other">%d elementos</item>
     </plurals>
     <plurals name="n_time">
         <item quantity="one">%d vez</item>
+        <item quantity="many">%d veces</item>
         <item quantity="other">%d veces</item>
     </plurals>
-
     <string name="seek_backward">5 segundos atrás</string>
     <string name="seek_forward">5 segundos adelante</string>
     <string name="seek_forward_dynamic">+%1$d segundos hacia adelante</string>
     <string name="seek_backward_dynamic">-%1$d segundos hacia atrás</string>
     <string name="seek_seconds_addup">Salto progresivo</string>
     <string name="seek_seconds_addup_description">Si está activado, suma 5 segundos extra de forma acumulativa en cada salto consecutivo</string>
-
     <string name="continue_playing_next_in_queue">Seguir reproduciendo la cola</string>
     <string name="next_in_queue">Siguiente en la cola</string>
     <string name="upcoming_recommendations">Próximas recomendaciones</string>
     <string name="continue_playing">Seguir reproduciendo</string>
     <string name="similar_content">Contenido similar</string>
-
     <string name="login_settings">Ajustes de inicio de sesión</string>
     <string name="general_settings">Ajustes generales</string>
-
     <string name="player_background_style">Estilo de fondo del reproductor</string>
     <string name="player_background_solid">Sólido</string>
     <string name="follow_theme">Seguir tema</string>
@@ -194,7 +183,6 @@
     <string name="skip_silence_desc">Avanza rápido durante las partes en silencio de las canciones</string>
     <string name="skip_silence_instant">Saltar silencios al instante</string>
     <string name="skip_silence_instant_desc">Salta directamente los momentos de silencio en lugar de acelerar la reproducción</string>
-
     <string name="google">Google</string>
     <string name="discord">Discord</string>
     <string name="advanced_login">Iniciar sesión con token</string>
@@ -204,14 +192,12 @@
     <string name="ytm_sync">Sincronizar automáticamente con tu cuenta de YouTube Music</string>
     <string name="yt_sync">Sincronización automática con la cuenta</string>
     <string name="more_content">Más contenido</string>
-    
     <!-- Playlist cover edit -->
     <string name="edit_playlist_cover">Editar portada de la lista</string>
     <string name="edit_playlist_cover_note">Nota: Tu cuenta debe estar vinculada a un número de teléfono y verificada en YouTube Music para cambiar la portada de la lista.</string>
     <string name="edit_playlist_cover_note_wait">Tras seleccionar una imagen, espera un momento hasta que aparezca la nueva portada en tu lista de reproducción.</string>
     <string name="choose_from_library">Elegir de la galería</string>
     <string name="remove_custom_image">Eliminar imagen personalizada</string>
-
     <!-- General -->
     <string name="general">General</string>
     <string name="proxy">Proxy</string>
@@ -233,7 +219,6 @@
     <string name="enable_authentication">Activar autenticación</string>
     <string name="discord_use_details">Usar detalles en lugar de estado</string>
     <string name="discord_use_details_description">Muestra el título de la canción de forma destacada en lugar del nombre del artista</string>
-
     <string name="audio_quality_max">Máxima (beta)</string>
     <string name="enable_similar_content">Activar contenido similar</string>
     <string name="similar_content_desc">Añade automáticamente más canciones similares al llegar al final de la cola</string>
@@ -245,11 +230,9 @@
     <string name="min_playback_duration_description">El tiempo mínimo que debe reproducirse una canción para considerarse \"escuchada\"</string>
     <string name="percentage_format">%d%%</string>
     <string name="minimum_playback_duration">Duración mínima de reproducción</string>
-
     <string name="import_online">Importar listas de reproducción \"m3u\"</string>
     <string name="import_csv">Importar listas de reproducción \"csv\"</string>
     <string name="playlist_add_local_to_synced_note">Nota: No se admite añadir canciones locales a listas sincronizadas o remotas. Cualquier otra combinación es válida</string>
-
     <string name="auto_download_on_like">Descargar automáticamente al dar Me gusta</string>
     <string name="spatial_audio">Audio espacial</string>
     <string name="spatial_audio_desc">Amplía las pistas estéreo para una sensación más inmersiva</string>
@@ -262,11 +245,9 @@
     <string name="unhide_from_home">Mostrar en el inicio</string>
     <string name="hide_from_home_desc">Excluye esta canción de Selecciones rápidas y Seguir escuchando</string>
     <string name="auto_download_on_like_desc">Descarga automáticamente las canciones cuando les das Me gusta</string>
-
     <string name="swipe_sensitivity">Sensibilidad de deslizamiento en el minirreproductor</string>
     <string name="swipe_sensitivity_desc">Ajusta la sensibilidad del gesto de deslizar para cambiar de canción</string>
     <string name="sensitivity_percentage">%1$d%%</string>
-
     <string name="clear_song_cache_dialog">¿Seguro que quieres borrar todas las canciones en caché?</string>
     <string name="clear_image_cache_dialog">¿Seguro que quieres borrar todas las imágenes en caché?</string>
     <string name="clear_downloads_dialog">¿Seguro que quieres borrar todas las descargas?</string>
@@ -274,17 +255,12 @@
     <string name="logout_dialog_message">¿Quieres conservar tu biblioteca y demás datos locales?</string>
     <string name="logout_keep_data">Conservar datos</string>
     <string name="logout_clear_data">Borrar datos</string>
-
     <string name="disable">Desactivar</string>
-
     <string name="pause_remote_listen_history">Pausar el envío del historial de reproducción a YouTube Music</string>
     <string name="not_logged_in_youtube">No has iniciado sesión en YouTube</string>
-
     <string name="default_links">Abrir enlaces compatibles</string>
     <string name="open_app_settings_error">No se pudieron abrir los ajustes de la aplicación</string>
-
     <string name="release_notes">Notas de la versión</string>
-
     <string name="all_time">Desde siempre</string>
     <string name="past_24_hours">Últimas 24 horas</string>
     <string name="past_week">Última semana</string>
@@ -307,9 +283,9 @@
     <string name="empty_playlist_desc">Esta lista de reproducción no contiene canciones</string>
     <plurals name="seconds">
         <item quantity="one">1 segundo</item>
+        <item quantity="many">%d segundos</item>
         <item quantity="other">%d segundos</item>
     </plurals>
-
     <!-- Player Settings -->
     <string name="disable_load_more_when_repeat_all">No cargar más al repetir todo</string>
     <string name="disable_load_more_when_repeat_all_desc">No añade automáticamente más canciones ni contenido similar cuando el modo repetir todo está activo</string>
@@ -318,7 +294,6 @@
     <string name="autoplay_on_automotive_connect">Reproducción automática en Android Auto</string>
     <string name="autoplay_on_automotive_connect_desc">Reanuda la última cola automáticamente al conectar Android Auto</string>
     <string name="keep_screen_on_when_player_is_expanded">Mantener la pantalla encendida con el reproductor expandido</string>
-
     <string name="crossfade">Crossfade</string>
     <string name="crossfading">Aplicando Crossfade</string>
     <string name="crossfade_desc">Fundido gradual entre canciones</string>
@@ -333,7 +308,6 @@
     <string name="automix_mix_in">MEZCLA EN %1$d</string>
     <string name="crossfade_beta_title">Función Beta</string>
     <string name="crossfade_beta_message">Crossfade es una función nueva y puede presentar errores. Si experimentas algún problema, por favor repórtalo.\n\nEsta función desactiva el Audio Offload debido a limitaciones técnicas.</string>
-
     <!-- Romanization Settings -->
     <string name="lyrics_romanization_cyrillic">Cirílico</string>
     <string name="lyrics_romanize_title">Romanización</string>
@@ -356,10 +330,8 @@
     <string name="line_by_line_dialog_desc">Esta es una función experimental que puede fallar.\n\nPor defecto, el idioma se detecta a partir de toda la canción, pero al activar esta opción se evaluará línea por línea. Esto permite que las canciones multilingües funcionen, PERO el idioma detectado podría no ser siempre exacto (por ejemplo, si una línea en ucraniano no contiene letras exclusivas de ese idioma, podría romanizarse como ruso).\n\nSi no tienes problemas, se recomienda mantener esta opción desactivada.</string>
     <string name="line_by_line_dialog_enable">Activar</string>
     <string name="romanize_current_track">Romanizar pista actual</string>
-
     <!-- Lyrics Offset Settings -->
     <string name="lyrics_offset">Desfase de la letra</string>
-
     <!-- Material 3 Settings Sections -->
     <string name="settings_section_ui">Interfaz</string>
     <string name="settings_section_privacy">Privacidad y seguridad</string>
@@ -367,30 +339,24 @@
     <string name="settings_section_player_content">Reproductor y contenido</string>
     <string name="settings_section_storage">Almacenamiento y datos</string>
     <string name="settings_section_system">Sistema e información</string>
-
     <!-- Updater -->
     <string name="updater">Actualizador</string>
     <string name="check_for_updates">Buscar actualizaciones automáticamente</string>
     <string name="update_available_title">Actualización disponible</string>
     <string name="update_channel_name">Actualizaciones de la app</string>
     <string name="update_channel_desc">Notificaciones sobre nuevas versiones</string>
-
     <!-- Offload -->
     <string name="audio_offload">Activar Audio Offload</string>
     <string name="audio_offload_description">Usa el procesamiento de audio directo por hardware (Offload) para la reproducción. Desactivarlo puede aumentar el consumo de batería, pero resulta útil si experimentas problemas con la reproducción o el posprocesamiento de audio</string>
     <string name="audio_offload_disabled_by_crossfade">Desactivado porque Crossfade está activo</string>
-
     <!-- Google Cast -->
     <string name="google_cast">Google Cast</string>
     <string name="google_cast_description">Permite transmitir audio a Chromecast y otros dispositivos compatibles con Cast</string>
-
     <string name="lyrics_romanize_macedonian">Romanizar letras en macedonio</string>
     <string name="lyrics_romanize_as_main">Mostrar letras romanizadas como principales</string>
-
     <string name="integrations">Integraciones</string>
     <string name="username">Nombre de usuario</string>
     <string name="password">Contraseña</string>
-
     <!-- Last.fm -->
     <string name="lastfm_integration">Integración con Last.fm</string>
     <string name="enable_scrobbling">Activar scrobbling</string>
@@ -398,14 +364,12 @@
     <string name="last_fm_send_likes">Sincronizar Me gusta</string>
     <string name="last_fm_send_likes_description">Marca o desmarca las canciones como favoritas en Last.fm cuando les das o quitas el Me gusta en echomusic</string>
     <string name="logging_in">Iniciando sesión…</string>
-
     <string name="scrobbling_configuration">Configuración de scrobbling</string>
     <string name="scrobble_min_track_duration">Hacer scrobble a canciones de más de</string>
     <string name="scrobble_delay_percent">Porcentaje de espera para scrobble</string>
     <string name="scrobble_delay_minutes">Minutos de espera para scrobble</string>
     <string name="hide_video_songs">Ocultar canciones en video</string>
     <string name="hide_youtube_shorts">Ocultar YouTube Shorts</string>
-
     <string name="details_desc">Ver la información de la canción</string>
     <string name="edit_desc">Cambiar el título o el artista</string>
     <string name="start_radio_desc">Crear una estación basada en este elemento</string>
@@ -444,7 +408,6 @@
     <string name="cache_size_warning_title">¡Espera!</string>
     <string name="cache_size_warning_message">Has elegido un límite de tamaño de caché menor al que la aplicación está usando actualmente (%1$s). Si continúas, la aplicación podría eliminar algunos %2$s en caché para ajustarse al nuevo límite. ¿Continuar de todas formas?</string>
     <string name="cache_size_warning_confirm">Continuar</string>
-
     <!-- Lyrics Animation Styles -->
     <string name="lyrics_animation_style">Estilo de animación palabra por palabra</string>
     <string name="none">Ninguno</string>
@@ -501,10 +464,10 @@
     <string name="wrapped_playlist_title">Tu Wrapped %s</string>
     <string name="wrapped_create_playlist">Crear lista de reproducción</string>
     <string name="wrapped_playlist_saved">Lista de reproducción guardada</string>
-
     <!-- Equalizer UI -->
     <plurals name="profiles_count">
         <item quantity="one">%d perfil</item>
+        <item quantity="many">%d perfiles</item>
         <item quantity="other">%d perfiles</item>
     </plurals>
     <string name="equalizer_header">Ecualizador</string>
@@ -514,6 +477,7 @@
     <string name="eq_disabled">Desactivado</string>
     <plurals name="band_count">
         <item quantity="one">%d banda</item>
+        <item quantity="many">%d bandas</item>
         <item quantity="other">%d bandas</item>
     </plurals>
     <string name="delete_profile_desc">Eliminar perfil</string>
@@ -523,7 +487,6 @@
     <string name="import_error_title">Error de importación</string>
     <string name="error_title">Error</string>
     <string name="error_eq_apply_failed">Error al aplicar el perfil de ecualización: %1$s</string>
-
     <!-- Equalizer Strings -->
     <string name="echo_equalizer">Ecualizador</string>
     <string name="echo_equalizer_desc">Ajuste acústico y efectos de nivel profesional</string>
@@ -564,7 +527,6 @@
     <string name="eq_manage_presets">Gestionar preajustes</string>
     <string name="eq_delete_selected">Eliminar</string>
     <string name="eq_no_custom_presets">No se encontraron preajustes personalizados</string>
-
     <!-- Hardcoded strings -->
     <string name="found_in_settings_content">Disponible en Ajustes &gt; Contenido</string>
     <string name="plays">reproducciones</string>
@@ -579,13 +541,11 @@
     <string name="copied_artist">Artista copiado</string>
     <string name="error_playing">Error al reproducir</string>
     <string name="failed_to_parse_proxy">Error al analizar la URL del proxy.</string>
-
     <!-- Playback errors -->
     <string name="error_playback_failed">Error de reproducción</string>
     <string name="error_copied">Información del error copiada al portapapeles</string>
     <string name="copy_error">Copiar error</string>
     <string name="error_copy_hint">Copia la información del error para ayudar a los desarrolladores a depurar el fallo</string>
-
     <!-- Widget strings -->
     <string name="album_art">Portada del álbum</string>
     <string name="no_song_playing">No hay ninguna canción sonando</string>
@@ -620,7 +580,6 @@
     <string name="widget_adaptive_name">Echo Adaptive Player</string>
     <string name="widget_adaptive_desc">Reproductor adaptable 2 en 1 que se expande para mostrar la cola de próximas canciones</string>
     <string name="widget_queue_empty">No hay próximas canciones</string>
-
     <string name="playback_progress">Progreso de reproducción</string>
     <string name="widget_playing_on">Reproduciendo en</string>
     <string name="widget_this_phone">Este teléfono</string>
@@ -628,21 +587,18 @@
     <string name="widget_queue">Cola</string>
     <string name="widget_cast">Transmitir</string>
     <string name="widget_options">Más opciones</string>
-
     <!-- Player Client Settings -->
     <string name="player_client">Cliente del reproductor</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">La opción más rápida. Usa enlaces de stream directos sin descifrado de firma. Recomendado para la mayoría de usuarios.</string>
     <string name="player_client_web_remix">Web Remix</string>
     <string name="player_client_web_remix_desc">Más lento, pero admite formatos premium. Usa descifrado de firma mediante JavaScript, lo que añade entre 5 y 10 segundos al iniciar la reproducción.</string>
-
     <!-- Decryption Library Settings -->
     <string name="decryption_library">Biblioteca de descifrado</string>
     <string name="decryption_library_newpipe">NewPipe Extractor (Oficial)</string>
     <string name="decryption_library_newpipe_desc">Biblioteca oficial de TeamNewPipe. Es la más actualizada frente a los cambios de YouTube. Recomendada por defecto. Cambia automáticamente a la API de PipePipe si falla.</string>
     <string name="decryption_library_pipepipe_api">API de PipePipe</string>
     <string name="decryption_library_pipepipe_api_desc">Descifrado basado en API mediante MetroExtractor. Es más rápido, pero depende de una API externa. Cambia automáticamente a NewPipe si falla.</string>
-
     <!-- Listen Together -->
     <string name="together">Juntos</string>
     <string name="listen_together">Escuchar juntos</string>
@@ -740,7 +696,6 @@
     <string name="listen_together_no_blocked_users">No hay usuarios bloqueados</string>
     <string name="unblock">Desbloquear</string>
     <string name="user_blocked_by_host">Usuario bloqueado por el anfitrión</string>
-
     <!-- AI Lyrics Translation -->
     <string name="ai_lyrics_translation">Centro de IA (AI Hub)</string>
     <string name="contribute_to_lossless">Contribuir a música Lossless</string>
@@ -801,7 +756,6 @@
     <string name="ai_deepl_formality_default">Predeterminada</string>
     <string name="ai_deepl_formality_more">Más formal</string>
     <string name="ai_deepl_formality_less">Menos formal</string>
-
     <!-- Crash Handler -->
     <string name="crash_title">La aplicación se cerró inesperadamente</string>
     <string name="crash_description">Ocurrió un error inesperado. Comparte el informe de fallos para ayudarnos a solucionarlo.</string>
@@ -811,7 +765,6 @@
     <string name="crash_report_subject">Informe de fallos de echomusic</string>
     <string name="crash_close">Cerrar</string>
     <string name="crash_no_log">No hay registro de fallos disponible</string>
-
     <!-- Theme Palette Names -->
     <string name="palette_dynamic">Dinámica</string>
     <string name="palette_crimson">Carmesí</string>
@@ -833,7 +786,6 @@
     <string name="palette_brown">Marrón</string>
     <string name="palette_grey">Gris</string>
     <string name="palette_blue_grey">Gris azulado</string>
-
     <!-- Theme Content Descriptions -->
     <string name="cd_back">Atrás</string>
     <string name="cd_pure_black_mode">Modo negro puro</string>
@@ -844,7 +796,6 @@
     <string name="play_all">Reproducir todo</string>
     <string name="enable_high_refresh_rate">Activar alta tasa de refresco</string>
     <string name="enable_high_refresh_rate_desc">Fuerza a la pantalla a funcionar a la frecuencia de actualización más alta compatible (p. ej., 120 Hz)</string>
-
     <!-- Music Recognition -->
     <string name="recognition">Reconocimiento</string>
     <string name="recognize_music">Reconocer música</string>
@@ -862,7 +813,6 @@
     <string name="hold_to_recognize">Mantén pulsado el icono de búsqueda para identificar música</string>
     <string name="play_on_app">Reproducir en Echo Music</string>
     <string name="recognized_track">Pista identificada</string>
-
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Asignar columnas del CSV</string>
     <string name="first_row_is_header">La primera fila es el encabezado</string>
@@ -875,7 +825,6 @@
     <string name="column_label">Col %d</string>
     <string name="csv_import_failed">Error al importar el archivo CSV</string>
     <string name="csv_preview_failed">Error al previsualizar el archivo CSV</string>
-
     <!-- Discord Integration Redesign -->
     <string name="discord_integration_settings">Integración con Discord</string>
     <string name="discord_status">Estado</string>
@@ -913,7 +862,6 @@
     <string name="unpin_playlist">Desfijar lista de reproducción</string>
     <string name="randomize_home_order">Orden aleatorio en la pantalla de inicio</string>
     <string name="randomize_home_order_desc">Reordena aleatoriamente las secciones del inicio con prioridades ponderadas</string>
-
     <!-- Daily Discover -->
     <string name="daily_discover_sounds_like">Suena como %1$s</string>
     <string name="your_daily_discover">Tu descubrimiento diario</string>
@@ -927,7 +875,7 @@
     <string name="monthly_listeners">Mensuales</string>
     <string name="unlock_queue">Desbloquear cola</string>
     <string name="lock_queue">Bloquear cola</string>
-<!--    //Members-->
+    <!--    //Members-->
 
     <!-- ShowMediaInfo -->
     <string name="song_info">Información de la canción</string>
@@ -939,8 +887,7 @@
     <string name="song_info_views_count">%s reproducciones</string>
     <string name="song_info_likes_count">%s me gusta</string>
     <string name="song_info_no_description">Sin descripción disponible</string>
-
-<!--    changelog-->
+    <!--    changelog-->
     <string name="error_loading_changelog">Error al cargar el registro de cambios</string>
     <string name="no_old_releases_with_changelog">No se encontraron versiones anteriores con registro de cambios</string>
     <string name="failed_to_fetch_changelog">No se pudo obtener el registro de cambios</string>
@@ -953,43 +900,32 @@
     <string name="version_code">Código de versión</string>
     <string name="namespace">Namespace</string>
     <string name="telegram_channel">Telegram</string>
-
     <!-- Onboarding -->
     <string name="welcome_to">Te damos la bienvenida a</string>
     <string name="welcome_preparing_subtitle">Vamos a dejar todo listo para ti.</string>
     <string name="get_started">Comenzar</string>
-
     <string name="perm_required">Obligatorios</string>
     <string name="perm_permissions">Permisos</string>
     <string name="perm_intro_text">Estos permisos son necesarios para que echomusic funcione correctamente. Concédelos para continuar.</string>
-
     <string name="perm_notif_title">Notificaciones</string>
     <string name="perm_notif_desc">Sabe al instante qué está sonando y controla tu música desde la barra de notificaciones.</string>
-
     <string name="perm_install_title">Instalación de aplicaciones</string>
     <string name="perm_install_desc">Necesario para descargar e instalar actualizaciones de la app sin interrupciones.</string>
-
     <string name="feat_discover">Descubre</string>
     <string name="feat_features">Funciones</string>
     <string name="feat_intro">Explora todo lo que echomusic tiene para ofrecer en tu experiencia musical.</string>
-
     <string name="feat_lyrics_title">Letras inteligentes</string>
     <string name="feat_lyrics_desc">Disfruta de letras sincronizadas palabra por palabra para millones de canciones.</string>
-
     <string name="feat_download_title">Reproducción sin conexión</string>
     <string name="feat_download_desc">Descarga tus pistas favoritas y escúchalas donde y cuando quieras.</string>
-
     <string name="feat_quality_title">Calidad superior</string>
     <string name="feat_quality_desc">Reproduce y descarga en alta calidad.</string>
-
     <string name="feat_update_title">Actualizaciones dinámicas</string>
     <string name="feat_update_desc">Mantente siempre al día con nuestro actualizador integrado.</string>
-
     <string name="feat_license_title">Licencia</string>
     <string name="feat_license_desc">Licencia Pública General GNU v3.0</string>
     <string name="feat_github_title">GitHub</string>
     <string name="feat_github_desc">Proyecto de código abierto</string>
-
     <string name="join_telegram">Únete a nuestro canal de Telegram</string>
     <string name="welcome_update_check">Mantente</string>
     <string name="welcome_update_status">Actualizado</string>
@@ -1012,7 +948,6 @@
     <string name="update_info_title">Información de actualización</string>
     <string name="manual_delete_hint_title">Limpieza manual</string>
     <string name="manual_delete_hint_desc">También puedes borrarlos manualmente. Eliminar archivos APK antiguos ayudará a que el actualizador funcione sin errores.</string>
-
     <!-- Playback Log -->
     <string name="logs_heading">Registros (Logs)</string>
     <string name="playback_logs">Registros de reproducción</string>
@@ -1074,9 +1009,7 @@
     <string name="widget_recognizer_notification_text">Grabando audio para identificar la canción…</string>
     <string name="widget_playlists">Echo Playlists (4×2)</string>
     <string name="widget_playlists_description">Accesos directos a listas con controles de minirreproductor</string>
-
     <string name="choose_something_below">Elige una opción abajo</string>
-
     <string name="download_quality_title">Calidad de descarga</string>
     <string name="download_on_wifi_only">Descargar solo con Wi-Fi</string>
     <string name="download_on_wifi_only_desc">Pausa las descargas de canciones al usar datos móviles</string>

@@ -424,11 +424,20 @@
     <string name="echo_brain_learning_level">سطح یادگیری</string>
     <string name="echo_brain_initiate">آغاز</string>
     <string name="echo_brain_total_interactions">مجموع تعامل‌ها</string>
-    <string name="echo_brain_interactions_tracked">%1$d تعامل ثبت شده است</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d تعامل ثبت شده است</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">سبک‌های کشف‌شده</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d سبک متمایز شناسایی شده است</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d سبک متمایز شناسایی شده است</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">هنرمندان تحلیل‌شده</string>
-    <string name="echo_brain_artists_mapped">%1$d هنرمند نگاشت شده است</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d هنرمند نگاشت شده است</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">مدیریت داده‌ها</string>
     <string name="echo_brain_export_profile">برون‌بری نمایه</string>
     <string name="echo_brain_export_profile_desc">نقشهٔ عصبی خود را در یک فایل ذخیره کنید</string>

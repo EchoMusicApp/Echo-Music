@@ -12,6 +12,7 @@ jobs:
 
     permissions:
       contents: write
+      pull-requests: write
 
     steps:
       - name: Checkout
@@ -104,6 +105,8 @@ jobs:
           PY
 
       - name: Commit changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -112,7 +115,22 @@ jobs:
 
           if git diff --cached --quiet; then
             echo "No changes"
+            exit 0
+          fi
+
+          BRANCH="chore/update-contributors"
+          git checkout -B "$BRANCH"
+          git commit -m "chore: update contributors"
+          git push --force origin "$BRANCH"
+
+          if gh pr list --head "$BRANCH" --state open --json number --jq 'length' | grep -q '^0$'; then
+            if ! gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: update contributors" \
+              --body "Automated update of the contributors list in \`README.md\`."; then
+              echo "::warning::Could not auto-create PR (enable 'Allow GitHub Actions to create and approve pull requests' in Settings > Actions > General). Branch '$BRANCH' has been updated."
+            fi
           else
-            git commit -m "chore: update contributors"
-            git push
+            echo "Open PR already exists for $BRANCH; branch updated."
           fi

@@ -81,6 +81,9 @@ import echo.music.iad1tya.ui.component.Material3MenuGroup
 import echo.music.iad1tya.ui.component.Material3MenuItemData
 import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
+import echo.music.iad1tya.ui.component.SongShareCardDialog
+import echo.music.iad1tya.ui.component.SongShareOptionsDialog
+import echo.music.iad1tya.utils.SongCardData
 import echo.music.iad1tya.utils.rememberPreference
 import echo.music.iad1tya.viewmodels.CachePlaylistViewModel
 import kotlinx.coroutines.Dispatchers
@@ -199,6 +202,8 @@ fun OldPlayerMenu(
   }
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showShareOptionsDialog by remember { mutableStateOf(false) }
+  var showShareCardDialog by remember { mutableStateOf(false) }
   var showListenTogetherDialog by rememberSaveable { mutableStateOf(false) }
   var showSelectArtistDialog by rememberSaveable { mutableStateOf(false) }
   var showPitchTempoDialog by rememberSaveable { mutableStateOf(false) }
@@ -219,6 +224,42 @@ fun OldPlayerMenu(
     },
     onDismiss = { showChoosePlaylistDialog = false },
   )
+
+  if (showShareOptionsDialog) {
+    SongShareOptionsDialog(
+      onShareAsCard = { showShareCardDialog = true },
+      onShareAsUrl = {
+        val intent =
+          android.content.Intent().apply {
+            action = android.content.Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(
+              android.content.Intent.EXTRA_TEXT,
+              "https://share.echomusic.fun/watch?v=${mediaMetadata.id}",
+            )
+          }
+        context.startActivity(android.content.Intent.createChooser(intent, null))
+        onDismiss()
+      },
+      onDismiss = { showShareOptionsDialog = false },
+    )
+  }
+
+  if (showShareCardDialog) {
+    SongShareCardDialog(
+      song =
+        SongCardData(
+          id = mediaMetadata.id,
+          title = mediaMetadata.title,
+          artist = mediaMetadata.artists.joinToString { it.name },
+          thumbnailUrl = mediaMetadata.thumbnailUrl,
+        ),
+      onDismiss = {
+        showShareCardDialog = false
+        onDismiss()
+      },
+    )
+  }
 
   ListenTogetherDialog(
     visible = showListenTogetherDialog,
@@ -354,19 +395,7 @@ fun OldPlayerMenu(
                 )
               },
               text = stringResource(R.string.share),
-              onClick = {
-                val intent =
-                  android.content.Intent().apply {
-                    action = android.content.Intent.ACTION_SEND
-                    type = "text/plain"
-                    putExtra(
-                      android.content.Intent.EXTRA_TEXT,
-                      "https://share.echomusic.fun/watch?v=${mediaMetadata.id}",
-                    )
-                  }
-                context.startActivity(android.content.Intent.createChooser(intent, null))
-                onDismiss()
-              },
+              onClick = { showShareOptionsDialog = true },
             ),
           ),
         columns = if (isListenTogetherGuest) 2 else 3,

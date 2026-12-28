@@ -1,0 +1,14 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use General for community discussion that does not fit Q&A or Ideas. Please keep one topic per discussion, use a clear title, and search existing discussions first.
+
+        Questions about using Echo Music belong in Q&A, feature suggestions belong in Ideas, and bugs or crashes belong in Issues using the bug template.
+  - type: textarea
+    id: topic
+    attributes:
+      label: Topic and details
+      description: Explain the topic clearly, with any context others need to join the discussion.
+    validations:
+      required: true

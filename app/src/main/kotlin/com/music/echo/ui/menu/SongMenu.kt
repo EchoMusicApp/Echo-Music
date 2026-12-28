@@ -90,6 +90,7 @@ import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.SongListItem
 import echo.music.iad1tya.ui.component.SongShareCardDialog
+import echo.music.iad1tya.ui.component.SongShareOptionsDialog
 import echo.music.iad1tya.ui.component.TextFieldDialog
 import echo.music.iad1tya.ui.utils.ShowMediaInfo
 import echo.music.iad1tya.utils.SongCardData
@@ -247,6 +248,7 @@ fun SongMenu(
   }
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+  var showShareOptionsDialog by remember { mutableStateOf(false) }
   var showShareCardDialog by remember { mutableStateOf(false) }
 
   var showErrorPlaylistAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -261,6 +263,23 @@ fun SongMenu(
     },
     onDismiss = { showChoosePlaylistDialog = false },
   )
+
+  if (showShareOptionsDialog) {
+    SongShareOptionsDialog(
+      onShareAsCard = { showShareCardDialog = true },
+      onShareAsUrl = {
+        val intent =
+          Intent().apply {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "https://share.echomusic.fun/watch?v=${song.id}")
+          }
+        context.startActivity(Intent.createChooser(intent, null))
+        onDismiss()
+      },
+      onDismiss = { showShareOptionsDialog = false },
+    )
+  }
 
   if (showShareCardDialog) {
     SongShareCardDialog(
@@ -430,36 +449,14 @@ fun SongMenu(
               },
               text = stringResource(R.string.share),
               onClick = {
-                onDismiss()
                 if (song.song.isLocal) {
+                  onDismiss()
                   shareLocalAudio(context, song.id, song.format?.mimeType)
                 } else {
-                  val intent =
-                    Intent().apply {
-                      action = Intent.ACTION_SEND
-                      type = "text/plain"
-                      putExtra(Intent.EXTRA_TEXT, "https://share.echomusic.fun/watch?v=${song.id}")
-                    }
-                  context.startActivity(Intent.createChooser(intent, null))
+                  showShareOptionsDialog = true
                 }
               },
             ),
-            if (!song.song.isLocal) {
-              NewAction(
-                icon = {
-                  Icon(
-                    painter = painterResource(R.drawable.image),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                },
-                text = stringResource(R.string.share_card_title),
-                onClick = { showShareCardDialog = true },
-              )
-            } else {
-              null
-            },
           ),
         columns = 3,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),

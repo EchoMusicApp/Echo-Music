@@ -401,11 +401,17 @@
     <string name="echo_brain_learning_level">학습 수준</string>
     <string name="echo_brain_initiate">초기 단계</string>
     <string name="echo_brain_total_interactions">총 상호작용</string>
-    <string name="echo_brain_interactions_tracked">상호작용 %1$d회 추적됨</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">상호작용 %1$d회 추적됨</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">발견된 장르</string>
-    <string name="echo_brain_distinct_genres_identified">서로 다른 장르 %1$d개 식별됨</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">서로 다른 장르 %1$d개 식별됨</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">분석된 아티스트</string>
-    <string name="echo_brain_artists_mapped">아티스트 %1$d명 매핑됨</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">아티스트 %1$d명 매핑됨</item>
+    </plurals>
     <string name="echo_brain_data_management">데이터 관리</string>
     <string name="echo_brain_export_profile">프로필 내보내기</string>
     <string name="echo_brain_export_profile_desc">신경망 지도를 파일로 저장합니다</string>

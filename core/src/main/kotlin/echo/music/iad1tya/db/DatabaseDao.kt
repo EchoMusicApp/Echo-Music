@@ -1547,7 +1547,11 @@ interface DatabaseDao {
       .onEach {
         val existingSong = getSongByIdBlocking(it.id)
         if (existingSong != null) {
-          update(existingSong, it)
+          // Refreshing an album must not undo a cover the user picked for one of its songs.
+          update(
+            existingSong,
+            it.copy(thumbnailUrl = existingSong.song.customCoverUrl ?: it.thumbnailUrl),
+          )
         }
       }
       .mapIndexed { index, song ->
@@ -1662,7 +1666,11 @@ interface DatabaseDao {
       .onEach {
         val existingSong = getSongByIdBlocking(it.id)
         if (existingSong != null) {
-          update(existingSong, it)
+          // Refreshing an album must not undo a cover the user picked for one of its songs.
+          update(
+            existingSong,
+            it.copy(thumbnailUrl = existingSong.song.customCoverUrl ?: it.thumbnailUrl),
+          )
         }
       }
       .mapIndexed { index, song ->

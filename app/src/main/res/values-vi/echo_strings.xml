@@ -20,9 +20,11 @@
     <string name="lyrics">Lời bài hát</string>
     <string name="already_in_playlist">Đã tồn tại trong danh sách phát:</string>
     <plurals name="n_element">
+        <item quantity="one">%d mục</item>
         <item quantity="other">%d mục</item>
     </plurals>
     <plurals name="n_time">
+        <item quantity="one">%d lần</item>
         <item quantity="other">%d lần</item>
     </plurals>
     <string name="similar_content">Nội dung tương tự</string>
@@ -82,6 +84,7 @@
     <string name="likes">Thích</string>
     <string name="dislikes">Không thích</string>
     <plurals name="seconds">
+        <item quantity="one">%d giây</item>
         <item quantity="other">%d giây</item>
     </plurals>
     <string name="lyrics_auto_scroll">Tự động cuộn lời bài hát</string>

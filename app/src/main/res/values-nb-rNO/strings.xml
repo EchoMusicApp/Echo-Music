@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Læringsnivå</string>
     <string name="echo_brain_initiate">Start</string>
     <string name="echo_brain_total_interactions">Totalt antall interaksjoner</string>
-    <string name="echo_brain_interactions_tracked">%1$d interaksjoner registrert</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d interaksjoner registrert</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Oppdagede sjangre</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d forskjellige sjangre identifisert</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d forskjellige sjangre identifisert</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analyserte artister</string>
-    <string name="echo_brain_artists_mapped">%1$d artister kartlagt</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d artister kartlagt</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Databehandling</string>
     <string name="echo_brain_export_profile">Eksporter profil</string>
     <string name="echo_brain_export_profile_desc">Lagre det nevrale kartet ditt i en fil</string>

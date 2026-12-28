@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Επίπεδο εκμάθησης</string>
     <string name="echo_brain_initiate">Έναρξη</string>
     <string name="echo_brain_total_interactions">Συνολικές αλληλεπιδράσεις</string>
-    <string name="echo_brain_interactions_tracked">Καταγράφηκαν %1$d αλληλεπιδράσεις</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Καταγράφηκαν %1$d αλληλεπιδράσεις</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Είδη που ανακαλύφθηκαν</string>
-    <string name="echo_brain_distinct_genres_identified">Αναγνωρίστηκαν %1$d διαφορετικά είδη</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Αναγνωρίστηκαν %1$d διαφορετικά είδη</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Αναλυμένοι καλλιτέχνες</string>
-    <string name="echo_brain_artists_mapped">Χαρτογραφήθηκαν %1$d καλλιτέχνες</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Χαρτογραφήθηκαν %1$d καλλιτέχνες</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Διαχείριση δεδομένων</string>
     <string name="echo_brain_export_profile">Εξαγωγή προφίλ</string>
     <string name="echo_brain_export_profile_desc">Αποθήκευση του νευρωνικού χάρτη σας σε αρχείο</string>

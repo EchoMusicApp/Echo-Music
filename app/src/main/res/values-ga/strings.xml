@@ -29,6 +29,7 @@
     <string name="search_library">Cuardaigh an leabharlann…</string>
     <string name="filter_library">Leabharlann</string>
     <plurals name="n_selected">
+        <item quantity="one">%d roghnaithe</item>
         <item quantity="two">%d roghnaithe</item>
         <item quantity="few">%d roghnaithe</item>
         <item quantity="many">%d roghnaithe</item>
@@ -430,11 +431,29 @@
     <string name="echo_brain_learning_level">Leibhéal foghlama</string>
     <string name="echo_brain_initiate">Tosaigh</string>
     <string name="echo_brain_total_interactions">Idirghníomhaíochtaí iomlána</string>
-    <string name="echo_brain_interactions_tracked">Rianaíodh %1$d idirghníomhaíocht</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Rianaíodh %1$d idirghníomhaíocht</item>
+        <item quantity="two">%1$d interactions tracked</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Seánraí aimsithe</string>
-    <string name="echo_brain_distinct_genres_identified">Aithníodh %1$d seánra ar leith</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Aithníodh %1$d seánra ar leith</item>
+        <item quantity="two">%1$d distinct genres identified</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Ealaíontóirí anailísithe</string>
-    <string name="echo_brain_artists_mapped">Mapáladh %1$d ealaíontóir</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Mapáladh %1$d ealaíontóir</item>
+        <item quantity="two">%1$d artists mapped</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Bainistiú sonraí</string>
     <string name="echo_brain_export_profile">Easpórtáil próifíl</string>
     <string name="echo_brain_export_profile_desc">Sábháil do léarscáil néarach i gcomhad</string>

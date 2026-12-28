@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Ниво на обучение</string>
     <string name="echo_brain_initiate">Стартиране</string>
     <string name="echo_brain_total_interactions">Общо взаимодействия</string>
-    <string name="echo_brain_interactions_tracked">Проследени взаимодействия: %1$d</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Проследени взаимодействия: %1$d</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Открити жанрове</string>
-    <string name="echo_brain_distinct_genres_identified">Разпознати отделни жанрове: %1$d</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Разпознати отделни жанрове: %1$d</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Анализирани изпълнители</string>
-    <string name="echo_brain_artists_mapped">Картографирани изпълнители: %1$d</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Картографирани изпълнители: %1$d</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Управление на данните</string>
     <string name="echo_brain_export_profile">Експортиране на профила</string>
     <string name="echo_brain_export_profile_desc">Запазване на невронната ви карта във файл</string>

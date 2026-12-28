@@ -1,17 +1,44 @@
-<div align="center">
-  <img src="assets/banner.png" alt="Echo Music Logo"/>
+<p align="center">
+  <img src="assets/banner.png" alt="Echo Music" width="100%">
+</p>
 
-  <p><b>A modern Android music app with ad-free streaming, synced lyrics, offline playback, and an intuitive user experience.</b></p>
-</div>
+<p align="center">
+  <b>A modern Android music app with ad-free streaming, synced lyrics, offline playback, and an intuitive user experience.</b>
+</p>
+
+<p align="center">
+  <a href="https://echomusic.fun">Website</a> ·
+  <a href="https://github.com/EchoMusicApp/Echo-Music/releases/latest">Download</a> ·
+  <a href="https://github.com/EchoMusicApp/Desktop">Desktop</a> ·
+  <a href="https://discord.gg/Xt5hgsJJuA">Discord</a> ·
+  <a href="https://support.iad1tya.cyou">Support</a>
+</p>
+
 
 ---
 
-## Achievements
-<a href="https://trendshift.io/repositories/160234?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/160234" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/daily?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/monthly?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a>
+## Table of Contents
+
+- [Overview](#overview)
+- [Achievements](#achievements)
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [Echo Connect](#echo-connect-cross-device-sync--handoff)
+- [320 kbps Audio Extension](#320-kbps-audio-extension)
+- [Lossless Audio Extension](#lossless-audio-extension)
+- [Installation & Setup](#installation--setup)
+- [Translations](#translations)
+- [Community](#community)
+- [Support the Project](#support-the-project)
+- [Contributors](#contributors)
+- [Special Thanks](#special-thanks)
+- [Powered by](#powered-by)
+- [Legal Disclaimer & Terms of Use](#legal-disclaimer--terms-of-use)
 
 ---
 
 ## Overview
+
 
 Echo Music delivers a seamless, premium listening experience by leveraging YouTube Music's vast library — without the ads. It adds powerful extras including offline downloads, real-time synchronized lyrics, and environment-aware music recognition.
 
@@ -20,34 +47,14 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ---
 
-## Community
+## Achievements
 
-**Discord**: [Join the Echo Music Discord server](https://discord.gg/Xt5hgsJJuA)
-
----
-
-## Sponsor
-
-[![Sponsor](https://readme.cash/i/qx6lmx2nwz.svg)](https://readme.cash/c/qx6lmx2nwz)
-
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Screenshots](#screenshots)
-- [Features](#features)
-- [Echo Connect (Cross-Device Sync & Handoff)](#echo-connect-cross-device-sync--handoff)
-- [320 kbps Audio Extension](#320-kbps-audio-extension)
-- [Lossless Audio Extension](#lossless-audio-extension)
-- [Installation & Setup](#installation--setup)
-- [Support the Project](#support-the-project)
-- [Contributors](#contributors)
-- [Special Thanks](#special-thanks)
+<a href="https://trendshift.io/repositories/160234?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/160234" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/daily?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/160234?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-160234" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/160234/monthly?language=Kotlin" alt="EchoMusicApp%2FEcho-Music | Trendshift" width="250" height="55"/></a>
 
 ---
 
 ## Screenshots
+
 
 <div align="left">
   <table style="margin: 0 auto; border-collapse: collapse;">
@@ -85,6 +92,7 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 ---
 
 ## Features
+
 
 ### What's New
 
@@ -205,6 +213,7 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ## Echo Connect (Cross-Device Sync & Handoff)
 
+
 **Echo Connect** links **Echo Music (Android)** with **[Echo Music Desktop](https://github.com/EchoMusicApp/Desktop)** over your local Wi-Fi network — with zero cloud servers.
 
 ### Key Capabilities
@@ -220,6 +229,7 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 ---
 
 ## 320 kbps Audio Extension
+
 
 Want to experience crystal-clear, high-bitrate **320 kbps** audio in Echo Music?
 
@@ -250,6 +260,7 @@ Visit the official repository to get started:
 ---
 
 ## Lossless Audio Extension
+
 
 Want to experience studio-master **Lossless (FLAC / ALAC)** and **Hi-Res Audio** (up to 24-bit / 192 kHz) directly in Echo Music?
 
@@ -288,6 +299,7 @@ Visit the official repository to get started:
 ---
 
 ## Installation & Setup
+
 
 ### Android Installation
 
@@ -328,9 +340,27 @@ Download the latest pre-compiled APK from the [Releases Page](https://github.com
 
 ---
 
+## Translations
+
+Echo Music is translated by the community on [Hosted Weblate](https://hosted.weblate.org/engage/echo-music/). Anyone can help translate the app into their language — no coding needed. Translations are sent back to this repository as pull requests.
+
+[![Translation status](https://hosted.weblate.org/widget/echo-music/open-graph.png)](https://hosted.weblate.org/engage/echo-music/)
+
+---
+
+## Community
+
+
+**Discord**: [Join the Echo Music Discord server](https://discord.gg/Xt5hgsJJuA)
+
+---
+
 ## Support the Project
 
+
 If Echo Music has been useful to you, consider supporting its development.
+
+[![Sponsor](https://readme.cash/i/qx6lmx2nwz.svg)](https://readme.cash/c/qx6lmx2nwz)
 
 <div align="left">
   <table style="margin: 0 auto; border-collapse: collapse; border: none;">
@@ -366,6 +396,7 @@ If Echo Music has been useful to you, consider supporting its development.
 
 ## Contributors
 
+
 Without the support of this incredible open-source community, none of this would be possible. Thank you to everyone who has contributed to Echo Music!
 
 <!-- readme: contributors -start -->
@@ -378,10 +409,10 @@ Without the support of this incredible open-source community, none of this would
 </table>
 <!-- readme: contributors -end -->
 
-
 ---
 
 ## Special Thanks
+
 
 Echo Music stands on the shoulders of several excellent open-source projects. Sincere thanks to:
 
@@ -405,11 +436,15 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 
 ## Powered by
 
+
 [![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
+
+Translations are managed with [Weblate](https://hosted.weblate.org/engage/echo-music/).
 
 ---
 
 ## Legal Disclaimer & Terms of Use
+
 
 ### 1. 100% Free, Open-Source & Strictly Non-Commercial
 

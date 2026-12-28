@@ -401,11 +401,17 @@
     <string name="echo_brain_learning_level">Tingkat Pembelajaran</string>
     <string name="echo_brain_initiate">Mulai</string>
     <string name="echo_brain_total_interactions">Total Interaksi</string>
-    <string name="echo_brain_interactions_tracked">%1$d interaksi dilacak</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">%1$d interaksi dilacak</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Genre yang Ditemukan</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d genre berbeda teridentifikasi</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">%1$d genre berbeda teridentifikasi</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Artis yang Dianalisis</string>
-    <string name="echo_brain_artists_mapped">%1$d artis dipetakan</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">%1$d artis dipetakan</item>
+    </plurals>
     <string name="echo_brain_data_management">Manajemen Data</string>
     <string name="echo_brain_export_profile">Ekspor Profil</string>
     <string name="echo_brain_export_profile_desc">Simpan peta neural Anda ke file</string>

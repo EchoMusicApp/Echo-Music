@@ -412,11 +412,20 @@
     <string name="echo_brain_learning_level">ਸਿੱਖਣ ਦਾ ਪੱਧਰ</string>
     <string name="echo_brain_initiate">ਸ਼ੁਰੂ ਕਰੋ</string>
     <string name="echo_brain_total_interactions">ਕੁੱਲ ਅੰਤਰਕਿਰਿਆਵਾਂ</string>
-    <string name="echo_brain_interactions_tracked">%1$d ਅੰਤਰਕਿਰਿਆਵਾਂ ਟਰੈਕ ਕੀਤੀਆਂ ਗਈਆਂ</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d ਅੰਤਰਕਿਰਿਆਵਾਂ ਟਰੈਕ ਕੀਤੀਆਂ ਗਈਆਂ</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">ਖੋਜੀਆਂ ਗਈਆਂ ਸੰਗੀਤ ਸ਼ੈਲੀਆਂ</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d ਵੱਖਰੀਆਂ ਸੰਗੀਤ ਸ਼ੈਲੀਆਂ ਪਛਾਣੀਆਂ ਗਈਆਂ</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d ਵੱਖਰੀਆਂ ਸੰਗੀਤ ਸ਼ੈਲੀਆਂ ਪਛਾਣੀਆਂ ਗਈਆਂ</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">ਵਿਸ਼ਲੇਸ਼ਣ ਕੀਤੇ ਕਲਾਕਾਰ</string>
-    <string name="echo_brain_artists_mapped">%1$d ਕਲਾਕਾਰ ਮੈਪ ਕੀਤੇ ਗਏ</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d ਕਲਾਕਾਰ ਮੈਪ ਕੀਤੇ ਗਏ</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">ਡਾਟਾ ਪ੍ਰਬੰਧਨ</string>
     <string name="echo_brain_export_profile">ਪ੍ਰੋਫਾਈਲ ਐਕਸਪੋਰਟ ਕਰੋ</string>
     <string name="echo_brain_export_profile_desc">ਆਪਣਾ ਨਿਊਰਲ ਨਕਸ਼ਾ ਫ਼ਾਈਲ ਵਿੱਚ ਸੰਭਾਲੋ</string>

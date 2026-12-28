@@ -23,8 +23,8 @@
     <string name="other_results">অন্যান্য</string>
     <string name="parsed_from_link">লিংক থেকে</string>
     <string name="album_text">অ্যালবাম</string>
-    <string name="by_text">শিল্পী: </string>
-    <string name="artist">শিল্পী </string>
+    <string name="by_text">শিল্পী:</string>
+    <string name="artist">শিল্পী</string>
     <string name="explicit">এক্সপ্লিসিট</string>
     <string name="weeks">সপ্তাহ</string>
     <string name="months">মাস</string>

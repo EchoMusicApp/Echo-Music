@@ -149,6 +149,9 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
     applicationScope.launch {
       initializeSettings()
 
+      launch(Dispatchers.IO) {
+        echo.music.iad1tya.echomusic.ChristmasNotificationWorker.schedule(this@App)
+      }
       echo.music.iad1tya.utils.InnerTubeXResolver.init(this@App)
       observeSettingsChanges()
       // The first search of a session opened the connection and loaded its parsers while the user

@@ -2,7 +2,7 @@
 <resources>
     <string name="home">Domov</string>
     <string name="songs">Piesne</string>
-    <string name="artists">Umelci</string>
+    <string name="artists">Interpreti</string>
     <string name="albums">Albumy</string>
     <string name="playlists">Playlisty</string>
     <plurals name="n_selected">
@@ -432,11 +432,26 @@
     <string name="echo_brain_learning_level">Úroveň učenia</string>
     <string name="echo_brain_initiate">Spustiť</string>
     <string name="echo_brain_total_interactions">Celkový počet interakcií</string>
-    <string name="echo_brain_interactions_tracked">Sledované interakcie: %1$d</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Sledované interakcie: %1$d</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="many">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Objavené žánre</string>
-    <string name="echo_brain_distinct_genres_identified">Identifikované jedinečné žánre: %1$d</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Identifikované jedinečné žánre: %1$d</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="many">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analyzovaní interpreti</string>
-    <string name="echo_brain_artists_mapped">Zmapovaní interpreti: %1$d</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Zmapovaní interpreti: %1$d</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="many">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Správa údajov</string>
     <string name="echo_brain_export_profile">Exportovať profil</string>
     <string name="echo_brain_export_profile_desc">Uložiť neurónovú mapu do súboru</string>

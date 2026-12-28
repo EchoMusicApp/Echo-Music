@@ -8,6 +8,7 @@
     <string name="albums">Albe</string>
     <string name="playlists">Abspiellischte</string>
     <plurals name="n_selected">
+        <item quantity="one">%d usgwaeut</item>
         <item quantity="other">%d uswählt</item>
     </plurals>
     <string name="history">Verlauf</string>
@@ -401,11 +402,20 @@
     <string name="echo_brain_learning_level">Lärnstufe</string>
     <string name="echo_brain_initiate">Starte</string>
     <string name="echo_brain_total_interactions">Interaktione insgesamt</string>
-    <string name="echo_brain_interactions_tracked">%1$d Interaktione erfasst</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d Interaktione erfasst</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Entdeckti Genres</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d verschideni Genres erkannt</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d verschideni Genres erkannt</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analysierti Künschtler</string>
-    <string name="echo_brain_artists_mapped">%1$d Künschtler zugeordnet</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d Künschtler zugeordnet</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Dateverwaltig</string>
     <string name="echo_brain_export_profile">Profil exportiere</string>
     <string name="echo_brain_export_profile_desc">Dini neural Charte in ere Datei speichere</string>
