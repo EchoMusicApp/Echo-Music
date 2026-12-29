@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -107,6 +110,7 @@ fun TroubleshootScreen(
   var isRunning by remember { mutableStateOf(false) }
   var progress by remember { mutableFloatStateOf(0f) }
   var statusText by remember { mutableStateOf<String?>(null) }
+  var showSignOutConfirm by remember { mutableStateOf(false) }
   val steps = remember {
     mutableStateListOf(
       FixStep("Checking active sessions"),
@@ -207,7 +211,10 @@ fun TroubleshootScreen(
       cardColor = cardColor,
       cardBorder = cardBorder,
       onPrimaryColor = onPrimaryColor,
-      onFixClick = { fixMusicStuck() },
+      onFixClick = {
+        // Step 2 signs the account out. Only do that after the user says so.
+        if (hasAccountSession) showSignOutConfirm = true else fixMusicStuck()
+      },
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -216,6 +223,27 @@ fun TroubleshootScreen(
       Modifier.windowInsetsPadding(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom),
       ),
+    )
+  }
+
+  if (showSignOutConfirm) {
+    AlertDialog(
+      onDismissRequest = { showSignOutConfirm = false },
+      title = { Text(stringResource(R.string.troubleshoot_sign_out_title)) },
+      text = { Text(stringResource(R.string.troubleshoot_sign_out_message)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showSignOutConfirm = false
+            fixMusicStuck()
+          }
+        ) { Text(stringResource(R.string.troubleshoot_sign_out_confirm)) }
+      },
+      dismissButton = {
+        TextButton(onClick = { showSignOutConfirm = false }) {
+          Text(stringResource(android.R.string.cancel))
+        }
+      },
     )
   }
 
