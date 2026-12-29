@@ -432,6 +432,7 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 | **[Beat This!](https://github.com/CPJKU/beat_this)**                                                                      | Mix (Beta): beat and bar detection |
 | **[Silero VAD](https://github.com/snakers4/silero-vad)**                                                                  | Mix (Beta): voice detection |
 
+| **[Phosphor Icons](https://github.com/phosphor-icons/core)** | Inline SVG path assets for the proposed browser companion (MIT; notice in `web/PHOSPHOR-LICENSE.txt`) |
 ---
 
 ## Powered by
