@@ -110,6 +110,18 @@ fun LibrarySongsScreen(
     selection.clear()
   }
 
+  val filteredSongs =
+    if (hideExplicit) {
+      songs.filter { !it.song.explicit }
+    } else {
+      songs
+    }
+
+  LaunchedEffect(filteredSongs) {
+    val visibleIds = filteredSongs.mapTo(mutableSetOf()) { it.song.id }
+    selection.retainAll { it in visibleIds }
+  }
+
   var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
 
   if (showRemoveSelectedDownloadsDialog) {
@@ -178,18 +190,6 @@ fun LibrarySongsScreen(
       lazyListState.animateScrollToItem(0)
       backStackEntry?.savedStateHandle?.set("scrollToTop", false)
     }
-  }
-
-  val filteredSongs =
-    if (hideExplicit) {
-      songs.filter { !it.song.explicit }
-    } else {
-      songs
-    }
-
-  LaunchedEffect(filteredSongs) {
-    val visibleIds = filteredSongs.mapTo(mutableSetOf()) { it.song.id }
-    selection.retainAll { it in visibleIds }
   }
 
   Box(

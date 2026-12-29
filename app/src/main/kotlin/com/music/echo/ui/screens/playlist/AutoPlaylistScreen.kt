@@ -246,6 +246,24 @@ fun AutoPlaylistScreen(
     }
   }
 
+  val filteredSongs =
+    remember(songs, query) {
+      if (query.text.isEmpty()) songs ?: emptyList()
+      else
+        songs?.filter { song ->
+          song.song.title.contains(query.text, true) ||
+            song.artists.any { it.name.contains(query.text, true) }
+        } ?: emptyList()
+    }
+
+  LaunchedEffect(filteredSongs) {
+    selection.fastForEachReversed { songId ->
+      if (filteredSongs.find { it.id == songId } == null) {
+        selection.remove(songId)
+      }
+    }
+  }
+
   var showRemoveDownloadDialog by remember { mutableStateOf(false) }
   var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
 
@@ -327,24 +345,6 @@ fun AutoPlaylistScreen(
         }
       },
     )
-  }
-
-  val filteredSongs =
-    remember(songs, query) {
-      if (query.text.isEmpty()) songs ?: emptyList()
-      else
-        songs?.filter { song ->
-          song.song.title.contains(query.text, true) ||
-            song.artists.any { it.name.contains(query.text, true) }
-        } ?: emptyList()
-    }
-
-  LaunchedEffect(filteredSongs) {
-    selection.fastForEachReversed { songId ->
-      if (filteredSongs.find { it.id == songId } == null) {
-        selection.remove(songId)
-      }
-    }
   }
 
   val state = rememberLazyListState()
