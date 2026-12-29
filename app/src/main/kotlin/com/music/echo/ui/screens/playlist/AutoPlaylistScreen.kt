@@ -250,6 +250,8 @@ fun AutoPlaylistScreen(
   var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
 
   if (showRemoveSelectedDownloadsDialog) {
+    val visibleSelectedIds =
+      filteredSongs.asSequence().map { it.id }.filter { it in selection }.toList()
     DefaultDialog(
       onDismiss = { showRemoveSelectedDownloadsDialog = false },
       content = {
@@ -257,8 +259,8 @@ fun AutoPlaylistScreen(
           text =
             pluralStringResource(
               R.plurals.remove_selected_downloads_confirm,
-              selection.size,
-              selection.size,
+              visibleSelectedIds.size,
+              visibleSelectedIds.size,
             ),
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(horizontal = 18.dp),
@@ -274,7 +276,7 @@ fun AutoPlaylistScreen(
         TextButton(
           onClick = {
             showRemoveSelectedDownloadsDialog = false
-            selection.toList().forEach { songId ->
+            visibleSelectedIds.forEach { songId ->
               DownloadService.sendRemoveDownload(
                 context,
                 ExoDownloadService::class.java,
@@ -588,7 +590,7 @@ fun AutoPlaylistScreen(
         if (inSelectMode) {
           if (playlistType == PlaylistType.DOWNLOAD) {
             IconButton(
-              enabled = selection.isNotEmpty(),
+              enabled = filteredSongs.any { it.id in selection },
               onClick = { showRemoveSelectedDownloadsDialog = true },
             ) {
               Icon(

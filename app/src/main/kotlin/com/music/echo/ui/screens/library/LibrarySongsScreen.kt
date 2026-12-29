@@ -113,6 +113,8 @@ fun LibrarySongsScreen(
   var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
 
   if (showRemoveSelectedDownloadsDialog) {
+    val visibleSelectedIds =
+      filteredSongs.asSequence().map { it.song.id }.filter { it in selection }.toList()
     DefaultDialog(
       onDismiss = { showRemoveSelectedDownloadsDialog = false },
       content = {
@@ -120,8 +122,8 @@ fun LibrarySongsScreen(
           text =
             pluralStringResource(
               R.plurals.remove_selected_downloads_confirm,
-              selection.size,
-              selection.size,
+              visibleSelectedIds.size,
+              visibleSelectedIds.size,
             ),
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(horizontal = 18.dp),
@@ -137,7 +139,7 @@ fun LibrarySongsScreen(
         TextButton(
           onClick = {
             showRemoveSelectedDownloadsDialog = false
-            selection.toList().forEach { songId ->
+            visibleSelectedIds.forEach { songId ->
               DownloadService.sendRemoveDownload(
                 context,
                 ExoDownloadService::class.java,
@@ -185,6 +187,11 @@ fun LibrarySongsScreen(
       songs
     }
 
+  LaunchedEffect(filteredSongs) {
+    val visibleIds = filteredSongs.mapTo(mutableSetOf()) { it.song.id }
+    selection.retainAll { it in visibleIds }
+  }
+
   Box(
     modifier = Modifier.fillMaxSize(),
   ) {
@@ -225,7 +232,12 @@ fun LibrarySongsScreen(
                   SongFilter.EXPORTED to stringResource(R.string.action_exported),
                 ),
               currentValue = filter,
-              onValueUpdate = { filter = it },
+              onValueUpdate = {
+                if (it != filter) {
+                  filter = it
+                  onExitSelectionMode()
+                }
+              },
               modifier = Modifier.weight(1f),
             )
           }
@@ -373,7 +385,7 @@ fun LibrarySongsScreen(
           actions = {
             if (filter == SongFilter.DOWNLOADED) {
               IconButton(
-                enabled = selection.isNotEmpty(),
+                enabled = filteredSongs.any { it.song.id in selection },
                 onClick = { showRemoveSelectedDownloadsDialog = true },
               ) {
                 Icon(
@@ -398,7 +410,8 @@ fun LibrarySongsScreen(
               onClick = {
                 menuState.show {
                   SelectionSongMenu(
-                    songSelection = selection.mapNotNull { id -> songs.find { it.song.id == id } },
+                    songSelection =
+                      selection.mapNotNull { id -> filteredSongs.find { it.song.id == id } },
                     onDismiss = menuState::dismiss,
                     clearAction = onExitSelectionMode,
                   )
