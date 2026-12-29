@@ -11,6 +11,25 @@ import org.junit.Test
 
 class MixAnalysisPolicyTest {
 
+  /** Asked for on every seek and plan: a song already analyzed must not stop the look-ahead's. */
+  @Test
+  fun onlyASongWithoutACurrentAnalysisIsAnalyzed() {
+    fun needs(bpm: Float?, current: Boolean = true, age: Long = 0, cut: Boolean = false, now: Boolean = true, rough: Boolean = false) =
+      MixAnalysisPolicy.needsAnalysis(bpm, current, age, cut, now, retryAfterMs = 600_000, refinable = rough)
+    assertTrue(needs(null))
+    assertFalse(needs(120f))
+    assertTrue(needs(120f, current = false))
+    assertFalse(needs(120f, current = false, cut = true))
+    // A stored failure: the look-ahead tries it again, a transition only after a while.
+    assertFalse(needs(0f, age = 1_000))
+    assertTrue(needs(0f, age = 700_000))
+    assertTrue(needs(0f, age = 1_000, now = false))
+    // One with its tempo still to be read: for the transition at hand too.
+    assertTrue(needs(120f, rough = true))
+    assertTrue(needs(120f, rough = true, now = false))
+    assertFalse(needs(120f, rough = true, now = false, cut = true))
+  }
+
   @Test
   fun limitsRespectBatteryPowerSaveMeteredPluggedAndThermalStatus() {
     val chargingWifi =

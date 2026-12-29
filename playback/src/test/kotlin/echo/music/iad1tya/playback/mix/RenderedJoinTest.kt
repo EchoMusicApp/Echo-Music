@@ -97,6 +97,44 @@ class RenderedJoinTest {
     assertSeamless(out, mix)
   }
 
+  /** The outgoing song ends under the blend: the player leaves it 3 s before the blend is over (or before it starts), and is joined after it. */
+  @Test
+  fun aPlayerMovedDuringTheBlendIsJoinedAfterIt() {
+    for (starving in listOf(false, true)) for (movedAt in listOf(rate * 2, rate * 8 / 10)) {
+      val render = blend().let {
+        RenderedBlend(
+          it.pcm, it.rate, it.outStartFrame, it.rawFrames, it.triggerIndex, rate * 5, it.incIndexOffset,
+          next.copyOfRange(rate * 3 * 2, rate * 15 * 2), rate * 3L, it.synced, it.stretch, it.residualsMs, it.bothAudibleFrames,
+          it.checkOut, it.checkIn, it.beatMs, it.report, it.nextLevel,
+        )
+      }
+      val mix = RenderedMix(render, 2)
+      val out = ArrayList<FloatArray>()
+      val block = 960
+      var f = 0
+      while (f < movedAt) {
+        out += mix.processOutgoing(FloatArray(block * 2) { i -> render.pcm[f * 2 + i] }, block, f.toLong())
+        f += block
+      }
+      assertEquals(if (movedAt > rate) MixEngine.State.BLENDING else MixEngine.State.WAITING, mix.state)
+      assertTrue(mix.playing)
+      val target = mix.handoverFrame!!
+      assertEquals(rate * 3.5, target.toDouble(), 1.0)
+      mix.switchToNext()
+      var p = target.toInt() + rate / 5
+      var blocks = 0
+      while (mix.state != MixEngine.State.DONE && blocks++ < 400) {
+        val x = FloatArray(block * 2) { i -> next[p * 2 + i] * level }
+        out += mix.processIncoming(x, block, p.toLong(), starving && blocks % 3 == 0)
+        p += block
+      }
+      val all = out.reduce { a, b -> a + b }
+      assertEquals(mix.note, MixEngine.State.DONE, mix.state)
+      assertTrue("${all.size / 2} frames", all.size / 2 >= rate * 5)
+      for (i in 0 until all.size) assertEquals("sample ${i / 2} (${mix.note})", next[i] * level, all[i], 2e-3f)
+    }
+  }
+
   @Test
   fun theNextSongIsLeftUnfilteredAfterTheBlend() {
     val mix = echo.music.iad1tya.playback.crossfade.AutomixPlanner.Mix(outGain = 0f, inGain = 0.7f, inBassCut = 0.3f, inHighPass = 0.2f)

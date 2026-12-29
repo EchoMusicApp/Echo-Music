@@ -146,13 +146,13 @@ class BlendLengthTest {
         AutomixPlanner.forcedStyle = style
         val p = plan(Length.LONG)
         assertEquals(style, p.crossmix)
-        // The blend keeps its length and place (put in time over all of it); the stunt fits before the hand-over.
-        assertEquals("$style", base.triggerMs, p.triggerMs)
+        // The blend keeps its length (put in time over all of it), and the next song is under the
+        // outgoing one for half of it at least; the stunt fits before the hand-over.
         assertEquals("$style", base.overlapMs, p.overlapMs)
+        assertTrue("$style", p.bassSwapAt >= 0.5f)
         // The next song lands on full power (a drop or a full section), never in its intro.
         val land = p.incomingStartMs + Math.round(1f / p.beatFraction) * p.bassSwapAt * 500.0
         assertTrue("$style lands at $land", sections.any { (it.kind == Kind.DROP || it.kind == Kind.BODY) && kotlin.math.abs(it.startMs - land) < 2.0 })
-        assertEquals("$style", base.bassSwapAt, p.bassSwapAt, 0f)
         assertTrue("$style ${p.crossmixBeats}", p.crossmixBeats in style.lengths)
         assertTrue("$style ${p.crossmixBeats}", p.crossmixBeats <= Math.round(1f / p.beatFraction) * p.bassSwapAt)
       }

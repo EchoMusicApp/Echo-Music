@@ -39,6 +39,8 @@ class IncomingDecoder(
       lengthMs: Long,
       rate: Int,
       shouldCancel: () -> Boolean = { false },
+      /** Told how late the file's audio is against the song's analysis (ms): see AacClock. */
+      onLate: (Int) -> Unit = {},
     ): FloatArray? {
       val frames = (lengthMs * rate / 1000).toInt()
       if (frames <= 0) return null
@@ -62,6 +64,7 @@ class IncomingDecoder(
           got += n
         }
         if (got < rate * 4) return null
+        onLate(decoder.lateMs)
         return if (got == frames) out else out.copyOf(got * 2)
       } finally {
         decoder.stop()
@@ -81,6 +84,9 @@ class IncomingDecoder(
     private set
   @Volatile var finished = false
     private set
+
+  /** How late the file's audio is against the song's analysis, once it is open. */
+  @Volatile private var lateMs = 0
 
   /** Frames decoded and waiting. */
   val available: Int
@@ -148,6 +154,7 @@ class IncomingDecoder(
       check(track >= 0) { "no audio track" }
       extractor.selectTrack(track)
       val format = extractor.getTrackFormat(track)
+      lateMs = echo.music.iad1tya.playback.audio.AacClock.lateMs(format) ?: 0
       val startUs = startMs * 1000
       extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
       // A file without a seek index lands back at its start: walk the compressed samples, without

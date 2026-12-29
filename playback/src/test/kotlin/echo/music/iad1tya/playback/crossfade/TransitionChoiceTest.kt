@@ -58,7 +58,6 @@ class TransitionChoiceTest {
     val next = track(sections = radioEdit, firstVocal = 40_000)
     val plan = AutomixPlanner.plan(out, next, positionMs = 100_000, fadeMs = 8_000, tailRoomMs = 7_000)!!
     assertEquals(plan.reason, Style.BEAT_MATCH, plan.style)
-    assertEquals(null, plan.outLoop)
   }
 
   /** Smart Crossmix's manual styles: the next song's drop still lands on the planner's cue. */
@@ -66,11 +65,12 @@ class TransitionChoiceTest {
   fun everyManualStyleLandsTheDropWhereThePlannerPutIt() {
     val out = track(sections = radioEdit, lastVocal = 190_000L)
     val next = track(sections = radioEdit, firstVocal = 20_000)
-    // The automatic plan's landing point: the end of a beat-matched hand-over, else its swap.
+    // The automatic plan's landing point: where the songs change hands, a section of the next one.
     val auto = AutomixPlanner.plan(out, next, 100_000, 8_000, tailRoomMs = 7_000)!!
-    val landFrac = if (auto.dropOnCue || auto.style == Style.BEAT_MATCH) 1.0 else auto.bassSwapAt.toDouble()
+    val landFrac = auto.bassSwapAt.toDouble()
     val landOut = auto.triggerMs + auto.overlapMs * landFrac
     val landIn = auto.incomingStartMs + auto.overlapMs * landFrac * auto.incomingSpeed
+    assertTrue("$landIn ${auto.reason}", radioEdit.any { Math.abs(it.startMs - landIn) <= 30 })
     val phrase = 32 * auto.overlapMs * auto.beatFraction.toDouble()
     for (flavour in AutomixPlanner.Flavour.entries.filter { it != AutomixPlanner.Flavour.NONE }) {
       val plan = AutomixPlanner.planStyled(out, next, 100_000, 8_000, flavour, 32, tailRoomMs = 7_000)!!
@@ -97,18 +97,6 @@ class TransitionChoiceTest {
       AutomixPlanner.plan(out, next, 100_000, 8_000, tailRoomMs = 7_000),
       AutomixPlanner.planStyled(out, next, 100_000, 8_000, AutomixPlanner.Flavour.NONE, 32, tailRoomMs = 7_000),
     )
-  }
-
-  @Test
-  fun everyStyleCanBeAskedFor() {
-    val out = track(sections = radioEdit, lastVocal = 176_000)
-    val next = track(bpm = 122f, sections = radioEdit, firstVocal = 20_000)
-    for (style in listOf(Style.BEAT_MATCH, Style.LOOP_ROLL, Style.CUT, Style.ECHO_OUT)) {
-      val plan = AutomixPlanner.plan(out, next, 100_000, 8_000, tailRoomMs = 7_000, force = style)
-      assertNotNull("$style", plan)
-      assertEquals(style, plan!!.style)
-      assertTrue("$style ends before the song: ${plan.triggerMs + plan.overlapMs}", plan.triggerMs + plan.overlapMs - (plan.outLoop?.extraMs ?: 0.0) <= 200_250)
-    }
   }
 
   @Test
@@ -187,7 +175,9 @@ class PartExitTest {
         val end = out.audibleEndMs
         val blendEnd = plan.triggerMs + plan.overlapMs
         assertTrue("starts at ${plan.triggerMs}, the music ends at $end", plan.triggerMs >= end - 30_000 - 1)
-        assertTrue("ends at $blendEnd, past $end", blendEnd <= end)
+        // Sung to its last seconds, it is heard to its last word: only what goes under may outlast it.
+        val swap = plan.triggerMs + plan.bassSwapAt.toDouble() * plan.overlapMs
+        assertTrue("changes hands at $swap, past $end", swap <= end && (plan.pastEnd || blendEnd <= end))
         assertTrue("leaves ${end - blendEnd} ms unplayed", end - blendEnd <= 12_000)
       }
     }

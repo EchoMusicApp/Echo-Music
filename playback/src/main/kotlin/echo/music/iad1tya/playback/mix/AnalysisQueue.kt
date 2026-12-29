@@ -28,6 +28,8 @@ class AnalysisQueue(
   private val interTrackDelayMs: (Limits) -> Long = { 0L },
   /** Optional predicate to skip charging a failure retry when an external preemption occurred. */
   private val shouldCountFailure: (String) -> Boolean = { true },
+  /** Whether a song's analysis, though ready, still has its tempo to be read (seconds, not a minute). */
+  private val refinable: suspend (String) -> Boolean = { false },
 ) {
   data class Limits(
     val lowBattery: Boolean = false,
@@ -68,6 +70,9 @@ class AnalysisQueue(
   private val wakeUp = Channel<Unit>(Channel.CONFLATED)
   private val ready = HashSet<String>()
   private val tries = HashMap<String, Int>()
+  /** Songs whose analysis has nothing left to be read, and the times it was tried. */
+  private val settled = HashSet<String>()
+  private val refineTries = HashMap<String, Int>()
   private val failedAt = HashMap<String, Long>()
   private var lastProgress: String? = null
 
@@ -97,7 +102,7 @@ class AnalysisQueue(
   /**
    * Set while a transition is being prepared or running: the analysis (a neural beat tracker and a
    * decode of megabytes) starves the audio path, and an underrun is heard as a glitch right in the
-   * blend. It resumes where it left off.
+   * blend. No song is started; the one under way waits where it is and goes on afterwards.
    */
   @Volatile
   var suspended = false
@@ -108,7 +113,8 @@ class AnalysisQueue(
 
   /**
    * Set while nothing plays (paused, stopped): no song is started, so the phone is not fetching and
-   * decoding in the background once the user has stopped listening. It resumes on play.
+   * decoding in the background once the user has stopped listening, on the charger neither. It
+   * resumes on play.
    */
   @Volatile
   var idle = false
@@ -123,6 +129,7 @@ class AnalysisQueue(
       if (readyOutdated) {
         readyOutdated = false
         ready.clear()
+        settled.clear()
       }
       val id = nextToAnalyze()
       if (id == null) {
@@ -144,10 +151,11 @@ class AnalysisQueue(
       val countFailure = shouldCountFailure(id)
       if (ok) {
         ready += id
+        if (countFailure) refineTries[id] = (refineTries[id] ?: 0) + 1
       } else if (suspended) {
         // Put off for a blend, not failed: it is the first one again when that is over.
         continue
-      } else if (!idle && !paused() && countFailure) {
+      } else if (!paused() && countFailure) {
         tries[id] = (tries[id] ?: 0) + 1
         failedAt[id] = now()
         log("analysis queue: $id failed (try ${tries[id]} of $MAX_TRIES)")
@@ -173,25 +181,32 @@ class AnalysisQueue(
   internal suspend fun nextToAnalyze(): String? {
     if (progressDirty || _progress.value.total != upcoming.size) progress()
     // A transition is being prepared/running or an immediate pair track is busy: look-ahead waits.
-    if (suspended || idle || paused()) return null
+    if (suspended || paused() || idle) return null
     val list = upcoming
     val allowed = list.take(limits().ahead)
     for (id in allowed) {
-      if (id in ready) continue
+      if (id in ready || isReady(id)) {
+        ready += id
+        if (hasMoreToRead(id)) return id
+        continue
+      }
       if ((tries[id] ?: 0) >= MAX_TRIES) {
         // A dropped connection, a fetch cut short or a song that took too long must not keep it
         // unanalyzed for the whole session: after the cooldown it is tried again.
         if (now() - (failedAt[id] ?: 0L) < RETRY_AFTER_MS) continue
         tries[id] = 0
       }
-      if (isReady(id)) {
-        ready += id
-        continue
-      }
       return id
     }
     progress()
     return null
+  }
+
+  private suspend fun hasMoreToRead(id: String): Boolean {
+    if (id in settled) return false
+    if ((refineTries[id] ?: 0) < MAX_TRIES && refinable(id)) return true
+    settled += id
+    return false
   }
 
   private suspend fun progress(): Limits {
@@ -227,8 +242,12 @@ class AnalysisQueue(
 
   companion object {
     const val LOW_BATTERY_AHEAD = 1
-    const val METERED_AHEAD = 3
-    const val UNPLUGGED_AHEAD = 8
+    /**
+     * As many as the next song is chosen from: with 8, in the car, the queue stood still with 70
+     * songs to go and the choice was always among the same few. About 1 MB a song, fetched once.
+     */
+    const val METERED_AHEAD = 20
+    const val UNPLUGGED_AHEAD = 20
     const val MAX_TRIES = 2
     const val RECHECK_MS = 60_000L
     /**

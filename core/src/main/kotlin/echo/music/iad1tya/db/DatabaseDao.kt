@@ -1745,12 +1745,19 @@ interface DatabaseDao {
   @Query("SELECT * FROM beat_info WHERE songId IN (:songIds)")
   fun beatInfos(songIds: List<String>): List<BeatInfoEntity>
 
+  /** Which of these songs the listening history has after [since]. */
+  @Query("SELECT DISTINCT songId FROM event WHERE songId IN (:songIds) AND timestamp > :since")
+  fun songsHeardSince(songIds: List<String>, since: LocalDateTime): List<String>
+
   /**
    * Drops the grids measured by an older analysis (the onset statistics, before Beat This! was
    * there): the mix must not work on two different grids, so those songs are measured again.
    */
-  @Query("DELETE FROM beat_info WHERE analysisVersion < :version AND analysisVersion != :kept")
-  fun deleteBeatInfoBelow(version: Int, kept: Int): Int
+  @Query("DELETE FROM beat_info WHERE analysisVersion < :version")
+  fun deleteBeatInfoBelow(version: Int): Int
+
+  @Query("SELECT * FROM beat_info WHERE analysisVersion < :version")
+  fun beatInfosBelow(version: Int): List<BeatInfoEntity>
 
   @Upsert fun upsert(song: SongEntity)
 
