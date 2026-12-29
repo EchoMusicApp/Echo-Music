@@ -3760,8 +3760,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         val size = timeline.windowCount
         val currentIndex = player.currentMediaItemIndex
 
-        val newIndices = (insertIndex until (insertIndex + items.size)).toSet()
-
         val orderAfter = mutableListOf<Int>()
         var idx = currentIndex
         while (true) {
@@ -3779,24 +3777,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         }
         prevList.reverse()
 
-        val existingOrder =
-          (prevList + orderAfter).filter { it != currentIndex && it !in newIndices }
-
-        val nextBlock = (insertIndex until (insertIndex + items.size)).toList()
-        val finalOrder = IntArray(size)
-        var pos = 0
-        finalOrder[pos++] = currentIndex
-        nextBlock.forEach { if (it in 0 until size) finalOrder[pos++] = it }
-        existingOrder.forEach { if (pos < size) finalOrder[pos++] = it }
-
-        if (pos < size) {
-          for (i in 0 until size) {
-            if (!finalOrder.contains(i)) {
-              finalOrder[pos++] = i
-              if (pos == size) break
-            }
-          }
-        }
+        val finalOrder =
+          playNextOrder(
+            played = prevList,
+            current = currentIndex,
+            inserted = insertIndex until (insertIndex + items.size),
+            upcoming = orderAfter,
+            size = size,
+          )
 
         player.setShuffleOrder(DefaultShuffleOrder(finalOrder, System.currentTimeMillis()))
       }
