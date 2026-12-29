@@ -87,3 +87,40 @@ internal class LibrarySyncHistory {
     }
   }
 }
+
+/**
+ * What a liked-songs sync does with one stored song that its fetch did not return.
+ *
+ * A like made since the last full sync is still only on the phone, so it is uploaded whether or not
+ * the fetch can be trusted. Skipping that upload on a refused pass is what loses the like: the pass
+ * then moves the sync watermark, the next accepted fetch reads the like as an old one that YouTube
+ * no longer has, and removes it locally. Removing is only for a like that already reached YouTube
+ * and is missing from a fetch worth trusting.
+ */
+internal enum class PendingLikeAction {
+  /** Upload the like to YouTube; it has not reached the account yet. */
+  Upload,
+
+  /** Drop the like locally: it is on YouTube and a trusted fetch did not return it. */
+  Remove,
+
+  /** Leave the song alone: the fetch cannot be trusted to say it was removed. */
+  Keep,
+}
+
+internal fun pendingLikeAction(pendingUpload: Boolean, mayRemove: Boolean): PendingLikeAction =
+  when {
+    pendingUpload -> PendingLikeAction.Upload
+    mayRemove -> PendingLikeAction.Remove
+    else -> PendingLikeAction.Keep
+  }
+
+/**
+ * Whether a liked-songs pass may move the full-sync watermark.
+ *
+ * Only a pass that could be trusted and uploaded every pending like may move it. A refused pass that
+ * moved the watermark would turn a like whose upload it skipped into an old like, and the next
+ * accepted fetch would then remove it locally.
+ */
+internal fun likedSongsPassCompleted(passTrusted: Boolean, allLikesPushed: Boolean): Boolean =
+  passTrusted && allLikesPushed

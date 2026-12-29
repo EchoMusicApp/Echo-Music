@@ -9,7 +9,10 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.echo.utils.LibrarySyncHistory
 import com.music.echo.utils.LibrarySyncPolicy
+import com.music.echo.utils.PendingLikeAction
 import com.music.echo.utils.PlaylistSyncMerge
+import com.music.echo.utils.likedSongsPassCompleted
+import com.music.echo.utils.pendingLikeAction
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -463,6 +466,7 @@ constructor(
       }
 
       var allLikesPushed = true
+      var passTrusted = true
 
       withRetry { YouTube.playlist("LM").completed() }
         .onSuccess { result ->
@@ -475,28 +479,35 @@ constructor(
 
                 val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
 
-                if (
-                  !mayRemoveFromLibrary(
+                val mayRemove =
+                  mayRemoveFromLibrary(
                     collection = "liked songs on YouTube",
                     fetched = remoteSongs.size,
                     truncated = page.truncated,
                     local = localSongs.size,
                   )
-                ) {
+                if (!mayRemove) {
+                  // Nothing is removed on a fetch that cannot be trusted to say what YouTube still
+                  // has, but likes that have not reached the account yet are still uploaded below:
+                  // skipping them here and moving the watermark would make the next pass read them
+                  // as old likes and drop them.
+                  passTrusted = false
                   Timber.w(
-                    "syncLikedSongs: Remote LM returned ${remoteSongs.size} of ${localSongs.size} liked songs; skipping removal to preserve local likes",
+                    "syncLikedSongs: Remote LM returned ${remoteSongs.size} of ${localSongs.size} liked songs; keeping local likes, still uploading the pending ones",
                   )
-                } else {
-                  localSongs
-                    .filterNot { it.id in remoteIds || it.song.isLocal }
-                    .forEach { song ->
-                      try {
-                        val likedDate = song.song.likedDate
-                        if (
-                          lastSync == 0L ||
-                            likedDate == null ||
-                            likedDate.toEpochSecond(ZoneOffset.UTC) > lastSync
-                        ) {
+                }
+
+                localSongs
+                  .filterNot { it.id in remoteIds || it.song.isLocal }
+                  .forEach { song ->
+                    try {
+                      val likedDate = song.song.likedDate
+                      val pendingUpload =
+                        lastSync == 0L ||
+                          likedDate == null ||
+                          likedDate.toEpochSecond(ZoneOffset.UTC) > lastSync
+                      when (pendingLikeAction(pendingUpload = pendingUpload, mayRemove = mayRemove)) {
+                        PendingLikeAction.Upload -> {
                           withRetry { YouTube.likeVideo(song.id, true) }
                             .onFailure { e ->
                               allLikesPushed = false
@@ -505,16 +516,16 @@ constructor(
                           if (likedDate == null) {
                             database.update(song.song.copy(likedDate = LocalDateTime.now()))
                           }
-                        } else {
-                          database.update(song.song.localToggleLike())
                         }
-                        delay(DB_OPERATION_DELAY_MS)
-                      } catch (e: Exception) {
-                        allLikesPushed = false
-                        Timber.e(e, "Failed to update song: ${song.id}")
+                        PendingLikeAction.Remove -> database.update(song.song.localToggleLike())
+                        PendingLikeAction.Keep -> Unit
                       }
+                      delay(DB_OPERATION_DELAY_MS)
+                    } catch (e: Exception) {
+                      allLikesPushed = false
+                      Timber.e(e, "Failed to update song: ${song.id}")
                     }
-                }
+                  }
 
                 val now = LocalDateTime.now()
                 remoteSongs.forEachIndexed { index, song ->
@@ -568,7 +579,7 @@ constructor(
           updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
         }
 
-      allLikesPushed
+      likedSongsPassCompleted(passTrusted = passTrusted, allLikesPushed = allLikesPushed)
     }
 
   private suspend fun executeSyncLibrarySongs() =

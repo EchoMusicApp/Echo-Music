@@ -1,6 +1,9 @@
 package echo.music.iad1tya.utils
 
 import com.music.echo.utils.LibrarySyncHistory
+import com.music.echo.utils.PendingLikeAction
+import com.music.echo.utils.likedSongsPassCompleted
+import com.music.echo.utils.pendingLikeAction
 import com.music.echo.utils.LibrarySyncPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,5 +132,72 @@ class LibrarySyncPolicyTest {
     history.record("liked songs", allowed, 980)
 
     assertEquals(980, history.previous("liked songs") ?: 0)
+  }
+
+  @Test
+  fun aRefusedPassStillUploadsALikeThatHasNotReachedYouTube() {
+    assertEquals(
+      PendingLikeAction.Upload,
+      pendingLikeAction(pendingUpload = true, mayRemove = false),
+    )
+  }
+
+  @Test
+  fun aRefusedPassKeepsAnOldLikeInsteadOfRemovingIt() {
+    assertEquals(
+      PendingLikeAction.Keep,
+      pendingLikeAction(pendingUpload = false, mayRemove = false),
+    )
+  }
+
+  @Test
+  fun aTrustedFetchRemovesAnOldLikeYouTubeNoLongerHas() {
+    assertEquals(
+      PendingLikeAction.Remove,
+      pendingLikeAction(pendingUpload = false, mayRemove = true),
+    )
+  }
+
+  @Test
+  fun aRefusedPassThenAnAcceptedFetchKeepsTheLikeItCouldNotUpload() {
+    // Pass 1: the fetch is refused, so nothing may be removed, and the upload of the like fails
+    // because the phone is offline.
+    val likedAt = 1_500L
+    val previousWatermark = 1_000L
+    val mayRemoveOnRefusedPass = false
+
+    assertEquals(
+      PendingLikeAction.Upload,
+      pendingLikeAction(pendingUpload = likedAt > previousWatermark, mayRemove = mayRemoveOnRefusedPass),
+    )
+
+    // The watermark may not move, because the like never reached the account.
+    val watermarkAfterRefusedPass =
+      if (likedSongsPassCompleted(passTrusted = false, allLikesPushed = false)) 2_000L
+      else previousWatermark
+    assertEquals(previousWatermark, watermarkAfterRefusedPass)
+
+    // Pass 2: a trusted, complete fetch that cannot contain the like, because it never uploaded.
+    // It is still pending, so it is uploaded rather than removed.
+    val stillPending = likedAt > watermarkAfterRefusedPass
+    assertEquals(
+      PendingLikeAction.Upload,
+      pendingLikeAction(pendingUpload = stillPending, mayRemove = true),
+    )
+
+    // What the old code did instead: a refused pass reported every like pushed, the watermark moved
+    // to 2_000, the like read as old, and the accepted fetch removed it locally.
+    val watermarkIfRefusedPassMovedIt = 2_000L
+    assertEquals(
+      PendingLikeAction.Remove,
+      pendingLikeAction(pendingUpload = likedAt > watermarkIfRefusedPassMovedIt, mayRemove = true),
+    )
+  }
+
+  @Test
+  fun onlyATrustedPassThatUploadedItsLikesMayMoveTheWatermark() {
+    assertFalse(likedSongsPassCompleted(passTrusted = false, allLikesPushed = true))
+    assertFalse(likedSongsPassCompleted(passTrusted = true, allLikesPushed = false))
+    assertTrue(likedSongsPassCompleted(passTrusted = true, allLikesPushed = true))
   }
 }
