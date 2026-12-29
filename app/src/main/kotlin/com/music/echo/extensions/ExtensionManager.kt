@@ -275,6 +275,10 @@ constructor(
           base.filterNot { token -> artistTokens.any { tokensMatch(it, token) } }.ifEmpty { base }
         }
     if (wantBase.isEmpty()) return null
+    // The song's own name, before a subtitle in brackets: "Calling (Spider-Man: Across the
+    // Spider-Verse)" is not the track called like the subtitle.
+    val wantCore =
+      tokenize(stripCredits(title).replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")).filter { it in wantBase }
     // Words every candidate must carry, for a search by title alone: a shorter title by the
     // same artist ("Stay" for "Stay With Me") would otherwise pass.
     val requiredTokens =
@@ -300,6 +304,8 @@ constructor(
       // ("Pequeno" for "Gue Pequeno Conta su di me") is another song.
       val covered = wantBase.count { want -> gotBase.any { tokensMatch(it, want) } }
       if (covered * 10 < wantBase.size * MIN_TITLE_COVERAGE_TENTHS) continue
+      val coreCovered = wantCore.count { want -> gotBase.any { tokensMatch(it, want) } }
+      if (coreCovered * 10 < wantCore.size * MIN_TITLE_COVERAGE_TENTHS) continue
       if (!requiredTokens.all { want -> gotBase.any { tokensMatch(it, want) } }) continue
       // A qualifier the user asked for must exist in the candidate: a remix
       // request must not be silently served the plain original.
@@ -358,10 +364,14 @@ constructor(
   /** [title] without its guests in brackets or after "feat.": "Song (feat. X)" is "Song". */
   private fun stripCredits(title: String): String =
     title
+      // "(feat. X - Remix)": the guest goes, the recording it names stays.
       .replace(
-        Regex("(?i)\\s*[(\\[](feat\\.?|ft\\.?|featuring|with|con|prod\\.?)\\s+[^)\\]]*[)\\]]"),
-        "",
-      )
+        Regex("(?i)\\s*[(\\[](?:feat\\.?|ft\\.?|featuring|with|con|prod\\.?)\\s+([^)\\]]*)[)\\]]")
+      ) { credit ->
+        val label = credit.groupValues[1].split(Regex("\\s[-–—]\\s"), limit = 2).getOrNull(1).orEmpty()
+        val words = tokenize(label)
+        if (words.any { it in QUALIFIER_TOKENS || it in OTHER_PERFORMANCE_TOKENS }) " ($label)" else ""
+      }
       // Up to a dash or a bracket only: what follows ("- Live") is a rendition of the song.
       .replace(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring)\\s+[^-–—(\\[]*"), " ")
       .trim()
@@ -374,7 +384,7 @@ constructor(
     val credited =
       Regex("(?i)[(\\[](?:feat\\.?|ft\\.?|featuring|with|con)\\s+([^)\\]]*)[)\\]]")
         .findAll(title)
-        .map { it.groupValues[1] } +
+        .map { it.groupValues[1].split(Regex("\\s[-–—]\\s"), limit = 2).first() } +
         Regex("(?i)\\s(?:feat\\.?|ft\\.?|featuring)\\s+([^-–—(\\[]*)").findAll(title).map {
           it.groupValues[1]
         }

@@ -52,6 +52,7 @@ object PodcastVideoProvider {
               item.musicVideoType in OFFICIAL_VIDEO_TYPES &&
                 (item.title.contains(cleanTitle, ignoreCase = true) ||
                   cleanTitle.contains(item.title, ignoreCase = true)) &&
+                isByArtist(item.title, item.artists.map { it.name }, artist) &&
                 isSameTake(item, title, durationSec)
             }
           val match =
@@ -151,6 +152,35 @@ object PodcastVideoProvider {
       if (itemDuration > durationSec + maxOf(120, durationSec / 2)) return false
     }
     return true
+  }
+
+  /**
+   * Whether a video titled [videoTitle], listed under [videoArtists], is by one of the song's
+   * artists: many songs share a title. A label's upload is listed under its channel and names the
+   * artist in the title, as "Artist - Song".
+   */
+  internal fun isByArtist(videoTitle: String, videoArtists: List<String>, artist: String): Boolean {
+    fun words(text: String) =
+      java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() }
+    val names =
+      artist
+        .split(
+          Regex(
+            "\\s*[,;•&/]\\s*|\\s+(?:×|x|feat\\.?|ft\\.?|featuring)\\s+",
+            RegexOption.IGNORE_CASE,
+          )
+        )
+        .map(::words)
+        .filter { it.isNotEmpty() }
+    if (names.isEmpty()) return true
+    val listed = videoArtists.map { words(it).toSet() }
+    val titleWords = words(videoTitle).toSet()
+    return names.any { name -> listed.any { it.containsAll(name) } || titleWords.containsAll(name) } ||
+      // The same artist under a shorter name ("Guè" for "Guè Pequeno").
+      listed.any { short -> short.isNotEmpty() && names.any { it.containsAll(short) } }
   }
 
   private fun cleanSongTitle(raw: String): String {

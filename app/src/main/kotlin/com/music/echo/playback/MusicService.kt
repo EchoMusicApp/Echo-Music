@@ -1414,167 +1414,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   /** A song being reloaded in place: its replacement is not a change of song nor a skip. */
   @Volatile private var reloadingMediaId: String? = null
 
-  private fun isPacingResponse(e: Throwable?): Boolean {
-    var cause = e
-    while (cause != null) {
-      if (cause is HttpDataSource.InvalidResponseCodeException) {
-        return cause.responseCode == 429 || cause.responseCode == 503
-      }
-      cause = cause.cause
+  private val addonFallbackHost =
+    object : AddonFallbackDataSource.Host {
+      override fun isAddonFailure(mediaId: String, error: java.io.IOException) =
+        this@MusicService.isAddonFailure(mediaId, error)
+
+      override fun playsFromAddon(mediaId: String) = resolvedFromAddon[mediaId] == true
+
+      override fun onPacing() = noteAddonPacing()
+
+      override fun onAddonFailed(mediaId: String, paced: Boolean) = markAddonFailed(mediaId, paced)
+
+      override fun onHandOver(mediaId: String, paced: Boolean, reason: String) =
+        fallBackToYouTube(mediaId, paced, reason)
     }
-    return false
-  }
-
-  /**
-   * Plays a song from YouTube when its addon stream fails, without the player seeing the error:
-   * an error reached Android Auto as "source error" and stopped playback there.
-   *
-   * At the start of a song nothing has been read, so the YouTube stream opens in its place right
-   * away. Further in, the bytes already played are FLAC and cannot go on as another format: the
-   * stream gets one retry a second later, unnoticed since the FLAC is buffered well ahead, then
-   * the player reloads the song from YouTube where it is.
-   */
-  private inner class AddonFallbackDataSource(private val upstream: DataSource) : DataSource {
-    private var spec: DataSpec? = null
-    private var position = 0L
-    /** Whether this source has opened before: its reader has then chosen the format. */
-    private var opened = false
-    /** Set once this load has been handed to YouTube: its FLAC bytes cannot be continued. */
-    private var abandoned = false
-
-    override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) =
-      upstream.addTransferListener(transferListener)
-
-    override fun open(dataSpec: DataSpec): Long {
-      if (abandoned) throw java.io.IOException("Addon stream handed over to YouTube")
-      spec = dataSpec
-      position = dataSpec.position
-      val length =
-        try {
-          upstream.open(dataSpec)
-        } catch (e: java.io.IOException) {
-          val mediaId = dataSpec.key
-          if (mediaId == null || !isAddonFailure(mediaId, e)) throw e
-          if (isPacingResponse(e)) noteAddonPacing()
-          runCatching { upstream.close() }
-          // In place only before the reader has chosen a format: a seek back to the start of a
-          // song already playing keeps its FLAC reader, which cannot read YouTube's bytes.
-          if (dataSpec.position == 0L && !opened) {
-            openInPlace(mediaId, dataSpec, e)
-          } else {
-            retryAddon(mediaId, e, dataSpec) { upstream.open(dataSpec) }
-          }
-        }
-      opened = true
-      return length
-    }
-
-    /** At the very start of a song: a short retry if the host was pacing us, then YouTube. */
-    private fun openInPlace(mediaId: String, dataSpec: DataSpec, error: java.io.IOException): Long {
-      if (isPacingResponse(error)) {
-        // A host pacing us often answers the same request a moment later: a FLAC taking a
-        // second longer to start beats playing the song from YouTube.
-        pause(0)
-        try {
-          return upstream.open(dataSpec)
-        } catch (retry: java.io.IOException) {
-          runCatching { upstream.close() }
-          if (!isAddonFailure(mediaId, retry)) throw retry
-          if (isPacingResponse(retry)) noteAddonPacing()
-        }
-      }
-      android.util.Log.i(
-        "ExtensionManager",
-        "Addon stream of $mediaId failed to open (${error.message}): playing it from YouTube",
-      )
-      markAddonFailed(mediaId, isPacingResponse(error))
-      return upstream.open(dataSpec)
-    }
-
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-      if (abandoned) throw java.io.IOException("Addon stream handed over to YouTube")
-      val n =
-        try {
-          upstream.read(buffer, offset, length)
-        } catch (e: java.io.IOException) {
-          val current = spec ?: throw e
-          val mediaId = current.key
-          if (mediaId == null || !isAddonFailure(mediaId, e)) throw e
-          if (isPacingResponse(e)) noteAddonPacing()
-          runCatching { upstream.close() }
-          val consumed = position - current.position
-          val rest =
-            if (current.length == C.LENGTH_UNSET.toLong()) C.LENGTH_UNSET.toLong()
-            else current.length - consumed
-          val resumeAt = current.buildUpon().setPosition(position).setLength(rest).build()
-          // The first read after reopening is part of the attempt: a stream reset right after
-          // the reconnect is retried too, instead of reaching the player.
-          retryAddon(mediaId, e, resumeAt) {
-            upstream.open(resumeAt)
-            upstream.read(buffer, offset, length)
-          }
-        }
-      if (n > 0) position += n
-      return n
-    }
-
-    /**
-     * Retries [attempt] after short pauses, from the same addon stream; then hands the song
-     * over to YouTube. A reopen that resolves to another source, its link having expired or the
-     * addon no longer allowed, is handed over too: its bytes cannot continue a FLAC.
-     */
-    private fun <T> retryAddon(
-      mediaId: String,
-      firstError: java.io.IOException,
-      resumeAt: DataSpec,
-      attempt: () -> T,
-    ): T {
-      var error = firstError
-      repeat(ADDON_MID_STREAM_RETRIES) { index ->
-        pause(index)
-        try {
-          val result = attempt()
-          if (resolvedFromAddon[mediaId] != true) {
-            runCatching { upstream.close() }
-            handOver(mediaId, java.io.IOException("Reopened from another source"), resumeAt)
-          }
-          return result
-        } catch (retry: java.io.IOException) {
-          if (abandoned) throw retry
-          runCatching { upstream.close() }
-          if (!isAddonFailure(mediaId, retry)) throw retry
-          if (isPacingResponse(retry)) noteAddonPacing()
-          error = retry
-        }
-      }
-      handOver(mediaId, error, resumeAt)
-    }
-
-    private fun handOver(mediaId: String, error: java.io.IOException, resumeAt: DataSpec): Nothing {
-      abandoned = true
-      fallBackToYouTube(
-        mediaId,
-        isPacingResponse(error),
-        "${error.javaClass.simpleName}: ${error.message} at byte ${resumeAt.position}",
-      )
-      throw error
-    }
-
-    private fun pause(attempt: Int) {
-      try {
-        Thread.sleep(ADDON_PACING_RETRY_MS * (attempt + 1))
-      } catch (interrupted: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw java.io.InterruptedIOException("Canceled while waiting for the addon host")
-      }
-    }
-
-    override fun getUri(): android.net.Uri? = upstream.uri
-
-    override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
-
-    override fun close() = upstream.close()
-  }
 
   /** An addon stream failing for a reason YouTube would not share: not a canceled load, nor no network. */
   private fun isAddonFailure(mediaId: String, e: java.io.IOException): Boolean =
@@ -6011,7 +5864,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
    */
   private fun createDataSourceFactory(): DataSource.Factory {
     val resolving = createResolvingDataSourceFactory()
-    return DataSource.Factory { AddonFallbackDataSource(resolving.createDataSource()) }
+    return DataSource.Factory {
+      AddonFallbackDataSource(resolving.createDataSource(), addonFallbackHost)
+    }
   }
 
   /**
@@ -9541,10 +9396,6 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     /** Stalls within [ADDON_STALL_WINDOW_MS] that pause lossless: one hiccup is not enough. */
     private const val ADDON_STALLS_TO_PAUSE = 2
     private const val ADDON_STALL_WINDOW_MS = 5 * 60_000L
-    /** Wait before asking the addon host again when its stream fails. */
-    private const val ADDON_PACING_RETRY_MS = 1_000L
-    /** Retries of an addon stream failing in the middle of a song, before it plays from YouTube. */
-    private const val ADDON_MID_STREAM_RETRIES = 2
     /** How long a song whose addon stream failed plays from YouTube. */
     private const val ADDON_FALLBACK_MS = 30 * 60_000L
     /** 429/503 retries for one song before it counts as failed, and the base backoff. */

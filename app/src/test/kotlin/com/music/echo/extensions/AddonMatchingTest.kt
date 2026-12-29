@@ -227,4 +227,31 @@ class AddonMatchingTest {
       manager.selectBestMatch(listOf(remix, original), "Follow You", "Nozi", 180_000L),
     )
   }
+
+  @Test
+  fun recordingNamedAfterTheGuest_isStillAskedFor() {
+    val original = track("Follow You", "Nozi", 180)
+    val remix = track("Follow You (Remix)", "Nozi, Guest", 180)
+    val title = "Follow You (feat. Guest - Remix)"
+    assertNull(manager.selectBestMatch(listOf(original), title, "Nozi", 180_000L))
+    assertEquals(remix, manager.selectBestMatch(listOf(original, remix), title, "Nozi", 180_000L))
+    // A guest with a dash in the name is no recording label.
+    assertEquals(
+      original,
+      manager.selectBestMatch(listOf(original), "Follow You (feat. Jay-Z)", "Nozi", 180_000L),
+    )
+  }
+
+  @Test
+  fun trackCalledLikeTheSubtitle_isAnotherSong() {
+    val subtitle = track("Spider-Man: Across the Spider-Verse", "Metro Boomin, Swae Lee, NAV", 219)
+    val song = track("Calling (Spider-Man: Across the Spider-Verse)", "Metro Boomin, Swae Lee, NAV", 219)
+    val title = "Calling (Spider-Man: Across the Spider-Verse) (feat. A Boogie wit da Hoodie)"
+    val artist = "Metro Boomin, Swae Lee, NAV"
+    assertNull(manager.selectBestMatch(listOf(subtitle), title, artist, 220_000L))
+    assertEquals(song, manager.selectBestMatch(listOf(subtitle, song), title, artist, 220_000L))
+    // The song without its subtitle is still the song.
+    val plain = track("Calling", "Metro Boomin, Swae Lee, NAV", 219)
+    assertEquals(plain, manager.selectBestMatch(listOf(plain), title, artist, 220_000L))
+  }
 }
