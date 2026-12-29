@@ -1037,4 +1037,9 @@
     <string name="theme_mode_cyberpunk_light">Cyberpunk Light</string>
     <string name="theme_mode_cyberpunk_desc">Neon-noir HUD with chamfered geometry, cyan and magenta accents, and terminal typography</string>
     <string name="bit_perfect_desc">Bit-Perfect, %1$d-bit, %2$s, UAC%3$d</string>
+    <string name="monochrome_source_desc">Lossless FLAC via Monochrome track servers. Their stream endpoint now asks for a Monochrome session, so songs fall back to the next source until Echo can sign in.</string>
+    <string name="monochrome_reachable_lossless">Monochrome reachable (Lossless FLAC)</string>
+    <string name="monochrome_session_required">Monochrome search works, but its stream endpoint wants a Monochrome session (HTTP %1$d), so FLAC falls back to the next source</string>
+    <string name="monochrome_http">Monochrome: HTTP %1$d</string>
+    <string name="monochrome_no_response">Monochrome: no response</string>
 </resources>
