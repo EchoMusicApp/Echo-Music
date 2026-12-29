@@ -67,6 +67,7 @@ import com.music.innertube.pages.PlaylistPage
 import com.music.innertube.pages.PodcastPage
 import com.music.innertube.pages.RelatedPage
 import com.music.innertube.pages.SearchPage
+import com.music.innertube.pages.SearchRanking
 import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
@@ -74,7 +75,6 @@ import com.music.innertube.pages.SearchSummaryPage
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import java.net.Proxy
-import java.text.Normalizer
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -191,42 +191,29 @@ object YouTube {
         ?.contents
         .orEmpty()
 
-    val shelfSummaries = contents.mapNotNull { it ->
-      if (it.musicCardShelfRenderer != null) {
-        SearchSummary(
-          title =
-            it.musicCardShelfRenderer.header
-              ?.musicCardShelfHeaderBasicRenderer
-              ?.title
-              ?.runs
-              ?.firstOrNull()
-              ?.text ?: YouTubeConstants.DEFAULT_TOP_RESULT,
-          items =
-            listOfNotNull(SearchSummaryPage.fromMusicCardShelfRenderer(it.musicCardShelfRenderer))
-              .plus(
-                it.musicCardShelfRenderer.contents
-                  ?.mapNotNull { it.musicResponsiveListItemRenderer }
-                  ?.mapNotNull(SearchSummaryPage.Companion::fromMusicResponsiveListItemRenderer)
-                  .orEmpty(),
-              )
-              .distinctBy { it.id }
-              .ifEmpty { null } ?: return@mapNotNull null,
-        )
-      } else if (it.musicShelfRenderer != null) {
-        SearchSummary(
-          title =
-            it.musicShelfRenderer.title?.runs?.firstOrNull()?.text
-              ?: YouTubeConstants.DEFAULT_OTHER_RESULTS,
-          items =
-            it.musicShelfRenderer.contents
-              ?.getItems()
-              ?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
-              ?.distinctBy { it.id }
-              ?.ifEmpty { null } ?: return@mapNotNull null,
-        )
-      } else {
-        null
-      }
+    // The card on top is not a section of its own: what it holds leads the ranked list.
+    val cardItems =
+      contents
+        .mapNotNull { it.musicCardShelfRenderer }
+        .flatMap { card ->
+          listOfNotNull(SearchSummaryPage.fromMusicCardShelfRenderer(card)) +
+            card.contents
+              ?.mapNotNull { it.musicResponsiveListItemRenderer }
+              ?.mapNotNull(SearchSummaryPage.Companion::fromMusicResponsiveListItemRenderer)
+              .orEmpty()
+        }
+
+    val shelfSummaries = contents.mapNotNull { content ->
+      val shelf = content.musicShelfRenderer ?: return@mapNotNull null
+      SearchSummary(
+        title = shelf.title?.runs?.firstOrNull()?.text ?: YouTubeConstants.DEFAULT_OTHER_RESULTS,
+        items =
+          shelf.contents
+            ?.getItems()
+            ?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
+            ?.distinctBy { it.id }
+            ?.ifEmpty { null } ?: return@mapNotNull null,
+      )
     }
 
     val flatItems =
@@ -236,44 +223,30 @@ object YouTube {
         .mapNotNull { it.musicResponsiveListItemRenderer }
         .mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
 
-    val groupedSummaries = mutableListOf<SearchSummary>()
+    val inOrder = (cardItems + shelfSummaries.flatMap { it.items } + flatItems).distinctBy { it.id }
+    val ranked = SearchRanking.bestFirst(query, tracksBeforeVideos(inOrder))
 
-    val flatSongs = flatItems.filterIsInstance<SongItem>().filter { !it.isVideoSong }
-    if (flatSongs.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Songs", items = flatSongs))
-    }
+    // By kind, the kind the search is about first: looking for a playlist, its section is not the
+    // last one. A shelf YouTube gives no name is not a section either.
+    val namedShelves = shelfSummaries.filter { it.title != YouTubeConstants.DEFAULT_OTHER_RESULTS }
+    val shelved = namedShelves.flatMap { it.items }.map { it.id }.toSet()
+    val byKind =
+      ranked
+        .filter { it.id !in shelved }
+        .groupBy { item ->
+          when (item) {
+            is SongItem ->
+              if (item.isPodcastEpisode) "Episodes" else if (item.isVideoSong) "Videos" else "Songs"
+            is AlbumItem -> "Albums"
+            is ArtistItem -> "Artists"
+            is PlaylistItem -> "Playlists"
+          }
+        }
+        .map { (title, items) -> SearchSummary(title = title, items = items) }
 
-    val flatVideos =
-      flatItems.filterIsInstance<SongItem>().filter { it.isVideoSong && !it.isPodcastEpisode }
-    if (flatVideos.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Videos", items = flatVideos))
-    }
-
-    val flatEpisodes = flatItems.filterIsInstance<SongItem>().filter { it.isPodcastEpisode }
-    if (flatEpisodes.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Episodes", items = flatEpisodes))
-    }
-
-    val flatAlbums = flatItems.filterIsInstance<AlbumItem>()
-    if (flatAlbums.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Albums", items = flatAlbums))
-    }
-
-    val flatArtists = flatItems.filterIsInstance<ArtistItem>()
-    if (flatArtists.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Artists", items = flatArtists))
-    }
-
-    val flatPlaylists = flatItems.filterIsInstance<PlaylistItem>()
-    if (flatPlaylists.isNotEmpty()) {
-      groupedSummaries.add(SearchSummary(title = "Playlists", items = flatPlaylists))
-    }
-
-    val ranked = (shelfSummaries.flatMap { it.items } + flatItems).distinctBy { it.id }
-    SearchSummaryPage(summaries = withTrackOnTop(shelfSummaries, ranked) + groupedSummaries)
+    SearchSummaryPage(summaries = namedShelves + byKind, ranked = ranked)
       .filterBlockedArtists()
       .filterDislikedSongs()
-      .copy(ranked = tracksBeforeVideos(ranked).filterBlockedArtists().filterDislikedSongs())
   }
 
   /** The album track of the same song as [video] and by the same artist, if there is one. */
@@ -287,12 +260,7 @@ object YouTube {
     }
   }
 
-  private fun comparableText(text: String): String =
-    Normalizer.normalize(text, Normalizer.Form.NFD)
-      .replace(Regex("\\p{M}+"), "")
-      .lowercase()
-      .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-      .trim()
+  private fun comparableText(text: String): String = SearchRanking.comparable(text)
 
   /** YouTube often ranks a song's video first: its album track, when there is one, comes first. */
   private fun tracksBeforeVideos(items: List<YTItem>): List<YTItem> {
@@ -311,19 +279,6 @@ object YouTube {
       index++
     }
     return ordered
-  }
-
-  /** The same for the top result the app shows, which holds only what the card lists. */
-  private fun withTrackOnTop(
-    shelves: List<SearchSummary>,
-    ranked: List<YTItem>,
-  ): List<SearchSummary> {
-    val top = shelves.firstOrNull() ?: return shelves
-    val first = top.items.firstOrNull() as? SongItem ?: return shelves
-    if (!first.isVideoSong || first.isPodcastEpisode) return shelves
-    val track = trackOf(first, ranked) ?: return shelves
-    return listOf(top.copy(items = (listOf(track) + top.items).distinctBy { it.id })) +
-      shelves.drop(1)
   }
 
   suspend fun search(

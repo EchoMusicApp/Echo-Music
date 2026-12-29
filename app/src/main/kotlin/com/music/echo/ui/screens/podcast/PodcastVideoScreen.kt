@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,11 +179,15 @@ fun PodcastVideoScreen(navController: NavController) {
   var currentPosition by remember { mutableLongStateOf(startPositionMs) }
   var duration by remember { mutableLongStateOf(0L) }
 
+  val originalOrientation = rememberSaveable {
+    activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+  }
+
   fun exitVideoPlayer() {
     val exitPos =
       if (exoPlayer.currentPosition > 0) exoPlayer.currentPosition else lastKnownPosition
     val wasPlaying = isPlaying
-    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    activity?.requestedOrientation = originalOrientation
     playerConnection.player.seekTo(exitPos)
     if (wasPlaying) {
       playerConnection.player.play()
@@ -206,7 +211,7 @@ fun PodcastVideoScreen(navController: NavController) {
     }
 
     onDispose {
-      activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+      activity?.requestedOrientation = originalOrientation
       if (window != null) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         windowInsetsController?.show(WindowInsetsCompat.Type.systemBars())

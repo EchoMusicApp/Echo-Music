@@ -39,8 +39,8 @@ android {
     applicationId = vivoIslandPackage ?: "echo.music.iad1tya"
     minSdk = 26
     targetSdk = 36
-    versionCode = 173
-    versionName = "1.4.12"
+    versionCode = 174
+    versionName = "1.4.13"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables.useSupportLibrary = true
@@ -262,7 +262,7 @@ dependencies {
   implementation(project(":usbaudio"))
 
   // Firebase - GMS flavor only (excluded from F-Droid / FOSS builds)
-  "gmsImplementation"(platform("com.google.firebase:firebase-bom:35.2.0"))
+  "gmsImplementation"(platform("com.google.firebase:firebase-bom:35.3.0"))
   "gmsImplementation"("com.google.firebase:firebase-analytics")
   "gmsImplementation"("com.google.firebase:firebase-crashlytics")
 
@@ -368,7 +368,7 @@ dependencies {
   implementation(libs.work.runtime.ktx)
   implementation(libs.androidx.core.splashscreen)
   implementation(libs.ffmpeg.kit.audio)
-  implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
+  implementation("io.github.dokar3:quickjs-kt-android:1.1.4")
   implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
 
   testImplementation(libs.junit)

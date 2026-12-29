@@ -406,6 +406,18 @@ class AutomixPlannerTest {
     assertEquals(2, AutomixPlanner.mixTier(out, close))
   }
 
+  /** "Paradiso" -> "Bull Terrier": chosen as a match on a tempo nobody had found, or too far for a voice. */
+  @Test
+  fun aSongThatCannotBeLockedIsNoMatch() {
+    val out = track(bpm = 72f).copy(lastVocalMs = 195_000)
+    val sung = { bpm: Float, conf: Float -> track(bpm = bpm, confidence = conf).copy(firstVocalMs = 10_000) }
+    assertEquals(0, AutomixPlanner.mixTier(out, sung(149.75f, 0.22f)))
+    assertEquals(0, AutomixPlanner.mixTier(out, sung(75f, 0.9f)))
+    assertTrue(AutomixPlanner.mixTier(out, sung(73f, 0.9f)) > 0)
+    // The one that locks goes first, wherever it is in the queue.
+    assertEquals(2, AutomixPlanner.pickBestNext(out, listOf(sung(149.75f, 0.22f), sung(75f, 0.9f), sung(73f, 0.9f))))
+  }
+
   @Test
   fun twoVoicesAreNeverLaidOverEachOther() {
     // The outgoing song sings until 188 s: the blend's swap (after which it fades) comes after.
@@ -469,5 +481,17 @@ class AutomixPlannerTest {
     assertEquals(Style.SMOOTH, plan.style)
     assertEquals(AutomixPlanner.UNKNOWN_NEXT_FADE_MS.toDouble(), plan.overlapMs.toDouble(), 1.0)
     assertTrue(plan.filters)
+  }
+
+  @Test
+  fun aManualStyleIsNotReplacedByAnAutomaticOne() {
+    for (next in listOf(track(), track(bpm = 90f))) {
+      for (flavour in AutomixPlanner.Flavour.entries - AutomixPlanner.Flavour.NONE) {
+        val plan = AutomixPlanner.planStyled(track(), next, 60_000, 5_000, flavour, 32)!!
+        assertEquals(flavour, plan.flavour)
+        assertTrue(plan.reason, !plan.underwater && !plan.fade && !plan.club && plan.crossmix == null)
+        assertTrue("kept by the renderer too", plan.ownCurves)
+      }
+    }
   }
 }

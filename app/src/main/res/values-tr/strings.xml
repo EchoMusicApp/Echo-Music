@@ -430,11 +430,20 @@
     <string name="echo_brain_learning_level">Öğrenme Düzeyi</string>
     <string name="echo_brain_initiate">Başlat</string>
     <string name="echo_brain_total_interactions">Toplam Etkileşim</string>
-    <string name="echo_brain_interactions_tracked">%1$d etkileşim izlendi</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d etkileşim izlendi</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Keşfedilen Türler</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d farklı tür belirlendi</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d farklı tür belirlendi</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analiz Edilen Sanatçılar</string>
-    <string name="echo_brain_artists_mapped">%1$d sanatçı eşlendi</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d sanatçı eşlendi</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Veri Yönetimi</string>
     <string name="echo_brain_export_profile">Profili Dışa Aktar</string>
     <string name="echo_brain_export_profile_desc">Sinirsel haritanızı bir dosyaya kaydedin</string>

@@ -450,11 +450,26 @@
     <string name="echo_brain_learning_level">Raven učenja</string>
     <string name="echo_brain_initiate">Začni</string>
     <string name="echo_brain_total_interactions">Skupno število interakcij</string>
-    <string name="echo_brain_interactions_tracked">Sledenih interakcij: %1$d</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">Sledenih interakcij: %1$d</item>
+        <item quantity="two">%1$d interactions tracked</item>
+        <item quantity="few">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Odkrite zvrsti</string>
-    <string name="echo_brain_distinct_genres_identified">Prepoznanih različnih zvrsti: %1$d</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">Prepoznanih različnih zvrsti: %1$d</item>
+        <item quantity="two">%1$d distinct genres identified</item>
+        <item quantity="few">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analizirani izvajalci</string>
-    <string name="echo_brain_artists_mapped">Preslikanih izvajalcev: %1$d</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">Preslikanih izvajalcev: %1$d</item>
+        <item quantity="two">%1$d artists mapped</item>
+        <item quantity="few">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">Upravljanje podatkov</string>
     <string name="echo_brain_export_profile">Izvozi profil</string>
     <string name="echo_brain_export_profile_desc">Shranite svoj nevronski zemljevid v datoteko</string>

@@ -45,6 +45,8 @@ class SessionArtworkPlayer(
   private val skipWithFade: ((Boolean, () -> Unit) -> Unit)? = null,
   /** Runs a skip still waiting on its fade-out right away (see MusicService.settlePendingSkip). */
   private val settlePendingSkip: (() -> Unit)? = null,
+  /** Shown after the artist in the car ("Lossless · Mix"); null shows the artist alone. */
+  private val carTags: (() -> String?)? = null,
 ) : ForwardingPlayer(player) {
 
   private val listeners = HashMap<Player.Listener, Player.Listener>()
@@ -90,7 +92,7 @@ class SessionArtworkPlayer(
    * item has its own cover, the stream's is dropped; local files without a URI keep theirs.
    */
   private fun sessionMetadata(metadata: MediaMetadata): MediaMetadata {
-    val mapped = withHttpsArtworkExtra(metadata, metadata.withAutomotiveArtworkUri(context))
+    val mapped = withArtworkRetry(withCarTags(withHttpsArtworkExtra(metadata, metadata.withAutomotiveArtworkUri(context))))
     if (mapped.artworkUri == null || mapped.artworkData == null) return withLyricInfo(mapped)
     return withLyricInfo(mapped.buildUpon().setArtworkData(null, null).build())
   }
@@ -128,6 +130,47 @@ class SessionArtworkPlayer(
   }
 
   private fun playerMediaMetadata(): MediaMetadata = super.getMediaMetadata()
+
+  /**
+   * "Lossless" and "Mix" after the artist, the line the car shows under the title (as Spotify does):
+   * the car has no other place for them. The subtitle too, which some head units show instead.
+   */
+  private fun withCarTags(metadata: MediaMetadata): MediaMetadata {
+    val tags = carTags?.invoke()?.takeIf { it.isNotBlank() } ?: return metadata
+    val artist = metadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: return metadata
+    val builder = metadata.buildUpon().setArtist("$artist · $tags")
+    metadata.subtitle?.toString()?.takeIf { it.isNotBlank() }?.let { builder.setSubtitle("$it · $tags") }
+    return builder.build()
+  }
+
+  /** Bumped by [retryArtwork]: the cover's address the car reads changes, so it is loaded again. */
+  @Volatile private var artworkRetry = 0
+
+  private fun withArtworkRetry(metadata: MediaMetadata): MediaMetadata {
+    val uri = metadata.artworkUri ?: return metadata
+    if (artworkRetry == 0 || uri.scheme != "content") return metadata
+    return metadata.buildUpon().setArtworkUri(uri.buildUpon().clearQuery().appendQueryParameter("r", artworkRetry.toString()).build()).build()
+  }
+
+  /**
+   * The song's cover offered to the car again under a new address, once it is in the cache: after a
+   * skip the car's cockpit asked for it before it was there and never asked again ("Flashmob": the
+   * full screen had its photo, the cockpit none), while the full screen got it another way.
+   */
+  fun retryArtwork() {
+    artworkRetry++
+    refreshMetadata()
+  }
+
+  /** Sends the song shown again: what [carTags] adds to it changed (the Mix switched, a lossless stream). */
+  fun refreshMetadata() {
+    val dispatch = Runnable {
+      val metadata = getMediaMetadata()
+      listeners.keys.toList().forEach { runCatching { it.onMediaMetadataChanged(metadata) } }
+    }
+    if (Looper.myLooper() == applicationLooper) dispatch.run()
+    else Handler(applicationLooper).post(dispatch)
+  }
 
   /** Republishes the session metadata after [SessionLyricInfo] changed. */
   fun onLyricInfoChanged() {

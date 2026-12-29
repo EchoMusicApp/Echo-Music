@@ -15,6 +15,20 @@ object PlayerSliderColors {
     playerBackground: PlayerBackgroundStyle,
     useDarkTheme: Boolean,
   ): SliderColors {
+    if (MaterialTheme.isCyberpunkTheme) {
+      val cyber = MaterialTheme.cyberpunk
+      return SliderDefaults.colors(
+        activeTrackColor = cyber.accentCyan,
+        activeTickColor = cyber.accentCyan,
+        inactiveTickColor = cyber.border,
+        thumbColor = cyber.accentYellow,
+        inactiveTrackColor = cyber.border,
+        disabledActiveTrackColor = cyber.accentCyan,
+        disabledInactiveTrackColor = cyber.border,
+        disabledThumbColor = cyber.accentYellow,
+      )
+    }
+
     if (MaterialTheme.isNothingTheme) {
       val tokens = MaterialTheme.nothing
       return SliderDefaults.colors(

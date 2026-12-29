@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -58,8 +60,20 @@ fun NewActionButton(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val resolvedBg = if (isNothing) tokens.surface2 else backgroundColor
-  val resolvedContent = if (isNothing) tokens.textPrimary else contentColor
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val resolvedBg =
+    when {
+      isCyberpunk -> cyber.surface2
+      isNothing -> tokens.surface2
+      else -> backgroundColor
+    }
+  val resolvedContent =
+    when {
+      isCyberpunk -> cyber.accentCyan
+      isNothing -> tokens.textPrimary
+      else -> contentColor
+    }
 
   val animatedBackground by
     animateColorAsState(
@@ -83,10 +97,18 @@ fun NewActionButton(
   }
 
   Card(
-    modifier = modifier.clickable(enabled = enabled) { performAction = true },
+    modifier =
+      modifier
+        .then(if (isCyberpunk) Modifier.cyberpunkNeonBorder(cyber.cardShape) else Modifier)
+        .clickable(enabled = enabled) { performAction = true },
     colors = CardDefaults.cardColors(containerColor = animatedBackground),
-    shape = RoundedCornerShape(if (isNothing) 20.dp else 16.dp),
-    border = if (isNothing) BorderStroke(1.dp, tokens.border) else null,
+    shape =
+      when {
+        isCyberpunk -> cyber.cardShape
+        isNothing -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(16.dp)
+      },
+    border = if (isNothing && !isCyberpunk) BorderStroke(1.dp, tokens.border) else null,
     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
   ) {
     Column(

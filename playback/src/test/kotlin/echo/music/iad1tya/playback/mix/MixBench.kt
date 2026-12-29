@@ -34,6 +34,8 @@ class MixBench {
       System.getProperty("mix.out")
         ?: File(File(aPath!!).parentFile, "${File(aPath).nameWithoutExtension} -- ${File(bPath!!).nameWithoutExtension}.wav").path
     val shiftMs = System.getProperty("mix.shift")?.toLongOrNull() ?: 40L
+    // -Pmix.fx=true: the "Mix special effects" setting on (the stunts).
+    AutomixPlanner.specialEffects = System.getProperty("mix.fx") == "true"
     val report = StringBuilder()
     fun log(s: String) {
       println(s)

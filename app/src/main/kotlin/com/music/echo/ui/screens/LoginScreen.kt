@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
 import com.music.innertube.YouTube
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
@@ -43,6 +44,7 @@ import echo.music.iad1tya.constants.VisitorDataKey
 import echo.music.iad1tya.models.AccountData
 import echo.music.iad1tya.ui.component.IconButton
 import echo.music.iad1tya.ui.utils.backToMain
+import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.rememberPreference
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.delay
@@ -83,6 +85,7 @@ fun LoginScreen(navController: NavController) {
   fun processSuccessfulAuth(capturedCookie: String) {
     if (hasCompletedLogin) return
     hasCompletedLogin = true
+    val isOtherAccount = innerTubeCookie != capturedCookie
     innerTubeCookie = capturedCookie
 
     coroutineScope.launch {
@@ -143,11 +146,24 @@ fun LoginScreen(navController: NavController) {
         }
         .onFailure { error ->
           Timber.e(error, "Login: Authentication validation failed, saving fallback and returning")
+          // The kept name and email belong to the account signed in before, not this cookie.
+          // Clear them with a direct write that finishes before this screen is left, and build
+          // the fallback from the cleared values rather than the not yet updated preferences.
+          val fallbackName = if (isOtherAccount) "" else accountName
+          val fallbackEmail = if (isOtherAccount) "" else accountEmail
+          val fallbackHandle = if (isOtherAccount) "" else accountChannelHandle
+          if (isOtherAccount) {
+            context.dataStore.edit { prefs ->
+              prefs.remove(AccountNameKey)
+              prefs.remove(AccountEmailKey)
+              prefs.remove(AccountChannelHandleKey)
+            }
+          }
           val newAccount =
             AccountData(
-              name = accountName.ifBlank { "YouTube Music" },
-              email = accountEmail,
-              channelHandle = accountChannelHandle,
+              name = fallbackName.ifBlank { "YouTube Music" },
+              email = fallbackEmail,
+              channelHandle = fallbackHandle,
               cookie = innerTubeCookie,
               visitorData = visitorData,
               dataSyncId = dataSyncId,

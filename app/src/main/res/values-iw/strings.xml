@@ -421,11 +421,23 @@
     <string name="echo_brain_learning_level">רמת הלמידה</string>
     <string name="echo_brain_initiate">אתחול</string>
     <string name="echo_brain_total_interactions">סך כל האינטראקציות</string>
-    <string name="echo_brain_interactions_tracked">בוצע מעקב אחר %1$d אינטראקציות</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">בוצע מעקב אחר %1$d אינטראקציות</item>
+        <item quantity="two">%1$d interactions tracked</item>
+        <item quantity="other">%1$d interactions tracked</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">סגנונות שהתגלו</string>
-    <string name="echo_brain_distinct_genres_identified">זוהו %1$d סגנונות שונים</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">זוהו %1$d סגנונות שונים</item>
+        <item quantity="two">%1$d distinct genres identified</item>
+        <item quantity="other">%1$d distinct genres identified</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">אמנים שנותחו</string>
-    <string name="echo_brain_artists_mapped">מופו %1$d אמנים</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">מופו %1$d אמנים</item>
+        <item quantity="two">%1$d artists mapped</item>
+        <item quantity="other">%1$d artists mapped</item>
+    </plurals>
     <string name="echo_brain_data_management">ניהול נתונים</string>
     <string name="echo_brain_export_profile">ייצוא הפרופיל</string>
     <string name="echo_brain_export_profile_desc">שמירת המפה העצבית שלך בקובץ</string>

@@ -1066,7 +1066,8 @@ class LanSyncManager private constructor(private val appContext: Context) {
         }
         "next" -> conn.seekToNext()
         "previous" -> conn.seekToPrevious()
-        "seek" -> conn.seekTo(obj.optLong("positionMs", 0L).coerceAtLeast(0L))
+        "seek" ->
+          conn.seekTo(obj.optLong("positionMs", 0L).coerceAtLeast(0L), onShownItem = false)
         "volume" -> {
           val v = obj.optDouble("volume", 1.0).toFloat()
           player.volume = if (v > 1f) (v / 100f).coerceIn(0f, 1f) else v.coerceIn(0f, 1f)

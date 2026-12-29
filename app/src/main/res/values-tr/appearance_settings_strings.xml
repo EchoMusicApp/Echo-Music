@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance settings: sub-pages -->
+    <string name="appearance_section_player">Oynatıcı stili</string>
+    <string name="appearance_section_player_desc">Mini oynatıcı, tam oynatıcı, albüm kapağı</string>
+    <string name="appearance_section_lyrics">Şarkı sözü stili</string>
+    <string name="appearance_section_lyrics_desc">Metin, animasyon, bulanıklık ve şarkı sözü hareketleri</string>
+    <string name="appearance_section_library">Ana sayfa &amp; kitaplık</string>
+    <string name="appearance_section_library_desc">Başlangıç sekmesi, kitaplık çipleri, ızgara boyutu, otomatik çalma listeleri</string>
+    <string name="appearance_section_gestures">Hareketler &amp; dokunsal geri bildirim</string>
+    <string name="appearance_section_gestures_desc">Kaydırma eylemleri ve titreşim geri bildirimi</string>
+
+    <!-- Group titles -->
+    <string name="appearance_group_customize">Özelleştir</string>
+    <string name="appearance_group_full_player">Tam oynatıcı</string>
+    <string name="appearance_group_album_art">Albüm kapağı</string>
+    <string name="appearance_group_player_extras">Ekstralar</string>
+    <string name="appearance_group_lyrics_display">Görünüm</string>
+    <string name="appearance_group_lyrics_behavior">Davranış</string>
+    <string name="appearance_group_navigation">Gezinme</string>
+    <string name="appearance_group_layout">Düzen</string>
+    <string name="appearance_group_swipes">Kaydırmalar</string>
+    <string name="appearance_group_feedback">Geri bildirim</string>
+
+    <!-- Live player preview on the Player style page -->
+    <string name="appearance_preview_title">Canlı önizleme</string>
+    <string name="appearance_preview_hint">Ayarına gitmek için oynatıcının bir bölümüne dokunun.</string>
+    <string name="appearance_preview_enlarge">Büyüt</string>
+    <!-- Screen reader action for a tappable part of a live preview, e.g. "Go to Player slider style" -->
+    <string name="preview_jump_to_setting">%1$s ayarına git</string>
+</resources>

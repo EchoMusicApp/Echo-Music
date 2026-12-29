@@ -46,6 +46,7 @@ internal object BatchedDecoder {
     val finished = CountDownLatch(1)
     val run = Run(extractor, finished, onChunk)
     var codec: MediaCodec? = null
+    var handler: Handler? = null
     try {
       val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
       val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -58,7 +59,8 @@ internal object BatchedDecoder {
         }
       thread.start()
       codec = MediaCodec.createDecoderByType(mime)
-      codec.setCallback(run, Handler(thread.looper))
+      handler = Handler(thread.looper)
+      codec.setCallback(run, handler)
       codec.configure(batched, null, null, 0)
       codec.start()
       var lastChunks = -1
@@ -79,10 +81,21 @@ internal object BatchedDecoder {
     } catch (e: Exception) {
       run.error = e.toString()
     } finally {
-      // No callback may still be handing audio over once this returns.
+      // Closed on the callbacks' own thread, so never while one of them is using a buffer: released
+      // from here in the middle of a read, its memory was gone and the app crashed.
       run.stopped = true
-      runCatching { codec?.stop() }
-      runCatching { codec?.release() }
+      val open = codec
+      if (open != null) {
+        val close = {
+          runCatching { open.stop() }
+          runCatching { open.release() }
+          Unit
+        }
+        val closed = CountDownLatch(1)
+        val posted = handler?.post { close(); closed.countDown() } ?: false
+        if (posted) closed.await() else close()
+      }
+      // And none may still be handing audio over once this returns.
       if (thread.isAlive) {
         thread.quit()
         thread.join()

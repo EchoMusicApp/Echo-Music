@@ -10,7 +10,9 @@ import kotlin.math.sqrt
  *   output is the render, one frame per frame the player hands over (its clock), with a 10 ms
  *   crossfade at the join.
  * - After the blend ([MixEngine.State.READY]) the player is moved to the next song; its audio is
- *   matched to the render's unmixed next song and joined on the same sample, again with 10 ms.
+ *   matched to the render's unmixed next song and joined on the same sample over 30 ms, once its
+ *   decoder has settled: the first frames after a seek are not yet the song's (Opus and AAC need
+ *   some packets), and joined on them the volume went up and down at the end of the mix.
  */
 internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) {
   var state = MixEngine.State.WAITING
@@ -133,18 +135,22 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) take(frames, null) else FloatArray(frames * channels)
 
   /**
-   * The player's audio of the next song, its first frame at [songFrame]. Returns what to output:
-   * the render until the player's frames reach where the render is, then the player's.
+   * The player's audio of the next song, its first frame at [songFrame]. Nothing is given back until
+   * it can be joined, unless the output is [starving] (then the render goes on): the render must not
+   * advance with every block, or a player that landed behind could never catch up and the render ran
+   * out before the join. Then all at once: the render up to the join, and the player's from there.
    */
-  fun processIncoming(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
+  fun processIncoming(block: FloatArray, frames: Int, songFrame: Long, starving: Boolean = true): FloatArray {
     if (state != MixEngine.State.SWITCHING) return block
     addQueue(block, frames, songFrame)
+    fun wait() = if (starving) fill(frames) else FloatArray(0)
     if (incDelta == null) {
-      if (queueFrames < MATCH_FRAMES) return fill(frames)
-      val guess = queueStart - blend.incTailStartFrame
-      val m = match(queue, MATCH_FRAMES, guess, blend.incTail, blend.incTail.size / channels)
+      if (queueFrames < SETTLE_FRAMES + MATCH_FRAMES) return wait()
+      val guess = queueStart + SETTLE_FRAMES - blend.incTailStartFrame
+      val settled = queue.copyOfRange(SETTLE_FRAMES * channels, (SETTLE_FRAMES + MATCH_FRAMES) * channels)
+      val m = match(settled, MATCH_FRAMES, guess, blend.incTail, blend.incTail.size / channels)
       if (m != null && m.second >= MIN_SCORE) {
-        incDelta = m.first + blend.incTailStartFrame - queueStart
+        incDelta = m.first - guess
         note += "; the player's next song matched at %+d frames (score %.3f)".format(m.first - guess, m.second)
       } else {
         incDelta = 0L
@@ -152,25 +158,17 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
         note += "; the player's next song did not match the render (score %.2f): crossfaded on its labels".format(m?.second ?: 0.0)
       }
     }
-    // The player's first queued frame, in the render.
+    // The player's first queued frame, in the render; joined on its settled audio, after the blend.
     val b0 = queueStart + incDelta!! + blend.incIndexOffset
+    var joinAt = maxOf(b0 + SETTLE_FRAMES, pos.toLong(), blend.blendEndIndex.toLong())
+    if (joinAt + WEAK_FADE > blend.frames) joinAt = maxOf(b0, pos.toLong(), minOf(joinAt, blend.frames.toLong() - WEAK_FADE))
+    if (b0 + queueFrames < joinAt + (if (weakIn) WEAK_FADE else JOIN_FADE)) return wait()
     val result = ArrayList<FloatArray>()
-    if (pos < blend.blendEndIndex) return fill(frames)
-    if (b0 > pos) {
-      val n = minOf(frames.toLong(), b0 - pos).toInt()
-      val ours = take(n, null)
-      if (pos < b0) return ours
-      result += ours
-    } else if (b0 < pos) {
-      val behind = (pos - b0).toInt()
-      if (queueFrames < behind + FADE) {
-        // The player landed behind: its frames up to where the render is are dropped as they come.
-        return fill(frames)
-      }
-      dropQueue(behind)
-    }
+    note += "; joined %+d ms after the render's place".format((joinAt - pos) * 1000 / blend.rate)
+    if (joinAt > pos) result += take((joinAt - pos).toInt(), null)
+    dropQueue((joinAt - b0).toInt())
     if (pos >= blend.frames) weakIn = true
-    val fade = minOf(queueFrames, if (weakIn) WEAK_FADE else FADE)
+    val fade = minOf(queueFrames, if (weakIn) WEAK_FADE else JOIN_FADE)
     val ours = take(fade, null)
     val joinedOut = FloatArray(queueFrames * channels)
     for (i in 0 until queueFrames) {
@@ -292,6 +290,10 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     const val RANGE = 7_200
     const val MIN_SCORE = 0.9
     private const val FADE = 480
+    /** The join to the player's next song: the same samples, so it only hides a decoder's rounding. */
+    private const val JOIN_FADE = 1_440
+    /** 150 ms: what a decoder is given to settle after the seek before its audio is heard. */
+    const val SETTLE_FRAMES = 7_200
     private const val WEAK_FADE = 14_400
     /** Unmatched this close to the blend, the render is joined on the labels. */
     private const val JOIN_GUARD = 4_800

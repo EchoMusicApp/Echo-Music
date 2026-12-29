@@ -460,13 +460,20 @@ class PlayerConnection(
     }
   }
 
-  fun seekTo(position: Long) {
+  /**
+   * Seeks the song on screen, which during a mix can be the next one already. [onShownItem] false
+   * for a position that comes from another device: it was told the player's song, not the one shown.
+   */
+  fun seekTo(position: Long, onShownItem: Boolean = true) {
     try {
       val castHandler = service.castConnectionHandler
       if (castHandler?.isCasting?.value == true) {
         castHandler.seekTo(position)
       } else if (lanSync.isRemoteControlling.value) {
         lanSync.seekRemote(position)
+      } else if (onShownItem && mixShownItem() != null) {
+        // The bar is the next song's, shown during a mix before the player is on it.
+        player.seekTo(player.nextMediaItemIndex, position)
       } else {
         player.seekTo(position)
       }

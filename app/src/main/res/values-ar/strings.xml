@@ -451,11 +451,32 @@
     <string name="echo_brain_learning_level">مستوى التعلم</string>
     <string name="echo_brain_initiate">بدء</string>
     <string name="echo_brain_total_interactions">إجمالي التفاعلات</string>
-    <string name="echo_brain_interactions_tracked">تم تتبع %1$d تفاعل</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="zero">تم تتبع %1$d تفاعل</item>
+        <item quantity="one">تم تتبع %1$d تفاعل</item>
+        <item quantity="two">تم تتبع %1$d تفاعل</item>
+        <item quantity="few">تم تتبع %1$d تفاعل</item>
+        <item quantity="many">تم تتبع %1$d تفاعل</item>
+        <item quantity="other">تم تتبع %1$d تفاعل</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">الأنواع الموسيقية المكتشفة</string>
-    <string name="echo_brain_distinct_genres_identified">تم تحديد %1$d نوع موسيقي مميز</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="zero">تم تحديد %1$d نوع موسيقي مميز</item>
+        <item quantity="one">تم تحديد %1$d نوع موسيقي مميز</item>
+        <item quantity="two">تم تحديد %1$d نوع موسيقي مميز</item>
+        <item quantity="few">تم تحديد %1$d نوع موسيقي مميز</item>
+        <item quantity="many">تم تحديد %1$d نوع موسيقي مميز</item>
+        <item quantity="other">تم تحديد %1$d نوع موسيقي مميز</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">الفنانون الذين تم تحليلهم</string>
-    <string name="echo_brain_artists_mapped">تمت مطابقة %1$d فنان</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="zero">تمت مطابقة %1$d فنان</item>
+        <item quantity="one">تمت مطابقة %1$d فنان</item>
+        <item quantity="two">تمت مطابقة %1$d فنان</item>
+        <item quantity="few">تمت مطابقة %1$d فنان</item>
+        <item quantity="many">تمت مطابقة %1$d فنان</item>
+        <item quantity="other">تمت مطابقة %1$d فنان</item>
+    </plurals>
     <string name="echo_brain_data_management">إدارة البيانات</string>
     <string name="echo_brain_export_profile">تصدير الملف الشخصي</string>
     <string name="echo_brain_export_profile_desc">حفظ خريطتك العصبية في ملف</string>

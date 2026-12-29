@@ -411,11 +411,20 @@
     <string name="echo_brain_learning_level">Lernstufe</string>
     <string name="echo_brain_initiate">Initialisieren</string>
     <string name="echo_brain_total_interactions">Interaktionen insgesamt</string>
-    <string name="echo_brain_interactions_tracked">%1$d Interaktionen erfasst</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d Interaktionen erfasst</item>
+        <item quantity="other">%1$d Interaktionen erfasst</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Entdeckte Genres</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d unterschiedliche Genres erkannt</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d unterschiedliche Genres erkannt</item>
+        <item quantity="other">%1$d unterschiedliche Genres erkannt</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Analysierte Künstler</string>
-    <string name="echo_brain_artists_mapped">%1$d Künstler zugeordnet</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d Künstler zugeordnet</item>
+        <item quantity="other">%1$d Künstler zugeordnet</item>
+    </plurals>
     <string name="echo_brain_data_management">Datenverwaltung</string>
     <string name="echo_brain_export_profile">Profil exportieren</string>
     <string name="echo_brain_export_profile_desc">Deine neuronale Karte in einer Datei speichern</string>

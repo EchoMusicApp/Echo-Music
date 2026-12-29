@@ -42,6 +42,8 @@ class BlendBench {
     // -Pmix.classify=true: what the planner decides for each pair (no render).
     // The listener's length preset: -Pmix.length=SHORT|MEDIUM|LONG.
     benchLength = AutomixPlanner.lengthOf(System.getProperty("mix.length"))
+    // -Pmix.fx=true: the "Mix special effects" setting on (the stunts).
+    AutomixPlanner.specialEffects = System.getProperty("mix.fx") == "true"
     // The slow filter of a club blend: -Pmix.sweep=-1 (drawn per pair, the app's default), 0 none, 1..6.
     AutomixPlanner.clubSweep = System.getProperty("mix.sweep")?.toIntOrNull() ?: -1
     // One crossmix style for every club blend: -Pmix.style=<name> (YumaPlayer's, e.g. GateFade).
@@ -130,6 +132,7 @@ class BlendBench {
           log("$tag: analysis failed")
           continue
         }
+        log("$tag: grids, outgoing %.2f bpm conf %.2f (%s); next %.2f bpm conf %.2f (%s)".format(ra.bpm, ra.confidence, ra.phaseNote.substringBefore(';'), rb.bpm, rb.confidence, rb.phaseNote.substringBefore(';')))
         val lastOut = ra.lastVocalMs?.let { "%.1f s before its end".format((aMs - it) / 1000.0) } ?: "-"
         val firstIn = rb.firstVocalMs?.let { "%.1f s".format(it / 1000.0) } ?: "-"
         log("$tag: voice, outgoing ${voice(a, aMs)}; next ${voice(b, bMs)}; last line out $lastOut, first line next $firstIn")
@@ -637,6 +640,7 @@ class BlendBench {
       sections = sp.first,
       parts = sp.second,
       drumsInMs = sp.third,
+      tailVoices = r.tailVoices,
     )
 
   /** The windows the phone analyzes: 18 s mid, the first 20 s, the last 30 s. */

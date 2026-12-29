@@ -402,11 +402,20 @@
     <string name="echo_brain_learning_level">Ikaskuntza-maila</string>
     <string name="echo_brain_initiate">Hasi</string>
     <string name="echo_brain_total_interactions">Interakzioak guztira</string>
-    <string name="echo_brain_interactions_tracked">%1$d interakzioren jarraipena egin da</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="one">%1$d interakzioren jarraipena egin da</item>
+        <item quantity="other">%1$d interakzioren jarraipena egin da</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">Aurkitutako generoak</string>
-    <string name="echo_brain_distinct_genres_identified">%1$d genero desberdin identifikatu dira</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="one">%1$d genero desberdin identifikatu dira</item>
+        <item quantity="other">%1$d genero desberdin identifikatu dira</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">Aztertutako artistak</string>
-    <string name="echo_brain_artists_mapped">%1$d artista mapatu dira</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="one">%1$d artista mapatu dira</item>
+        <item quantity="other">%1$d artista mapatu dira</item>
+    </plurals>
     <string name="echo_brain_data_management">Datuen kudeaketa</string>
     <string name="echo_brain_export_profile">Esportatu profila</string>
     <string name="echo_brain_export_profile_desc">Gorde zure mapa neurala fitxategi batean</string>

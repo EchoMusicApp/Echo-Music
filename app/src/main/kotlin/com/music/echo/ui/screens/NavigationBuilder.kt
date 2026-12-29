@@ -63,6 +63,7 @@ import echo.music.iad1tya.ui.screens.settings.EchoConnectSettingsScreen
 import echo.music.iad1tya.ui.screens.settings.GlassEffectSettings
 import echo.music.iad1tya.ui.screens.settings.MusicFlowSettings
 import echo.music.iad1tya.ui.screens.settings.PlayerSettings
+import echo.music.iad1tya.ui.screens.settings.TroubleshootScreen
 import echo.music.iad1tya.ui.screens.settings.PrivacySettings
 import echo.music.iad1tya.ui.screens.settings.SettingsScreen
 import echo.music.iad1tya.ui.screens.settings.StorageSettings
@@ -92,14 +93,18 @@ fun NavGraphBuilder.navigationBuilder(
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val isNothingTheme by rememberPreference(IsNothingThemeKey, defaultValue = false)
+    val isCyberpunkTheme by rememberPreference(
+      echo.music.iad1tya.constants.IsCyberpunkThemeKey,
+      defaultValue = false,
+    )
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
       remember(darkTheme, isSystemInDarkTheme) {
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
       }
     val pureBlack =
-      remember(pureBlackEnabled, useDarkTheme, isNothingTheme) {
-        !isNothingTheme && pureBlackEnabled && useDarkTheme
+      remember(pureBlackEnabled, useDarkTheme, isNothingTheme, isCyberpunkTheme) {
+        !isNothingTheme && !isCyberpunkTheme && pureBlackEnabled && useDarkTheme
       }
     SearchScreen(navController = navController, pureBlack = pureBlack)
   }
@@ -337,6 +342,10 @@ fun NavGraphBuilder.navigationBuilder(
       scrollBehavior,
       highlightKey = backStackEntry.arguments?.getString("highlightKey"),
     )
+  }
+
+  composable(route = "settings/troubleshoot") {
+    TroubleshootScreen(navController, scrollBehavior)
   }
 
   composable(

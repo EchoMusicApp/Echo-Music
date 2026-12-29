@@ -764,7 +764,7 @@ constructor(
         .d(
           "Applying pending sync: seeking ${player.currentPosition} -> $targetPos (diff ${posDiff}ms > ${tolerance}ms)",
         )
-      connection.seekTo(targetPos)
+      connection.seekTo(targetPos, onShownItem = false)
     } else {
       Timber.tag(TAG).d("Applying pending sync: skipping seek (diff ${posDiff}ms < ${tolerance}ms)")
     }
@@ -844,7 +844,7 @@ constructor(
                 .d(
                   "Guest: PLAY seeking during playback ${player.currentPosition} -> $adjustedPos (diff ${posDiff}ms)",
                 )
-              connection.seekTo(adjustedPos)
+              connection.seekTo(adjustedPos, onShownItem = false)
             } else {
               Timber.tag(TAG)
                 .d(
@@ -858,7 +858,7 @@ constructor(
                 .d(
                   "Guest: PLAY seeking while paused ${player.currentPosition} -> $adjustedPos (diff ${posDiff}ms)",
                 )
-              connection.seekTo(adjustedPos)
+              connection.seekTo(adjustedPos, onShownItem = false)
             }
 
             Timber.tag(TAG).d("Guest: Starting playback")
@@ -908,7 +908,7 @@ constructor(
           if (posDiff > POSITION_TOLERANCE_MS) {
             Timber.tag(TAG)
               .d("Guest: PAUSE seeking ${player.currentPosition} -> $pos (diff ${posDiff}ms)")
-            connection.seekTo(pos)
+            connection.seekTo(pos, onShownItem = false)
           } else {
             Timber.tag(TAG)
               .d("Guest: PAUSE skipping seek (diff ${posDiff}ms < ${POSITION_TOLERANCE_MS}ms)")
@@ -930,7 +930,7 @@ constructor(
               .d(
                 "Guest: SEEK to $pos from ${player.currentPosition} (diff > ${POSITION_TOLERANCE_MS}ms)",
               )
-            connection.seekTo(pos)
+            connection.seekTo(pos, onShownItem = false)
             lastSyncActionTime = now
           } else {
             Timber.tag(TAG).d("Guest: SEEK ignored (position diff < ${POSITION_TOLERANCE_MS}ms)")
@@ -1214,7 +1214,7 @@ constructor(
           player.setMediaItems(listOf(item), 0, position)
         }
 
-        connection.seekTo(position)
+        connection.seekTo(position, onShownItem = false)
 
         try {
           connection.service.queueTitle = queueTitle ?: "Listen Together"

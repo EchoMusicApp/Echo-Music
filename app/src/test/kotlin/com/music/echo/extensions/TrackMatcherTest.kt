@@ -222,10 +222,7 @@ class TrackMatcherTest {
       """
         .trimIndent()
 
-    val candidates =
-      ExtraAudioSources.monochromeTracks(payload).map {
-        TrackMatcher.MatchCandidate(it.id, it.title, it.artist, it.duration)
-      }
+    val candidates = ExtraAudioSources.parseMonochromeCandidates(payload)
     assertEquals(2, candidates.size)
     assertEquals(219, candidates[1].durationSec)
 

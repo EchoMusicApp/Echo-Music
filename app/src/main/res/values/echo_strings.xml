@@ -357,6 +357,9 @@
     <string name="automix_debug_desc">Show live beat analysis and transition plan on the player</string>
     <string name="mix_source">Mix</string>
     <string name="mix_source_beta">Mix (Beta)</string>
+    <string name="car_tag_lossless">Lossless</string>
+    <string name="car_mix_turn_on">Turn Mix on</string>
+    <string name="car_mix_turn_off">Turn Mix off</string>
     <string name="mix_beta_notice">The Mix is in beta: some transitions may not sound right yet.</string>
     <string name="mix_source_settings_desc">DJ-style transitions, beat-matched when tempos are close. Press Mix on a playlist, album or radio to play it mixed; started normally it plays without mixing</string>
     <string name="mix_ask_pick_best">Mix on. Also play next, among the coming songs, the one that mixes best (tempo and key)?</string>
@@ -891,6 +894,8 @@
     <string name="play_all">Play all</string>
     <string name="enable_high_refresh_rate">Enable high refresh rate</string>
     <string name="enable_high_refresh_rate_desc">Force the display to run at the highest supported refresh rate (e.g. 120Hz)</string>
+    <string name="launch_intro">Launch intro</string>
+    <string name="launch_intro_desc">Play the Echo logo intro when you open the app. Tap it to skip</string>
 
     <!-- Music Recognition -->
     <string name="recognition">Recognition</string>
@@ -1156,7 +1161,7 @@
     <string name="transitions_length_medium">Medium</string>
     <string name="transitions_length_long">Long</string>
     <string name="transitions_effects">DJ effects</string>
-    <string name="transitions_effects_desc">Allow energy lifts, filter sweeps and tape stops</string>
+    <string name="transitions_effects_desc">Manual mode: allow Tape Stop. Off, Smooth Blend plays in its place</string>
     <string name="transitions_advanced">Advanced</string>
     <string name="mix_now_mixing">Mixing into</string>
     <string name="mix_next_up">Mixing next</string>

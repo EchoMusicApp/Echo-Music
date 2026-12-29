@@ -36,6 +36,7 @@ fun echomusicTheme(
   pureBlack: Boolean = false,
   isMonochrome: Boolean = false,
   isNothingTheme: Boolean = false,
+  isCyberpunkTheme: Boolean = false,
   themeColor: Color = DefaultThemeColor,
   content: @Composable () -> Unit,
 ) {
@@ -68,11 +69,14 @@ fun echomusicTheme(
 
   val useSystemDynamicColor =
     !isNothingTheme &&
+      !isCyberpunkTheme &&
       !isMonochrome &&
       (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
   val baseColorScheme =
-    if (isNothingTheme) {
+    if (isCyberpunkTheme) {
+      remember(darkTheme) { cyberpunkColorScheme(darkTheme) }
+    } else if (isNothingTheme) {
       remember(darkTheme) { nothingColorScheme(darkTheme) }
     } else if (isMonochrome) {
       val dynamicMono =
@@ -95,8 +99,15 @@ fun echomusicTheme(
     }
 
   val colorScheme =
-    remember(baseColorScheme, pureBlack, darkTheme, isMonochrome, isNothingTheme) {
-      if (!isNothingTheme && darkTheme && pureBlack) {
+    remember(
+      baseColorScheme,
+      pureBlack,
+      darkTheme,
+      isMonochrome,
+      isNothingTheme,
+      isCyberpunkTheme,
+    ) {
+      if (!isNothingTheme && !isCyberpunkTheme && darkTheme && pureBlack) {
         baseColorScheme.pureBlack(true)
       } else {
         baseColorScheme
@@ -107,24 +118,35 @@ fun echomusicTheme(
     remember(darkTheme) {
       if (darkTheme) NothingDarkTokens else NothingLightTokens
     }
+  val cyberpunkTokens =
+    remember(darkTheme) {
+      if (darkTheme) CyberpunkDarkTokens else CyberpunkLightTokens
+    }
 
   val activeTypography =
-    remember(isNothingTheme, brandFont) {
-      if (isNothingTheme) nothingTypography() else getTypography(brandFont)
+    remember(isNothingTheme, isCyberpunkTheme, brandFont) {
+      when {
+        isCyberpunkTheme -> cyberpunkTypography()
+        isNothingTheme -> nothingTypography()
+        else -> getTypography(brandFont)
+      }
     }
 
   val activeShapes =
-    if (isNothingTheme) {
-      remember { nothingShapes() }
-    } else {
-      MaterialTheme.shapes.copy(
-        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-      )
+    when {
+      isCyberpunkTheme -> remember { cyberpunkShapes() }
+      isNothingTheme -> remember { nothingShapes() }
+      else ->
+        MaterialTheme.shapes.copy(
+          extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        )
     }
 
   CompositionLocalProvider(
     LocalIsNothingTheme provides isNothingTheme,
     LocalNothingTokens provides nothingTokens,
+    LocalIsCyberpunkTheme provides isCyberpunkTheme,
+    LocalCyberpunkTokens provides cyberpunkTokens,
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

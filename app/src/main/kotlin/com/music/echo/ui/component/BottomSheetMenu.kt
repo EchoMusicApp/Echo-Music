@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 
@@ -124,10 +127,20 @@ fun BottomSheetMenu(
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val resolvedBackground = if (isNothing) tokens.surface1 else background
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val resolvedBackground =
+    when {
+      isCyberpunk -> cyber.surface1
+      isNothing -> tokens.surface1
+      else -> background
+    }
   val sheetShape =
-    if (isNothing) RoundedCornerShape(topStart = tokens.sheetRadius, topEnd = tokens.sheetRadius)
-    else BottomSheetDefaults.ExpandedShape
+    when {
+      isCyberpunk -> CutCornerShape(topStart = 18.dp, topEnd = 18.dp)
+      isNothing -> RoundedCornerShape(topStart = tokens.sheetRadius, topEnd = tokens.sheetRadius)
+      else -> BottomSheetDefaults.ExpandedShape
+    }
 
   AnimatedBottomSheet(
     isVisible = state.isVisible,
@@ -138,7 +151,12 @@ fun BottomSheetMenu(
     sheetState = sheetState,
     shape = sheetShape,
     containerColor = resolvedBackground,
-    contentColor = if (isNothing) tokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+    contentColor =
+      when {
+        isCyberpunk -> cyber.textPrimary
+        isNothing -> tokens.textPrimary
+        else -> MaterialTheme.colorScheme.onSurface
+      },
     dragHandle = {
       Box(
         modifier =
@@ -146,8 +164,11 @@ fun BottomSheetMenu(
             .size(width = 40.dp, height = 4.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(
-              if (isNothing) tokens.textMuted
-              else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+              when {
+                isCyberpunk -> cyber.accentCyan.copy(alpha = 0.7f)
+                isNothing -> tokens.textMuted
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+              },
             ),
       )
     },

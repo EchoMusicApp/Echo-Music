@@ -401,11 +401,17 @@
     <string name="echo_brain_learning_level">學習等級</string>
     <string name="echo_brain_initiate">開始</string>
     <string name="echo_brain_total_interactions">互動總數</string>
-    <string name="echo_brain_interactions_tracked">已追蹤 %1$d 次互動</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">已追蹤 %1$d 次互動</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">已探索的曲風</string>
-    <string name="echo_brain_distinct_genres_identified">已辨識 %1$d 種不同曲風</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">已辨識 %1$d 種不同曲風</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">已分析的藝人</string>
-    <string name="echo_brain_artists_mapped">已建立 %1$d 位藝人的關聯圖譜</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">已建立 %1$d 位藝人的關聯圖譜</item>
+    </plurals>
     <string name="echo_brain_data_management">資料管理</string>
     <string name="echo_brain_export_profile">匯出個人檔案</string>
     <string name="echo_brain_export_profile_desc">將您的神經網路圖譜儲存至檔案</string>

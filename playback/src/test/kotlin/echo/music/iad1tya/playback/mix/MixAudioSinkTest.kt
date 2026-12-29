@@ -38,7 +38,10 @@ class MixAudioSinkTest {
       maxOf(0L, written.size / 2 * 1_000_000L / 48_000 - 200_000L)
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {}
     override fun play() {}
-    override fun handleDiscontinuity() {}
+    var restarts = 0
+    override fun handleDiscontinuity() {
+      restarts++
+    }
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
       val b = buffer.order(ByteOrder.nativeOrder())
       while (b.remaining() >= 2) written += b.short
@@ -189,6 +192,8 @@ class MixAudioSinkTest {
     val heardB = q * 1_000_000L / rate - 200_000L
     assertTrue("right after the handover the player is at ${afterUs / 1000} ms, B is at ${heardB / 1000} ms", abs(afterUs - heardB) < 30_000)
     // B, from where it was sent (40 ms off), through the rest of the blend and after.
+    sink.handleDiscontinuity()
+    assertEquals("the output's effects were restarted at the hand-over", 0, out.restarts)
     sink.configure(format, 0, null)
     sink.play()
     var p = (qx + rate * 40 / 1000).toInt()

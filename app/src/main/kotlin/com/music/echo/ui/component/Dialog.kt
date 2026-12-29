@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import echo.music.iad1tya.R
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import kotlinx.coroutines.delay
@@ -65,23 +67,44 @@ fun DefaultDialog(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     Surface(
       modifier = Modifier.padding(24.dp),
-      shape = if (isNothing) RoundedCornerShape(24.dp) else AlertDialogDefaults.shape,
-      color = if (isNothing) tokens.surface1 else AlertDialogDefaults.containerColor,
-      border = if (isNothing) BorderStroke(1.dp, tokens.border) else null,
-      tonalElevation = if (isNothing) 0.dp else AlertDialogDefaults.TonalElevation,
+      shape =
+        when {
+          isCyberpunk -> cyber.cardShape
+          isNothing -> RoundedCornerShape(24.dp)
+          else -> AlertDialogDefaults.shape
+        },
+      color =
+        when {
+          isCyberpunk -> cyber.surface1
+          isNothing -> tokens.surface1
+          else -> AlertDialogDefaults.containerColor
+        },
+      border =
+        when {
+          isCyberpunk -> BorderStroke(1.dp, cyber.glowBorder)
+          isNothing -> BorderStroke(1.dp, tokens.border)
+          else -> null
+        },
+      tonalElevation = if (isNothing || isCyberpunk) 0.dp else AlertDialogDefaults.TonalElevation,
       shadowElevation = 0.dp,
     ) {
       Column(horizontalAlignment = horizontalAlignment, modifier = modifier.padding(24.dp)) {
         if (icon != null) {
           CompositionLocalProvider(
             LocalContentColor provides
-              if (isNothing) tokens.textPrimary else AlertDialogDefaults.iconContentColor,
+              when {
+                isCyberpunk -> cyber.accentCyan
+                isNothing -> tokens.textPrimary
+                else -> AlertDialogDefaults.iconContentColor
+              },
           ) {
             Box(Modifier.align(Alignment.CenterHorizontally)) { icon() }
           }
@@ -91,7 +114,11 @@ fun DefaultDialog(
         if (title != null) {
           CompositionLocalProvider(
             LocalContentColor provides
-              if (isNothing) tokens.textPrimary else AlertDialogDefaults.titleContentColor,
+              when {
+                isCyberpunk -> cyber.textPrimary
+                isNothing -> tokens.textPrimary
+                else -> AlertDialogDefaults.titleContentColor
+              },
           ) {
             ProvideTextStyle(
               if (isNothing) MaterialTheme.typography.headlineSmall

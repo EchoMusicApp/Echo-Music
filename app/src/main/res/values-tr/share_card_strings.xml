@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_card_title">Kart olarak paylaş</string>
+    <string name="share_card_image">Görsel paylaş</string>
+    <string name="share_card_gif">Hareketli GIF paylaş</string>
+    <string name="share_card_creating">GIF oluşturuluyor… %%%1$d</string>
+    <string name="share_card_note">GIF sessiz olarak döngüye girer. Instagram gibi bazı uygulamalar GIF\'i sabit resim olarak gösterebilir.</string>
+    <string name="share_card_failed">Kart oluşturulamadı</string>
+    <string name="share_card_tagline">Echo Music\'te dinle</string>
+</resources>

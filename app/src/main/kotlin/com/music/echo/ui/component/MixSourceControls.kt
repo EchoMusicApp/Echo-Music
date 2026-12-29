@@ -93,6 +93,7 @@ fun MixPlayButton(modifier: Modifier = Modifier, onPlay: () -> Unit) {
 
   Surface(
     onClick = { asking = true },
+    enabled = mixAllowed(),
     shape = CircleShape,
     color = if (isNothing) tokens.surface1 else MaterialTheme.colorScheme.surfaceVariant,
     border = if (isNothing) BorderStroke(1.dp, tokens.border) else null,
@@ -312,6 +313,16 @@ private fun MixBetaBadge(modifier: Modifier = Modifier) {
   }
 }
 
+/**
+ * Not for a Listen Together guest, also when the host lets guests control the music: that is the
+ * host's player, while a mix here would put this phone out of step with it.
+ */
+@Composable
+private fun mixAllowed(): Boolean {
+  val role = echo.music.iad1tya.LocalListenTogetherManager.current?.role?.collectAsState()?.value
+  return role != echo.music.iad1tya.listentogether.RoomRole.GUEST
+}
+
 /** The mix switches for the queue playing now, styled as an Echo Music card in the queue sheet. */
 @Composable
 fun MixQueueSwitches(modifier: Modifier = Modifier) {
@@ -320,6 +331,8 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
   val pickBest by playerConnection.service.mixPickBest.collectAsState()
   val analysis by playerConnection.analysisProgress.collectAsState()
   var confirming by remember { mutableStateOf(false) }
+  // A Listen Together guest follows the host's queue: a mix would reorder and time its own.
+  val allowed = mixAllowed()
 
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
@@ -385,6 +398,7 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(8.dp))
         EchoSwitch(
           checked = on,
+          enabled = allowed,
           onCheckedChange = { wanted ->
             if (wanted) confirming = true else playerConnection.service.setMixForCurrentQueue(false)
           },
@@ -445,6 +459,7 @@ fun MixQueueSwitches(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(8.dp))
             EchoSwitch(
               checked = pickBest,
+              enabled = allowed,
               onCheckedChange = { playerConnection.service.setPickBestForCurrentQueue(it) },
               thumbContent = {
                 Icon(

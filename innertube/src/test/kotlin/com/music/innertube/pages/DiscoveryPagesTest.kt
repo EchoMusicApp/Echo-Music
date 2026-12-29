@@ -147,6 +147,10 @@ class DiscoveryPagesTest {
   fun topArtistsKeepRankTrendAndSubscribers() {
     val page = ChartsPage.fromBrowseResponse(load("charts_it.json"))
     val artists = page.sections.first { it.chartType == ChartsPage.ChartType.ARTISTS }
+    assertTrue(
+      "no chart artist kept its radio",
+      artists.items.filterIsInstance<com.music.innertube.models.ArtistItem>().any { it.radioEndpoint != null },
+    )
 
     val first = artists.items.first()
     val rank = artists.ranks[first.id]
@@ -185,6 +189,9 @@ class DiscoveryPagesTest {
     assertNotNull(top)
     assertEquals("PL4fGSI1pDJn5BPviUFX4a3IMnAgyknC68", top!!.id)
     assertTrue(top.title.contains("100"))
+    // No Top 100 in the US: the day's most viewed videos, also last, under their own title.
+    val us = ChartsPage.fromBrowseResponse(load("charts_us.json")).topChart
+    assertEquals("PL4fGSI1pDJn61unMfmrUSz68RT8IFFnks", us!!.id)
     assertEquals(null, ChartsPage(sections = emptyList(), continuation = null).topChart)
   }
 }

@@ -50,8 +50,6 @@
     <string name="update_notifications_subtitle">Mostrar una notificación cuando haya una nueva actualización disponible</string>
     <string name="settings_check_updates_title">Buscar actualizaciones</string>
     <string name="later">Más tarde</string>
-
-
     <string name="echo_music_title">Echo Music</string>
     <string name="developer_section">DESARROLLADOR</string>
     <string name="collaborator_section">COLABORADOR</string>

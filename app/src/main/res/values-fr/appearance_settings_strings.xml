@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance settings: sub-pages -->
+    <string name="appearance_section_player">Style du lecteur</string>
+    <string name="appearance_section_player_desc">Mini-lecteur, lecteur complet, pochette d\&apos;album</string>
+    <string name="appearance_section_lyrics">Style des paroles</string>
+    <string name="appearance_section_lyrics_desc">Texte, animation, flou et gestes liés aux paroles</string>
+    <string name="appearance_section_library">Accueil et bibliothèque</string>
+    <string name="appearance_section_library_desc">Onglet de démarrage, filtres de bibliothèque, taille de grille, playlists automatiques</string>
+    <string name="appearance_section_gestures">Gestes et retours haptiques</string>
+    <string name="appearance_section_gestures_desc">Actions par glissement et retours par vibration</string>
+
+    <!-- Group titles -->
+    <string name="appearance_group_customize">Personnaliser</string>
+    <string name="appearance_group_full_player">Lecteur complet</string>
+    <string name="appearance_group_album_art">Pochette d\&apos;album</string>
+    <string name="appearance_group_player_extras">Options supplémentaires</string>
+    <string name="appearance_group_lyrics_display">Affichage</string>
+    <string name="appearance_group_lyrics_behavior">Comportement</string>
+    <string name="appearance_group_navigation">Navigation</string>
+    <string name="appearance_group_layout">Disposition</string>
+    <string name="appearance_group_swipes">Glissements</string>
+    <string name="appearance_group_feedback">Retour</string>
+
+    <!-- Live player preview on the Player style page -->
+    <string name="appearance_preview_title">Aperçu en direct</string>
+    <string name="appearance_preview_hint">Appuyez sur une partie du lecteur pour accéder à son réglage.</string>
+    <string name="appearance_preview_enlarge">Agrandir</string>
+    <!-- Screen reader action for a tappable part of a live preview, e.g. "Go to Player slider style" -->
+    <string name="preview_jump_to_setting">Accéder à %1$s</string>
+</resources>

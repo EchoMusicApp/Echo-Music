@@ -392,11 +392,17 @@
     <string name="echo_brain_learning_level">ระดับการเรียนรู้</string>
     <string name="echo_brain_initiate">เริ่มต้น</string>
     <string name="echo_brain_total_interactions">จำนวนการโต้ตอบทั้งหมด</string>
-    <string name="echo_brain_interactions_tracked">ติดตามการโต้ตอบแล้ว %1$d ครั้ง</string>
+    <plurals name="echo_brain_interactions_tracked">
+        <item quantity="other">ติดตามการโต้ตอบแล้ว %1$d ครั้ง</item>
+    </plurals>
     <string name="echo_brain_discovered_genres">แนวเพลงที่ค้นพบ</string>
-    <string name="echo_brain_distinct_genres_identified">ระบุแนวเพลงที่แตกต่างกันแล้ว %1$d แนว</string>
+    <plurals name="echo_brain_distinct_genres_identified">
+        <item quantity="other">ระบุแนวเพลงที่แตกต่างกันแล้ว %1$d แนว</item>
+    </plurals>
     <string name="echo_brain_analyzed_artists">ศิลปินที่วิเคราะห์แล้ว</string>
-    <string name="echo_brain_artists_mapped">จับคู่ศิลปินแล้ว %1$d คน</string>
+    <plurals name="echo_brain_artists_mapped">
+        <item quantity="other">จับคู่ศิลปินแล้ว %1$d คน</item>
+    </plurals>
     <string name="echo_brain_data_management">การจัดการข้อมูล</string>
     <string name="echo_brain_export_profile">ส่งออกโปรไฟล์</string>
     <string name="echo_brain_export_profile_desc">บันทึกแผนที่ประสาทของคุณลงไฟล์</string>

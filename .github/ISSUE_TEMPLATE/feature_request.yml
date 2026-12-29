@@ -1,27 +1,55 @@
 name: Feature Request
-description: Propose a new feature or enhancement for Echo Music
+description: Suggest a new feature or improvement for Echo Music (Android). Incomplete requests are closed.
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: "Please detail the feature you would like to see implemented."
+      value: |
+        ## Before you submit
+
+        - Search existing issues first — duplicates are closed.
+        - Check the latest release — the feature may already exist.
+        - Ideas and discussion are welcome on [Discord](https://discord.gg/Xt5hgsJJuA).
+
+        **Every field below is required. Requests that do not follow this
+        template are closed automatically.** Edit the request to add the
+        missing details and it will be reopened.
   - type: textarea
-    id: description
+    id: problem
     attributes:
-      label: Feature Description
-      description: A clear and concise description of the feature or enhancement.
+      label: Problem
+      description: What problem does this solve? Who does it help, and in what situation?
+      placeholder: e.g. When driving, I cannot see synced lyrics on Android Auto, so passengers cannot sing along.
     validations:
       required: true
   - type: textarea
-    id: use_case
+    id: solution
     attributes:
-      label: Use Case / Rationale
-      description: Explain why this feature is beneficial and how it improves the application.
+      label: Proposed solution
+      description: What exactly should Echo Music do? Describe the behaviour, where it appears in the UI, and any settings it needs.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Proposed Implementation / Alternatives
-      description: Any ideas on how to implement this, or alternative solutions you have considered.
+      label: Alternatives considered
+      description: Workarounds you use today, or how other apps handle this. Write "None" only if there really are none.
+    validations:
+      required: true
+  - type: textarea
+    id: mockups
+    attributes:
+      label: Mockups or reference screenshots
+      description: Attach a mockup, sketch, or screenshot from another app showing what you mean. If you have none, write "No mockup" and describe the UI in words above.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true
+        - label: I checked the latest release and this feature does not already exist
+          required: true

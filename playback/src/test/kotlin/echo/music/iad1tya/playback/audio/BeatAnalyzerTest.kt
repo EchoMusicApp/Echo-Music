@@ -1,7 +1,9 @@
 package echo.music.iad1tya.playback.audio
 
 import kotlin.math.abs
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,6 +16,13 @@ class BeatAnalyzerTest {
   @Before
   fun noTracker() {
     BeatAnalyzer.tracker = null
+    BeatAnalyzer.vocals = null
+  }
+
+  @After
+  fun clearDetectors() {
+    BeatAnalyzer.tracker = null
+    BeatAnalyzer.vocals = null
   }
 
   /** Distance of [ms] from the nearest point of a grid, in ms. */
@@ -22,7 +31,12 @@ class BeatAnalyzerTest {
     return minOf(offset, period - offset)
   }
 
-  private fun assertOnBar(label: String, ms: Long?, song: SyntheticSong, toleranceMs: Double = 15.0) {
+  private fun assertOnBar(
+    label: String,
+    ms: Long?,
+    song: SyntheticSong,
+    toleranceMs: Double = 15.0,
+  ) {
     assertNotNull("$label missing", ms)
     val error = gridError(ms!!, song.firstDownbeatMs + song.shiftMs, song.barMs)
     assertTrue("$label=$ms is ${"%.1f".format(error)} ms off a downbeat", error <= toleranceMs)
@@ -60,7 +74,8 @@ class BeatAnalyzerTest {
 
   @Test
   fun findsTheIntroEndOnADownbeat() {
-    val song = SyntheticSong(bpm = 120.0, firstDownbeatMs = 250.0, durationMs = 200_000, introBars = 4)
+    val song =
+      SyntheticSong(bpm = 120.0, firstDownbeatMs = 250.0, durationMs = 200_000, introBars = 4)
     val r = BeatAnalyzer.analyzePcm(song.windows())!!
     assertNotNull(r.mixInPointMs)
     assertEquals(song.bodyStartMs, r.mixInPointMs!!.toDouble(), 20.0)
@@ -68,7 +83,8 @@ class BeatAnalyzerTest {
 
   @Test
   fun hotStartHasNoIntro() {
-    val song = SyntheticSong(bpm = 100.0, firstDownbeatMs = 0.0, durationMs = 180_000, introBars = 0)
+    val song =
+      SyntheticSong(bpm = 100.0, firstDownbeatMs = 0.0, durationMs = 180_000, introBars = 0)
     val r = BeatAnalyzer.analyzePcm(song.windows())!!
     assertNull(r.mixInPointMs)
     assertOnBar("head anchor", r.headAnchorMs, song)
@@ -126,5 +142,33 @@ class BeatAnalyzerTest {
     val r = BeatAnalyzer.analyzePcm(song.windows())!!
     assertTrue(r.phaseNote, r.phaseNote.startsWith("on beat"))
     assertOnBar("head anchor", r.headAnchorMs, song)
+  }
+
+  @Test
+  fun vocalDetectionUsesEarlyStopForHeadAndAbortsWhenCancelled() {
+    val song = SyntheticSong(bpm = 120.0, firstDownbeatMs = 250.0, durationMs = 200_000)
+    var cancelled = false
+    val stopLimits = ArrayList<Long>()
+    BeatAnalyzer.vocals =
+      object : VocalDetector {
+        override fun vocals(
+          pcm: MonoPcm,
+          shouldCancel: () -> Boolean,
+          stopAfterFirstLongMs: Long,
+          breaths: MutableList<Long>?,
+        ): List<LongRange> {
+          stopLimits += stopAfterFirstLongMs
+          return if (stopAfterFirstLongMs > 0L) {
+            listOf(4_000L..6_000L)
+          } else {
+            cancelled = true
+            assertTrue(shouldCancel())
+            emptyList()
+          }
+        }
+      }
+    assertNull(BeatAnalyzer.analyzePcm(song.windows(), shouldCancel = { cancelled }))
+    assertEquals(listOf(1_500L, 0L), stopLimits)
+    assertFalse(cancelled.not())
   }
 }

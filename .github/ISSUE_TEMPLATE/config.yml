@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discord community
+    url: https://discord.gg/Xt5hgsJJuA
+    about: Support questions, setup help and general discussion
+  - name: Desktop app issue
+    url: https://github.com/EchoMusicApp/Desktop/issues/new/choose
+    about: Bugs in Echo Music Desktop belong in the Desktop repository
+  - name: Security vulnerability
+    url: https://github.com/EchoMusicApp/Echo-Music/blob/main/SECURITY.md
+    about: Report security issues privately — never in a public issue

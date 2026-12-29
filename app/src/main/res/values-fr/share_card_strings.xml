@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_card_title">Partager sous forme de carte</string>
+    <string name="share_card_image">Partager l\'image</string>
+    <string name="share_card_gif">Partager un GIF animé</string>
+    <string name="share_card_creating">Création du GIF… %1$d%%</string>
+    <string name="share_card_note">Le GIF tourne en boucle sans son. Certaines applications, comme Instagram, affichent un GIF comme une image fixe.</string>
+    <string name="share_card_failed">Impossible de créer la carte</string>
+    <string name="share_card_tagline">Écouter sur Echo Music</string>
+</resources>
