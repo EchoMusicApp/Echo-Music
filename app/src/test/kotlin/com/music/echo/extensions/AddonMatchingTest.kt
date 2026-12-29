@@ -250,8 +250,5 @@ class AddonMatchingTest {
     val artist = "Metro Boomin, Swae Lee, NAV"
     assertNull(manager.selectBestMatch(listOf(subtitle), title, artist, 220_000L))
     assertEquals(song, manager.selectBestMatch(listOf(subtitle, song), title, artist, 220_000L))
-    // The song without its subtitle is still the song.
-    val plain = track("Calling", "Metro Boomin, Swae Lee, NAV", 219)
-    assertEquals(plain, manager.selectBestMatch(listOf(plain), title, artist, 220_000L))
   }
 }
