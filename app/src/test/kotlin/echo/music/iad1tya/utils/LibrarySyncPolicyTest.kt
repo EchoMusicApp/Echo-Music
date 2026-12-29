@@ -1,12 +1,14 @@
 package echo.music.iad1tya.utils
 
 import com.music.echo.utils.LibrarySyncHistory
+import com.music.echo.utils.likedDateAfterPass
 import com.music.echo.utils.PendingLikeAction
 import com.music.echo.utils.likedSongsPassCompleted
 import com.music.echo.utils.pendingLikeAction
 import com.music.echo.utils.LibrarySyncPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import java.time.LocalDateTime
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -199,5 +201,50 @@ class LibrarySyncPolicyTest {
     assertFalse(likedSongsPassCompleted(passTrusted = false, allLikesPushed = true))
     assertFalse(likedSongsPassCompleted(passTrusted = true, allLikesPushed = false))
     assertTrue(likedSongsPassCompleted(passTrusted = true, allLikesPushed = true))
+  }
+
+  @Test
+  fun anEmptyLibraryOnBothSidesIsATrustedPass() {
+    val decision = LibrarySyncPolicy.decide(0, false, 0, null)
+
+    assertEquals(LibrarySyncPolicy.Decision.NothingStored, decision)
+    assertTrue(LibrarySyncPolicy.mayRemove(decision))
+    // Nothing to upload and nothing to remove, so the pass may move the watermark and the
+    // auto-sync cooldown keeps working on an account with no liked songs.
+    assertTrue(likedSongsPassCompleted(passTrusted = true, allLikesPushed = true))
+  }
+
+  @Test
+  fun aRefusedPassDoesNotRestampLikedDates() {
+    val stored = LocalDateTime.of(2026, 12, 1, 9, 0)
+    val fetchStamp = LocalDateTime.of(2026, 12, 20, 9, 0)
+
+    assertEquals(stored, likedDateAfterPass(stored, fetchStamp, passTrusted = false))
+    assertEquals(fetchStamp, likedDateAfterPass(stored, fetchStamp, passTrusted = true))
+  }
+
+  @Test
+  fun aLikeRemovedOnYouTubeAfterARefusedPassIsNotPutBack() {
+    val storedLike = LocalDateTime.of(2026, 12, 1, 9, 0)
+    val fetchStamp = LocalDateTime.of(2026, 12, 20, 9, 0)
+    val watermark = storedLike.toEpochSecond(java.time.ZoneOffset.UTC) + 60L
+
+    // A refused pass keeps the stored date, so the song still reads as an old like.
+    val afterRefusedPass = likedDateAfterPass(storedLike, fetchStamp, passTrusted = false)
+    val pendingAfterRefusedPass =
+      afterRefusedPass!!.toEpochSecond(java.time.ZoneOffset.UTC) > watermark
+    assertEquals(
+      PendingLikeAction.Remove,
+      pendingLikeAction(pendingUpload = pendingAfterRefusedPass, mayRemove = true),
+    )
+
+    // Restamping it, which is what a trusted pass does and what a refused pass used to do, would
+    // make it look like a like made on the phone and upload it again.
+    val afterRestamp = likedDateAfterPass(storedLike, fetchStamp, passTrusted = true)
+    val pendingAfterRestamp = afterRestamp!!.toEpochSecond(java.time.ZoneOffset.UTC) > watermark
+    assertEquals(
+      PendingLikeAction.Upload,
+      pendingLikeAction(pendingUpload = pendingAfterRestamp, mayRemove = true),
+    )
   }
 }

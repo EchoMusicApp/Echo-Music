@@ -11,6 +11,7 @@ import com.music.echo.utils.LibrarySyncHistory
 import com.music.echo.utils.LibrarySyncPolicy
 import com.music.echo.utils.PendingLikeAction
 import com.music.echo.utils.PlaylistSyncMerge
+import com.music.echo.utils.likedDateAfterPass
 import com.music.echo.utils.likedSongsPassCompleted
 import com.music.echo.utils.pendingLikeAction
 import com.music.innertube.utils.completed
@@ -539,18 +540,29 @@ constructor(
                         insert(song.toMediaMetadata()) {
                           it.copy(liked = true, likedDate = timestamp, isVideo = isVideoSong)
                         }
-                      } else if (
-                        !dbSong.song.liked ||
-                          dbSong.song.likedDate != timestamp ||
-                          dbSong.song.isVideo != isVideoSong
-                      ) {
-                        update(
-                          dbSong.song.copy(
-                            liked = true,
-                            likedDate = timestamp,
-                            isVideo = isVideoSong,
-                          ),
-                        )
+                      } else {
+                        // A refused pass leaves the stored date alone: restamping it would make a
+                        // song the user unlikes on YouTube afterwards look like a like made on the
+                        // phone, and the next pass would upload it again.
+                        val likedDate =
+                          likedDateAfterPass(
+                            current = dbSong.song.likedDate,
+                            fetchOrderStamp = timestamp,
+                            passTrusted = passTrusted,
+                          )
+                        if (
+                          !dbSong.song.liked ||
+                            dbSong.song.likedDate != likedDate ||
+                            dbSong.song.isVideo != isVideoSong
+                        ) {
+                          update(
+                            dbSong.song.copy(
+                              liked = true,
+                              likedDate = likedDate,
+                              isVideo = isVideoSong,
+                            ),
+                          )
+                        }
                       }
                     }
                     delay(DB_OPERATION_DELAY_MS)

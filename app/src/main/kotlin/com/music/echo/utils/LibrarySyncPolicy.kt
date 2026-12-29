@@ -1,5 +1,7 @@
 package com.music.echo.utils
 
+import java.time.LocalDateTime
+
 /**
  * Decides whether a library sync may un-mark the stored entries its fetch did not return.
  *
@@ -23,6 +25,9 @@ object LibrarySyncPolicy {
     /** A complete, believable fetch, so entries it does not contain were removed on YouTube. */
     Allow,
 
+    /** Nothing is stored and nothing was fetched, so there is nothing to remove. */
+    NothingStored,
+
     /** The fetch returned nothing. */
     EmptyFetch,
 
@@ -44,6 +49,7 @@ object LibrarySyncPolicy {
    */
   fun decide(fetched: Int, truncated: Boolean, local: Int, previousFetched: Int?): Decision =
     when {
+      fetched <= 0 && local <= 0 -> Decision.NothingStored
       fetched <= 0 -> Decision.EmptyFetch
       truncated -> Decision.TruncatedFetch
       local < FRACTION_RULE_MIN_LOCAL || fetched >= local * MIN_KEPT_FRACTION -> Decision.Allow
@@ -52,12 +58,15 @@ object LibrarySyncPolicy {
     }
 
   fun mayRemove(decision: Decision): Boolean =
-    decision == Decision.Allow || decision == Decision.Confirmed
+    decision == Decision.Allow ||
+      decision == Decision.Confirmed ||
+      decision == Decision.NothingStored
 
   /** One line for the release log: a skipped removal pass should never be invisible. */
   fun reason(decision: Decision, fetched: Int, local: Int): String =
     when (decision) {
       Decision.Allow -> "removing entries missing from a complete fetch of $fetched of $local"
+      Decision.NothingStored -> "nothing stored and nothing fetched"
       Decision.Confirmed -> "removing entries missing from a fetch of $fetched of $local, seen twice"
       Decision.EmptyFetch -> "fetch returned nothing, keeping all $local stored entries"
       Decision.TruncatedFetch -> "fetch stopped early at $fetched of $local, keeping stored entries"
@@ -124,3 +133,17 @@ internal fun pendingLikeAction(pendingUpload: Boolean, mayRemove: Boolean): Pend
  */
 internal fun likedSongsPassCompleted(passTrusted: Boolean, allLikesPushed: Boolean): Boolean =
   passTrusted && allLikesPushed
+
+/**
+ * The liked date a fetched song carries after a pass.
+ *
+ * A trusted pass stamps the fetch's own order, which is what keeps the liked list in YouTube's order.
+ * A refused pass leaves the stored date alone: stamping it would give a song the user unlikes on
+ * YouTube afterwards a date newer than the watermark, and the next pass would read it as a like made
+ * on the phone and upload it again, putting back a song the user removed.
+ */
+internal fun likedDateAfterPass(
+  current: LocalDateTime?,
+  fetchOrderStamp: LocalDateTime,
+  passTrusted: Boolean,
+): LocalDateTime? = if (passTrusted) fetchOrderStamp else current
