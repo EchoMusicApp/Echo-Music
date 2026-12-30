@@ -322,8 +322,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private val _syncLogs = MutableStateFlow<List<String>>(emptyList())
   val syncLogs: StateFlow<List<String>> = _syncLogs.asStateFlow()
 
+  private val pairingLock = Any()
   private var pairingJob: Job? = null
-  @Volatile private var pairingAttempts = 0
+  private var pairingAttempts = 0
 
   private val _peers = MutableStateFlow<List<LanPeer>>(emptyList())
   val peers: StateFlow<List<LanPeer>> = _peers.asStateFlow()
@@ -750,10 +751,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
     isPairTokenValid(currentPairToken(), provided)
 
   private fun executeGetWithFallback(peer: LanPeer, path: String): String? {
-    val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
-      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     val token = tokenForPeer(peer, path)
+    // Do not fall back to 127.0.0.1 for token-bearing requests; any local app can bind the port.
+    val urls =
+      if (peer.host == "127.0.0.1" || token.isNotEmpty()) listOf("${peer.baseUrl}$path")
+      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     for (url in urls) {
       try {
         val builder = Request.Builder().url(url).get()
@@ -773,10 +775,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
     jsonBody: String,
     tokenOverride: String? = null,
   ): String? {
-    val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
-      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     val token = tokenForPeer(peer, path, tokenOverride)
+    val urls =
+      if (peer.host == "127.0.0.1" || token.isNotEmpty() || path == "/v1/sync")
+        listOf("${peer.baseUrl}$path")
+      else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     var lastError: Exception? = null
     for (url in urls) {
       try {
@@ -1446,11 +1449,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   fun startPairing(peer: LanPeer) {
     pairingJob?.cancel()
-    pairingAttempts = 0
+    synchronized(pairingLock) { pairingAttempts = 0 }
     pairingJob = scope.launch {
       while (isActive && _pairedPeerId.value != peer.id) {
         val code = (100_000 + secureRandom.nextInt(900_000)).toString()
-        pairingAttempts = 0
+        synchronized(pairingLock) { pairingAttempts = 0 }
         val expiresAt = System.currentTimeMillis() + 60_000L
         _pairingSession.value =
           PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
@@ -1571,11 +1574,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
     peerName: String,
     code: String,
     clientPubKey: String,
-  ): JSONObject {
+  ): JSONObject = synchronized(pairingLock) {
     val session = _pairingSession.value
     val now = System.currentTimeMillis()
     if (session == null || now > session.expiresAtMs) {
-      return JSONObject()
+      return@synchronized JSONObject()
         .put("ok", false)
         .put("error", "Code expired. Check your phone for the new code.")
     }
@@ -1588,11 +1591,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
       pairingAttempts++
       if (pairingAttempts >= MAX_PAIR_ATTEMPTS) {
         cancelPairing()
-        return JSONObject()
+        return@synchronized JSONObject()
           .put("ok", false)
           .put("error", "Too many failed attempts. Start pairing again.")
       }
-      return JSONObject().put("ok", false).put("error", "Incorrect 6-digit code.")
+      return@synchronized JSONObject().put("ok", false).put("error", "Incorrect 6-digit code.")
     }
     pairingAttempts = 0
     val tokenBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
@@ -1602,7 +1605,9 @@ class LanSyncManager private constructor(private val appContext: Context) {
       try {
         deriveSyncKey(keyPair, clientPubKey, token)
       } catch (_: Exception) {
-        return JSONObject().put("ok", false).put("error", "Client did not provide a valid pairing key.")
+        return@synchronized JSONObject()
+          .put("ok", false)
+          .put("error", "Client did not provide a valid pairing key.")
       }
     val boundId = peerId.ifBlank { session.peer.id }
     val boundName = peerName.ifBlank { session.peer.name }
@@ -1617,7 +1622,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
     cancelPairing()
     _statusMessage.value = "Paired with $boundName"
     appendSyncLog("Paired with $boundName")
-    return JSONObject().put("ok", true).put("pairToken", token).put("pubKey", srvPubB64)
+    JSONObject().put("ok", true).put("pairToken", token).put("pubKey", srvPubB64)
   }
 
   fun forceSyncNow(peerOverride: LanPeer? = null) {

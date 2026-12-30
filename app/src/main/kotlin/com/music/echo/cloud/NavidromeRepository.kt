@@ -21,10 +21,13 @@ import echo.music.iad1tya.db.entities.SongEntity
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -60,6 +63,9 @@ constructor(
   private val _usernameFlow = MutableStateFlow<String?>(null)
   val usernameFlow: StateFlow<String?> = _usernameFlow.asStateFlow()
 
+  private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  @Volatile private var cachedCredentials: NavidromeCredentials? = null
+
   init {
     val connected = prefs.getBoolean(KEY_CONNECTED, false)
     val server = prefs.getString(KEY_SERVER_URL, null)
@@ -67,6 +73,9 @@ constructor(
     _isLoggedInFlow.value = connected && !server.isNullOrBlank() && !user.isNullOrBlank()
     _serverUrlFlow.value = server
     _usernameFlow.value = user
+    if (_isLoggedInFlow.value) {
+      ioScope.launch { cachedCredentials = loadCredentialsFromStorage() }
+    }
   }
 
   private fun getOrCreateKey(): SecretKey {
@@ -107,7 +116,9 @@ constructor(
     return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
   }
 
-  fun getCredentials(): NavidromeCredentials? {
+  fun getCredentials(): NavidromeCredentials? = cachedCredentials
+
+  private fun loadCredentialsFromStorage(): NavidromeCredentials? {
     val server = prefs.getString(KEY_SERVER_URL, null) ?: return null
     val user = prefs.getString(KEY_USERNAME, null) ?: return null
     val storedPass = prefs.getString(KEY_PASSWORD, null) ?: return null
@@ -159,6 +170,7 @@ constructor(
             .putBoolean(KEY_CONNECTED, true)
             .apply()
 
+          cachedCredentials = verifiedCreds
           _isLoggedInFlow.value = true
           _serverUrlFlow.value = verifiedCreds.serverUrl
           _usernameFlow.value = verifiedCreds.username
@@ -175,6 +187,7 @@ constructor(
     }
 
   fun logout() {
+    cachedCredentials = null
     prefs.edit().clear().apply()
     _isLoggedInFlow.value = false
     _serverUrlFlow.value = null
