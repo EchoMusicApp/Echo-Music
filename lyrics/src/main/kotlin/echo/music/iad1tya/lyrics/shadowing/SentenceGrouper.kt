@@ -1,10 +1,18 @@
 package echo.music.iad1tya.lyrics.shadowing
 
 /**
- * Groups short consecutive [ShadowingLine] entries into fuller lyrical sentences so learners hear
- * complete thoughts instead of chopped phrases.
+ * Groups short consecutive [ShadowingLine] entries into learner-friendly sentences while
+ * optionally filtering out:
+ * - Vocalization / ad-lib filler lines (e.g., "Ooh, ooh, ooh, ooh", "Aye, aye, aye")
+ * - Duplicate / repeated lines & choruses (so learners aren't grilled on the exact same line 5x)
  */
 object SentenceGrouper {
+
+  data class GroupingResult(
+    val sentences: List<ShadowingSentence>,
+    val skippedVocalizationsCount: Int,
+    val skippedDuplicatesCount: Int,
+  )
 
   private val strongEndingRegex = Regex("""[.!?…]["')\]”’]*$""")
   private val continuationStartRegex =
@@ -13,55 +21,149 @@ object SentenceGrouper {
       RegexOption.IGNORE_CASE,
     )
 
-  fun group(lines: List<ShadowingLine>, config: ShadowingConfig): List<ShadowingSentence> {
-    if (lines.isEmpty()) return emptyList()
+  private val vocalizationTokens =
+    setOf(
+      "ooh", "oh", "oooh", "ooo", "ah", "aah", "ahh", "eh", "ehh", "uh", "uhh", "um", "umm",
+      "mm", "mmm", "hm", "hmm", "hmmm", "ha", "haa", "hah", "hey", "aye", "ay", "ayy", "ey",
+      "yeah", "yea", "ya", "yah", "nah", "na", "la", "laa", "da", "doo", "ba", "bop", "sha",
+      "woah", "whoa", "oohs", "whoaoh", "ohoh", "ohhh", "skrrt", "brr", "bow", "pow",
+    )
 
-    if (!config.groupSentences) {
-      return lines.mapIndexed { index, line ->
-        buildSentence(index, listOf(line), config.expandContractionsForTts)
-      }
-    }
+  fun groupWithStats(lines: List<ShadowingLine>, config: ShadowingConfig): GroupingResult {
+    if (lines.isEmpty()) return GroupingResult(emptyList(), 0, 0)
 
-    val sentences = mutableListOf<ShadowingSentence>()
-    var buffer = mutableListOf<ShadowingLine>()
+    val preset = config.sentenceLengthPreset
+    val maxLines = if (config.groupSentences) preset.maxLines else 1
+    val maxWords = preset.maxWords
+    val maxDurationMs = preset.maxDurationMs
 
-    for (line in lines) {
-      if (buffer.isEmpty()) {
-        buffer.add(line)
-        continue
-      }
-
-      val prev = buffer.last()
-      val gapMs = (line.startMs - prev.endMs).coerceAtLeast(0L)
-      val proposedDurationMs = line.endMs - buffer.first().startMs
-      val prevEndsSentence = strongEndingRegex.containsMatchIn(prev.text.trim())
-      val prevTextHasPunctuation = prev.text.trim().endsWith(',') || prev.text.trim().endsWith(';')
-      val nextLooksLikeContinuation = continuationStartRegex.containsMatchIn(line.text.trim())
-      val bufferWordCount = buffer.sumOf { it.text.split(Regex("\\s+")).count { w -> w.isNotEmpty() } }
-      val currentWordCount = line.text.split(Regex("\\s+")).count { it.isNotEmpty() }
-
-      val shouldSplit =
-        prevEndsSentence ||
-          gapMs > config.maxSentenceGapMs ||
-          buffer.size >= config.maxLinesPerSentence ||
-          proposedDurationMs > config.maxSentenceDurationMs ||
-          (bufferWordCount + currentWordCount > 20) ||
-          (buffer.size >= 2 && !prevTextHasPunctuation && !nextLooksLikeContinuation)
-
-      if (shouldSplit) {
-        sentences.add(buildSentence(sentences.size, buffer, config.expandContractionsForTts))
-        buffer = mutableListOf(line)
+    var skippedVocalizations = 0
+    val filteredLines =
+      if (config.skipVocalizations) {
+        lines.filter { line ->
+          val isVocal = isVocalizationOnly(line.text)
+          if (isVocal) skippedVocalizations++
+          !isVocal
+        }
       } else {
-        buffer.add(line)
+        lines
+      }
+
+    // Safety: if EVERY line looked like vocalization, keep original lines rather than showing blank
+    val usableLines = if (filteredLines.isEmpty()) {
+      skippedVocalizations = 0
+      lines
+    } else {
+      filteredLines
+    }
+
+    val rawSentences = mutableListOf<ShadowingSentence>()
+    if (!config.groupSentences || maxLines <= 1) {
+      usableLines.forEachIndexed { index, line ->
+        rawSentences.add(buildSentence(index, listOf(line), config.expandContractionsForTts))
+      }
+    } else {
+      var buffer = mutableListOf<ShadowingLine>()
+      for (line in usableLines) {
+        if (buffer.isEmpty()) {
+          buffer.add(line)
+          continue
+        }
+
+        val prev = buffer.last()
+        val gapMs = (line.startMs - prev.endMs).coerceAtLeast(0L)
+        val proposedDurationMs = line.endMs - buffer.first().startMs
+        val prevEndsSentence = strongEndingRegex.containsMatchIn(prev.text.trim())
+        val prevHasComma = prev.text.trim().endsWith(',') || prev.text.trim().endsWith(';')
+        val nextContinues = continuationStartRegex.containsMatchIn(line.text.trim())
+        val bufferWordCount = countWords(buffer.joinToString(" ") { it.text })
+        val currentWordCount = countWords(line.text)
+
+        val shouldSplit =
+          prevEndsSentence ||
+            gapMs > config.maxSentenceGapMs ||
+            buffer.size >= maxLines ||
+            proposedDurationMs > maxDurationMs ||
+            (bufferWordCount + currentWordCount > maxWords) ||
+            (buffer.size >= 2 && !prevHasComma && !nextContinues)
+
+        if (shouldSplit) {
+          rawSentences.add(buildSentence(rawSentences.size, buffer, config.expandContractionsForTts))
+          buffer = mutableListOf(line)
+        } else {
+          buffer.add(line)
+        }
+      }
+      if (buffer.isNotEmpty()) {
+        rawSentences.add(buildSentence(rawSentences.size, buffer, config.expandContractionsForTts))
       }
     }
 
-    if (buffer.isNotEmpty()) {
-      sentences.add(buildSentence(sentences.size, buffer, config.expandContractionsForTts))
+    if (!config.skipRepeatedLines) {
+      return GroupingResult(rawSentences, skippedVocalizations, 0)
     }
 
-    return sentences
+    val seenKeys = mutableSetOf<String>()
+    val deduped = mutableListOf<ShadowingSentence>()
+    var skippedDuplicates = 0
+
+    for (sentence in rawSentences) {
+      val key = dedupeKey(sentence.sungText)
+      if (key.isEmpty()) continue
+      if (seenKeys.add(key)) {
+        deduped.add(sentence.copy(id = deduped.size))
+      } else {
+        skippedDuplicates++
+      }
+    }
+
+    val finalSentences = if (deduped.isEmpty()) rawSentences else deduped
+    return GroupingResult(
+      sentences = finalSentences,
+      skippedVocalizationsCount = skippedVocalizations,
+      skippedDuplicatesCount = if (deduped.isEmpty()) 0 else skippedDuplicates,
+    )
   }
+
+  fun group(lines: List<ShadowingLine>, config: ShadowingConfig): List<ShadowingSentence> =
+    groupWithStats(lines, config).sentences
+
+  fun isVocalizationOnly(text: String): Boolean {
+    val cleanedTokens =
+      Regex("""[A-Za-z']+""")
+        .findAll(text.lowercase())
+        .map { it.value.trim('\'') }
+        .filter { it.isNotEmpty() }
+        .toList()
+    if (cleanedTokens.isEmpty()) return true
+
+    val vocalCount = cleanedTokens.count { token ->
+      token in vocalizationTokens || isElongatedFiller(token)
+    }
+    if (vocalCount.toFloat() / cleanedTokens.size >= 0.75f) return true
+
+    // Single short word repeated 3+ times (e.g. "run, run, run, run" or "ay ay ay")
+    if (cleanedTokens.size >= 3 && cleanedTokens.toSet().size == 1 && cleanedTokens.first().length <= 4) {
+      return true
+    }
+
+    return false
+  }
+
+  private fun isElongatedFiller(token: String): Boolean {
+    // Matches "ooooh", "ahhhh", "ayeee", "yeahhh", "mmmm", etc.
+    val collapsed = token.replace(Regex("""(.)\1+"""), "$1")
+    return collapsed in setOf("oh", "ah", "eh", "uh", "hm", "m", "o", "a", "aye", "ay", "ey", "hey", "na", "la", "da", "wo", "wha")
+  }
+
+  private fun dedupeKey(text: String): String =
+    text.lowercase()
+      .replace(Regex("""[^a-z0-9'\s]"""), " ")
+      .replace(Regex("""\s+"""), " ")
+      .trim()
+
+  private fun countWords(text: String): Int =
+    text.split(Regex("""\s+""")).count { it.isNotBlank() }
 
   private fun buildSentence(
     id: Int,

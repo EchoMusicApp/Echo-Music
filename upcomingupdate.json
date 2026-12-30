@@ -1,6 +1,6 @@
 {
   "features": [
-    "Shadowing Practice — Learn English through songs: dedicated player bar button & Settings screen, 4-step loop (Listen → Understand → optional Speak [off by default] → Double Replay [slow + normal]), human-like neural TTS (OpenAI-compatible & ElevenLabs with offline MP3 caching + HQ system TTS fallback), Wikipedia-grounded AI song explanations (meaning, idioms, cultural references & connected-speech tips), and resilient auto-fetched synced lyrics",
+    "Shadowing Practice — Learn English through songs: dedicated player bar button & top-level Settings screen, English-only guard (non-English/Hinglish paused cleanly), filler & repeated-chorus filtering with Short/Medium/Full sentence length presets, 4-step loop (Listen → Understand → optional Speak [off by default] → Double Replay [slow + normal]), Gemini free-tier neural TTS + OpenAI-compatible/ElevenLabs with offline caching & HQ system fallback, toggleable Wikipedia-grounded batched AI explanations with truncation recovery & plain-English errors, and resilient synced-lyrics lookup without mid-song resets",
     "Android Auto: \"Lossless\" and \"Mix\" after the artist when they apply, a button to turn the Mix on or off for the queue playing, and the radio button next to like so the small player shows it",
     "Local Taste Engine: Offline, account-free algorithmic recommendation engine with skip tracking and taste mix generation",
     "Local Taste Engine (Slice 2): Multi-source Last.fm recommendation pipeline (similar tracks, similar artists, top genres) with 1-hour taste snapshot caching and additive scoring bonuses",
@@ -62,6 +62,7 @@
     "Queue: \"Play next\" on a shuffled queue no longer plays the songs already heard again, and the queue goes on from where it was (#1192)"
   ],
   "contributors": [
-    "PurveshShinde"
+    "PurveshShinde",
+    "Shadowing Practice contributor"
   ]
 }

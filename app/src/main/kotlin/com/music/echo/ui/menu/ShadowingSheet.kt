@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,18 +75,25 @@ import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
+import echo.music.iad1tya.constants.ShadowingEnableExplanationsKey
 import echo.music.iad1tya.constants.ShadowingEnableNormalReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSlowReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSpeakStepKey
 import echo.music.iad1tya.constants.ShadowingExpandContractionsKey
 import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
+import echo.music.iad1tya.constants.ShadowingGeminiApiKey
+import echo.music.iad1tya.constants.ShadowingGeminiModelKey
+import echo.music.iad1tya.constants.ShadowingGeminiVoiceKey
 import echo.music.iad1tya.constants.ShadowingGroupSentencesKey
 import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
+import echo.music.iad1tya.constants.ShadowingSentenceLengthKey
 import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
 import echo.music.iad1tya.constants.ShadowingShowReferencesKey
+import echo.music.iad1tya.constants.ShadowingSkipRepeatedLinesKey
+import echo.music.iad1tya.constants.ShadowingSkipVocalizationsKey
 import echo.music.iad1tya.constants.ShadowingSpeakExplanationKey
 import echo.music.iad1tya.constants.ShadowingTtsApiKey
 import echo.music.iad1tya.constants.ShadowingTtsBaseUrlKey
@@ -101,7 +107,9 @@ import echo.music.iad1tya.db.entities.LyricsEntity
 import echo.music.iad1tya.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
 import echo.music.iad1tya.di.LyricsHelperEntryPoint
 import echo.music.iad1tya.lyrics.LyricsUtils.parseLyrics
+import echo.music.iad1tya.lyrics.shadowing.EnglishLyricsDetector
 import echo.music.iad1tya.lyrics.shadowing.ExplanationLevel
+import echo.music.iad1tya.lyrics.shadowing.SentenceLengthPreset
 import echo.music.iad1tya.lyrics.shadowing.ShadowingConfig
 import echo.music.iad1tya.lyrics.shadowing.ShadowingController
 import echo.music.iad1tya.lyrics.shadowing.ShadowingLyricsMapper
@@ -122,17 +130,24 @@ import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Echo Music Shadowing Practice ("Learn English through songs") sheet.
  *
- * Syncs with Nothing OS, Apple-style, and Liquid Glass / dynamic themes:
- * 1. Listen         — original sung sentence
- * 2. Understand     — natural human-like voice (neural TTS w/ HQ system fallback) + Feature 2 explanation card
- * 3. Speak          — optional silent shadowing countdown (OFF by default)
- * 4. Replay         — replays twice by default (slightly slow, then original speed)
+ * Designed strictly against MaterialTheme + Nothing OS tokens so upstream UI theme updates flow
+ * directly into this sheet without changing shadowing logic.
+ *
+ * Bug fixes included:
+ * - Never restarts or resets mid-song when trackDurationMs updates during buffering.
+ * - Reads Room directly with a grace wait + falls back to getAllLyrics to find a synced source.
+ * - Filters non-English / Hindi / Hinglish songs with a clear message.
+ * - Skips filler vocalizations ("Ooh, ooh, ooh") and repeated chorus lines by default.
+ * - Explains songs in small fast batches starting from the current sentence, with friendly errors.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -161,9 +176,7 @@ fun ShadowingSheet(
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
   val currentSong by playerConnection.currentSong.collectAsState(initial = null)
-  val trackDurationMs by playerConnection.duration.collectAsState()
 
-  // Persistent settings from DataStore
   val listenSpeed by rememberPreference(ShadowingOriginalSpeedKey, 1.0f)
   val slowReplaySpeed by rememberPreference(ShadowingReplaySpeedKey, 0.85f)
   val enableSlowReplay by rememberPreference(ShadowingEnableSlowReplayKey, true)
@@ -173,6 +186,9 @@ fun ShadowingSheet(
   val speakPauseMs by rememberPreference(ShadowingPauseMsKey, 3_000L)
   val ttsRate by rememberPreference(ShadowingTtsRateKey, 0.92f)
   val groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
+  val sentenceLengthRaw by rememberPreference(ShadowingSentenceLengthKey, SentenceLengthPreset.MEDIUM.name)
+  val skipVocalizations by rememberPreference(ShadowingSkipVocalizationsKey, true)
+  val skipRepeatedLines by rememberPreference(ShadowingSkipRepeatedLinesKey, true)
   val expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
   val autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
   val systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
@@ -182,9 +198,13 @@ fun ShadowingSheet(
   val ttsApiKey by rememberPreference(ShadowingTtsApiKey, "")
   val ttsModel by rememberPreference(ShadowingTtsModelKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_MODEL)
   val ttsVoice by rememberPreference(ShadowingTtsVoiceKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_VOICE)
+  val geminiApiKey by rememberPreference(ShadowingGeminiApiKey, "")
+  val geminiModel by rememberPreference(ShadowingGeminiModelKey, NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL)
+  val geminiVoice by rememberPreference(ShadowingGeminiVoiceKey, NeuralTtsSettings.DEFAULT_GEMINI_TTS_VOICE)
   val elevenLabsApiKey by rememberPreference(ShadowingElevenLabsApiKey, "")
   val elevenLabsVoiceId by rememberPreference(ShadowingElevenLabsVoiceIdKey, NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID)
 
+  val enableExplanations by rememberPreference(ShadowingEnableExplanationsKey, true)
   val speakExplanation by rememberPreference(ShadowingSpeakExplanationKey, true)
   val autoExplain by rememberPreference(ShadowingAutoExplainKey, true)
   val explanationLevelRaw by rememberPreference(ShadowingExplanationLevelKey, ExplanationLevel.SIMPLE.name)
@@ -204,15 +224,36 @@ fun ShadowingSheet(
   val explanationLevel = remember(explanationLevelRaw) {
     runCatching { ExplanationLevel.valueOf(explanationLevelRaw) }.getOrDefault(ExplanationLevel.SIMPLE)
   }
+  val sentenceLength = remember(sentenceLengthRaw) {
+    runCatching { SentenceLengthPreset.valueOf(sentenceLengthRaw) }.getOrDefault(SentenceLengthPreset.MEDIUM)
+  }
+  val effectiveGeminiKey =
+    geminiApiKey.ifBlank {
+      if (aiProvider.equals("Gemini", ignoreCase = true)) openRouterApiKey else ""
+    }
 
   val ttsSettings =
-    remember(ttsEngine, ttsBaseUrl, ttsApiKey, ttsModel, ttsVoice, elevenLabsApiKey, elevenLabsVoiceId) {
+    remember(
+      ttsEngine,
+      ttsBaseUrl,
+      ttsApiKey,
+      ttsModel,
+      ttsVoice,
+      effectiveGeminiKey,
+      geminiModel,
+      geminiVoice,
+      elevenLabsApiKey,
+      elevenLabsVoiceId,
+    ) {
       NeuralTtsSettings(
         engine = ttsEngine,
         baseUrl = ttsBaseUrl,
         apiKey = ttsApiKey,
         model = ttsModel,
         voice = ttsVoice,
+        geminiApiKey = effectiveGeminiKey,
+        geminiModel = geminiModel,
+        geminiVoice = geminiVoice,
         elevenLabsApiKey = elevenLabsApiKey,
         elevenLabsVoiceId = elevenLabsVoiceId,
       )
@@ -252,7 +293,11 @@ fun ShadowingSheet(
           ttsRate = ttsRate,
           timingOffsetMs = savedLyricsOffsetMs,
           groupSentences = groupSentences,
+          sentenceLengthPreset = sentenceLength,
+          skipVocalizations = skipVocalizations,
+          skipRepeatedLines = skipRepeatedLines,
           expandContractionsForTts = expandContractions,
+          enableExplanations = enableExplanations,
           speakExplanationInUnderstand = speakExplanation,
           showReferences = showReferences,
           showListeningTips = showListeningTips,
@@ -269,12 +314,14 @@ fun ShadowingSheet(
   val fallbackReason by neuralSpeaker.lastFallbackReason.collectAsState()
 
   var isFetchingLyrics by remember { mutableStateOf(false) }
-  var lyricsFetchAttemptedForId by remember { mutableStateOf<String?>(null) }
+  var loadedTrackId by remember { mutableStateOf<String?>(null) }
+  var loadedLyricsHash by remember { mutableStateOf<Int?>(null) }
+  var nonEnglishReason by remember { mutableStateOf<String?>(null) }
   var isExplaining by remember { mutableStateOf(false) }
   var explanationError by remember { mutableStateOf<String?>(null) }
   var explainedSongKey by remember { mutableStateOf<String?>(null) }
+  var lyricsRetryToken by remember { mutableStateOf(0) }
 
-  // Keep config synchronized with DataStore preferences
   LaunchedEffect(
     listenSpeed,
     enableSpeakStep,
@@ -286,7 +333,11 @@ fun ShadowingSheet(
     ttsRate,
     savedLyricsOffsetMs,
     groupSentences,
+    sentenceLength,
+    skipVocalizations,
+    skipRepeatedLines,
     expandContractions,
+    enableExplanations,
     speakExplanation,
     showReferences,
     showListeningTips,
@@ -306,7 +357,11 @@ fun ShadowingSheet(
         ttsRate = ttsRate,
         timingOffsetMs = savedLyricsOffsetMs,
         groupSentences = groupSentences,
+        sentenceLengthPreset = sentenceLength,
+        skipVocalizations = skipVocalizations,
+        skipRepeatedLines = skipRepeatedLines,
         expandContractionsForTts = expandContractions,
+        enableExplanations = enableExplanations,
         speakExplanationInUnderstand = speakExplanation,
         showReferences = showReferences,
         showListeningTips = showListeningTips,
@@ -317,108 +372,137 @@ fun ShadowingSheet(
     }
   }
 
-  // Only accept lyrics matching the currently playing track ID (prevents stale track race)
   val matchingLyrics = lyricsEntity?.takeIf { it.id == mediaMetadata?.id }
   val rawLyrics = matchingLyrics?.lyrics?.trim()
   val providerName = matchingLyrics?.provider ?: "Synced"
 
-  // Robust lyrics resolution + automatic provider fetch when missing or plain
-  LaunchedEffect(mediaMetadata?.id, rawLyrics, trackDurationMs) {
+  // Key ONLY on track id + rawLyrics hash + manual retry token (NEVER trackDurationMs!)
+  // so mid-song buffering/duration updates never interrupt or reset your active practice loop.
+  LaunchedEffect(mediaMetadata?.id, rawLyrics?.hashCode(), lyricsRetryToken) {
     val meta = mediaMetadata
     if (meta == null) {
+      loadedTrackId = null
+      loadedLyricsHash = null
+      nonEnglishReason = null
       controller.setLines(emptyList())
       return@LaunchedEffect
     }
 
-    val parsedEntries =
-      if (!rawLyrics.isNullOrBlank() && rawLyrics != LYRICS_NOT_FOUND) {
-        parseLyrics(rawLyrics)
-      } else {
-        emptyList()
-      }
-    val mapped =
-      ShadowingLyricsMapper.fromRawOrEntries(
-        rawLyrics = rawLyrics?.takeIf { it != LYRICS_NOT_FOUND },
-        parsedEntries = parsedEntries,
-        trackDurationMs = trackDurationMs.takeIf { it > 0L },
+    val currentHash = rawLyrics?.hashCode()
+    // If we already have valid sentences for this exact track & lyrics, do NOT reset mid-song!
+    if (loadedTrackId == meta.id && loadedLyricsHash == currentHash && shadowState.sentences.isNotEmpty() && lyricsRetryToken == 0) {
+      return@LaunchedEffect
+    }
+
+    val durationSnapshot =
+      playerConnection.duration.value.takeIf { it > 0L }
+        ?: meta.duration.takeIf { it > 0 }?.let { it * 1000L }
+
+    fun tryMap(text: String?): List<echo.music.iad1tya.lyrics.shadowing.ShadowingLine> {
+      if (text.isNullOrBlank() || text == LYRICS_NOT_FOUND) return emptyList()
+      return ShadowingLyricsMapper.fromRawOrEntries(
+        rawLyrics = text,
+        parsedEntries = parseLyrics(text),
+        trackDurationMs = durationSnapshot,
+        maxLineDurationMs = sentenceLength.maxLineDurationMs,
       )
-
-    if (mapped.isNotEmpty()) {
-      isFetchingLyrics = false
-      controller.setLines(mapped)
-      val currentPos =
-        try {
-          playerConnection.player.currentPosition
-        } catch (_: Exception) {
-          0L
-        }
-      controller.selectSentenceForPosition(currentPos)
-      return@LaunchedEffect
     }
 
-    // No usable synced lines yet — automatically query Echo Music's lyrics providers once per track
-    if (lyricsFetchAttemptedForId != meta.id) {
-      lyricsFetchAttemptedForId = meta.id
+    // 1. Check already-observed Flow lyrics first
+    var candidateLines = tryMap(rawLyrics)
+    if (candidateLines.isEmpty()) {
       isFetchingLyrics = true
-      controller.setLines(emptyList())
-
-      val fetched =
+      nonEnglishReason = null
+      // 2. Give Room a short moment / query DB directly so we don't prematurely report missing lyrics
+      val dbEntity =
         withContext(Dispatchers.IO) {
-          try {
-            val entryPoint =
-              EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LyricsHelperEntryPoint::class.java,
-              )
-            entryPoint.lyricsHelper().getLyrics(meta)
-          } catch (_: Exception) {
-            null
-          }
+          database.lyrics(meta.id).firstOrNull()
         }
+      candidateLines = tryMap(dbEntity?.lyrics?.trim())
+      if (candidateLines.isEmpty()) {
+        delay(250L)
+        val dbRetry = withContext(Dispatchers.IO) { database.lyrics(meta.id).firstOrNull() }
+        candidateLines = tryMap(dbRetry?.lyrics?.trim())
+      }
 
-      if (fetched != null && !fetched.lyrics.isNullOrBlank()) {
-        val fetchedText = fetched.lyrics!!.trim()
-        database.query {
-          upsert(LyricsEntity(meta.id, fetchedText, fetched.providerName))
-        }
-        val fetchedMapped =
-          ShadowingLyricsMapper.fromRawOrEntries(
-            rawLyrics = fetchedText,
-            parsedEntries = parseLyrics(fetchedText),
-            trackDurationMs = trackDurationMs.takeIf { it > 0L },
-          )
-        if (fetchedMapped.isNotEmpty()) {
-          controller.setLines(fetchedMapped)
-          val currentPos =
-            try {
-              playerConnection.player.currentPosition
-            } catch (_: Exception) {
-              0L
+      // 3. Still missing or plain text -> fetch from Echo Music's providers (trying getLyrics, then getAllLyrics for any synced match)
+      if (candidateLines.isEmpty()) {
+        val syncedFound =
+          withTimeoutOrNull(14_000L) {
+            withContext(Dispatchers.IO) {
+              try {
+                val ep = EntryPointAccessors.fromApplication(context.applicationContext, LyricsHelperEntryPoint::class.java)
+                val helper = ep.lyricsHelper()
+                val first = helper.getLyrics(meta)
+                if (tryMap(first.lyrics?.trim()).isNotEmpty()) {
+                  first.lyrics!!.trim() to first.providerName
+                } else {
+                  var winning: Pair<String, String>? = null
+                  helper.getAllLyrics(meta.id, meta.title, meta.artists.joinToString { it.name }, meta.duration, meta.album?.title) { result ->
+                    if (winning == null && tryMap(result.lyrics.trim()).isNotEmpty()) {
+                      winning = result.lyrics.trim() to result.providerName
+                    }
+                  }
+                  winning
+                }
+              } catch (_: Exception) {
+                null
+              }
             }
-          controller.selectSentenceForPosition(currentPos)
+          }
+
+        if (syncedFound != null) {
+          val (text, prov) = syncedFound
+          database.query { upsert(LyricsEntity(meta.id, text, prov)) }
+          candidateLines = tryMap(text)
         }
       }
       isFetchingLyrics = false
-    } else {
-      controller.setLines(emptyList())
     }
+
+    if (candidateLines.isEmpty()) {
+      loadedTrackId = meta.id
+      loadedLyricsHash = currentHash
+      nonEnglishReason = null
+      controller.setLines(emptyList())
+      return@LaunchedEffect
+    }
+
+    // Enforce English-only check (rejects Hindi, Hinglish, non-Latin, and romanized non-English songs)
+    val langCheck = EnglishLyricsDetector.evaluate(candidateLines.map { it.text })
+    if (!langCheck.isEnglish) {
+      loadedTrackId = meta.id
+      loadedLyricsHash = currentHash
+      nonEnglishReason = langCheck.reason
+      controller.stop()
+      controller.setLines(emptyList())
+      return@LaunchedEffect
+    }
+
+    nonEnglishReason = null
+    loadedTrackId = meta.id
+    loadedLyricsHash = currentHash
+    controller.setLines(candidateLines)
+    val currentPos = try { playerConnection.player.currentPosition } catch (_: Exception) { 0L }
+    controller.selectSentenceForPosition(currentPos)
   }
 
   fun triggerExplain(forceRefresh: Boolean = false) {
     val meta = mediaMetadata ?: return
     val sentences = shadowState.sentences
-    if (sentences.isEmpty() || isExplaining) return
+    if (!enableExplanations || sentences.isEmpty() || isExplaining || nonEnglishReason != null) return
     isExplaining = true
     explanationError = null
     scope.launch {
       val result =
-        ShadowingExplanationService.explainSong(
+        ShadowingExplanationService.explainSongInBatches(
           context = context,
           songId = meta.id,
           title = meta.title,
           artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
           album = meta.album?.title,
           sentences = sentences,
+          prioritySentenceIndex = shadowState.currentIndex,
           config =
             AiExplanationConfig(
               aiProvider = aiProvider,
@@ -429,24 +513,32 @@ fun ShadowingSheet(
               useEchoAiSettings = useEchoAiSettings,
             ),
           forceRefresh = forceRefresh,
+          onBatchReady = { batchMap ->
+            controller.attachExplanations(batchMap)
+          },
         )
       result
-        .onSuccess { explanations ->
-          controller.attachExplanations(explanations)
+        .onSuccess {
           explainedSongKey = "${meta.id}|${explanationLevel.name}|${sentences.size}"
         }
         .onFailure { err ->
-          explanationError = err.localizedMessage ?: "Could not generate song explanations."
+          explanationError = err.message ?: "Could not explain this song right now. Please try again."
         }
       isExplaining = false
     }
   }
 
-  // Auto-generate grounded explanations once per song + level when enabled
   val currentExplainKey =
     mediaMetadata?.id?.let { "$it|${explanationLevel.name}|${shadowState.sentences.size}" }
-  LaunchedEffect(currentExplainKey, autoExplain, shadowState.sentences.isNotEmpty()) {
-    if (autoExplain && shadowState.sentences.isNotEmpty() && explainedSongKey != currentExplainKey && !isExplaining) {
+  LaunchedEffect(currentExplainKey, enableExplanations, autoExplain, shadowState.sentences.isNotEmpty(), nonEnglishReason) {
+    if (
+      enableExplanations &&
+        autoExplain &&
+        nonEnglishReason == null &&
+        shadowState.sentences.isNotEmpty() &&
+        explainedSongKey != currentExplainKey &&
+        !isExplaining
+    ) {
       triggerExplain(forceRefresh = false)
     }
   }
@@ -467,7 +559,7 @@ fun ShadowingSheet(
   }
 
   Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-    // Header: Shadowing Practice / Learn English through songs
+    // Header
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -515,28 +607,27 @@ fun ShadowingSheet(
       }
     }
 
-    // Compact status row (voice engine + explanation action + offset)
+    // Status pills
+    val skippedTotal = shadowState.skippedVocalizationsCount + shadowState.skippedDuplicatesCount
     Row(
       modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       CompactPill(text = activeVoiceLabel, accent = primaryAccent, isNothing = isNothing)
-      if (savedLyricsOffsetMs != 0L) {
-        CompactPill(
-          text = "${if (savedLyricsOffsetMs > 0) "+" else ""}${savedLyricsOffsetMs}ms",
-          accent = subtleInk,
-          isNothing = isNothing,
-        )
+      if (skippedTotal > 0) {
+        CompactPill(text = "Skipped $skippedTotal filler/repeat", accent = subtleInk, isNothing = isNothing)
       }
       Spacer(Modifier.weight(1f))
-      if (shadowState.sentences.isNotEmpty()) {
+      if (enableExplanations && nonEnglishReason == null && shadowState.sentences.isNotEmpty()) {
         Row(
           modifier =
             Modifier.clip(CircleShape)
               .background(primaryAccent.copy(alpha = 0.12f))
               .border(1.dp, primaryAccent.copy(alpha = 0.45f), CircleShape)
-              .clickable(enabled = !isExplaining) { triggerExplain(forceRefresh = explainedSongKey == currentExplainKey) }
+              .clickable(enabled = !isExplaining) {
+                triggerExplain(forceRefresh = explainedSongKey == currentExplainKey)
+              }
               .padding(horizontal = 10.dp, vertical = 5.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -570,7 +661,7 @@ fun ShadowingSheet(
       }
     }
 
-    // Optional notice banner
+    // Friendly notice banner (never raw JSONException or stack traces)
     val notice = shadowState.errorMessage ?: explanationError ?: fallbackReason
     if (!notice.isNullOrBlank()) {
       Row(
@@ -622,6 +713,32 @@ fun ShadowingSheet(
       return@Column
     }
 
+    if (!nonEnglishReason.isNullOrBlank()) {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, cardShape)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+          text = if (isNothing) "ENGLISH ONLY" else "English songs only",
+          style = if (isNothing) NothingTextStyles.displayHeader else MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+          text = nonEnglishReason!!,
+          style = MaterialTheme.typography.bodyMedium,
+          color = subtleInk,
+        )
+      }
+      return@Column
+    }
+
     if (shadowState.sentences.isEmpty()) {
       Column(
         modifier =
@@ -639,35 +756,18 @@ fun ShadowingSheet(
         )
         Spacer(Modifier.height(14.dp))
         Button(
-          onClick = {
-            lyricsFetchAttemptedForId = null
-            isFetchingLyrics = true
-            val meta = mediaMetadata ?: return@Button
-            scope.launch {
-              val fetched =
-                withContext(Dispatchers.IO) {
-                  try {
-                    val ep = EntryPointAccessors.fromApplication(context.applicationContext, LyricsHelperEntryPoint::class.java)
-                    ep.lyricsHelper().getLyrics(meta)
-                  } catch (_: Exception) {
-                    null
-                  }
-                }
-              if (fetched != null && !fetched.lyrics.isNullOrBlank()) {
-                database.query { upsert(LyricsEntity(meta.id, fetched.lyrics!!.trim(), fetched.providerName)) }
-              }
-              isFetchingLyrics = false
-            }
-          },
+          onClick = { lyricsRetryToken++ },
           colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
         ) {
-          Text(stringResource(R.string.shadowing_search_lyrics), color = Color.White)
+          Text(
+            stringResource(R.string.shadowing_search_lyrics),
+            color = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimary,
+          )
         }
       }
       return@Column
     }
 
-    // Active Sentence + Feature 2 Explanation Card
     val sentence = shadowState.currentSentence
     val phaseAccent by animateColorAsState(
       targetValue =
@@ -723,9 +823,7 @@ fun ShadowingSheet(
           )
           Text(
             text = "${formatMs(sentence.startMs)} – ${formatMs(sentence.endMs)}",
-            style =
-              if (isNothing) NothingTextStyles.monoBadge
-              else MaterialTheme.typography.labelSmall,
+            style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
             color = subtleInk,
           )
         }
@@ -739,15 +837,12 @@ fun ShadowingSheet(
           color = MaterialTheme.colorScheme.onSurface,
         )
 
-        // Feature 2 Understand Panel (Normal English + Meaning + Idioms/References + Listening Tip)
-        val explanation = sentence.explanation
+        val explanation = if (enableExplanations) sentence.explanation else null
         val showNormalBlock =
           (explanation?.standardEnglish != null && explanation.standardEnglish != sentence.sungText) ||
             (expandContractions && sentence.replacements.isNotEmpty())
-        val showExplainBlock =
-          explanation != null || showNormalBlock
 
-        if (showExplainBlock) {
+        if (explanation != null || showNormalBlock) {
           Spacer(Modifier.height(10.dp))
           Column(
             modifier =
@@ -850,7 +945,6 @@ fun ShadowingSheet(
 
     Spacer(Modifier.height(10.dp))
 
-    // Transport bar
     Row(
       modifier =
         Modifier.fillMaxWidth()
@@ -910,7 +1004,6 @@ fun ShadowingSheet(
 
     Spacer(Modifier.height(10.dp))
 
-    // Sentence list
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 230.dp),
@@ -1014,9 +1107,7 @@ private fun SentenceItemRow(
   ) {
     Text(
       text = String.format(Locale.US, "%02d", index + 1),
-      style =
-        if (isNothing) NothingTextStyles.monoBadge
-        else MaterialTheme.typography.labelSmall,
+      style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
       color = if (isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
       fontWeight = FontWeight.Bold,
       fontFamily = if (isNothing) NothingFonts.Mono else null,

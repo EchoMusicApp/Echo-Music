@@ -96,7 +96,7 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ### What's New
 
-> **Shadowing Practice — Learn English Through Songs (New!)** — Turn any song with synced lyrics into an interactive English listening and comprehension tutor right from the player bar. Loop sentences through **Listen → Understand (natural neural voice + meaning, idioms & cultural references) → optional Speak → Double Replay (slow + original speed)**.
+> **Shadowing Practice — Learn English Through Songs (New!)** — Turn any English song with synced lyrics into an interactive listening and comprehension tutor right from the player bar. Loop clean, beginner-friendly sentences through **Listen → Understand (natural neural voice + meaning, idioms & cultural references) → optional Speak → Double Replay (slow + original speed)**.
 
 > **Music DNA (New!)** — Instantly uncover the backstory of any track. Echo Music queries Genius for deep track annotations, and intelligently falls back to Wikipedia API extracts for regional or obscure tracks where crowd-sourced meanings are missing.
 
@@ -104,23 +104,30 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 <summary><b>Shadowing Practice — Learn English Through Songs</b></summary>
 <br>
 
-**Why it's useful:** Non-native English learners often miss words when singers blend sounds together (`wanna`, `burnin'`, `'cause`) or use cultural references and metaphors (like *"Arizona sky"* or *"California gold"*). YouTube breakdowns only cover a tiny handful of songs — **Shadowing Practice** brings that exact learning method to almost *any* song inside Echo Music.
+**Why it's useful:** Non-native English learners often miss words when singers blend sounds together (`wanna`, `burnin'`, `'cause`) or use cultural references and metaphors (like *"Arizona sky"* or *"California gold"*). YouTube breakdowns only cover a tiny handful of songs — **Shadowing Practice** brings that exact learning method to English songs inside Echo Music.
 
 **How the 4-step loop works:**
 1. **Listen** — Plays the original sung sentence (configurable speed, default `1.0x`).
-2. **Understand** — Pauses the music, speaks the sentence clearly in normal English using a human-like voice, and shows (plus optionally speaks) the plain meaning, idioms/cultural references grounded with Wikipedia song backstory, and connected-speech tips.
+2. **Understand** — Pauses the music, speaks the sentence clearly in normal English using a natural voice, and (when explanations are enabled) shows and optionally speaks the plain meaning, idioms/cultural references grounded with Wikipedia song backstory, and connected-speech tips.
 3. **Speak *(optional — off by default)*** — Enable in Settings to add a silent countdown pause so you can repeat the sentence aloud.
 4. **Replay *(twice by default)*** — Replays the original line slightly slower (`0.85x`) first so you catch every word, then again at original speed (`1.0x`) to confirm comprehension. Both replays can be toggled or tuned individually.
 
-**Where to find it:**
-- **Song Player page:** Dedicated waveform icon button right beside the Lyrics button (works in Nothing OS, Apple-style, Liquid Glass, Modern, and Legacy players).
-- **Lyrics menu:** **Lyrics → ⋯ → Shadowing Practice** (*Learn English through songs*).
-- **Dedicated Settings:** **Settings → Shadowing Practice** (4-step flow speeds/toggles, neural TTS engine & voice, AI explanation level, offline caching, and clear cache).
+**Smart filtering & English-only focus:**
+- **English songs only:** Automatically detects and pauses on Hindi/Devanagari, other non-Latin scripts, Hinglish, and romanized non-English songs with a clear message (additional languages planned for future updates).
+- **Skips filler & repeated lines:** Automatically drops vocalizations (`Aye, aye`, `Ooh, ooh`) and duplicate chorus lines so practice stays focused and non-repetitive.
+- **Beginner-friendly length presets:** Choose **Short** (1 line / ~12 words), **Medium** (default, ~14 words), or **Full** sentences.
 
-**Voices & Privacy / Offline Caching:**
-- **Human-like Neural Voice:** Supports **OpenAI-compatible `/v1/audio/speech`** (`gpt-4o-mini-tts`, `tts-1`, or self-hosted Kokoro/Piper) and **ElevenLabs**, with automatic fallback to your device's **highest-quality English System TTS** when offline or when no API key is entered.
-- **Song Explanations (Feature 2):** Reuses **Settings → AI Settings** (works out of the box with free **Kilo** gateway or your own OpenRouter/OpenAI/Gemini/Claude key), grounded with Echo Music's existing Wikipedia lookup.
-- **Data-friendly caching:** Synthesized voice MP3s (`cacheDir/shadowing_tts/`) and explanation JSONs (`filesDir/shadowing_explanations/`) are cached locally so repeat listens work offline and save mobile data. API keys stay on your device.
+**Where to find it:**
+- **Song Player page:** Dedicated waveform icon button right beside the Lyrics button (follows Nothing OS, Apple-style, Liquid Glass, Modern, and Legacy themes automatically).
+- **Lyrics menu:** **Lyrics → ⋯ → Shadowing Practice** (*Learn English through songs*).
+- **Dedicated Settings:** **Settings → Shadowing Practice** (at the top of Settings — 4-step flow speeds/toggles, lyric filters, neural TTS engine & voice, Feature 2 explanations ON/OFF toggle, offline caching, and clear cache).
+
+**Voices, Explanations & Privacy / Offline Caching:**
+- **Human-like Neural Voice:** Supports **Gemini Neural Voice** (free-tier API key from Google AI Studio, `gemini-2.5-flash-preview-tts`), **OpenAI-compatible `/v1/audio/speech`** (`gpt-4o-mini-tts`, `tts-1`, or self-hosted Kokoro/Piper), and **ElevenLabs**, with automatic fallback to your device's **highest-quality English System TTS** when offline or when no key is entered.
+- **Song Explanations (Feature 2, toggleable ON/OFF):** Reuses **Settings → AI Settings** (works out of the box via Echo Music's built-in free **Kilo** gateway `kilo-auto/free`, or your own OpenRouter/OpenAI/Gemini/Claude key), grounded with Echo Music's Wikipedia lookup (`Wikipedia.fetchSongStory` — no brittle Genius scraping). Fetches in small batches with truncation recovery and plain-English error messages.
+- **Data-friendly caching:** Synthesized voice audio (`cacheDir/shadowing_tts/`, `.wav`/`.mp3`) and explanation JSONs (`filesDir/shadowing_explanations/`) are cached locally so repeat listens work offline and save mobile data. API keys stay strictly on your device.
+
+*Contributed by: Shadowing Practice contributor*
 
 </details>
 

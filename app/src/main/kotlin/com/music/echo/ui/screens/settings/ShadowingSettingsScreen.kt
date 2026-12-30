@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Replay
@@ -48,22 +49,31 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
+import echo.music.iad1tya.constants.AiProviderKey
+import echo.music.iad1tya.constants.OpenRouterApiKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
+import echo.music.iad1tya.constants.ShadowingEnableExplanationsKey
 import echo.music.iad1tya.constants.ShadowingEnableNormalReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSlowReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSpeakStepKey
 import echo.music.iad1tya.constants.ShadowingExpandContractionsKey
 import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
+import echo.music.iad1tya.constants.ShadowingGeminiApiKey
+import echo.music.iad1tya.constants.ShadowingGeminiModelKey
+import echo.music.iad1tya.constants.ShadowingGeminiVoiceKey
 import echo.music.iad1tya.constants.ShadowingGroupSentencesKey
 import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
+import echo.music.iad1tya.constants.ShadowingSentenceLengthKey
 import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
 import echo.music.iad1tya.constants.ShadowingShowReferencesKey
+import echo.music.iad1tya.constants.ShadowingSkipRepeatedLinesKey
+import echo.music.iad1tya.constants.ShadowingSkipVocalizationsKey
 import echo.music.iad1tya.constants.ShadowingSpeakExplanationKey
 import echo.music.iad1tya.constants.ShadowingTtsApiKey
 import echo.music.iad1tya.constants.ShadowingTtsBaseUrlKey
@@ -74,6 +84,7 @@ import echo.music.iad1tya.constants.ShadowingTtsVoiceKey
 import echo.music.iad1tya.constants.ShadowingUseAiSettingsKey
 import echo.music.iad1tya.constants.ShadowingVoiceNameKey
 import echo.music.iad1tya.lyrics.shadowing.ExplanationLevel
+import echo.music.iad1tya.lyrics.shadowing.SentenceLengthPreset
 import echo.music.iad1tya.lyrics.shadowing.ShadowingTtsEngine
 import echo.music.iad1tya.shadowing.AndroidTtsSpeaker
 import echo.music.iad1tya.shadowing.NeuralTtsSettings
@@ -107,6 +118,9 @@ fun ShadowingSettingsScreen(
   var speakPauseMs by rememberPreference(ShadowingPauseMsKey, 3_000L)
   var ttsRate by rememberPreference(ShadowingTtsRateKey, 0.92f)
   var groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
+  var sentenceLengthRaw by rememberPreference(ShadowingSentenceLengthKey, SentenceLengthPreset.MEDIUM.name)
+  var skipVocalizations by rememberPreference(ShadowingSkipVocalizationsKey, true)
+  var skipRepeatedLines by rememberPreference(ShadowingSkipRepeatedLinesKey, true)
   var expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
   var autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
   var systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
@@ -116,9 +130,13 @@ fun ShadowingSettingsScreen(
   var ttsApiKey by rememberPreference(ShadowingTtsApiKey, "")
   var ttsModel by rememberPreference(ShadowingTtsModelKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_MODEL)
   var ttsVoice by rememberPreference(ShadowingTtsVoiceKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_VOICE)
+  var geminiApiKey by rememberPreference(ShadowingGeminiApiKey, "")
+  var geminiModel by rememberPreference(ShadowingGeminiModelKey, NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL)
+  var geminiVoice by rememberPreference(ShadowingGeminiVoiceKey, NeuralTtsSettings.DEFAULT_GEMINI_TTS_VOICE)
   var elevenLabsApiKey by rememberPreference(ShadowingElevenLabsApiKey, "")
   var elevenLabsVoiceId by rememberPreference(ShadowingElevenLabsVoiceIdKey, NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID)
 
+  var enableExplanations by rememberPreference(ShadowingEnableExplanationsKey, true)
   var speakExplanation by rememberPreference(ShadowingSpeakExplanationKey, true)
   var autoExplain by rememberPreference(ShadowingAutoExplainKey, true)
   var explanationLevelRaw by rememberPreference(ShadowingExplanationLevelKey, ExplanationLevel.SIMPLE.name)
@@ -126,11 +144,22 @@ fun ShadowingSettingsScreen(
   var showListeningTips by rememberPreference(ShadowingShowListeningTipsKey, true)
   var useAiSettings by rememberPreference(ShadowingUseAiSettingsKey, true)
 
+  val aiProvider by rememberPreference(AiProviderKey, "Kilo")
+  val echoAiKey by rememberPreference(OpenRouterApiKey, "")
+
+  val effectiveGeminiKey =
+    geminiApiKey.ifBlank {
+      if (aiProvider.equals("Gemini", ignoreCase = true)) echoAiKey else ""
+    }
+
   val ttsEngine = remember(ttsEngineRaw) {
     runCatching { ShadowingTtsEngine.valueOf(ttsEngineRaw) }.getOrDefault(ShadowingTtsEngine.SYSTEM_TTS)
   }
   val explanationLevel = remember(explanationLevelRaw) {
     runCatching { ExplanationLevel.valueOf(explanationLevelRaw) }.getOrDefault(ExplanationLevel.SIMPLE)
+  }
+  val sentenceLength = remember(sentenceLengthRaw) {
+    runCatching { SentenceLengthPreset.valueOf(sentenceLengthRaw) }.getOrDefault(SentenceLengthPreset.MEDIUM)
   }
 
   val systemTts = remember(context) { AndroidTtsSpeaker(context) }
@@ -146,6 +175,9 @@ fun ShadowingSettingsScreen(
           apiKey = ttsApiKey,
           model = ttsModel,
           voice = ttsVoice,
+          geminiApiKey = effectiveGeminiKey,
+          geminiModel = geminiModel,
+          geminiVoice = geminiVoice,
           elevenLabsApiKey = elevenLabsApiKey,
           elevenLabsVoiceId = elevenLabsVoiceId,
         )
@@ -161,12 +193,15 @@ fun ShadowingSettingsScreen(
     cacheBytes = NeuralTtsSpeaker.cacheSizeBytes(context) + ShadowingExplanationService.cacheSizeBytes(context)
   }
 
-  // Dialog flags
   var showListenSpeedDialog by rememberSaveable { mutableStateOf(false) }
   var showSlowSpeedDialog by rememberSaveable { mutableStateOf(false) }
   var showNormalSpeedDialog by rememberSaveable { mutableStateOf(false) }
   var showSpeakPauseDialog by rememberSaveable { mutableStateOf(false) }
+  var showLengthDialog by rememberSaveable { mutableStateOf(false) }
   var showEngineDialog by rememberSaveable { mutableStateOf(false) }
+  var showGeminiVoiceDialog by rememberSaveable { mutableStateOf(false) }
+  var showGeminiKeyDialog by rememberSaveable { mutableStateOf(false) }
+  var showGeminiModelDialog by rememberSaveable { mutableStateOf(false) }
   var showNeuralVoiceDialog by rememberSaveable { mutableStateOf(false) }
   var showSystemVoiceDialog by rememberSaveable { mutableStateOf(false) }
   var showExplanationLevelDialog by rememberSaveable { mutableStateOf(false) }
@@ -216,6 +251,16 @@ fun ShadowingSettingsScreen(
       valueText = { "${it / 1000} seconds" },
     )
   }
+  if (showLengthDialog) {
+    EnumDialog(
+      onDismiss = { showLengthDialog = false },
+      onSelect = { sentenceLengthRaw = it.name; showLengthDialog = false },
+      title = "Sentence length",
+      current = sentenceLength,
+      values = SentenceLengthPreset.entries,
+      valueText = { it.label },
+    )
+  }
   if (showEngineDialog) {
     EnumDialog(
       onDismiss = { showEngineDialog = false },
@@ -224,6 +269,32 @@ fun ShadowingSettingsScreen(
       current = ttsEngine,
       values = ShadowingTtsEngine.entries,
       valueText = { it.label },
+    )
+  }
+  if (showGeminiVoiceDialog) {
+    EnumDialog(
+      onDismiss = { showGeminiVoiceDialog = false },
+      onSelect = { geminiVoice = it; showGeminiVoiceDialog = false },
+      title = "Gemini Voice",
+      current = geminiVoice,
+      values = NeuralTtsSettings.GEMINI_VOICES,
+      valueText = { it },
+    )
+  }
+  if (showGeminiKeyDialog) {
+    TextFieldDialog(
+      title = { Text("Gemini API Key (Free tier)") },
+      initialTextFieldValue = TextFieldValue(geminiApiKey),
+      onDismiss = { showGeminiKeyDialog = false },
+      onDone = { geminiApiKey = it.trim() },
+    )
+  }
+  if (showGeminiModelDialog) {
+    TextFieldDialog(
+      title = { Text("Gemini TTS Model") },
+      initialTextFieldValue = TextFieldValue(geminiModel),
+      onDismiss = { showGeminiModelDialog = false },
+      onDone = { geminiModel = it.trim().ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL } },
     )
   }
   if (showNeuralVoiceDialog) {
@@ -311,7 +382,7 @@ fun ShadowingSettingsScreen(
     Spacer(Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)).height(64.dp))
 
     Text(
-      text = stringResource(R.string.shadowing_practice_subtitle),
+      text = "${stringResource(R.string.shadowing_practice_subtitle)} • English songs only",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
@@ -323,14 +394,12 @@ fun ShadowingSettingsScreen(
       items =
         listOf(
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
             title = { Text("Step 1 • Listen speed") },
             description = { Text("Original sung line speed (${formatSpeed(listenSpeed)})") },
             onClick = { showListenSpeedDialog = true },
           ),
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_speak_explanation)) },
             description = { Text(stringResource(R.string.shadowing_speak_explanation_desc)) },
@@ -338,7 +407,6 @@ fun ShadowingSettingsScreen(
             onClick = { speakExplanation = !speakExplanation },
           ),
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_enable_speak_step)) },
             description = { Text(stringResource(R.string.shadowing_enable_speak_step_desc)) },
@@ -346,14 +414,12 @@ fun ShadowingSettingsScreen(
             onClick = { enableSpeakStep = !enableSpeakStep },
           ),
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
             title = { Text("Step 3 • Speak pause") },
             description = { Text("${speakPauseMs / 1000} seconds to repeat aloud") },
             onClick = { showSpeakPauseDialog = true },
           ),
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_slow_replay)) },
             description = { Text("${formatSpeed(slowReplaySpeed)} — tap row to change speed") },
@@ -361,7 +427,6 @@ fun ShadowingSettingsScreen(
             onClick = { showSlowSpeedDialog = true },
           ),
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_normal_replay)) },
             description = { Text("${formatSpeed(normalReplaySpeed)} — tap row to change speed") },
@@ -373,14 +438,61 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 2. Human-like Voice (TTS)
+    // 2. Smart Lyric Filtering & Length
+    Material3SettingsGroup(
+      title = "Lyric Filtering & Length",
+      items =
+        listOf(
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
+            title = { Text("Sentence length") },
+            description = { Text("${sentenceLength.label} (max ${sentenceLength.maxWords} words)") },
+            onClick = { showLengthDialog = true },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.FilterAlt, contentDescription = null) },
+            title = { Text("Skip vocalizations & fillers") },
+            description = { Text("Skip lines like \"Ooh, ooh, ooh\" and \"Aye, aye\"") },
+            trailingContent = { EchoSwitch(checked = skipVocalizations, onCheckedChange = { skipVocalizations = it }) },
+            onClick = { skipVocalizations = !skipVocalizations },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.FilterAlt, contentDescription = null) },
+            title = { Text("Skip repeated lines & choruses") },
+            description = { Text("Practice each unique sentence once per song") },
+            trailingContent = { EchoSwitch(checked = skipRepeatedLines, onCheckedChange = { skipRepeatedLines = it }) },
+            onClick = { skipRepeatedLines = !skipRepeatedLines },
+          ),
+          Material3SettingsItem(
+            title = { Text(stringResource(R.string.shadowing_group_sentences)) },
+            description = { Text(stringResource(R.string.shadowing_group_sentences_desc)) },
+            trailingContent = { EchoSwitch(checked = groupSentences, onCheckedChange = { groupSentences = it }) },
+            onClick = { groupSentences = !groupSentences },
+          ),
+          Material3SettingsItem(
+            title = { Text(stringResource(R.string.shadowing_expand_contractions)) },
+            description = { Text(stringResource(R.string.shadowing_expand_contractions_desc)) },
+            trailingContent = { EchoSwitch(checked = expandContractions, onCheckedChange = { expandContractions = it }) },
+            onClick = { expandContractions = !expandContractions },
+          ),
+          Material3SettingsItem(
+            title = { Text(stringResource(R.string.shadowing_auto_advance)) },
+            description = { Text(stringResource(R.string.shadowing_auto_advance_desc)) },
+            trailingContent = { EchoSwitch(checked = autoAdvance, onCheckedChange = { autoAdvance = it }) },
+            onClick = { autoAdvance = !autoAdvance },
+          ),
+        ),
+    )
+
+    Spacer(Modifier.height(14.dp))
+
+    // 3. Human-like Voice (TTS)
     Material3SettingsGroup(
       title = "Human-Like Voice (TTS)",
       items =
         buildList {
           add(
             Material3SettingsItem(
-              icon = null,
               customIcon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null) },
               title = { Text("Voice Engine") },
               description = { Text(ttsEngine.label) },
@@ -388,11 +500,42 @@ fun ShadowingSettingsScreen(
             ),
           )
           when (ttsEngine) {
+            ShadowingTtsEngine.GEMINI_TTS -> {
+              add(
+                Material3SettingsItem(
+                  title = { Text("Gemini API Key (Free tier)") },
+                  description = {
+                    Text(
+                      when {
+                        geminiApiKey.isNotBlank() -> "••••••••${geminiApiKey.takeLast(4)} (get free key at aistudio.google.com)"
+                        effectiveGeminiKey.isNotBlank() -> "Reusing key from Settings → AI Settings"
+                        else -> "Not set — get a free key at aistudio.google.com"
+                      },
+                    )
+                  },
+                  onClick = { showGeminiKeyDialog = true },
+                ),
+              )
+              add(
+                Material3SettingsItem(
+                  title = { Text("Gemini Voice") },
+                  description = { Text(geminiVoice) },
+                  onClick = { showGeminiVoiceDialog = true },
+                ),
+              )
+              add(
+                Material3SettingsItem(
+                  title = { Text("Gemini TTS Model") },
+                  description = { Text(geminiModel) },
+                  onClick = { showGeminiModelDialog = true },
+                ),
+              )
+            }
             ShadowingTtsEngine.OPENAI_COMPATIBLE -> {
               add(
                 Material3SettingsItem(
                   title = { Text("API Key") },
-                  description = { Text(if (ttsApiKey.isBlank()) "Not set (will fall back to System TTS)" else "••••••••${ttsApiKey.takeLast(4)}") },
+                  description = { Text(if (ttsApiKey.isBlank()) "Not set (uses System TTS fallback)" else "••••••••${ttsApiKey.takeLast(4)}") },
                   onClick = { showTtsApiKeyDialog = true },
                 ),
               )
@@ -413,7 +556,7 @@ fun ShadowingSettingsScreen(
               add(
                 Material3SettingsItem(
                   title = { Text("Endpoint URL") },
-                  description = { Text(ttsBaseUrl) },
+                  description = { Text("$ttsBaseUrl (also works with local Piper/Kokoro servers)") },
                   onClick = { showBaseUrlDialog = true },
                 ),
               )
@@ -422,7 +565,7 @@ fun ShadowingSettingsScreen(
               add(
                 Material3SettingsItem(
                   title = { Text("ElevenLabs API Key") },
-                  description = { Text(if (elevenLabsApiKey.isBlank()) "Not set (will fall back to System TTS)" else "••••••••${elevenLabsApiKey.takeLast(4)}") },
+                  description = { Text(if (elevenLabsApiKey.isBlank()) "Not set (uses System TTS fallback)" else "••••••••${elevenLabsApiKey.takeLast(4)}") },
                   onClick = { showElevenKeyDialog = true },
                 ),
               )
@@ -463,7 +606,6 @@ fun ShadowingSettingsScreen(
           )
           add(
             Material3SettingsItem(
-              icon = null,
               customIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null) },
               title = { Text(stringResource(R.string.shadowing_test_voice)) },
               description = { Text("Play a short English tutor sample right now") },
@@ -471,7 +613,7 @@ fun ShadowingSettingsScreen(
                 scope.launch {
                   try {
                     neuralSpeaker.speak(
-                      text = "That Arizona sky is burning in your eyes — it means the memory of love feels bright and unforgettable.",
+                      text = "That Arizona sky is burning in your eyes. It means the memory of love feels bright and unforgettable.",
                       rate = ttsRate,
                       voiceName = systemVoiceName.takeIf { it.isNotBlank() },
                     )
@@ -479,7 +621,7 @@ fun ShadowingSettingsScreen(
                       Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                     }
                   } catch (e: Exception) {
-                    Toast.makeText(context, e.localizedMessage ?: "Voice test failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Could not test voice right now.", Toast.LENGTH_SHORT).show()
                   }
                 }
               },
@@ -490,47 +632,56 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 3. Song Explanations (Feature 2)
+    // 4. Song Explanations (Feature 2)
     Material3SettingsGroup(
       title = "Song Explanations (Feature 2)",
       items =
         listOf(
           Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-            title = { Text(stringResource(R.string.shadowing_auto_explain)) },
-            description = { Text(stringResource(R.string.shadowing_auto_explain_desc)) },
-            trailingContent = { EchoSwitch(checked = autoExplain, onCheckedChange = { autoExplain = it }) },
-            onClick = { autoExplain = !autoExplain },
+            title = { Text("Enable song explanations") },
+            description = { Text("Turn off to use pure Listen → Speak → Replay practice with zero AI calls") },
+            trailingContent = { EchoSwitch(checked = enableExplanations, onCheckedChange = { enableExplanations = it }) },
+            onClick = { enableExplanations = !enableExplanations },
           ),
           Material3SettingsItem(
-            icon = null,
+            title = { Text(stringResource(R.string.shadowing_auto_explain)) },
+            description = { Text("Explain in fast small batches starting from your current line") },
+            trailingContent = { EchoSwitch(checked = autoExplain, onCheckedChange = { autoExplain = it }) },
+            onClick = { autoExplain = !autoExplain },
+            enabled = enableExplanations,
+          ),
+          Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) },
             title = { Text("English level") },
             description = { Text(explanationLevel.label) },
             onClick = { showExplanationLevelDialog = true },
+            enabled = enableExplanations,
           ),
           Material3SettingsItem(
             title = { Text(stringResource(R.string.shadowing_show_references)) },
             description = { Text("Explain phrases like \"Arizona sky\" or \"California gold\"") },
             trailingContent = { EchoSwitch(checked = showReferences, onCheckedChange = { showReferences = it }) },
             onClick = { showReferences = !showReferences },
+            enabled = enableExplanations,
           ),
           Material3SettingsItem(
             title = { Text(stringResource(R.string.shadowing_show_listening_tips)) },
             description = { Text("Highlight connected speech and dropped sounds") },
             trailingContent = { EchoSwitch(checked = showListeningTips, onCheckedChange = { showListeningTips = it }) },
             onClick = { showListeningTips = !showListeningTips },
+            enabled = enableExplanations,
           ),
           Material3SettingsItem(
             title = { Text(stringResource(R.string.shadowing_use_echo_ai)) },
-            description = { Text(stringResource(R.string.shadowing_use_echo_ai_desc)) },
+            description = { Text("Free Kilo gateway works with no key; or pick Gemini/OpenRouter in AI Settings") },
             trailingContent = { EchoSwitch(checked = useAiSettings, onCheckedChange = { useAiSettings = it }) },
             onClick = { useAiSettings = !useAiSettings },
+            enabled = enableExplanations,
           ),
           Material3SettingsItem(
             title = { Text("Open AI Settings") },
-            description = { Text("Configure OpenRouter, OpenAI, Gemini, Claude, or free Kilo") },
+            description = { Text("Configure Gemini (free tier), OpenRouter, OpenAI, Claude, or free Kilo") },
             onClick = { navController.navigate("settings/ai") },
           ),
         ),
@@ -538,33 +689,12 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 4. Lyrics & Offline Cache
+    // 5. Offline Cache
     Material3SettingsGroup(
-      title = "Lyrics & Offline Cache",
+      title = "Offline Cache",
       items =
         listOf(
           Material3SettingsItem(
-            icon = null,
-            customIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
-            title = { Text(stringResource(R.string.shadowing_group_sentences)) },
-            description = { Text(stringResource(R.string.shadowing_group_sentences_desc)) },
-            trailingContent = { EchoSwitch(checked = groupSentences, onCheckedChange = { groupSentences = it }) },
-            onClick = { groupSentences = !groupSentences },
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_expand_contractions)) },
-            description = { Text(stringResource(R.string.shadowing_expand_contractions_desc)) },
-            trailingContent = { EchoSwitch(checked = expandContractions, onCheckedChange = { expandContractions = it }) },
-            onClick = { expandContractions = !expandContractions },
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_auto_advance)) },
-            description = { Text(stringResource(R.string.shadowing_auto_advance_desc)) },
-            trailingContent = { EchoSwitch(checked = autoAdvance, onCheckedChange = { autoAdvance = it }) },
-            onClick = { autoAdvance = !autoAdvance },
-          ),
-          Material3SettingsItem(
-            icon = null,
             customIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_clear_cache)) },
             description = { Text("Cached offline data: ${formatCacheSize(cacheBytes)}") },

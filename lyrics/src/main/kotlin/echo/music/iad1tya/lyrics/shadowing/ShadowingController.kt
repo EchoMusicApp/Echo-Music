@@ -39,18 +39,21 @@ class ShadowingController(
     stopInternal(resetPhase = true)
     rawLines = lines
     explanationsBySentenceId = emptyMap()
-    val sentences = SentenceGrouper.group(rawLines, _config.value)
+    val grouped = SentenceGrouper.groupWithStats(rawLines, _config.value)
+    val sentences = grouped.sentences
     val safeIndex = if (sentences.isEmpty()) 0 else startIndex.coerceIn(0, sentences.lastIndex)
     _state.value =
       ShadowingState(
         sentences = sentences,
+        skippedDuplicatesCount = grouped.skippedDuplicatesCount,
+        skippedVocalizationsCount = grouped.skippedVocalizationsCount,
         currentIndex = safeIndex,
         phase = ShadowingPhase.IDLE,
       )
   }
 
   fun attachExplanations(explanations: Map<Int, SentenceExplanation>) {
-    explanationsBySentenceId = explanations
+    explanationsBySentenceId = explanationsBySentenceId + explanations
     _state.update { current ->
       current.copy(
         sentences =
@@ -77,19 +80,29 @@ class ShadowingController(
 
     val needsRegroup =
       previous.groupSentences != updated.groupSentences ||
+        previous.sentenceLengthPreset != updated.sentenceLengthPreset ||
+        previous.skipVocalizations != updated.skipVocalizations ||
+        previous.skipRepeatedLines != updated.skipRepeatedLines ||
         previous.expandContractionsForTts != updated.expandContractionsForTts ||
         previous.maxLinesPerSentence != updated.maxLinesPerSentence ||
+        previous.maxWordsPerSentence != updated.maxWordsPerSentence ||
         previous.maxSentenceDurationMs != updated.maxSentenceDurationMs ||
         previous.maxSentenceGapMs != updated.maxSentenceGapMs
 
     if (needsRegroup && rawLines.isNotEmpty()) {
       val anchorStartMs = _state.value.currentSentence?.startMs ?: 0L
+      val structureChanged =
+        previous.groupSentences != updated.groupSentences ||
+          previous.sentenceLengthPreset != updated.sentenceLengthPreset ||
+          previous.skipVocalizations != updated.skipVocalizations ||
+          previous.skipRepeatedLines != updated.skipRepeatedLines
+      val grouped = SentenceGrouper.groupWithStats(rawLines, updated)
       val regrouped =
-        SentenceGrouper.group(rawLines, updated).map { s ->
+        grouped.sentences.map { s ->
           val exp = explanationsBySentenceId[s.id]
-          if (exp != null && previous.groupSentences == updated.groupSentences) s.copy(explanation = exp) else s
+          if (exp != null && !structureChanged) s.copy(explanation = exp) else s
         }
-      if (previous.groupSentences != updated.groupSentences) {
+      if (structureChanged) {
         explanationsBySentenceId = emptyMap()
       }
       val newIndex =
@@ -99,6 +112,8 @@ class ShadowingController(
       _state.update {
         it.copy(
           sentences = regrouped,
+          skippedDuplicatesCount = grouped.skippedDuplicatesCount,
+          skippedVocalizationsCount = grouped.skippedVocalizationsCount,
           currentIndex = newIndex,
           errorMessage = null,
         )
@@ -278,10 +293,11 @@ class ShadowingController(
         if (nextPhase == ShadowingPhase.UNDERSTAND) {
           val latestSentence = _state.value.sentences.getOrNull(index) ?: sentence
           val clearEnglish =
-            latestSentence.explanation?.standardEnglish?.takeIf { it.isNotBlank() }
+            (if (cfg.enableExplanations) latestSentence.explanation?.standardEnglish else null)
+              ?.takeIf { it.isNotBlank() }
               ?: if (cfg.expandContractionsForTts) latestSentence.spokenText else latestSentence.sungText
           val explanationSpeech =
-            if (cfg.speakExplanationInUnderstand) {
+            if (cfg.enableExplanations && cfg.speakExplanationInUnderstand) {
               latestSentence.explanation?.meaning?.takeIf { it.isNotBlank() }
             } else {
               null

@@ -3,6 +3,7 @@ package echo.music.iad1tya.shadowing
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.util.Base64
 import echo.music.iad1tya.lyrics.shadowing.ShadowingTtsEngine
 import echo.music.iad1tya.lyrics.shadowing.SpeechSpeaker
 import io.ktor.client.HttpClient
@@ -11,11 +12,15 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class NeuralTtsSettings(
@@ -33,6 +39,9 @@ data class NeuralTtsSettings(
   val apiKey: String = "",
   val model: String = DEFAULT_OPENAI_TTS_MODEL,
   val voice: String = DEFAULT_OPENAI_TTS_VOICE,
+  val geminiApiKey: String = "",
+  val geminiModel: String = DEFAULT_GEMINI_TTS_MODEL,
+  val geminiVoice: String = DEFAULT_GEMINI_TTS_VOICE,
   val elevenLabsApiKey: String = "",
   val elevenLabsVoiceId: String = DEFAULT_ELEVENLABS_VOICE_ID,
 ) {
@@ -40,18 +49,24 @@ data class NeuralTtsSettings(
     const val DEFAULT_OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech"
     const val DEFAULT_OPENAI_TTS_MODEL = "gpt-4o-mini-tts"
     const val DEFAULT_OPENAI_TTS_VOICE = "coral"
-    const val DEFAULT_ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL" // Sarah (warm, clear tutor)
+    const val DEFAULT_GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+    const val DEFAULT_GEMINI_TTS_VOICE = "Kore"
+    const val DEFAULT_ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 
     val OPENAI_VOICES = listOf("coral", "sage", "nova", "alloy", "shimmer", "echo", "onyx", "fable")
+    val GEMINI_VOICES = listOf("Kore", "Zephyr", "Aoede", "Puck", "Charon", "Leda", "Fenrir", "Orus")
   }
 }
 
 /**
- * Human-like neural TTS speaker built with Ktor + disk MP3 caching + automatic fallback to
+ * Human-like neural TTS engine built with Ktor + local audio caching + automatic fallback to
  * [AndroidTtsSpeaker].
  *
- * Caching every synthesized line in `cacheDir/shadowing_tts/` keeps mobile data usage near zero
- * on repeat listens and offline reviews.
+ * Supports:
+ * - **Gemini Neural Voice** (free-tier API key via Google AI Studio — wraps 24kHz PCM into WAV)
+ * - **OpenAI-compatible `/v1/audio/speech`** (OpenAI, self-hosted Kokoro/Piper proxies, etc.)
+ * - **ElevenLabs Neural Voice**
+ * - **On-device System TTS** (HQ fallback)
  */
 class NeuralTtsSpeaker(
   context: Context,
@@ -69,7 +84,7 @@ class NeuralTtsSpeaker(
       }
     }
 
-  private val _activeVoiceLabel = MutableStateFlow("System TTS")
+  private val _activeVoiceLabel = MutableStateFlow("System Voice (HQ)")
   val activeVoiceLabel: StateFlow<String> = _activeVoiceLabel.asStateFlow()
 
   private val _lastFallbackReason = MutableStateFlow<String?>(null)
@@ -92,7 +107,7 @@ class NeuralTtsSpeaker(
       _activeVoiceLabel.value = "System Voice (HQ)"
       _lastFallbackReason.value =
         if (settings.engine != ShadowingTtsEngine.SYSTEM_TTS) {
-          "Add a voice API key in Settings → Shadowing Practice to enable neural voice."
+          "Add your voice API key in Settings → Shadowing Practice to switch to the natural neural voice."
         } else {
           null
         }
@@ -105,17 +120,37 @@ class NeuralTtsSpeaker(
         fetchOrLoadCachedAudio(cleanText, rate, settings, effectiveEngine)
       } catch (err: Exception) {
         _activeVoiceLabel.value = "System Voice (Fallback)"
-        _lastFallbackReason.value = "Neural voice unavailable (${err.message?.take(60) ?: "error"}). Using system voice."
+        _lastFallbackReason.value = friendlyTtsError(err)
         systemFallback.speak(cleanText, rate, voiceName)
         return
       }
 
     _lastFallbackReason.value = null
-    playMp3File(cacheFile)
+    playAudioFile(cacheFile)
+  }
+
+  private fun friendlyTtsError(err: Exception): String {
+    val msg = err.message.orEmpty()
+    return when {
+      msg.contains("401") || msg.contains("403") ->
+        "Voice API key was rejected. Check Settings → Shadowing Practice. Using system voice for now."
+      msg.contains("429") ->
+        "Free voice limit reached for this minute. Using system voice for now."
+      msg.contains("timeout", ignoreCase = true) ->
+        "Voice server took too long to reply. Using system voice for now."
+      msg.contains("Unable to resolve host", ignoreCase = true) ||
+        msg.contains("UnknownHost", ignoreCase = true) ->
+        "No internet for neural voice — using offline system voice."
+      else ->
+        "Could not load neural voice right now. Using system voice instead."
+    }
   }
 
   private fun resolveEffectiveEngine(settings: NeuralTtsSettings): ShadowingTtsEngine =
     when (settings.engine) {
+      ShadowingTtsEngine.GEMINI_TTS ->
+        if (settings.geminiApiKey.isNotBlank()) ShadowingTtsEngine.GEMINI_TTS
+        else ShadowingTtsEngine.SYSTEM_TTS
       ShadowingTtsEngine.OPENAI_COMPATIBLE ->
         if (settings.apiKey.isNotBlank() || isLocalEndpoint(settings.baseUrl)) {
           ShadowingTtsEngine.OPENAI_COMPATIBLE
@@ -142,9 +177,12 @@ class NeuralTtsSpeaker(
   ): File =
     withContext(Dispatchers.IO) {
       val clampedSpeed = rate.coerceIn(0.6f, 1.3f)
+      val ext = if (engine == ShadowingTtsEngine.GEMINI_TTS) "wav" else "mp3"
       val cacheKey =
         sha256(
           when (engine) {
+            ShadowingTtsEngine.GEMINI_TTS ->
+              "gem|${settings.geminiModel}|${settings.geminiVoice}|$clampedSpeed|$text"
             ShadowingTtsEngine.OPENAI_COMPATIBLE ->
               "oai|${settings.baseUrl}|${settings.model}|${settings.voice}|$clampedSpeed|$text"
             ShadowingTtsEngine.ELEVENLABS ->
@@ -152,34 +190,146 @@ class NeuralTtsSpeaker(
             ShadowingTtsEngine.SYSTEM_TTS -> text
           },
         )
-      val file = File(cacheDir, "$cacheKey.mp3")
+      val file = File(cacheDir, "$cacheKey.$ext")
       if (file.exists() && file.length() > 128L) {
         _activeVoiceLabel.value =
-          if (engine == ShadowingTtsEngine.ELEVENLABS) "ElevenLabs (Cached)"
-          else "Neural • ${settings.voice} (Cached)"
+          when (engine) {
+            ShadowingTtsEngine.GEMINI_TTS -> "Gemini • ${settings.geminiVoice} (Cached)"
+            ShadowingTtsEngine.ELEVENLABS -> "ElevenLabs (Cached)"
+            else -> "Neural • ${settings.voice} (Cached)"
+          }
         return@withContext file
       }
 
       val bytes =
         when (engine) {
+          ShadowingTtsEngine.GEMINI_TTS -> fetchGeminiTtsWav(text, clampedSpeed, settings)
           ShadowingTtsEngine.OPENAI_COMPATIBLE -> fetchOpenAiCompatible(text, clampedSpeed, settings)
           ShadowingTtsEngine.ELEVENLABS -> fetchElevenLabs(text, settings)
           ShadowingTtsEngine.SYSTEM_TTS -> ByteArray(0)
         }
 
-      if (bytes.size < 128) {
-        throw IllegalStateException("Empty audio response")
-      }
+      if (bytes.size < 128) throw IllegalStateException("Empty voice audio")
 
       val tmp = File(cacheDir, "$cacheKey.tmp")
       tmp.writeBytes(bytes)
       tmp.renameTo(file)
 
       _activeVoiceLabel.value =
-        if (engine == ShadowingTtsEngine.ELEVENLABS) "ElevenLabs Neural"
-        else "Neural • ${settings.voice}"
+        when (engine) {
+          ShadowingTtsEngine.GEMINI_TTS -> "Gemini • ${settings.geminiVoice}"
+          ShadowingTtsEngine.ELEVENLABS -> "ElevenLabs Neural"
+          else -> "Neural • ${settings.voice}"
+        }
       file
     }
+
+  private suspend fun fetchGeminiTtsWav(
+    text: String,
+    speed: Float,
+    settings: NeuralTtsSettings,
+  ): ByteArray {
+    val model = settings.geminiModel.ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL }
+    val voice = settings.geminiVoice.ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_VOICE }
+    val url =
+      "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${settings.geminiApiKey.trim()}"
+    val paceHint =
+      when {
+        speed < 0.85f -> "slowly and very clearly"
+        speed > 1.05f -> "at a brisk, natural pace"
+        else -> "clearly and naturally"
+      }
+
+    val payload =
+      JSONObject().apply {
+        put(
+          "contents",
+          JSONArray().put(
+            JSONObject().put(
+              "parts",
+              JSONArray().put(
+                JSONObject().put(
+                  "text",
+                  "Read this aloud $paceHint like a warm, patient English tutor: $text",
+                ),
+              ),
+            ),
+          ),
+        )
+        put(
+          "generationConfig",
+          JSONObject().apply {
+            put("responseModalities", JSONArray().put("AUDIO"))
+            put(
+              "speechConfig",
+              JSONObject().put(
+                "voiceConfig",
+                JSONObject().put(
+                  "prebuiltVoiceConfig",
+                  JSONObject().put("voiceName", voice),
+                ),
+              ),
+            )
+          },
+        )
+      }
+
+    val response =
+      httpClient.post(url) {
+        contentType(ContentType.Application.Json)
+        setBody(payload.toString())
+      }
+    val bodyText = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+      throw IllegalStateException("HTTP ${response.status.value}")
+    }
+
+    val json = JSONObject(bodyText)
+    val inlineData =
+      json
+        .optJSONArray("candidates")
+        ?.optJSONObject(0)
+        ?.optJSONObject("content")
+        ?.optJSONArray("parts")
+        ?.optJSONObject(0)
+        ?.optJSONObject("inlineData")
+        ?: throw IllegalStateException("No audio returned")
+
+    val b64 = inlineData.optString("data")
+    val mimeType = inlineData.optString("mimeType", "audio/L16;rate=24000")
+    val rawBytes = Base64.decode(b64, Base64.DEFAULT)
+
+    // Gemini TTS returns raw PCM L16 24kHz mono — wrap with WAV header for MediaPlayer
+    return if (mimeType.contains("wav", ignoreCase = true) || mimeType.contains("mpeg", ignoreCase = true)) {
+      rawBytes
+    } else {
+      val sampleRate =
+        Regex("""rate=(\d+)""").find(mimeType)?.groupValues?.get(1)?.toIntOrNull() ?: 24_000
+      wrapPcm16MonoAsWav(rawBytes, sampleRate)
+    }
+  }
+
+  private fun wrapPcm16MonoAsWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+    val byteRate = sampleRate * 2 // 16-bit mono
+    val out = ByteArrayOutputStream(44 + pcm.size)
+    val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+    header.put("RIFF".toByteArray(Charsets.US_ASCII))
+    header.putInt(36 + pcm.size)
+    header.put("WAVE".toByteArray(Charsets.US_ASCII))
+    header.put("fmt ".toByteArray(Charsets.US_ASCII))
+    header.putInt(16) // PCM chunk size
+    header.putShort(1) // PCM format
+    header.putShort(1) // mono
+    header.putInt(sampleRate)
+    header.putInt(byteRate)
+    header.putShort(2) // block align
+    header.putShort(16) // bits per sample
+    header.put("data".toByteArray(Charsets.US_ASCII))
+    header.putInt(pcm.size)
+    out.write(header.array())
+    out.write(pcm)
+    return out.toByteArray()
+  }
 
   private suspend fun fetchOpenAiCompatible(
     text: String,
@@ -215,7 +365,7 @@ class NeuralTtsSpeaker(
       }
 
     if (!response.status.isSuccess()) {
-      throw IllegalStateException("TTS HTTP ${response.status.value}")
+      throw IllegalStateException("HTTP ${response.status.value}")
     }
     return response.readRawBytes()
   }
@@ -248,12 +398,12 @@ class NeuralTtsSpeaker(
       }
 
     if (!response.status.isSuccess()) {
-      throw IllegalStateException("ElevenLabs HTTP ${response.status.value}")
+      throw IllegalStateException("HTTP ${response.status.value}")
     }
     return response.readRawBytes()
   }
 
-  private suspend fun playMp3File(file: File) =
+  private suspend fun playAudioFile(file: File) =
     withContext(Dispatchers.Main) {
       stopActiveMediaPlayer()
       suspendCancellableCoroutine { cont ->
@@ -271,19 +421,17 @@ class NeuralTtsSpeaker(
               if (activePlayer === player) activePlayer = null
               if (cont.isActive) cont.resume(Unit)
             }
-            setOnErrorListener { player, what, _ ->
+            setOnErrorListener { player, _, _ ->
               player.release()
               if (activePlayer === player) activePlayer = null
               if (cont.isActive) {
-                cont.resumeWithException(IllegalStateException("Audio decode error $what"))
+                cont.resumeWithException(IllegalStateException("Could not play cached voice audio."))
               }
               true
             }
           }
         activePlayer = mp
-        cont.invokeOnCancellation {
-          stopActiveMediaPlayer()
-        }
+        cont.invokeOnCancellation { stopActiveMediaPlayer() }
         try {
           mp.prepare()
           mp.start()

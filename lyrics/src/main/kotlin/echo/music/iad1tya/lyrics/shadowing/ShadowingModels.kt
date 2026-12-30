@@ -54,8 +54,39 @@ enum class ExplanationLevel(val label: String, val promptGuidance: String) {
   ),
 }
 
+enum class SentenceLengthPreset(
+  val label: String,
+  val maxLines: Int,
+  val maxWords: Int,
+  val maxDurationMs: Long,
+  val maxLineDurationMs: Long,
+) {
+  SHORT(
+    label = "Short (Beginner)",
+    maxLines = 1,
+    maxWords = 12,
+    maxDurationMs = 6_500L,
+    maxLineDurationMs = 6_000L,
+  ),
+  MEDIUM(
+    label = "Medium (Balanced)",
+    maxLines = 2,
+    maxWords = 14,
+    maxDurationMs = 8_000L,
+    maxLineDurationMs = 7_000L,
+  ),
+  FULL(
+    label = "Full sentences",
+    maxLines = 3,
+    maxWords = 20,
+    maxDurationMs = 12_000L,
+    maxLineDurationMs = 9_000L,
+  ),
+}
+
 enum class ShadowingTtsEngine(val label: String) {
-  SYSTEM_TTS("On-device System TTS (Free fallback)"),
+  SYSTEM_TTS("On-device System TTS (HQ fallback)"),
+  GEMINI_TTS("Gemini Neural Voice (Free tier API key)"),
   OPENAI_COMPATIBLE("AI Neural Voice (OpenAI-compatible)"),
   ELEVENLABS("ElevenLabs Neural Voice"),
 }
@@ -73,13 +104,6 @@ data class ShadowingSentence(
   val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
 }
 
-/**
- * Updated 4-step shadowing workflow:
- * 1. [LISTEN] — hear original sung sentence
- * 2. [UNDERSTAND] — hear clear normal English (+ optional spoken meaning) and read explanation card
- * 3. [SPEAK] — optional silent pause to repeat aloud (OFF by default)
- * 4. [REPLAY_SLOW] / [REPLAY_NORMAL] — replay twice by default (slightly slow, then original speed)
- */
 enum class ShadowingPhase {
   IDLE,
   LISTEN,
@@ -103,22 +127,29 @@ data class ShadowingConfig(
   val postSpeakGapMs: Long = 220L,
   val timingOffsetMs: Long = 0L,
   val groupSentences: Boolean = true,
+  val sentenceLengthPreset: SentenceLengthPreset = SentenceLengthPreset.MEDIUM,
+  val skipVocalizations: Boolean = true,
+  val skipRepeatedLines: Boolean = true,
   val expandContractionsForTts: Boolean = true,
+  val enableExplanations: Boolean = true,
   val speakExplanationInUnderstand: Boolean = true,
   val showReferences: Boolean = true,
   val showListeningTips: Boolean = true,
   val explanationLevel: ExplanationLevel = ExplanationLevel.SIMPLE,
   val loopCurrentSentence: Boolean = false,
   val autoAdvance: Boolean = true,
-  val maxLineDurationMs: Long = 9_000L,
-  val maxSentenceDurationMs: Long = 13_000L,
-  val maxLinesPerSentence: Int = 3,
-  val maxSentenceGapMs: Long = 1_600L,
+  val maxLineDurationMs: Long = 7_000L,
+  val maxSentenceDurationMs: Long = 8_000L,
+  val maxLinesPerSentence: Int = 2,
+  val maxWordsPerSentence: Int = 14,
+  val maxSentenceGapMs: Long = 1_500L,
   val selectedVoiceName: String? = null,
 )
 
 data class ShadowingState(
   val sentences: List<ShadowingSentence> = emptyList(),
+  val skippedDuplicatesCount: Int = 0,
+  val skippedVocalizationsCount: Int = 0,
   val currentIndex: Int = 0,
   val phase: ShadowingPhase = ShadowingPhase.IDLE,
   val isRunning: Boolean = false,

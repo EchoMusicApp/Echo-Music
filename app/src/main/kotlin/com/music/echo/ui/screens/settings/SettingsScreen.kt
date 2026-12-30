@@ -135,6 +135,17 @@ fun SettingsScreen(
     }
 
   val accountItems = buildList {
+    if (matches("shadowing practice", "learn english through songs", "english", "shadowing", "tts", "explanations")) {
+      add(
+        Material3SettingsItem(
+          isHighlighted = (highlightKey == "Shadowing Practice"),
+          icon = painterResource(R.drawable.graphic_eq),
+          title = { Text(stringResource(R.string.shadowing_practice)) },
+          description = { Text(stringResource(R.string.shadowing_practice_subtitle)) },
+          onClick = { navController.navigate("settings/shadowing") },
+        ),
+      )
+    }
     if (matches(accountText, accountDesc)) {
       add(
         Material3SettingsItem(
@@ -272,17 +283,6 @@ fun SettingsScreen(
           title = { Text(aiLyricsText) },
           description = { Text(aiLyricsDesc) },
           onClick = { navController.navigate("settings/ai") },
-        ),
-      )
-    }
-    if (matches("shadowing practice", "learn english through songs", "english", "shadowing", "tts", "explanations")) {
-      add(
-        Material3SettingsItem(
-          isHighlighted = (highlightKey == "Shadowing Practice"),
-          icon = painterResource(R.drawable.graphic_eq),
-          title = { Text(stringResource(R.string.shadowing_practice)) },
-          description = { Text(stringResource(R.string.shadowing_practice_subtitle)) },
-          onClick = { navController.navigate("settings/shadowing") },
         ),
       )
     }

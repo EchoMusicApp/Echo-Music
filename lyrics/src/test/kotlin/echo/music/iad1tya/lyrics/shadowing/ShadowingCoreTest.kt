@@ -198,4 +198,68 @@ class ShadowingCoreTest {
       sentences[0].spokenText,
     )
   }
+
+  @Test
+  fun skipsVocalizationsAndDuplicateChorusLines() {
+    val lines =
+      listOf(
+        ShadowingLine("Aye, aye, aye, aye", 4_000L, 9_000L),
+        ShadowingLine("Ooh, ooh, ooh, ooh", 9_000L, 15_000L),
+        ShadowingLine("Needless to say, I keep her in check.", 16_000L, 20_000L),
+        ShadowingLine("She was a bad-bad, nevertheless.", 20_500L, 24_000L),
+        ShadowingLine("Needless to say, I keep her in check.", 45_000L, 49_000L), // duplicate chorus
+      )
+
+    val result =
+      SentenceGrouper.groupWithStats(
+        lines,
+        ShadowingConfig(
+          groupSentences = true,
+          sentenceLengthPreset = SentenceLengthPreset.SHORT,
+          skipVocalizations = true,
+          skipRepeatedLines = true,
+        ),
+      )
+
+    assertEquals(2, result.sentences.size)
+    assertEquals(2, result.skippedVocalizationsCount)
+    assertEquals(1, result.skippedDuplicatesCount)
+    assertEquals("Needless to say, I keep her in check.", result.sentences[0].sungText)
+  }
+
+  @Test
+  fun englishDetectorAllowsEnglishAndRejectsHindiHinglishAndSpanish() {
+    val english =
+      EnglishLyricsDetector.evaluate(
+        listOf(
+          "That Arizona sky burning in your eyes",
+          "You look at me and babe I wanna catch on fire",
+          "When you look at me and the whole world fades",
+        ),
+      )
+    assertTrue(english.isEnglish)
+
+    val devanagari =
+      EnglishLyricsDetector.evaluate(listOf("तुम ही हो अब तुम ही हो", "ज़िन्दगी अब तुम ही हो"))
+    assertFalse(devanagari.isEnglish)
+
+    val hinglish =
+      EnglishLyricsDetector.evaluate(
+        listOf(
+          "Tum mere dil ki dhadkan ho",
+          "Mera pyaar sirf tumhare liye hai",
+          "Kabhi saath na chhodna yaar",
+        ),
+      )
+    assertFalse(hinglish.isEnglish)
+
+    val spanish =
+      EnglishLyricsDetector.evaluate(
+        listOf(
+          "Que pero porque para con una noche",
+          "Te quiero amor en mi vida sin mas",
+        ),
+      )
+    assertFalse(spanish.isEnglish)
+  }
 }
