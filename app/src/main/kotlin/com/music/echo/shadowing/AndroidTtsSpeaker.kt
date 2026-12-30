@@ -119,9 +119,10 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
       voices
         .filter { it.locale.language.equals("en", ignoreCase = true) }
         .sortedWith(
-          compareByDescending<Voice> { !it.isNetworkConnectionRequired }
-            .thenBy { it.locale.country }
-            .thenByDescending { it.quality }
+          compareByDescending<Voice> { it.quality }
+            .thenByDescending { it.name.contains("neural", ignoreCase = true) || it.name.contains("tpd", ignoreCase = true) }
+            .thenByDescending { it.locale.country.equals("US", ignoreCase = true) || it.locale.country.equals("GB", ignoreCase = true) }
+            .thenByDescending { !it.isNetworkConnectionRequired }
             .thenBy { it.name },
         )
 
@@ -130,7 +131,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
       englishVoices.take(24).map { voice ->
         voiceMap[voice.name] = voice
         val region = voice.locale.displayCountry.ifBlank { voice.locale.displayLanguage }
-        val mode = if (voice.isNetworkConnectionRequired) "Online" else "Offline"
+        val mode = if (voice.isNetworkConnectionRequired) "HQ Online" else "Offline"
         val shortId = voice.name.substringAfterLast('-').take(12)
         TtsVoiceOption(
           name = voice.name,
@@ -154,7 +155,9 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
     val utteranceId = "echo-shadow-${UUID.randomUUID()}"
 
     withContext(Dispatchers.Main) {
-      val selectedVoice = voiceName?.let { voiceMap[it] }
+      val selectedVoice =
+        voiceName?.let { voiceMap[it] }
+          ?: _availableVoices.value.firstOrNull()?.let { voiceMap[it.name] }
       if (selectedVoice != null) {
         engine.voice = selectedVoice
       } else {

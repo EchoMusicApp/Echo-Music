@@ -1,10 +1,7 @@
 package echo.music.iad1tya.lyrics.shadowing
 
 /**
- * Pure Kotlin models for Echo Music Shadowing Mode (Feature 1: listening & shadowing practice).
- *
- * Feature 2 fields ([meaningSummary], [culturalReferences], [listeningTip]) are kept optional so
- * Genius/Wikipedia + AI explanations can attach directly to each sentence later.
+ * Pure Kotlin models for Echo Music Shadowing Practice ("Learn English through songs").
  */
 data class ShadowingWord(
   val text: String,
@@ -30,6 +27,39 @@ data class NormalizedSpeech(
   val replacements: List<SpokenReplacement> = emptyList(),
 )
 
+data class PhraseExplanation(
+  val phrase: String,
+  val explanation: String,
+)
+
+data class SentenceExplanation(
+  val standardEnglish: String? = null,
+  val meaning: String,
+  val references: List<PhraseExplanation> = emptyList(),
+  val listeningTip: String? = null,
+)
+
+enum class ExplanationLevel(val label: String, val promptGuidance: String) {
+  SIMPLE(
+    label = "A1–A2 Simple",
+    promptGuidance = "Use very simple everyday English (CEFR A1-A2), short sentences, zero jargon.",
+  ),
+  CLEAR(
+    label = "B1–B2 Clear",
+    promptGuidance = "Use clear natural English (CEFR B1-B2) that explains metaphors and idioms warmly like a tutor.",
+  ),
+  NUANCED(
+    label = "B2+ Native Nuance",
+    promptGuidance = "Give concise literary, emotional, and cultural nuance suitable for upper-intermediate/advanced learners.",
+  ),
+}
+
+enum class ShadowingTtsEngine(val label: String) {
+  SYSTEM_TTS("On-device System TTS (Free fallback)"),
+  OPENAI_COMPATIBLE("AI Neural Voice (OpenAI-compatible)"),
+  ELEVENLABS("ElevenLabs Neural Voice"),
+}
+
 data class ShadowingSentence(
   val id: Int,
   val lines: List<ShadowingLine>,
@@ -38,32 +68,46 @@ data class ShadowingSentence(
   val replacements: List<SpokenReplacement>,
   val startMs: Long,
   val endMs: Long,
-  val meaningSummary: String? = null,
-  val culturalReferences: List<String> = emptyList(),
-  val listeningTip: String? = null,
+  val explanation: SentenceExplanation? = null,
 ) {
   val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
 }
 
+/**
+ * Updated 4-step shadowing workflow:
+ * 1. [LISTEN] — hear original sung sentence
+ * 2. [UNDERSTAND] — hear clear normal English (+ optional spoken meaning) and read explanation card
+ * 3. [SPEAK] — optional silent pause to repeat aloud (OFF by default)
+ * 4. [REPLAY_SLOW] / [REPLAY_NORMAL] — replay twice by default (slightly slow, then original speed)
+ */
 enum class ShadowingPhase {
   IDLE,
-  PLAY_ORIGINAL,
-  SPEAK_NORMAL,
-  SHADOW_PAUSE,
-  REPLAY_ORIGINAL,
+  LISTEN,
+  UNDERSTAND,
+  SPEAK,
+  REPLAY_SLOW,
+  REPLAY_NORMAL,
   COMPLETED,
 }
 
 data class ShadowingConfig(
-  val originalSpeed: Float = 1.0f,
-  val replaySpeed: Float = 0.85f,
-  val ttsRate: Float = 0.90f,
-  val shadowPauseMs: Long = 2_500L,
-  val preSpeakGapMs: Long = 250L,
-  val postSpeakGapMs: Long = 250L,
+  val listenSpeed: Float = 1.0f,
+  val enableSpeakStep: Boolean = false,
+  val speakPauseMs: Long = 3_000L,
+  val enableSlowReplay: Boolean = true,
+  val slowReplaySpeed: Float = 0.85f,
+  val enableNormalReplay: Boolean = true,
+  val normalReplaySpeed: Float = 1.0f,
+  val ttsRate: Float = 0.92f,
+  val preSpeakGapMs: Long = 220L,
+  val postSpeakGapMs: Long = 220L,
   val timingOffsetMs: Long = 0L,
   val groupSentences: Boolean = true,
   val expandContractionsForTts: Boolean = true,
+  val speakExplanationInUnderstand: Boolean = true,
+  val showReferences: Boolean = true,
+  val showListeningTips: Boolean = true,
+  val explanationLevel: ExplanationLevel = ExplanationLevel.SIMPLE,
   val loopCurrentSentence: Boolean = false,
   val autoAdvance: Boolean = true,
   val maxLineDurationMs: Long = 9_000L,
@@ -80,7 +124,7 @@ data class ShadowingState(
   val isRunning: Boolean = false,
   val isPaused: Boolean = false,
   val clipProgress: Float = 0f,
-  val shadowPauseRemainingMs: Long = 0L,
+  val speakPauseRemainingMs: Long = 0L,
   val errorMessage: String? = null,
 ) {
   val currentSentence: ShadowingSentence?

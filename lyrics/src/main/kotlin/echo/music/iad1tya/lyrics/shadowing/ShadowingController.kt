@@ -11,10 +11,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Coroutine state machine driving Echo Music's Shadowing Mode:
+ * Coroutine state machine driving Echo Music's 4-step Shadowing Practice loop:
  *
- *   PLAY_ORIGINAL -> SPEAK_NORMAL -> (optional) SHADOW_PAUSE -> REPLAY_ORIGINAL
- *       -> repeat current sentence (if loopCurrentSentence) OR advance to next sentence.
+ *   1. LISTEN         — original sung sentence (configurable speed, default 1.0x)
+ *   2. UNDERSTAND     — clear normal English via neural/system TTS + optional spoken meaning
+ *   3. SPEAK          — optional silent countdown to repeat aloud (OFF by default)
+ *   4. REPLAY_SLOW    — first replay, slightly slower (default 0.85x, toggleable)
+ *      REPLAY_NORMAL  — second replay, original speed (default 1.0x, toggleable)
  */
 class ShadowingController(
   private val scope: CoroutineScope,
@@ -29,11 +32,13 @@ class ShadowingController(
   val config: StateFlow<ShadowingConfig> = _config.asStateFlow()
 
   private var rawLines: List<ShadowingLine> = emptyList()
+  private var explanationsBySentenceId: Map<Int, SentenceExplanation> = emptyMap()
   private var activeJob: Job? = null
 
   fun setLines(lines: List<ShadowingLine>, startIndex: Int = 0) {
     stopInternal(resetPhase = true)
     rawLines = lines
+    explanationsBySentenceId = emptyMap()
     val sentences = SentenceGrouper.group(rawLines, _config.value)
     val safeIndex = if (sentences.isEmpty()) 0 else startIndex.coerceIn(0, sentences.lastIndex)
     _state.value =
@@ -44,16 +49,24 @@ class ShadowingController(
       )
   }
 
-  /**
-   * Jumps selection (without auto-starting) to the sentence containing [playbackPositionMs],
-   * useful when opening Shadowing Mode mid-song.
-   */
+  fun attachExplanations(explanations: Map<Int, SentenceExplanation>) {
+    explanationsBySentenceId = explanations
+    _state.update { current ->
+      current.copy(
+        sentences =
+          current.sentences.map { sentence ->
+            val exp = explanations[sentence.id]
+            if (exp != null) sentence.copy(explanation = exp) else sentence
+          },
+      )
+    }
+  }
+
   fun selectSentenceForPosition(playbackPositionMs: Long) {
     val sentences = _state.value.sentences
     if (sentences.isEmpty() || _state.value.isRunning) return
     val offsetPos = playbackPositionMs + _config.value.timingOffsetMs
-    val idx =
-      sentences.indexOfLast { it.startMs <= offsetPos }.takeIf { it >= 0 } ?: 0
+    val idx = sentences.indexOfLast { it.startMs <= offsetPos }.takeIf { it >= 0 } ?: 0
     _state.update { it.copy(currentIndex = idx) }
   }
 
@@ -71,7 +84,14 @@ class ShadowingController(
 
     if (needsRegroup && rawLines.isNotEmpty()) {
       val anchorStartMs = _state.value.currentSentence?.startMs ?: 0L
-      val regrouped = SentenceGrouper.group(rawLines, updated)
+      val regrouped =
+        SentenceGrouper.group(rawLines, updated).map { s ->
+          val exp = explanationsBySentenceId[s.id]
+          if (exp != null && previous.groupSentences == updated.groupSentences) s.copy(explanation = exp) else s
+        }
+      if (previous.groupSentences != updated.groupSentences) {
+        explanationsBySentenceId = emptyMap()
+      }
       val newIndex =
         regrouped.indexOfFirst { it.endMs > anchorStartMs }.takeIf { it >= 0 }
           ?: regrouped.lastIndex.coerceAtLeast(0)
@@ -96,18 +116,18 @@ class ShadowingController(
       resume()
     } else {
       val startAt = if (current.phase == ShadowingPhase.COMPLETED) 0 else current.currentIndex
-      playFrom(startAt, ShadowingPhase.PLAY_ORIGINAL)
+      playFrom(startAt, ShadowingPhase.LISTEN)
     }
   }
 
-  fun playFrom(index: Int, startPhase: ShadowingPhase = ShadowingPhase.PLAY_ORIGINAL) {
+  fun playFrom(index: Int, startPhase: ShadowingPhase = ShadowingPhase.LISTEN) {
     val sentences = _state.value.sentences
     if (sentences.isEmpty()) return
 
     val safeIndex = index.coerceIn(0, sentences.lastIndex)
     val safePhase =
       when (startPhase) {
-        ShadowingPhase.IDLE, ShadowingPhase.COMPLETED -> ShadowingPhase.PLAY_ORIGINAL
+        ShadowingPhase.IDLE, ShadowingPhase.COMPLETED -> ShadowingPhase.LISTEN
         else -> startPhase
       }
 
@@ -119,7 +139,7 @@ class ShadowingController(
         isRunning = true,
         isPaused = false,
         clipProgress = 0f,
-        shadowPauseRemainingMs = 0L,
+        speakPauseRemainingMs = 0L,
         errorMessage = null,
       )
     }
@@ -137,7 +157,7 @@ class ShadowingController(
       it.copy(
         isRunning = false,
         isPaused = true,
-        shadowPauseRemainingMs = 0L,
+        speakPauseRemainingMs = 0L,
       )
     }
   }
@@ -147,7 +167,7 @@ class ShadowingController(
     if (current.sentences.isEmpty()) return
     val resumePhase =
       when (current.phase) {
-        ShadowingPhase.IDLE, ShadowingPhase.COMPLETED -> ShadowingPhase.PLAY_ORIGINAL
+        ShadowingPhase.IDLE, ShadowingPhase.COMPLETED -> ShadowingPhase.LISTEN
         else -> current.phase
       }
     playFrom(current.currentIndex, resumePhase)
@@ -162,7 +182,7 @@ class ShadowingController(
     if (current.sentences.isEmpty()) return
     val nextIndex = (current.currentIndex + 1).coerceAtMost(current.sentences.lastIndex)
     if (current.isRunning) {
-      playFrom(nextIndex, ShadowingPhase.PLAY_ORIGINAL)
+      playFrom(nextIndex, ShadowingPhase.LISTEN)
     } else {
       _state.update {
         it.copy(
@@ -170,7 +190,7 @@ class ShadowingController(
           phase = ShadowingPhase.IDLE,
           isPaused = false,
           clipProgress = 0f,
-          shadowPauseRemainingMs = 0L,
+          speakPauseRemainingMs = 0L,
           errorMessage = null,
         )
       }
@@ -182,7 +202,7 @@ class ShadowingController(
     if (current.sentences.isEmpty()) return
     val prevIndex = (current.currentIndex - 1).coerceAtLeast(0)
     if (current.isRunning) {
-      playFrom(prevIndex, ShadowingPhase.PLAY_ORIGINAL)
+      playFrom(prevIndex, ShadowingPhase.LISTEN)
     } else {
       _state.update {
         it.copy(
@@ -190,7 +210,7 @@ class ShadowingController(
           phase = ShadowingPhase.IDLE,
           isPaused = false,
           clipProgress = 0f,
-          shadowPauseRemainingMs = 0L,
+          speakPauseRemainingMs = 0L,
           errorMessage = null,
         )
       }
@@ -199,7 +219,7 @@ class ShadowingController(
 
   fun replayCurrent() {
     if (_state.value.sentences.isEmpty()) return
-    playFrom(_state.value.currentIndex, ShadowingPhase.PLAY_ORIGINAL)
+    playFrom(_state.value.currentIndex, ShadowingPhase.LISTEN)
   }
 
   fun clearError() {
@@ -217,7 +237,7 @@ class ShadowingController(
         isRunning = false,
         isPaused = false,
         clipProgress = 0f,
-        shadowPauseRemainingMs = 0L,
+        speakPauseRemainingMs = 0L,
       )
     }
   }
@@ -232,89 +252,138 @@ class ShadowingController(
         val sentence = snapshot.sentences.getOrNull(index) ?: break
         val cfg = _config.value
 
-        // Follow Echo Music's per-song timing offset sign convention:
-        // LyricsUtils compares `currentPosition + lyricsOffset >= entry.time`,
+        // Echo Music convention: LyricsUtils checks `pos + lyricsOffset >= entry.time`
         // so audio position = entry.time - lyricsOffset.
         val offsetStartMs = (sentence.startMs - cfg.timingOffsetMs).coerceAtLeast(0L)
         val offsetEndMs = (sentence.endMs - cfg.timingOffsetMs).coerceAtLeast(offsetStartMs + 500L)
 
-        if (nextPhase == ShadowingPhase.PLAY_ORIGINAL) {
+        // Step 1: Listen
+        if (nextPhase == ShadowingPhase.LISTEN) {
           _state.update {
             it.copy(
               currentIndex = index,
-              phase = ShadowingPhase.PLAY_ORIGINAL,
+              phase = ShadowingPhase.LISTEN,
               clipProgress = 0f,
-              shadowPauseRemainingMs = 0L,
+              speakPauseRemainingMs = 0L,
             )
           }
-          clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.originalSpeed) { progress ->
+          clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.listenSpeed) { progress ->
             _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
           }
           delay(cfg.preSpeakGapMs.coerceAtLeast(0L))
-          nextPhase = ShadowingPhase.SPEAK_NORMAL
+          nextPhase = ShadowingPhase.UNDERSTAND
         }
 
-        if (nextPhase == ShadowingPhase.SPEAK_NORMAL) {
-          val spoken = if (cfg.expandContractionsForTts) sentence.spokenText else sentence.sungText
+        // Step 2: Understand (clear normal English + optional spoken meaning explanation)
+        if (nextPhase == ShadowingPhase.UNDERSTAND) {
+          val latestSentence = _state.value.sentences.getOrNull(index) ?: sentence
+          val clearEnglish =
+            latestSentence.explanation?.standardEnglish?.takeIf { it.isNotBlank() }
+              ?: if (cfg.expandContractionsForTts) latestSentence.spokenText else latestSentence.sungText
+          val explanationSpeech =
+            if (cfg.speakExplanationInUnderstand) {
+              latestSentence.explanation?.meaning?.takeIf { it.isNotBlank() }
+            } else {
+              null
+            }
+
           _state.update {
             it.copy(
               currentIndex = index,
-              phase = ShadowingPhase.SPEAK_NORMAL,
+              phase = ShadowingPhase.UNDERSTAND,
               clipProgress = 0f,
-              shadowPauseRemainingMs = 0L,
+              speakPauseRemainingMs = 0L,
             )
           }
-          if (spoken.isNotBlank()) {
-            speaker.speak(
-              text = spoken,
-              rate = cfg.ttsRate,
-              voiceName = cfg.selectedVoiceName,
-            )
+
+          if (clearEnglish.isNotBlank()) {
+            speaker.speak(clearEnglish, cfg.ttsRate, cfg.selectedVoiceName)
           }
+          if (!explanationSpeech.isNullOrBlank()) {
+            delay(280L)
+            speaker.speak("Meaning: $explanationSpeech", cfg.ttsRate, cfg.selectedVoiceName)
+          }
+
           nextPhase =
-            if (cfg.shadowPauseMs > 0L) {
-              ShadowingPhase.SHADOW_PAUSE
-            } else {
-              delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
-              ShadowingPhase.REPLAY_ORIGINAL
+            when {
+              cfg.enableSpeakStep && cfg.speakPauseMs > 0L -> ShadowingPhase.SPEAK
+              cfg.enableSlowReplay -> {
+                delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
+                ShadowingPhase.REPLAY_SLOW
+              }
+              cfg.enableNormalReplay -> {
+                delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
+                ShadowingPhase.REPLAY_NORMAL
+              }
+              else -> ShadowingPhase.COMPLETED
             }
         }
 
-        if (nextPhase == ShadowingPhase.SHADOW_PAUSE) {
-          val totalPauseMs = cfg.shadowPauseMs.coerceAtLeast(0L)
-          if (totalPauseMs > 0L) {
+        // Step 3: Speak (optional shadowing pause, OFF by default)
+        if (nextPhase == ShadowingPhase.SPEAK) {
+          val totalPauseMs = cfg.speakPauseMs.coerceAtLeast(0L)
+          if (cfg.enableSpeakStep && totalPauseMs > 0L) {
             _state.update {
               it.copy(
                 currentIndex = index,
-                phase = ShadowingPhase.SHADOW_PAUSE,
+                phase = ShadowingPhase.SPEAK,
                 clipProgress = 0f,
-                shadowPauseRemainingMs = totalPauseMs,
+                speakPauseRemainingMs = totalPauseMs,
               )
             }
             runCountdown(totalPauseMs)
           }
-          nextPhase = ShadowingPhase.REPLAY_ORIGINAL
+          nextPhase =
+            when {
+              cfg.enableSlowReplay -> ShadowingPhase.REPLAY_SLOW
+              cfg.enableNormalReplay -> ShadowingPhase.REPLAY_NORMAL
+              else -> ShadowingPhase.COMPLETED
+            }
         }
 
-        if (nextPhase == ShadowingPhase.REPLAY_ORIGINAL) {
-          _state.update {
-            it.copy(
-              currentIndex = index,
-              phase = ShadowingPhase.REPLAY_ORIGINAL,
-              clipProgress = 0f,
-              shadowPauseRemainingMs = 0L,
-            )
+        // Step 4a: Replay #1 — slightly slower
+        if (nextPhase == ShadowingPhase.REPLAY_SLOW) {
+          if (cfg.enableSlowReplay) {
+            _state.update {
+              it.copy(
+                currentIndex = index,
+                phase = ShadowingPhase.REPLAY_SLOW,
+                clipProgress = 0f,
+                speakPauseRemainingMs = 0L,
+              )
+            }
+            clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.slowReplaySpeed) { progress ->
+              _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+            }
+            if (cfg.enableNormalReplay) {
+              delay(320L)
+            }
           }
-          clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.replaySpeed) { progress ->
-            _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+          nextPhase = if (cfg.enableNormalReplay) ShadowingPhase.REPLAY_NORMAL else ShadowingPhase.COMPLETED
+        }
+
+        // Step 4b: Replay #2 — original speed
+        if (nextPhase == ShadowingPhase.REPLAY_NORMAL) {
+          if (cfg.enableNormalReplay) {
+            _state.update {
+              it.copy(
+                currentIndex = index,
+                phase = ShadowingPhase.REPLAY_NORMAL,
+                clipProgress = 0f,
+                speakPauseRemainingMs = 0L,
+              )
+            }
+            clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.normalReplaySpeed) { progress ->
+              _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+            }
+            delay(220L)
           }
-          delay(200L)
         }
 
         val latestCfg = _config.value
         val latestSentences = _state.value.sentences
         if (latestCfg.loopCurrentSentence) {
-          nextPhase = ShadowingPhase.PLAY_ORIGINAL
+          nextPhase = ShadowingPhase.LISTEN
           continue
         }
 
@@ -332,7 +401,7 @@ class ShadowingController(
 
         if (index < latestSentences.lastIndex) {
           index += 1
-          nextPhase = ShadowingPhase.PLAY_ORIGINAL
+          nextPhase = ShadowingPhase.LISTEN
         } else {
           _state.update {
             it.copy(
@@ -341,7 +410,7 @@ class ShadowingController(
               isRunning = false,
               isPaused = false,
               clipProgress = 1f,
-              shadowPauseRemainingMs = 0L,
+              speakPauseRemainingMs = 0L,
             )
           }
           return
@@ -356,7 +425,7 @@ class ShadowingController(
         it.copy(
           isRunning = false,
           isPaused = true,
-          shadowPauseRemainingMs = 0L,
+          speakPauseRemainingMs = 0L,
           errorMessage = err.message ?: "Shadowing playback error",
         )
       }
@@ -370,13 +439,13 @@ class ShadowingController(
       val step = minOf(tickMs, remaining)
       _state.update {
         it.copy(
-          shadowPauseRemainingMs = remaining,
+          speakPauseRemainingMs = remaining,
           clipProgress = ((totalMs - remaining).toFloat() / totalMs.toFloat()).coerceIn(0f, 1f),
         )
       }
       delay(step)
       remaining -= step
     }
-    _state.update { it.copy(shadowPauseRemainingMs = 0L, clipProgress = 1f) }
+    _state.update { it.copy(speakPauseRemainingMs = 0L, clipProgress = 1f) }
   }
 }

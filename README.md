@@ -96,7 +96,33 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ### What's New
 
+> **Shadowing Practice — Learn English Through Songs (New!)** — Turn any song with synced lyrics into an interactive English listening and comprehension tutor right from the player bar. Loop sentences through **Listen → Understand (natural neural voice + meaning, idioms & cultural references) → optional Speak → Double Replay (slow + original speed)**.
+
 > **Music DNA (New!)** — Instantly uncover the backstory of any track. Echo Music queries Genius for deep track annotations, and intelligently falls back to Wikipedia API extracts for regional or obscure tracks where crowd-sourced meanings are missing.
+
+<details>
+<summary><b>Shadowing Practice — Learn English Through Songs</b></summary>
+<br>
+
+**Why it's useful:** Non-native English learners often miss words when singers blend sounds together (`wanna`, `burnin'`, `'cause`) or use cultural references and metaphors (like *"Arizona sky"* or *"California gold"*). YouTube breakdowns only cover a tiny handful of songs — **Shadowing Practice** brings that exact learning method to almost *any* song inside Echo Music.
+
+**How the 4-step loop works:**
+1. **Listen** — Plays the original sung sentence (configurable speed, default `1.0x`).
+2. **Understand** — Pauses the music, speaks the sentence clearly in normal English using a human-like voice, and shows (plus optionally speaks) the plain meaning, idioms/cultural references grounded with Wikipedia song backstory, and connected-speech tips.
+3. **Speak *(optional — off by default)*** — Enable in Settings to add a silent countdown pause so you can repeat the sentence aloud.
+4. **Replay *(twice by default)*** — Replays the original line slightly slower (`0.85x`) first so you catch every word, then again at original speed (`1.0x`) to confirm comprehension. Both replays can be toggled or tuned individually.
+
+**Where to find it:**
+- **Song Player page:** Dedicated waveform icon button right beside the Lyrics button (works in Nothing OS, Apple-style, Liquid Glass, Modern, and Legacy players).
+- **Lyrics menu:** **Lyrics → ⋯ → Shadowing Practice** (*Learn English through songs*).
+- **Dedicated Settings:** **Settings → Shadowing Practice** (4-step flow speeds/toggles, neural TTS engine & voice, AI explanation level, offline caching, and clear cache).
+
+**Voices & Privacy / Offline Caching:**
+- **Human-like Neural Voice:** Supports **OpenAI-compatible `/v1/audio/speech`** (`gpt-4o-mini-tts`, `tts-1`, or self-hosted Kokoro/Piper) and **ElevenLabs**, with automatic fallback to your device's **highest-quality English System TTS** when offline or when no API key is entered.
+- **Song Explanations (Feature 2):** Reuses **Settings → AI Settings** (works out of the box with free **Kilo** gateway or your own OpenRouter/OpenAI/Gemini/Claude key), grounded with Echo Music's existing Wikipedia lookup.
+- **Data-friendly caching:** Synthesized voice MP3s (`cacheDir/shadowing_tts/`) and explanation JSONs (`filesDir/shadowing_explanations/`) are cached locally so repeat listens work offline and save mobile data. API keys stay on your device.
+
+</details>
 
 <br>
 

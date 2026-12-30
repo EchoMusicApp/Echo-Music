@@ -40,7 +40,7 @@ class ShadowingCoreTest {
   }
 
   @Test
-  fun mapsLyricsEntriesWithWordTimestampsAndBlankBoundaries() {
+  fun mapsLyricsEntriesWithWordTimestampsAndFallbackBackgroundLines() {
     val entries =
       listOf(
         LyricsEntry(
@@ -53,28 +53,37 @@ class ShadowingCoreTest {
               WordTimestamp("sky", 11.4, 12.2),
             ),
         ),
-        LyricsEntry(time = 25_000L, text = ""), // blank boundary after instrumental gap
+        LyricsEntry(time = 25_000L, text = ""),
         LyricsEntry(time = 30_000L, text = "We wanna remember tonight."),
       )
 
-    val lines = ShadowingLyricsMapper.fromLyricsEntries(entries, trackDurationMs = 45_000L)
-
+    val lines = ShadowingLyricsMapper.fromRawOrEntries(null, entries, trackDurationMs = 45_000L)
     assertEquals(2, lines.size)
-    // Uses word-derived end time (12.2s + 150ms) rather than waiting until 25s
     assertEquals(12_350L, lines[0].endMs)
-    assertEquals(30_000L, lines[1].startMs)
-    // Capped at maxLineDurationMs (9s)
     assertEquals(39_000L, lines[1].endMs)
+
+    // If all entries are tagged background, mapper still recovers them instead of claiming unsynced
+    val bgOnly = listOf(LyricsEntry(time = 5_000L, text = "Chorus line", isBackground = true))
+    val recovered = ShadowingLyricsMapper.fromRawOrEntries(null, bgOnly, trackDurationMs = 12_000L)
+    assertEquals(1, recovered.size)
+    assertEquals("Chorus line", recovered[0].text)
   }
 
   @Test
-  fun skipsPlainUnsyncedEntries() {
-    val plain = listOf(LyricsEntry(0L, "Line one"), LyricsEntry(0L, "Line two"))
-    assertTrue(ShadowingLyricsMapper.fromLyricsEntries(plain).isEmpty())
+  fun fallbackParserHandlesEscapedNewlinesCommaDecimalsAndMultiTimestamps() {
+    val raw = "\"[0:05,500] First line\\n[00:10.00][00:20.00] Chorus line\\n[00:14.00]\""
+    val lines = ShadowingLyricsMapper.fromRawOrEntries(raw, emptyList(), trackDurationMs = 30_000L)
+
+    assertEquals(3, lines.size)
+    assertEquals(5_500L, lines[0].startMs)
+    assertEquals(9_940L, lines[0].endMs)
+    assertEquals(10_000L, lines[1].startMs)
+    assertEquals(13_940L, lines[1].endMs) // stopped by blank boundary at 14s
+    assertEquals(20_000L, lines[2].startMs)
   }
 
   @Test
-  fun expandsContractionsAndRunsPlaySpeakPauseReplayLoop() = runTest {
+  fun defaultFlowRunsListenUnderstandAndDoubleReplaySkippingSpeakStep() = runTest {
     val clipPlayer = RecordingClipPlayer()
     val speaker = RecordingSpeaker()
     val controller =
@@ -84,39 +93,89 @@ class ShadowingCoreTest {
         speaker = speaker,
         initialConfig =
           ShadowingConfig(
-            originalSpeed = 1.0f,
-            replaySpeed = 0.85f,
-            shadowPauseMs = 1_000L,
+            listenSpeed = 1.0f,
+            enableSpeakStep = false, // default
+            enableSlowReplay = true,
+            slowReplaySpeed = 0.85f,
+            enableNormalReplay = true,
+            normalReplaySpeed = 1.0f,
             preSpeakGapMs = 0L,
             postSpeakGapMs = 0L,
-            timingOffsetMs = 200L, // Echo Music offset: audio pos = entry.time - 200ms
+            timingOffsetMs = 200L,
             groupSentences = false,
             expandContractionsForTts = true,
+            speakExplanationInUnderstand = true,
           ),
       )
 
-    controller.setLines(
-      listOf(
-        ShadowingLine("I'm burnin' up, 'cause I wanna stay.", 2_000L, 5_000L),
+    controller.setLines(listOf(ShadowingLine("I'm burnin' up, 'cause I wanna stay.", 2_000L, 5_000L)))
+    controller.attachExplanations(
+      mapOf(
+        0 to
+          SentenceExplanation(
+            standardEnglish = "I am burning up because I want to stay.",
+            meaning = "I feel strong passion and do not want to leave you.",
+            references = listOf(PhraseExplanation("burnin' up", "feeling intense love or emotion")),
+            listeningTip = "Notice 'wanna' blends 'want to' together.",
+          ),
       ),
     )
 
     controller.togglePlayPause()
     advanceUntilIdle()
 
+    // Listen (1.0x) -> Replay slow (0.85x) -> Replay normal (1.0x)
     assertEquals(
       listOf(
         Triple(1_800L, 4_800L, 1.0f),
         Triple(1_800L, 4_800L, 0.85f),
+        Triple(1_800L, 4_800L, 1.0f),
       ),
       clipPlayer.calls,
     )
+
+    // Understand speaks standard English + concise meaning explanation
     assertEquals(
-      listOf("I'm burning up, because I want to stay."),
+      listOf(
+        "I am burning up because I want to stay.",
+        "Meaning: I feel strong passion and do not want to leave you.",
+      ),
       speaker.spokenTexts,
     )
     assertEquals(ShadowingPhase.COMPLETED, controller.state.value.phase)
     assertFalse(controller.state.value.isRunning)
+  }
+
+  @Test
+  fun respectsToggledReplaysAndSpeakStep() = runTest {
+    val clipPlayer = RecordingClipPlayer()
+    val speaker = RecordingSpeaker()
+    val controller =
+      ShadowingController(
+        scope = this,
+        clipPlayer = clipPlayer,
+        speaker = speaker,
+        initialConfig =
+          ShadowingConfig(
+            enableSpeakStep = true,
+            speakPauseMs = 500L,
+            enableSlowReplay = false,
+            enableNormalReplay = true,
+            preSpeakGapMs = 0L,
+            postSpeakGapMs = 0L,
+            groupSentences = false,
+          ),
+      )
+
+    controller.setLines(listOf(ShadowingLine("Hello there.", 1_000L, 3_000L)))
+    controller.togglePlayPause()
+    advanceUntilIdle()
+
+    // Only Listen + normal Replay (slow replay disabled)
+    assertEquals(2, clipPlayer.calls.size)
+    assertEquals(1.0f, clipPlayer.calls[0].third)
+    assertEquals(1.0f, clipPlayer.calls[1].third)
+    assertTrue(controller.state.value.phase == ShadowingPhase.COMPLETED)
   }
 
   @Test

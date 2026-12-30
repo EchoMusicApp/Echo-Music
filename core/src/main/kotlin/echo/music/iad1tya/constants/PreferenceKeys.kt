@@ -562,14 +562,36 @@ val AppleMusicLyricsBlurKey = booleanPreferencesKey("appleMusicLyricsBlur")
 val LyricsStandardBlurKey = booleanPreferencesKey("lyricsStandardBlur")
 val HideStatusBarOnFullscreenKey = booleanPreferencesKey("hideStatusBarOnFullscreen")
 
+// Shadowing Practice ("Learn English through songs")
 val ShadowingOriginalSpeedKey = floatPreferencesKey("shadowingOriginalSpeed")
 val ShadowingReplaySpeedKey = floatPreferencesKey("shadowingReplaySpeed")
+val ShadowingEnableSlowReplayKey = booleanPreferencesKey("shadowingEnableSlowReplay")
+val ShadowingEnableNormalReplayKey = booleanPreferencesKey("shadowingEnableNormalReplay")
+val ShadowingNormalReplaySpeedKey = floatPreferencesKey("shadowingNormalReplaySpeed")
+val ShadowingEnableSpeakStepKey = booleanPreferencesKey("shadowingEnableSpeakStep")
 val ShadowingTtsRateKey = floatPreferencesKey("shadowingTtsRate")
 val ShadowingPauseMsKey = longPreferencesKey("shadowingPauseMs")
 val ShadowingGroupSentencesKey = booleanPreferencesKey("shadowingGroupSentences")
 val ShadowingExpandContractionsKey = booleanPreferencesKey("shadowingExpandContractions")
 val ShadowingAutoAdvanceKey = booleanPreferencesKey("shadowingAutoAdvance")
 val ShadowingVoiceNameKey = stringPreferencesKey("shadowingVoiceName")
+
+// Human-like Neural TTS
+val ShadowingTtsEngineKey = stringPreferencesKey("shadowingTtsEngine")
+val ShadowingTtsBaseUrlKey = stringPreferencesKey("shadowingTtsBaseUrl")
+val ShadowingTtsApiKey = stringPreferencesKey("shadowingTtsApiKey")
+val ShadowingTtsModelKey = stringPreferencesKey("shadowingTtsModel")
+val ShadowingTtsVoiceKey = stringPreferencesKey("shadowingTtsVoice")
+val ShadowingElevenLabsApiKey = stringPreferencesKey("shadowingElevenLabsApiKey")
+val ShadowingElevenLabsVoiceIdKey = stringPreferencesKey("shadowingElevenLabsVoiceId")
+
+// Feature 2: Song Explanations
+val ShadowingSpeakExplanationKey = booleanPreferencesKey("shadowingSpeakExplanation")
+val ShadowingAutoExplainKey = booleanPreferencesKey("shadowingAutoExplain")
+val ShadowingExplanationLevelKey = stringPreferencesKey("shadowingExplanationLevel")
+val ShadowingShowReferencesKey = booleanPreferencesKey("shadowingShowReferences")
+val ShadowingShowListeningTipsKey = booleanPreferencesKey("shadowingShowListeningTips")
+val ShadowingUseAiSettingsKey = booleanPreferencesKey("shadowingUseAiSettings")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 

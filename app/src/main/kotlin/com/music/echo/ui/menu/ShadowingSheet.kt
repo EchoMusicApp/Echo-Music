@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
@@ -31,22 +32,17 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,47 +63,85 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dagger.hilt.android.EntryPointAccessors
+import echo.music.iad1tya.LocalDatabase
 import echo.music.iad1tya.LocalListenTogetherManager
 import echo.music.iad1tya.LocalPlayerConnection
 import echo.music.iad1tya.R
+import echo.music.iad1tya.constants.AiProviderKey
+import echo.music.iad1tya.constants.OpenRouterApiKey
+import echo.music.iad1tya.constants.OpenRouterBaseUrlKey
+import echo.music.iad1tya.constants.OpenRouterModelKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
+import echo.music.iad1tya.constants.ShadowingAutoExplainKey
+import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
+import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
+import echo.music.iad1tya.constants.ShadowingEnableNormalReplayKey
+import echo.music.iad1tya.constants.ShadowingEnableSlowReplayKey
+import echo.music.iad1tya.constants.ShadowingEnableSpeakStepKey
 import echo.music.iad1tya.constants.ShadowingExpandContractionsKey
+import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
 import echo.music.iad1tya.constants.ShadowingGroupSentencesKey
+import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
+import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
+import echo.music.iad1tya.constants.ShadowingShowReferencesKey
+import echo.music.iad1tya.constants.ShadowingSpeakExplanationKey
+import echo.music.iad1tya.constants.ShadowingTtsApiKey
+import echo.music.iad1tya.constants.ShadowingTtsBaseUrlKey
+import echo.music.iad1tya.constants.ShadowingTtsEngineKey
+import echo.music.iad1tya.constants.ShadowingTtsModelKey
 import echo.music.iad1tya.constants.ShadowingTtsRateKey
+import echo.music.iad1tya.constants.ShadowingTtsVoiceKey
+import echo.music.iad1tya.constants.ShadowingUseAiSettingsKey
 import echo.music.iad1tya.constants.ShadowingVoiceNameKey
+import echo.music.iad1tya.db.entities.LyricsEntity
 import echo.music.iad1tya.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import echo.music.iad1tya.di.LyricsHelperEntryPoint
 import echo.music.iad1tya.lyrics.LyricsUtils.parseLyrics
+import echo.music.iad1tya.lyrics.shadowing.ExplanationLevel
 import echo.music.iad1tya.lyrics.shadowing.ShadowingConfig
 import echo.music.iad1tya.lyrics.shadowing.ShadowingController
 import echo.music.iad1tya.lyrics.shadowing.ShadowingLyricsMapper
 import echo.music.iad1tya.lyrics.shadowing.ShadowingPhase
 import echo.music.iad1tya.lyrics.shadowing.ShadowingSentence
+import echo.music.iad1tya.lyrics.shadowing.ShadowingTtsEngine
+import echo.music.iad1tya.shadowing.AiExplanationConfig
 import echo.music.iad1tya.shadowing.AndroidTtsSpeaker
 import echo.music.iad1tya.shadowing.EchoMusicClipPlayer
-import echo.music.iad1tya.shadowing.TtsVoiceOption
-import echo.music.iad1tya.ui.component.EchoSwitch
+import echo.music.iad1tya.shadowing.NeuralTtsSettings
+import echo.music.iad1tya.shadowing.NeuralTtsSpeaker
+import echo.music.iad1tya.shadowing.ShadowingExplanationService
+import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * In-player Shadowing Mode bottom sheet following Echo Music's translucent / Nothing OS styling.
+ * Echo Music Shadowing Practice ("Learn English through songs") sheet.
  *
- * Uses the active track's synced lyrics (from any of the 9 providers), respects the saved
- * per-song `lyricsOffset`, plays clips through the existing Media3 ExoPlayer, speaks normalized
- * English via Android TextToSpeech, and always restores the user's normal playback speed on close.
+ * Syncs with Nothing OS, Apple-style, and Liquid Glass / dynamic themes:
+ * 1. Listen         — original sung sentence
+ * 2. Understand     — natural human-like voice (neural TTS w/ HQ system fallback) + Feature 2 explanation card
+ * 3. Speak          — optional silent shadowing countdown (OFF by default)
+ * 4. Replay         — replays twice by default (slightly slow, then original speed)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ShadowingSheet(onDismiss: () -> Unit) {
+fun ShadowingSheet(
+  onDismiss: () -> Unit,
+  onOpenSettings: (() -> Unit)? = null,
+) {
   val playerConnection = LocalPlayerConnection.current ?: return
+  val database = LocalDatabase.current
   val listenTogetherManager = LocalListenTogetherManager.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -117,25 +151,72 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
   val cardShape = RoundedCornerShape(24.dp)
   val cardBg =
     if (isNothing) nothingTokens.surface1
-    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-  val cardBorder = if (isNothing) nothingTokens.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+  val cardBorder =
+    if (isNothing) nothingTokens.border
+    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
   val primaryAccent = if (isNothing) NothingRed else MaterialTheme.colorScheme.primary
+  val subtleInk = if (isNothing) nothingTokens.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant
 
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
   val currentSong by playerConnection.currentSong.collectAsState(initial = null)
   val trackDurationMs by playerConnection.duration.collectAsState()
 
-  var originalSpeed by rememberPreference(ShadowingOriginalSpeedKey, 1.0f)
-  var replaySpeed by rememberPreference(ShadowingReplaySpeedKey, 0.85f)
-  var ttsRate by rememberPreference(ShadowingTtsRateKey, 0.90f)
-  var shadowPauseMs by rememberPreference(ShadowingPauseMsKey, 2_500L)
-  var groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
-  var expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
-  var autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
-  var selectedVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
+  // Persistent settings from DataStore
+  val listenSpeed by rememberPreference(ShadowingOriginalSpeedKey, 1.0f)
+  val slowReplaySpeed by rememberPreference(ShadowingReplaySpeedKey, 0.85f)
+  val enableSlowReplay by rememberPreference(ShadowingEnableSlowReplayKey, true)
+  val enableNormalReplay by rememberPreference(ShadowingEnableNormalReplayKey, true)
+  val normalReplaySpeed by rememberPreference(ShadowingNormalReplaySpeedKey, 1.0f)
+  val enableSpeakStep by rememberPreference(ShadowingEnableSpeakStepKey, false)
+  val speakPauseMs by rememberPreference(ShadowingPauseMsKey, 3_000L)
+  val ttsRate by rememberPreference(ShadowingTtsRateKey, 0.92f)
+  val groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
+  val expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
+  val autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
+  val systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
+
+  val ttsEngineRaw by rememberPreference(ShadowingTtsEngineKey, ShadowingTtsEngine.SYSTEM_TTS.name)
+  val ttsBaseUrl by rememberPreference(ShadowingTtsBaseUrlKey, NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL)
+  val ttsApiKey by rememberPreference(ShadowingTtsApiKey, "")
+  val ttsModel by rememberPreference(ShadowingTtsModelKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_MODEL)
+  val ttsVoice by rememberPreference(ShadowingTtsVoiceKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_VOICE)
+  val elevenLabsApiKey by rememberPreference(ShadowingElevenLabsApiKey, "")
+  val elevenLabsVoiceId by rememberPreference(ShadowingElevenLabsVoiceIdKey, NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID)
+
+  val speakExplanation by rememberPreference(ShadowingSpeakExplanationKey, true)
+  val autoExplain by rememberPreference(ShadowingAutoExplainKey, true)
+  val explanationLevelRaw by rememberPreference(ShadowingExplanationLevelKey, ExplanationLevel.SIMPLE.name)
+  val showReferences by rememberPreference(ShadowingShowReferencesKey, true)
+  val showListeningTips by rememberPreference(ShadowingShowListeningTipsKey, true)
+  val useEchoAiSettings by rememberPreference(ShadowingUseAiSettingsKey, true)
+
+  val aiProvider by rememberPreference(AiProviderKey, "Kilo")
+  val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
+  val openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://api.kilo.ai/api/gateway/chat/completions")
+  val openRouterModel by rememberPreference(OpenRouterModelKey, "kilo-auto/free")
 
   val savedLyricsOffsetMs = currentSong?.song?.lyricsOffset?.toLong() ?: 0L
+  val ttsEngine = remember(ttsEngineRaw) {
+    runCatching { ShadowingTtsEngine.valueOf(ttsEngineRaw) }.getOrDefault(ShadowingTtsEngine.SYSTEM_TTS)
+  }
+  val explanationLevel = remember(explanationLevelRaw) {
+    runCatching { ExplanationLevel.valueOf(explanationLevelRaw) }.getOrDefault(ExplanationLevel.SIMPLE)
+  }
+
+  val ttsSettings =
+    remember(ttsEngine, ttsBaseUrl, ttsApiKey, ttsModel, ttsVoice, elevenLabsApiKey, elevenLabsVoiceId) {
+      NeuralTtsSettings(
+        engine = ttsEngine,
+        baseUrl = ttsBaseUrl,
+        apiKey = ttsApiKey,
+        model = ttsModel,
+        voice = ttsVoice,
+        elevenLabsApiKey = elevenLabsApiKey,
+        elevenLabsVoiceId = elevenLabsVoiceId,
+      )
+    }
 
   val clipPlayer = remember(playerConnection) {
     EchoMusicClipPlayer(
@@ -146,88 +227,235 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
       },
     )
   }
-  val ttsSpeaker = remember(context) { AndroidTtsSpeaker(context) }
-  val controller = remember(clipPlayer, ttsSpeaker, scope) {
+  val systemTts = remember(context) { AndroidTtsSpeaker(context) }
+  val neuralSpeaker = remember(context, systemTts) {
+    NeuralTtsSpeaker(
+      context = context,
+      systemFallback = systemTts,
+      settingsProvider = { ttsSettings },
+    )
+  }
+  val controller = remember(clipPlayer, neuralSpeaker, scope) {
     ShadowingController(
       scope = scope,
       clipPlayer = clipPlayer,
-      speaker = ttsSpeaker,
+      speaker = neuralSpeaker,
       initialConfig =
         ShadowingConfig(
-          originalSpeed = originalSpeed,
-          replaySpeed = replaySpeed,
+          listenSpeed = listenSpeed,
+          enableSpeakStep = enableSpeakStep,
+          speakPauseMs = speakPauseMs,
+          enableSlowReplay = enableSlowReplay,
+          slowReplaySpeed = slowReplaySpeed,
+          enableNormalReplay = enableNormalReplay,
+          normalReplaySpeed = normalReplaySpeed,
           ttsRate = ttsRate,
-          shadowPauseMs = shadowPauseMs,
           timingOffsetMs = savedLyricsOffsetMs,
           groupSentences = groupSentences,
           expandContractionsForTts = expandContractions,
+          speakExplanationInUnderstand = speakExplanation,
+          showReferences = showReferences,
+          showListeningTips = showListeningTips,
+          explanationLevel = explanationLevel,
           autoAdvance = autoAdvance,
-          selectedVoiceName = selectedVoiceName.takeIf { it.isNotBlank() },
+          selectedVoiceName = systemVoiceName.takeIf { it.isNotBlank() },
         ),
     )
   }
 
   val shadowState by controller.state.collectAsState()
   val config by controller.config.collectAsState()
-  val voices by ttsSpeaker.availableVoices.collectAsState()
-  val ttsReady by ttsSpeaker.isReady.collectAsState()
-  val ttsInitError by ttsSpeaker.initError.collectAsState()
+  val activeVoiceLabel by neuralSpeaker.activeVoiceLabel.collectAsState()
+  val fallbackReason by neuralSpeaker.lastFallbackReason.collectAsState()
 
-  var showSettings by remember { mutableStateOf(false) }
+  var isFetchingLyrics by remember { mutableStateOf(false) }
+  var lyricsFetchAttemptedForId by remember { mutableStateOf<String?>(null) }
+  var isExplaining by remember { mutableStateOf(false) }
+  var explanationError by remember { mutableStateOf<String?>(null) }
+  var explainedSongKey by remember { mutableStateOf<String?>(null) }
 
-  // Keep controller config synced with persisted preferences & per-song lyricsOffset
+  // Keep config synchronized with DataStore preferences
   LaunchedEffect(
-    originalSpeed,
-    replaySpeed,
+    listenSpeed,
+    enableSpeakStep,
+    speakPauseMs,
+    enableSlowReplay,
+    slowReplaySpeed,
+    enableNormalReplay,
+    normalReplaySpeed,
     ttsRate,
-    shadowPauseMs,
     savedLyricsOffsetMs,
     groupSentences,
     expandContractions,
+    speakExplanation,
+    showReferences,
+    showListeningTips,
+    explanationLevel,
     autoAdvance,
-    selectedVoiceName,
+    systemVoiceName,
   ) {
     controller.updateConfig {
       it.copy(
-        originalSpeed = originalSpeed,
-        replaySpeed = replaySpeed,
+        listenSpeed = listenSpeed,
+        enableSpeakStep = enableSpeakStep,
+        speakPauseMs = speakPauseMs,
+        enableSlowReplay = enableSlowReplay,
+        slowReplaySpeed = slowReplaySpeed,
+        enableNormalReplay = enableNormalReplay,
+        normalReplaySpeed = normalReplaySpeed,
         ttsRate = ttsRate,
-        shadowPauseMs = shadowPauseMs,
         timingOffsetMs = savedLyricsOffsetMs,
         groupSentences = groupSentences,
         expandContractionsForTts = expandContractions,
+        speakExplanationInUnderstand = speakExplanation,
+        showReferences = showReferences,
+        showListeningTips = showListeningTips,
+        explanationLevel = explanationLevel,
         autoAdvance = autoAdvance,
-        selectedVoiceName = selectedVoiceName.takeIf { name -> name.isNotBlank() },
+        selectedVoiceName = systemVoiceName.takeIf { name -> name.isNotBlank() },
       )
     }
   }
 
-  // Load / reload synced lines when song or lyrics change
-  val rawLyrics = lyricsEntity?.lyrics?.trim()
-  val providerName = lyricsEntity?.provider ?: "Synced"
+  // Only accept lyrics matching the currently playing track ID (prevents stale track race)
+  val matchingLyrics = lyricsEntity?.takeIf { it.id == mediaMetadata?.id }
+  val rawLyrics = matchingLyrics?.lyrics?.trim()
+  val providerName = matchingLyrics?.provider ?: "Synced"
+
+  // Robust lyrics resolution + automatic provider fetch when missing or plain
   LaunchedEffect(mediaMetadata?.id, rawLyrics, trackDurationMs) {
-    val lines =
-      if (rawLyrics.isNullOrBlank() || rawLyrics == LYRICS_NOT_FOUND) {
-        emptyList()
+    val meta = mediaMetadata
+    if (meta == null) {
+      controller.setLines(emptyList())
+      return@LaunchedEffect
+    }
+
+    val parsedEntries =
+      if (!rawLyrics.isNullOrBlank() && rawLyrics != LYRICS_NOT_FOUND) {
+        parseLyrics(rawLyrics)
       } else {
-        ShadowingLyricsMapper.fromLyricsEntries(
-          entries = parseLyrics(rawLyrics),
-          trackDurationMs = trackDurationMs.takeIf { it > 0L },
-        )
+        emptyList()
       }
-    controller.setLines(lines)
-    if (lines.isNotEmpty()) {
-      val currentPos = runCatching { playerConnection.player.currentPosition }.getOrDefault(0L)
+    val mapped =
+      ShadowingLyricsMapper.fromRawOrEntries(
+        rawLyrics = rawLyrics?.takeIf { it != LYRICS_NOT_FOUND },
+        parsedEntries = parsedEntries,
+        trackDurationMs = trackDurationMs.takeIf { it > 0L },
+      )
+
+    if (mapped.isNotEmpty()) {
+      isFetchingLyrics = false
+      controller.setLines(mapped)
+      val currentPos =
+        try {
+          playerConnection.player.currentPosition
+        } catch (_: Exception) {
+          0L
+        }
       controller.selectSentenceForPosition(currentPos)
+      return@LaunchedEffect
+    }
+
+    // No usable synced lines yet — automatically query Echo Music's lyrics providers once per track
+    if (lyricsFetchAttemptedForId != meta.id) {
+      lyricsFetchAttemptedForId = meta.id
+      isFetchingLyrics = true
+      controller.setLines(emptyList())
+
+      val fetched =
+        withContext(Dispatchers.IO) {
+          try {
+            val entryPoint =
+              EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                LyricsHelperEntryPoint::class.java,
+              )
+            entryPoint.lyricsHelper().getLyrics(meta)
+          } catch (_: Exception) {
+            null
+          }
+        }
+
+      if (fetched != null && !fetched.lyrics.isNullOrBlank()) {
+        val fetchedText = fetched.lyrics!!.trim()
+        database.query {
+          upsert(LyricsEntity(meta.id, fetchedText, fetched.providerName))
+        }
+        val fetchedMapped =
+          ShadowingLyricsMapper.fromRawOrEntries(
+            rawLyrics = fetchedText,
+            parsedEntries = parseLyrics(fetchedText),
+            trackDurationMs = trackDurationMs.takeIf { it > 0L },
+          )
+        if (fetchedMapped.isNotEmpty()) {
+          controller.setLines(fetchedMapped)
+          val currentPos =
+            try {
+              playerConnection.player.currentPosition
+            } catch (_: Exception) {
+              0L
+            }
+          controller.selectSentenceForPosition(currentPos)
+        }
+      }
+      isFetchingLyrics = false
+    } else {
+      controller.setLines(emptyList())
     }
   }
 
-  // Always stop TTS and restore original playback speed when closing the sheet
-  DisposableEffect(controller, clipPlayer, ttsSpeaker) {
+  fun triggerExplain(forceRefresh: Boolean = false) {
+    val meta = mediaMetadata ?: return
+    val sentences = shadowState.sentences
+    if (sentences.isEmpty() || isExplaining) return
+    isExplaining = true
+    explanationError = null
+    scope.launch {
+      val result =
+        ShadowingExplanationService.explainSong(
+          context = context,
+          songId = meta.id,
+          title = meta.title,
+          artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+          album = meta.album?.title,
+          sentences = sentences,
+          config =
+            AiExplanationConfig(
+              aiProvider = aiProvider,
+              baseUrl = openRouterBaseUrl,
+              apiKey = openRouterApiKey,
+              model = openRouterModel,
+              level = explanationLevel,
+              useEchoAiSettings = useEchoAiSettings,
+            ),
+          forceRefresh = forceRefresh,
+        )
+      result
+        .onSuccess { explanations ->
+          controller.attachExplanations(explanations)
+          explainedSongKey = "${meta.id}|${explanationLevel.name}|${sentences.size}"
+        }
+        .onFailure { err ->
+          explanationError = err.localizedMessage ?: "Could not generate song explanations."
+        }
+      isExplaining = false
+    }
+  }
+
+  // Auto-generate grounded explanations once per song + level when enabled
+  val currentExplainKey =
+    mediaMetadata?.id?.let { "$it|${explanationLevel.name}|${shadowState.sentences.size}" }
+  LaunchedEffect(currentExplainKey, autoExplain, shadowState.sentences.isNotEmpty()) {
+    if (autoExplain && shadowState.sentences.isNotEmpty() && explainedSongKey != currentExplainKey && !isExplaining) {
+      triggerExplain(forceRefresh = false)
+    }
+  }
+
+  DisposableEffect(controller, clipPlayer, neuralSpeaker) {
     onDispose {
       controller.stop()
       clipPlayer.restorePlaybackSpeed()
-      ttsSpeaker.release()
+      neuralSpeaker.release()
     }
   }
 
@@ -238,8 +466,8 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
     }
   }
 
-  Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-    // Header
+  Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+    // Header: Shadowing Practice / Learn English through songs
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -247,138 +475,209 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
     ) {
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = if (isNothing) stringResource(R.string.shadowing_practice).uppercase()
-          else stringResource(R.string.shadowing_practice),
+          text =
+            if (isNothing) stringResource(R.string.shadowing_practice).uppercase()
+            else stringResource(R.string.shadowing_practice),
           style = if (isNothing) NothingTextStyles.displayHeader else MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
           text =
-            listOfNotNull(
-              mediaMetadata?.title,
-              providerName.takeIf { shadowState.sentences.isNotEmpty() },
-              if (savedLyricsOffsetMs != 0L) "Offset ${if (savedLyricsOffsetMs > 0) "+" else ""}${savedLyricsOffsetMs}ms" else null,
-            ).joinToString(" • "),
+            buildString {
+              append(stringResource(R.string.shadowing_practice_subtitle))
+              if (shadowState.sentences.isNotEmpty()) {
+                append(" • ")
+                append(providerName)
+              }
+            },
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = subtleInk,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       }
-      IconButton(onClick = { showSettings = !showSettings }) {
-        Icon(
-          imageVector = Icons.Rounded.Tune,
-          contentDescription = stringResource(R.string.shadowing_settings),
-          tint = if (showSettings) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      if (onOpenSettings != null) {
+        IconButton(onClick = onOpenSettings) {
+          Icon(
+            imageVector = Icons.Rounded.Settings,
+            contentDescription = stringResource(R.string.shadowing_settings),
+            tint = subtleInk,
+          )
+        }
       }
       IconButton(onClick = onDismiss) {
         Icon(
           imageVector = Icons.Rounded.Close,
           contentDescription = stringResource(android.R.string.cancel),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = subtleInk,
         )
       }
     }
 
-    Spacer(Modifier.height(10.dp))
+    // Compact status row (voice engine + explanation action + offset)
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      CompactPill(text = activeVoiceLabel, accent = primaryAccent, isNothing = isNothing)
+      if (savedLyricsOffsetMs != 0L) {
+        CompactPill(
+          text = "${if (savedLyricsOffsetMs > 0) "+" else ""}${savedLyricsOffsetMs}ms",
+          accent = subtleInk,
+          isNothing = isNothing,
+        )
+      }
+      Spacer(Modifier.weight(1f))
+      if (shadowState.sentences.isNotEmpty()) {
+        Row(
+          modifier =
+            Modifier.clip(CircleShape)
+              .background(primaryAccent.copy(alpha = 0.12f))
+              .border(1.dp, primaryAccent.copy(alpha = 0.45f), CircleShape)
+              .clickable(enabled = !isExplaining) { triggerExplain(forceRefresh = explainedSongKey == currentExplainKey) }
+              .padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (isExplaining) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(11.dp),
+              strokeWidth = 1.5.dp,
+              color = primaryAccent,
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = primaryAccent,
+              modifier = Modifier.size(12.dp),
+            )
+          }
+          Text(
+            text =
+              when {
+                isExplaining -> stringResource(R.string.shadowing_explaining)
+                explainedSongKey == currentExplainKey -> stringResource(R.string.shadowing_refresh_explanation)
+                else -> stringResource(R.string.shadowing_explain_song)
+              },
+            style = MaterialTheme.typography.labelSmall,
+            color = primaryAccent,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+    }
 
-    // Error / TTS state notice
-    val errorText = shadowState.errorMessage ?: ttsInitError
-    if (!errorText.isNullOrBlank()) {
+    // Optional notice banner
+    val notice = shadowState.errorMessage ?: explanationError ?: fallbackReason
+    if (!notice.isNullOrBlank()) {
       Row(
         modifier =
           Modifier.fillMaxWidth()
             .padding(bottom = 10.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = errorText,
+          text = notice,
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.error,
+          color = if (shadowState.errorMessage != null) MaterialTheme.colorScheme.error else subtleInk,
           modifier = Modifier.weight(1f),
         )
-        if (shadowState.errorMessage != null) {
-          IconButton(onClick = controller::clearError, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-          }
+        IconButton(
+          onClick = {
+            controller.clearError()
+            explanationError = null
+          },
+          modifier = Modifier.size(26.dp),
+        ) {
+          Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = subtleInk)
         }
       }
     }
 
-    if (showSettings) {
-      ShadowingSettingsPanel(
-        originalSpeed = originalSpeed,
-        onOriginalSpeedChange = { originalSpeed = it },
-        replaySpeed = replaySpeed,
-        onReplaySpeedChange = { replaySpeed = it },
-        ttsRate = ttsRate,
-        onTtsRateChange = { ttsRate = it },
-        shadowPauseMs = shadowPauseMs,
-        onShadowPauseMsChange = { shadowPauseMs = it },
-        groupSentences = groupSentences,
-        onGroupSentencesChange = { groupSentences = it },
-        expandContractions = expandContractions,
-        onExpandContractionsChange = { expandContractions = it },
-        autoAdvance = autoAdvance,
-        onAutoAdvanceChange = { autoAdvance = it },
-        voices = voices,
-        selectedVoiceName = selectedVoiceName,
-        onVoiceSelected = { selectedVoiceName = it },
-        onTestVoice = {
-          scope.launch {
-            try {
-              ttsSpeaker.speak(
-                text = "I want to hear every word clearly when I listen to music.",
-                rate = ttsRate,
-                voiceName = selectedVoiceName.takeIf { it.isNotBlank() },
-              )
-            } catch (_: Exception) {}
-          }
-        },
-        cardShape = cardShape,
-        cardBg = cardBg,
-        cardBorder = cardBorder,
-        accent = primaryAccent,
-      )
-      Spacer(Modifier.height(10.dp))
-    }
-
-    if (shadowState.sentences.isEmpty()) {
-      Box(
+    if (isFetchingLyrics) {
+      Column(
         modifier =
           Modifier.fillMaxWidth()
             .clip(cardShape)
             .background(cardBg)
             .border(1.dp, cardBorder, cardShape)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
+        CircularProgressIndicator(color = primaryAccent, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
-          text = stringResource(R.string.shadowing_no_synced_lyrics),
+          text = stringResource(R.string.shadowing_finding_lyrics),
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = subtleInk,
         )
       }
       return@Column
     }
 
-    // Active sentence flat card (Echo Music / Nothing OS style)
+    if (shadowState.sentences.isEmpty()) {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, cardShape)
+            .padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+          text = stringResource(R.string.shadowing_no_synced_lyrics),
+          style = MaterialTheme.typography.bodyMedium,
+          color = subtleInk,
+        )
+        Spacer(Modifier.height(14.dp))
+        Button(
+          onClick = {
+            lyricsFetchAttemptedForId = null
+            isFetchingLyrics = true
+            val meta = mediaMetadata ?: return@Button
+            scope.launch {
+              val fetched =
+                withContext(Dispatchers.IO) {
+                  try {
+                    val ep = EntryPointAccessors.fromApplication(context.applicationContext, LyricsHelperEntryPoint::class.java)
+                    ep.lyricsHelper().getLyrics(meta)
+                  } catch (_: Exception) {
+                    null
+                  }
+                }
+              if (fetched != null && !fetched.lyrics.isNullOrBlank()) {
+                database.query { upsert(LyricsEntity(meta.id, fetched.lyrics!!.trim(), fetched.providerName)) }
+              }
+              isFetchingLyrics = false
+            }
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
+        ) {
+          Text(stringResource(R.string.shadowing_search_lyrics), color = Color.White)
+        }
+      }
+      return@Column
+    }
+
+    // Active Sentence + Feature 2 Explanation Card
     val sentence = shadowState.currentSentence
     val phaseAccent by animateColorAsState(
       targetValue =
         when {
           isNothing -> NothingRed
-          shadowState.phase == ShadowingPhase.SPEAK_NORMAL -> MaterialTheme.colorScheme.tertiary
-          shadowState.phase == ShadowingPhase.SHADOW_PAUSE -> MaterialTheme.colorScheme.secondary
-          shadowState.phase == ShadowingPhase.REPLAY_ORIGINAL -> MaterialTheme.colorScheme.primary
+          shadowState.phase == ShadowingPhase.UNDERSTAND -> MaterialTheme.colorScheme.tertiary
+          shadowState.phase == ShadowingPhase.SPEAK -> MaterialTheme.colorScheme.secondary
           else -> MaterialTheme.colorScheme.primary
         },
-      label = "shadowPhaseAccent",
+      label = "shadowAccent",
     )
 
     Column(
@@ -391,20 +690,23 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
     ) {
       PhaseStepperRow(
         activePhase = shadowState.phase,
-        shadowPauseEnabled = shadowPauseMs > 0L,
+        speakEnabled = enableSpeakStep,
         accent = phaseAccent,
       )
 
       Spacer(Modifier.height(12.dp))
 
       if (sentence != null) {
-        val statusLabel =
+        val phaseLabel =
           when (shadowState.phase) {
-            ShadowingPhase.IDLE -> if (ttsReady) "Tap Play to start loop" else "Starting Android TTS…"
-            ShadowingPhase.PLAY_ORIGINAL -> "Listening (${formatRate(config.originalSpeed)})"
-            ShadowingPhase.SPEAK_NORMAL -> "Normal English (${formatRate(config.ttsRate)})"
-            ShadowingPhase.SHADOW_PAUSE -> "Your turn • ${String.format(Locale.US, "%.1fs", shadowState.shadowPauseRemainingMs / 1000f)}"
-            ShadowingPhase.REPLAY_ORIGINAL -> "Replay (${formatRate(config.replaySpeed)})"
+            ShadowingPhase.IDLE -> "Ready • tap Play"
+            ShadowingPhase.LISTEN -> "Step 1 • Listen (${formatRate(config.listenSpeed)})"
+            ShadowingPhase.UNDERSTAND -> "Step 2 • Understand"
+            ShadowingPhase.SPEAK -> "Step 3 • Speak (${String.format(Locale.US, "%.1fs", shadowState.speakPauseRemainingMs / 1000f)})"
+            ShadowingPhase.REPLAY_SLOW -> "Replay 1/2 • Slow (${formatRate(config.slowReplaySpeed)})"
+            ShadowingPhase.REPLAY_NORMAL ->
+              if (config.enableSlowReplay) "Replay 2/2 • Original (${formatRate(config.normalReplaySpeed)})"
+              else "Replay • Original (${formatRate(config.normalReplaySpeed)})"
             ShadowingPhase.COMPLETED -> "Track complete"
           }
 
@@ -414,15 +716,17 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = statusLabel,
+            text = phaseLabel,
             style = MaterialTheme.typography.labelMedium,
             color = phaseAccent,
             fontWeight = FontWeight.SemiBold,
           )
           Text(
             text = "${formatMs(sentence.startMs)} – ${formatMs(sentence.endMs)}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style =
+              if (isNothing) NothingTextStyles.monoBadge
+              else MaterialTheme.typography.labelSmall,
+            color = subtleInk,
           )
         }
 
@@ -435,42 +739,97 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
           color = MaterialTheme.colorScheme.onSurface,
         )
 
-        if (expandContractions && sentence.replacements.isNotEmpty()) {
+        // Feature 2 Understand Panel (Normal English + Meaning + Idioms/References + Listening Tip)
+        val explanation = sentence.explanation
+        val showNormalBlock =
+          (explanation?.standardEnglish != null && explanation.standardEnglish != sentence.sungText) ||
+            (expandContractions && sentence.replacements.isNotEmpty())
+        val showExplainBlock =
+          explanation != null || showNormalBlock
+
+        if (showExplainBlock) {
           Spacer(Modifier.height(10.dp))
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(phaseAccent.copy(alpha = 0.08f))
-                .padding(10.dp),
+                .border(1.dp, phaseAccent.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Text(
-              text = stringResource(R.string.shadowing_spoken_clearly),
-              style = MaterialTheme.typography.labelSmall,
-              color = phaseAccent,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-              text = sentence.spokenText,
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-            )
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              sentence.replacements.forEach { rep ->
+            if (showNormalBlock) {
+              Column {
                 Text(
-                  text = "${rep.sungForm} → ${rep.normalForm}",
+                  text = stringResource(R.string.shadowing_spoken_clearly),
                   style = MaterialTheme.typography.labelSmall,
                   color = phaseAccent,
-                  modifier =
-                    Modifier.clip(CircleShape)
-                      .background(phaseAccent.copy(alpha = 0.14f))
-                      .padding(horizontal = 8.dp, vertical = 3.dp),
+                  fontWeight = FontWeight.SemiBold,
                 )
+                Text(
+                  text = explanation?.standardEnglish?.takeIf { it.isNotBlank() } ?: sentence.spokenText,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+            }
+
+            if (explanation != null) {
+              Column {
+                Text(
+                  text = stringResource(R.string.shadowing_meaning_title),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = phaseAccent,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  text = explanation.meaning,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                )
+              }
+
+              if (showReferences && explanation.references.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text(
+                    text = stringResource(R.string.shadowing_references_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = phaseAccent,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  explanation.references.forEach { ref ->
+                    Text(
+                      text = "• \"${ref.phrase}\" — ${ref.explanation}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                    )
+                  }
+                }
+              }
+
+              if (showListeningTips && !explanation.listeningTip.isNullOrBlank()) {
+                Text(
+                  text = "${stringResource(R.string.shadowing_listening_tip_title)}: ${explanation.listeningTip}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = subtleInk,
+                )
+              }
+            } else if (expandContractions && sentence.replacements.isNotEmpty()) {
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                sentence.replacements.forEach { rep ->
+                  Text(
+                    text = "${rep.sungForm} → ${rep.normalForm}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = phaseAccent,
+                    modifier =
+                      Modifier.clip(CircleShape)
+                        .background(phaseAccent.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
               }
             }
           }
@@ -481,7 +840,7 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
 
       LinearProgressIndicator(
         progress = {
-          if (shadowState.phase == ShadowingPhase.SPEAK_NORMAL) 1f else shadowState.clipProgress
+          if (shadowState.phase == ShadowingPhase.UNDERSTAND) 1f else shadowState.clipProgress
         },
         modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
         color = phaseAccent,
@@ -489,16 +848,16 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
       )
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
 
-    // Transport controls
+    // Transport bar
     Row(
       modifier =
         Modifier.fillMaxWidth()
           .clip(cardShape)
           .background(cardBg)
           .border(1.dp, cardBorder, cardShape)
-          .padding(horizontal = 12.dp, vertical = 8.dp),
+          .padding(horizontal = 10.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -508,7 +867,7 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
         Icon(
           imageVector = Icons.Rounded.RepeatOne,
           contentDescription = "Loop sentence",
-          tint = if (config.loopCurrentSentence) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = if (config.loopCurrentSentence) primaryAccent else subtleInk,
         )
       }
       IconButton(onClick = controller::previous) {
@@ -520,7 +879,7 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
       }
       Box(
         modifier =
-          Modifier.size(52.dp)
+          Modifier.size(54.dp)
             .clip(CircleShape)
             .background(primaryAccent)
             .clickable(onClick = controller::togglePlayPause),
@@ -543,18 +902,18 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
       IconButton(onClick = controller::replayCurrent) {
         Icon(
           imageVector = Icons.Rounded.Replay,
-          contentDescription = "Replay sentence",
+          contentDescription = "Restart sentence",
           tint = MaterialTheme.colorScheme.onSurface,
         )
       }
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
 
-    // Scrollable clickable sentence queue
+    // Sentence list
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 230.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       itemsIndexed(
@@ -568,6 +927,7 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
           accent = phaseAccent,
           cardBg = cardBg,
           cardBorder = cardBorder,
+          isNothing = isNothing,
           onClick = { controller.playFrom(index) },
         )
       }
@@ -578,35 +938,36 @@ fun ShadowingSheet(onDismiss: () -> Unit) {
 @Composable
 private fun PhaseStepperRow(
   activePhase: ShadowingPhase,
-  shadowPauseEnabled: Boolean,
+  speakEnabled: Boolean,
   accent: Color,
 ) {
+  val replayActive =
+    activePhase == ShadowingPhase.REPLAY_SLOW || activePhase == ShadowingPhase.REPLAY_NORMAL
   val steps =
     buildList {
-      add(Triple(ShadowingPhase.PLAY_ORIGINAL, stringResource(R.string.shadowing_phase_listen), Icons.Rounded.GraphicEq))
-      add(Triple(ShadowingPhase.SPEAK_NORMAL, stringResource(R.string.shadowing_phase_speak), Icons.AutoMirrored.Rounded.VolumeUp))
-      if (shadowPauseEnabled) {
-        add(Triple(ShadowingPhase.SHADOW_PAUSE, stringResource(R.string.shadowing_phase_repeat), Icons.Rounded.RecordVoiceOver))
+      add(Triple(activePhase == ShadowingPhase.LISTEN, stringResource(R.string.shadowing_phase_listen), Icons.Rounded.GraphicEq))
+      add(Triple(activePhase == ShadowingPhase.UNDERSTAND, stringResource(R.string.shadowing_phase_understand), Icons.AutoMirrored.Rounded.VolumeUp))
+      if (speakEnabled) {
+        add(Triple(activePhase == ShadowingPhase.SPEAK, stringResource(R.string.shadowing_phase_speak), Icons.Rounded.RecordVoiceOver))
       }
       add(
         Triple(
-          ShadowingPhase.REPLAY_ORIGINAL,
-          stringResource(if (shadowPauseEnabled) R.string.shadowing_phase_replay else R.string.shadowing_phase_replay_short),
+          replayActive,
+          stringResource(if (speakEnabled) R.string.shadowing_phase_replay else R.string.shadowing_phase_replay_short),
           Icons.Rounded.Replay,
         ),
       )
     }
 
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    steps.forEach { (phase, label, icon) ->
-      val active = activePhase == phase
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    steps.forEach { (active, label, icon) ->
       Row(
         modifier =
           Modifier.weight(1f)
             .clip(CircleShape)
             .background(if (active) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .border(1.dp, if (active) accent else Color.Transparent, CircleShape)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
@@ -614,15 +975,16 @@ private fun PhaseStepperRow(
           imageVector = icon,
           contentDescription = null,
           tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(12.dp),
+          modifier = Modifier.size(11.dp),
         )
         Spacer(Modifier.width(3.dp))
         Text(
           text = label,
           color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-          fontSize = 10.sp,
+          fontSize = 9.5.sp,
           fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -637,6 +999,7 @@ private fun SentenceItemRow(
   accent: Color,
   cardBg: Color,
   cardBorder: Color,
+  isNothing: Boolean,
   onClick: () -> Unit,
 ) {
   Row(
@@ -651,9 +1014,12 @@ private fun SentenceItemRow(
   ) {
     Text(
       text = String.format(Locale.US, "%02d", index + 1),
-      style = MaterialTheme.typography.labelSmall,
+      style =
+        if (isNothing) NothingTextStyles.monoBadge
+        else MaterialTheme.typography.labelSmall,
       color = if (isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
       fontWeight = FontWeight.Bold,
+      fontFamily = if (isNothing) NothingFonts.Mono else null,
       modifier = Modifier.width(26.dp),
     )
     Column(modifier = Modifier.weight(1f)) {
@@ -664,7 +1030,11 @@ private fun SentenceItemRow(
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
-        text = "${formatMs(sentence.startMs)} – ${formatMs(sentence.endMs)}",
+        text =
+          buildString {
+            append("${formatMs(sentence.startMs)} – ${formatMs(sentence.endMs)}")
+            if (sentence.explanation != null) append(" • Explained")
+          },
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -672,159 +1042,20 @@ private fun SentenceItemRow(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ShadowingSettingsPanel(
-  originalSpeed: Float,
-  onOriginalSpeedChange: (Float) -> Unit,
-  replaySpeed: Float,
-  onReplaySpeedChange: (Float) -> Unit,
-  ttsRate: Float,
-  onTtsRateChange: (Float) -> Unit,
-  shadowPauseMs: Long,
-  onShadowPauseMsChange: (Long) -> Unit,
-  groupSentences: Boolean,
-  onGroupSentencesChange: (Boolean) -> Unit,
-  expandContractions: Boolean,
-  onExpandContractionsChange: (Boolean) -> Unit,
-  autoAdvance: Boolean,
-  onAutoAdvanceChange: (Boolean) -> Unit,
-  voices: List<TtsVoiceOption>,
-  selectedVoiceName: String,
-  onVoiceSelected: (String) -> Unit,
-  onTestVoice: () -> Unit,
-  cardShape: RoundedCornerShape,
-  cardBg: Color,
-  cardBorder: Color,
-  accent: Color,
-) {
-  var expanded by remember { mutableStateOf(false) }
-
-  Column(
-    modifier =
-      Modifier.fillMaxWidth()
-        .clip(cardShape)
-        .background(cardBg)
-        .border(1.dp, cardBorder, cardShape)
-        .padding(14.dp),
-  ) {
-    Text(
-      text = "Original speed (${formatRate(originalSpeed)}) & Replay (${formatRate(replaySpeed)})",
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.SemiBold,
-    )
-    Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("Listen:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterVertically))
-      listOf(0.75f, 0.85f, 1.0f).forEach { speed ->
-        PillOption(formatRate(speed), originalSpeed == speed, accent) { onOriginalSpeedChange(speed) }
-      }
-    }
-    Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("Replay:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterVertically))
-      listOf(0.75f, 0.85f, 1.0f).forEach { speed ->
-        PillOption(formatRate(speed), replaySpeed == speed, accent) { onReplaySpeedChange(speed) }
-      }
-    }
-
-    Spacer(Modifier.height(10.dp))
-    Text(
-      text = "TTS speed (${formatRate(ttsRate)})",
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.SemiBold,
-    )
-    Slider(
-      value = ttsRate,
-      onValueChange = onTtsRateChange,
-      valueRange = 0.65f..1.20f,
-      colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
-    )
-
-    Text(
-      text = "Your turn pause",
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.SemiBold,
-    )
-    Spacer(Modifier.height(6.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      listOf(0L to "Off", 2_000L to "2s", 3_000L to "3s", 5_000L to "5s").forEach { (ms, label) ->
-        PillOption(label, shadowPauseMs == ms, accent) { onShadowPauseMsChange(ms) }
-      }
-    }
-
-    Spacer(Modifier.height(8.dp))
-    SettingToggleRow(stringResource(R.string.shadowing_group_sentences), groupSentences, onGroupSentencesChange)
-    SettingToggleRow(stringResource(R.string.shadowing_expand_contractions), expandContractions, onExpandContractionsChange)
-    SettingToggleRow(stringResource(R.string.shadowing_auto_advance), autoAdvance, onAutoAdvanceChange)
-
-    if (voices.isNotEmpty()) {
-      Spacer(Modifier.height(8.dp))
-      val label =
-        voices.firstOrNull { it.name == selectedVoiceName }?.displayLabel ?: "System Default (English US)"
-      ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-          value = label,
-          onValueChange = {},
-          readOnly = true,
-          trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-          modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-          textStyle = MaterialTheme.typography.bodySmall,
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-          DropdownMenuItem(
-            text = { Text("System Default (English US)") },
-            onClick = {
-              onVoiceSelected("")
-              expanded = false
-            },
-          )
-          voices.forEach { voice ->
-            DropdownMenuItem(
-              text = { Text(voice.displayLabel, style = MaterialTheme.typography.bodySmall) },
-              onClick = {
-                onVoiceSelected(voice.name)
-                expanded = false
-              },
-            )
-          }
-        }
-      }
-    }
-
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = onTestVoice, modifier = Modifier.fillMaxWidth()) {
-      Text(stringResource(R.string.shadowing_test_voice))
-    }
-  }
-}
-
-@Composable
-private fun PillOption(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+private fun CompactPill(text: String, accent: Color, isNothing: Boolean) {
   Text(
-    text = label,
-    style = MaterialTheme.typography.labelSmall,
-    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-    color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+    text = if (isNothing) text.uppercase() else text,
+    style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
+    color = accent,
+    fontSize = 10.sp,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
     modifier =
       Modifier.clip(CircleShape)
-        .background(if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-        .border(1.dp, if (selected) accent else Color.Transparent, CircleShape)
-        .clickable(onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = 5.dp),
+        .background(accent.copy(alpha = 0.12f))
+        .padding(horizontal = 8.dp, vertical = 4.dp),
   )
-}
-
-@Composable
-private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-    EchoSwitch(checked = checked, onCheckedChange = onCheckedChange)
-  }
 }
 
 private fun formatMs(ms: Long): String {

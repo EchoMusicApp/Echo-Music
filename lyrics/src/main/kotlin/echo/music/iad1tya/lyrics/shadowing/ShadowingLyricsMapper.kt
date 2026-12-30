@@ -4,22 +4,81 @@ import echo.music.iad1tya.lyrics.LyricsEntry
 import kotlin.math.min
 
 /**
- * Converts Echo Music's shared [LyricsEntry] list (from any of the 9 lyric providers:
- * YouLyPlus, BetterLyrics, LRCLIB, KuGou, Paxsenix, SimpMusic, Unison, YouTube Subtitles,
- * YouTube Music) into bounded [ShadowingLine] clips.
+ * Converts Echo Music's shared [LyricsEntry] list OR raw LRC/TTML text into bounded [ShadowingLine]
+ * clips.
  *
- * Uses word-level timestamps whenever supplied by TTML or enhanced LRC; blank/instrumental
- * entries act as end-time boundaries so guitar solos don't stretch the preceding clip.
+ * Resiliently handles the real-world edge cases that previously caused false "no synced lyrics"
+ * messages:
+ * - Tracks whose lyrics are mostly or wholly tagged `isBackground`
+ * - Escaped `\n` / `\r\n` strings or HTML entities
+ * - Non-standard timestamps like `[0:12.5]`, `[00:12,340]`, `[00:12]`, or multi-timestamp lines
+ * - Blank/instrumental timestamp lines acting as end boundaries so solos don't stretch clips
  */
 object ShadowingLyricsMapper {
 
   private val instrumentalOnlyRegex = Regex("""^[\s♪♫♩♬*•\-–—.~()\[\]]*$""")
+  private val offsetTagRegex = Regex("""\[offset\s*:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
+  private val lineTimestampRegex = Regex("""\[(\d{1,3}):(\d{2})(?:[.:,](\d{1,3}))?]""")
+  private val wordTimestampRegex = Regex("""<(\d{1,3}):(\d{2})(?:[.:,](\d{1,3}))?>""")
+  private val metadataTagRegex = Regex("""^\[[a-zA-Z]{1,12}\s*:.*]$""")
+
+  data class RawFallbackEntry(
+    val timeMs: Long,
+    val text: String,
+    val words: List<ShadowingWord>,
+    val isBoundaryOnly: Boolean,
+  )
+
+  fun fromRawOrEntries(
+    rawLyrics: String?,
+    parsedEntries: List<LyricsEntry>,
+    trackDurationMs: Long? = null,
+    maxLineDurationMs: Long = 9_000L,
+    endPaddingTrimMs: Long = 60L,
+  ): List<ShadowingLine> {
+    // 1. Try primary entries without background vocals
+    val primary =
+      fromLyricsEntries(
+        entries = parsedEntries,
+        trackDurationMs = trackDurationMs,
+        maxLineDurationMs = maxLineDurationMs,
+        endPaddingTrimMs = endPaddingTrimMs,
+        includeBackground = false,
+      )
+    if (primary.isNotEmpty()) return primary
+
+    // 2. Retry keeping background vocals (some providers tag chorus lines as background)
+    val withBg =
+      fromLyricsEntries(
+        entries = parsedEntries,
+        trackDurationMs = trackDurationMs,
+        maxLineDurationMs = maxLineDurationMs,
+        endPaddingTrimMs = endPaddingTrimMs,
+        includeBackground = true,
+      )
+    if (withBg.isNotEmpty()) return withBg
+
+    // 3. Fallback tolerant LRC parser directly against raw text
+    if (!rawLyrics.isNullOrBlank()) {
+      val fallback =
+        parseFallbackLrc(
+          rawLrc = rawLyrics,
+          trackDurationMs = trackDurationMs,
+          maxLineDurationMs = maxLineDurationMs,
+          endPaddingTrimMs = endPaddingTrimMs,
+        )
+      if (fallback.isNotEmpty()) return fallback
+    }
+
+    return emptyList()
+  }
 
   fun fromLyricsEntries(
     entries: List<LyricsEntry>,
     trackDurationMs: Long? = null,
     maxLineDurationMs: Long = 9_000L,
     endPaddingTrimMs: Long = 60L,
+    includeBackground: Boolean = false,
   ): List<ShadowingLine> {
     if (entries.isEmpty()) return emptyList()
     if (entries.none { it.time > 0L }) return emptyList()
@@ -29,9 +88,13 @@ object ShadowingLyricsMapper {
 
     for (i in sorted.indices) {
       val current = sorted[i]
-      val cleanedText = current.text.trim()
+      val cleanedText =
+        current.text
+          .replace(wordTimestampRegex, "")
+          .replace(Regex("""\s+"""), " ")
+          .trim()
       if (cleanedText.isEmpty() || instrumentalOnlyRegex.matches(cleanedText)) continue
-      if (current.isBackground) continue
+      if (!includeBackground && current.isBackground) continue
 
       val startMs = current.time.coerceAtLeast(0L)
       val nextBoundaryMs = sorted.getOrNull(i + 1)?.time?.takeIf { it > startMs }
@@ -52,15 +115,15 @@ object ShadowingLyricsMapper {
           }
           .orEmpty()
 
+      // Note: rich-sync providers sometimes set the last word's endMs equal to the next line's
+      // startMs, so only trust wordDerivedEndMs when it's strictly shorter than nextBoundaryMs.
       val wordDerivedEndMs = words.lastOrNull()?.endMs
       val candidateEndMs =
         when {
-          wordDerivedEndMs != null && wordDerivedEndMs > startMs + 400L -> {
-            if (nextBoundaryMs != null) {
-              min(wordDerivedEndMs + 150L, nextBoundaryMs)
-            } else {
-              wordDerivedEndMs + 150L
-            }
+          wordDerivedEndMs != null &&
+            wordDerivedEndMs > startMs + 400L &&
+            (nextBoundaryMs == null || wordDerivedEndMs < nextBoundaryMs - 200L) -> {
+            wordDerivedEndMs + 150L
           }
           nextBoundaryMs != null -> (nextBoundaryMs - endPaddingTrimMs).coerceAtLeast(startMs + 500L)
           trackDurationMs != null && trackDurationMs > startMs -> trackDurationMs
@@ -86,5 +149,154 @@ object ShadowingLyricsMapper {
     }
 
     return result
+  }
+
+  fun parseFallbackLrc(
+    rawLrc: String,
+    trackDurationMs: Long? = null,
+    maxLineDurationMs: Long = 9_000L,
+    endPaddingTrimMs: Long = 60L,
+  ): List<ShadowingLine> {
+    val unescaped =
+      rawLrc
+        .trim()
+        .removePrefix("\uFEFF")
+        .removePrefix("\"")
+        .removeSuffix("\"")
+        .replace("\\r\\n", "\n")
+        .replace("\\n", "\n")
+        .replace("\\r", "\n")
+
+    var globalOffsetMs = 0L
+    val rawEntries = mutableListOf<RawFallbackEntry>()
+
+    for (rawLine in unescaped.lineSequence()) {
+      val line = rawLine.trim()
+      if (line.isEmpty()) continue
+
+      offsetTagRegex.matchEntire(line)?.let { match ->
+        globalOffsetMs = match.groupValues[1].toLongOrNull() ?: 0L
+        continue
+      }
+
+      val matches = lineTimestampRegex.findAll(line).toList()
+      if (matches.isEmpty()) {
+        if (metadataTagRegex.matches(line)) continue
+        continue
+      }
+
+      val contentStart = matches.last().range.last + 1
+      val rawContent = if (contentStart <= line.length) line.substring(contentStart).trim() else ""
+      val words = parseEnhancedWords(rawContent)
+      val displayText =
+        if (words.isNotEmpty()) {
+          words.joinToString(" ") { it.text }.trim()
+        } else {
+          rawContent
+            .replace(wordTimestampRegex, "")
+            .replace(Regex("""\{[^}]*}"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        }
+
+      val isBoundaryOnly = displayText.isEmpty() || instrumentalOnlyRegex.matches(displayText)
+
+      for (match in matches) {
+        val baseTimeMs =
+          parseTimeToken(
+            minutes = match.groupValues[1],
+            seconds = match.groupValues[2],
+            fraction = match.groupValues[3],
+          )
+        val adjusted = (baseTimeMs - globalOffsetMs).coerceAtLeast(0L)
+        rawEntries.add(
+          RawFallbackEntry(
+            timeMs = adjusted,
+            text = displayText,
+            words = words,
+            isBoundaryOnly = isBoundaryOnly,
+          ),
+        )
+      }
+    }
+
+    if (rawEntries.isEmpty() || rawEntries.none { it.timeMs > 0L }) return emptyList()
+
+    val sorted = rawEntries.sortedBy { it.timeMs }
+    val result = mutableListOf<ShadowingLine>()
+
+    for (i in sorted.indices) {
+      val current = sorted[i]
+      if (current.isBoundaryOnly) continue
+
+      val nextBoundaryMs = sorted.getOrNull(i + 1)?.timeMs?.takeIf { it > current.timeMs }
+      val wordEndMs = current.words.lastOrNull()?.endMs
+      val candidateEndMs =
+        when {
+          wordEndMs != null && wordEndMs > current.timeMs + 400L && (nextBoundaryMs == null || wordEndMs < nextBoundaryMs - 200L) ->
+            wordEndMs + 150L
+          nextBoundaryMs != null -> (nextBoundaryMs - endPaddingTrimMs).coerceAtLeast(current.timeMs + 500L)
+          trackDurationMs != null && trackDurationMs > current.timeMs -> trackDurationMs
+          else -> current.timeMs + 4_000L
+        }
+
+      val cappedEndMs =
+        candidateEndMs
+          .coerceAtMost(current.timeMs + maxLineDurationMs)
+          .let { end ->
+            if (trackDurationMs != null && trackDurationMs > current.timeMs) min(end, trackDurationMs) else end
+          }
+          .coerceAtLeast(current.timeMs + 500L)
+
+      result.add(
+        ShadowingLine(
+          text = current.text,
+          startMs = current.timeMs,
+          endMs = cappedEndMs,
+          words = current.words,
+        ),
+      )
+    }
+
+    return result
+  }
+
+  fun hasPotentialTimestamps(rawLyrics: String?): Boolean {
+    if (rawLyrics.isNullOrBlank()) return false
+    return lineTimestampRegex.containsMatchIn(rawLyrics) ||
+      rawLyrics.contains("<p begin", ignoreCase = true)
+  }
+
+  private fun parseEnhancedWords(rawContent: String): List<ShadowingWord> {
+    val matches = wordTimestampRegex.findAll(rawContent).toList()
+    if (matches.isEmpty()) return emptyList()
+    return buildList {
+      for (i in matches.indices) {
+        val m = matches[i]
+        val start = parseTimeToken(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+        val textStart = m.range.last + 1
+        val textEnd = matches.getOrNull(i + 1)?.range?.first ?: rawContent.length
+        val token = rawContent.substring(textStart, textEnd).trim()
+        if (token.isEmpty()) continue
+        val nextStart =
+          matches.getOrNull(i + 1)?.let { n ->
+            parseTimeToken(n.groupValues[1], n.groupValues[2], n.groupValues[3])
+          }
+        add(ShadowingWord(text = token, startMs = start, endMs = nextStart))
+      }
+    }
+  }
+
+  private fun parseTimeToken(minutes: String, seconds: String, fraction: String): Long {
+    val minVal = minutes.toLongOrNull() ?: 0L
+    val secVal = seconds.toLongOrNull() ?: 0L
+    val fracMs =
+      when (fraction.length) {
+        0 -> 0L
+        1 -> (fraction.toLongOrNull() ?: 0L) * 100L
+        2 -> (fraction.toLongOrNull() ?: 0L) * 10L
+        else -> fraction.take(3).toLongOrNull() ?: 0L
+      }
+    return (minVal * 60_000L) + (secVal * 1_000L) + fracMs
   }
 }
