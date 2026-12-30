@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ai_error_api_key_required">APIキーが必要です</string>
+    <string name="ai_error_no_lyrics">歌詞が見つかりません</string>
+    <string name="ai_error_lyrics_empty">歌詞が空です</string>
+    <string name="ai_error_language_required">言語の指定が必要です</string>
+    <string name="ai_error_unexpected">予期しないエラー</string>
+    <string name="ai_error_unknown">不明なエラー</string>
+    <string name="ai_error_translation_failed">翻訳に失敗しました</string>
 </resources>
