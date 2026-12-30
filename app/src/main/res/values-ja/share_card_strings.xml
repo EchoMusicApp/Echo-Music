@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="share_card_title">カードとして共有</string>
+    <string name="share_card_image">画像を共有</string>
+    <string name="share_card_gif">アニメーションGIFを共有</string>
+    <string name="share_card_creating">GIFを作成中… %1$d%%</string>
+    <string name="share_card_note">GIFは音なしでループします。Instagramなど一部のアプリでは、GIFが静止画として表示されます。</string>
+    <string name="share_card_failed">カードを作成できませんでした</string>
+    <string name="share_card_tagline">Echo Musicで聴く</string>
 </resources>
