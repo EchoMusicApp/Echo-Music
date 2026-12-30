@@ -1,3 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="liquid_glass_hub_desc">ミニプレーヤーとナビゲーションバーにすりガラスの見た目を適用する</string>
+    <string name="glass_preview_hint">ミニプレーヤーまたはナビゲーションバーをタップすると、その設定へ移動します。</string>
+    <string name="glass_preview_off">Liquid Glassはオフです。オンにすると効果を確認できます。</string>
+    <string name="glass_preview_unsupported">Liquid GlassにはAndroid 12以降が必要です。</string>
+    <string name="liquid_glass_mini_player_hint">ミニプレーヤーにガラスを使う</string>
+    <string name="liquid_glass_nav_bar_hint">ナビゲーションバーにガラスを使う</string>
+    <string name="liquid_glass_lens_height_hint">ガラスが端から画像をどれだけ曲げるか</string>
+    <string name="liquid_glass_lens_amount_hint">端が背後にあるものをどれだけ強く屈折させるか</string>
+    <string name="liquid_glass_reset">ガラスの見た目をリセット</string>
+    <string name="liquid_glass_reset_desc">ぼかし、レンズ、鮮やかさ、色合い、文字色を既定に戻す</string>
 </resources>
