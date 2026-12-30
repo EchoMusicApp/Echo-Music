@@ -36,6 +36,23 @@ interface Queue {
       }
     }
 
+    fun filterBlockedArtists(blockedArtists: Set<String>, keepMediaId: String? = null): Status {
+      if (blockedArtists.isEmpty()) return this
+      val filtered =
+        withFilteredItems(items.filterBlockedArtists(blockedArtists, keepMediaId = keepMediaId))
+      val currentMediaId = items.getOrNull(mediaItemIndex)?.mediaId
+      if (filtered.items.any { it.mediaId == currentMediaId }) return filtered
+      // The selected song is gone: start the next allowed one from its beginning.
+      val allowedBefore =
+        items.take(mediaItemIndex.coerceAtLeast(0))
+          .filterBlockedArtists(blockedArtists, keepMediaId = keepMediaId)
+          .size
+      return filtered.copy(
+        mediaItemIndex = allowedBefore.coerceAtMost((filtered.items.size - 1).coerceAtLeast(0)),
+        position = 0L,
+      )
+    }
+
     fun filterVideoSongs(disableVideos: Boolean = false): Status {
       val currentMediaId = items.getOrNull(mediaItemIndex)?.mediaId
       return if (disableVideos) {
@@ -96,4 +113,24 @@ fun List<MediaItem>.filterVideoSongs(disableVideos: Boolean = false, keepMediaId
     }
   } else {
     this
+  }
+
+/** Whether any of this song's artists is in [blockedArtists], whose entries are "id" or "id||name". */
+fun MediaItem.isByBlockedArtist(blockedArtists: Set<String>): Boolean {
+  val artists = metadata?.artists ?: return false
+  return blockedArtists.any { entry ->
+    val id = entry.substringBefore("||")
+    val name = entry.substringAfter("||", missingDelimiterValue = "")
+    artists.any { it.id == id || (name.isNotEmpty() && it.name == name) }
+  }
+}
+
+fun List<MediaItem>.filterBlockedArtists(
+  blockedArtists: Set<String>,
+  keepMediaId: String? = null,
+) =
+  if (blockedArtists.isEmpty()) {
+    this
+  } else {
+    filterNot { it.mediaId != keepMediaId && it.isByBlockedArtist(blockedArtists) }
   }
