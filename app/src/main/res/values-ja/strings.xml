@@ -156,7 +156,7 @@
     </plurals>
     <string name="error_no_stream">再生できるストリームがありません</string>
     <string name="error_no_internet">ネットワークに接続されていません</string>
-    <string name="error_timeout">タイムアウトしました</string>
+    <string name="error_timeout">タイムアウト</string>
     <string name="error_unknown">不明なエラー</string>
     <string name="action_like">高評価</string>
     <string name="action_like_all">すべて高評価</string>
