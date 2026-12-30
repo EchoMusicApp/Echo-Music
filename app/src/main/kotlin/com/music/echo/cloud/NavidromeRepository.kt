@@ -2,7 +2,16 @@ package com.music.echo.cloud
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import echo.music.iad1tya.db.MusicDatabase
 import echo.music.iad1tya.db.entities.ArtistEntity
 import echo.music.iad1tya.db.entities.PlaylistEntity
@@ -35,6 +44,8 @@ constructor(
     private const val KEY_PASSWORD = "password"
     private const val KEY_AUTH_METHOD = "auth_method"
     private const val KEY_CONNECTED = "connected"
+    private const val KEYSTORE_ALIAS = "echo_navidrome_password_key"
+    private const val ENC_PREFIX = "enc:v1:"
   }
 
   private val prefs: SharedPreferences =
@@ -58,10 +69,54 @@ constructor(
     _usernameFlow.value = user
   }
 
+  private fun getOrCreateKey(): SecretKey {
+    val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+    if (existing != null) return existing
+    val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    gen.init(
+      KeyGenParameterSpec.Builder(
+          KEYSTORE_ALIAS,
+          KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256)
+        .build(),
+    )
+    return gen.generateKey()
+  }
+
+  private fun encryptPassword(plain: String): String {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+    val ct = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+    val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+    val ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP)
+    return "$ENC_PREFIX$ivB64:$ctB64"
+  }
+
+  private fun decryptPassword(stored: String): String? {
+    if (!stored.startsWith(ENC_PREFIX)) return stored
+    val parts = stored.removePrefix(ENC_PREFIX).split(":", limit = 2)
+    if (parts.size != 2) return null
+    val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+    val ct = Base64.decode(parts[1], Base64.NO_WRAP)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+    return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+  }
+
   fun getCredentials(): NavidromeCredentials? {
     val server = prefs.getString(KEY_SERVER_URL, null) ?: return null
     val user = prefs.getString(KEY_USERNAME, null) ?: return null
-    val pass = prefs.getString(KEY_PASSWORD, null) ?: return null
+    val storedPass = prefs.getString(KEY_PASSWORD, null) ?: return null
+    val pass = runCatching { decryptPassword(storedPass) }.getOrNull() ?: return null
+    if (!storedPass.startsWith(ENC_PREFIX)) {
+      runCatching { encryptPassword(pass) }.getOrNull()?.let { enc ->
+        prefs.edit().putString(KEY_PASSWORD, enc).apply()
+      }
+    }
     val methodStr = prefs.getString(KEY_AUTH_METHOD, NavidromeAuthMethod.TOKEN.name)
     val method =
       try {
@@ -89,11 +144,17 @@ constructor(
       val pingResult = api.ping(initialCreds)
       pingResult.fold(
         onSuccess = { verifiedCreds ->
+          val storedPassword =
+            runCatching { encryptPassword(verifiedCreds.password) }
+              .getOrElse {
+                Timber.e(it, "$TAG: Failed to encrypt password with AndroidKeyStore")
+                return@fold Result.failure(it)
+              }
           prefs
             .edit()
             .putString(KEY_SERVER_URL, verifiedCreds.serverUrl)
             .putString(KEY_USERNAME, verifiedCreds.username)
-            .putString(KEY_PASSWORD, verifiedCreds.password)
+            .putString(KEY_PASSWORD, storedPassword)
             .putString(KEY_AUTH_METHOD, verifiedCreds.authMethod.name)
             .putBoolean(KEY_CONNECTED, true)
             .apply()

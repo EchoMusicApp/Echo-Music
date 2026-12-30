@@ -196,7 +196,7 @@ fun PlayerSettings(
   val (stopMusicOnTaskClear, onStopMusicOnTaskClearChange) =
     rememberPreference(StopMusicOnTaskClearKey, defaultValue = true)
   val (lanSyncEnabled, onLanSyncEnabledChange) =
-    rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
+    rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = false)
   val (pauseOnMute, onPauseOnMuteChange) = rememberPreference(PauseOnMute, defaultValue = false)
   val (screenOffVolumeKeyControls, onScreenOffVolumeKeyControlsChange) =
     rememberPreference(ScreenOffVolumeKeyControlsKey, defaultValue = false)

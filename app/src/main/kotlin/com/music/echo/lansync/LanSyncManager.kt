@@ -36,13 +36,18 @@ import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -133,8 +138,55 @@ class LanSyncManager private constructor(private val appContext: Context) {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_PAIRED_PEER_ID = "paired_peer_id"
     private const val KEY_PAIRED_PEER_NAME = "paired_peer_name"
-    private const val KEY_PAIR_TOKEN = "pair_token"
+    internal const val KEY_PAIR_TOKEN = "pair_token"
+    internal const val PAIR_TOKEN_HEADER = "X-Echo-Pair"
+    internal const val SYNC_ENC_VERSION = "aes-256-gcm-v1"
+    internal const val MAX_PAIR_ATTEMPTS = 5
+    private val secureRandom = SecureRandom()
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+    internal fun isPairTokenValid(expectedRaw: String?, providedRaw: String?): Boolean {
+      val expected = expectedRaw?.trim().orEmpty()
+      val actual = providedRaw?.trim().orEmpty()
+      if (expected.isEmpty() || actual.isEmpty()) return false
+      return MessageDigest.isEqual(
+        actual.toByteArray(StandardCharsets.UTF_8),
+        expected.toByteArray(StandardCharsets.UTF_8),
+      )
+    }
+
+    internal fun syncKey(token: String): SecretKeySpec {
+      val digest = MessageDigest.getInstance("SHA-256")
+      val keyBytes = digest.digest("echo-lansync-v1:$token".toByteArray(StandardCharsets.UTF_8))
+      return SecretKeySpec(keyBytes, "AES")
+    }
+
+    internal fun encryptSyncBundle(token: String, bundle: JSONObject): JSONObject {
+      require(token.isNotBlank()) { "missing pair token" }
+      val nonce = ByteArray(12).also { secureRandom.nextBytes(it) }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, syncKey(token), GCMParameterSpec(128, nonce))
+      cipher.updateAAD(SYNC_ENC_VERSION.toByteArray(StandardCharsets.UTF_8))
+      val ciphertext = cipher.doFinal(bundle.toString().toByteArray(StandardCharsets.UTF_8))
+      return JSONObject()
+        .put("enc", SYNC_ENC_VERSION)
+        .put("nonce", Base64.getEncoder().encodeToString(nonce))
+        .put("ciphertext", Base64.getEncoder().encodeToString(ciphertext))
+    }
+
+    internal fun decryptSyncBundle(token: String, envelope: JSONObject): JSONObject {
+      require(token.isNotBlank() && envelope.optString("enc") == SYNC_ENC_VERSION) {
+        "invalid encrypted sync envelope"
+      }
+      val nonce = Base64.getDecoder().decode(envelope.getString("nonce"))
+      val ciphertext = Base64.getDecoder().decode(envelope.getString("ciphertext"))
+      require(nonce.size == 12) { "invalid nonce length" }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.DECRYPT_MODE, syncKey(token), GCMParameterSpec(128, nonce))
+      cipher.updateAAD(SYNC_ENC_VERSION.toByteArray(StandardCharsets.UTF_8))
+      val plain = cipher.doFinal(ciphertext)
+      return JSONObject(String(plain, StandardCharsets.UTF_8))
+    }
 
     @Volatile private var instance: LanSyncManager? = null
 
@@ -214,6 +266,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
   val syncLogs: StateFlow<List<String>> = _syncLogs.asStateFlow()
 
   private var pairingJob: Job? = null
+  @Volatile private var pairingAttempts = 0
 
   private val _peers = MutableStateFlow<List<LanPeer>>(emptyList())
   val peers: StateFlow<List<LanPeer>> = _peers.asStateFlow()
@@ -624,13 +677,21 @@ class LanSyncManager private constructor(private val appContext: Context) {
     return true
   }
 
+  private fun currentPairToken(): String = prefs.getString(KEY_PAIR_TOKEN, null)?.trim().orEmpty()
+
+  private fun isPairTokenValid(provided: String?): Boolean =
+    isPairTokenValid(currentPairToken(), provided)
+
   private fun executeGetWithFallback(peer: LanPeer, path: String): String? {
     val urls =
       if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
       else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
+    val token = currentPairToken()
     for (url in urls) {
       try {
-        val req = Request.Builder().url(url).get().build()
+        val builder = Request.Builder().url(url).get()
+        if (token.isNotEmpty()) builder.header(PAIR_TOKEN_HEADER, token)
+        val req = builder.build()
         httpClient.newCall(req).execute().use { resp ->
           if (resp.isSuccessful) return resp.body.string()
         }
@@ -643,10 +704,13 @@ class LanSyncManager private constructor(private val appContext: Context) {
     val urls =
       if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
       else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
+    val token = currentPairToken()
     var lastError: Exception? = null
     for (url in urls) {
       try {
-        val req = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA)).build()
+        val builder = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA))
+        if (token.isNotEmpty()) builder.header(PAIR_TOKEN_HEADER, token)
+        val req = builder.build()
         httpClient.newCall(req).execute().use { resp ->
           if (resp.isSuccessful) return resp.body.string()
         }
@@ -870,11 +934,14 @@ class LanSyncManager private constructor(private val appContext: Context) {
         val method = parts[0]
         val path = parts[1].substringBefore("?")
         var contentLength = 0
+        var pairHeader: String? = null
         while (true) {
           val header = readLine(input) ?: break
           if (header.isEmpty()) break
           if (header.startsWith("Content-Length:", ignoreCase = true)) {
             contentLength = header.substringAfter(":").trim().toIntOrNull() ?: 0
+          } else if (header.startsWith("$PAIR_TOKEN_HEADER:", ignoreCase = true)) {
+            pairHeader = header.substringAfter(":").trim()
           }
         }
         val bodyBytes =
@@ -891,6 +958,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
             ByteArray(0)
           }
         val bodyStr = String(bodyBytes, StandardCharsets.UTF_8)
+
+        val requiresAuth = path != "/v1/pair/start" && path != "/v1/pair/verify"
+        if (requiresAuth && !isPairTokenValid(pairHeader)) {
+          writeHttpResponse(sock, 401, "Unauthorized", """{"error":"unauthorized"}""")
+          return
+        }
 
         val responseJson: String =
           when {
@@ -964,9 +1037,16 @@ class LanSyncManager private constructor(private val appContext: Context) {
               JSONObject().put("ok", true).toString()
             }
             method == "POST" && path == "/v1/sync" -> {
-              val incoming = JSONObject(bodyStr)
+              val token = currentPairToken()
+              val incoming =
+                try {
+                  decryptSyncBundle(token, JSONObject(bodyStr))
+                } catch (_: Exception) {
+                  writeHttpResponse(sock, 400, "Bad Request", """{"error":"invalid encrypted payload"}""")
+                  return
+                }
               applyIncomingSyncBundle(incoming)
-              buildLocalSyncBundle().toString()
+              encryptSyncBundle(token, buildLocalSyncBundle()).toString()
             }
             else -> {
               writeHttpResponse(sock, 404, "Not Found", """{"error":"not found"}""")
@@ -1294,9 +1374,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   fun startPairing(peer: LanPeer) {
     pairingJob?.cancel()
+    pairingAttempts = 0
     pairingJob = scope.launch {
       while (isActive && _pairedPeerId.value != peer.id) {
-        val code = Random.nextInt(100_000, 1_000_000).toString()
+        val code = (100_000 + secureRandom.nextInt(900_000)).toString()
+        pairingAttempts = 0
         val expiresAt = System.currentTimeMillis() + 60_000L
         _pairingSession.value =
           PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
@@ -1412,10 +1494,24 @@ class LanSyncManager private constructor(private val appContext: Context) {
         .put("ok", false)
         .put("error", "Code expired. Check your phone for the new code.")
     }
-    if (code.trim() != session.code) {
+    val matches =
+      MessageDigest.isEqual(
+        code.trim().toByteArray(StandardCharsets.UTF_8),
+        session.code.toByteArray(StandardCharsets.UTF_8),
+      )
+    if (!matches) {
+      pairingAttempts++
+      if (pairingAttempts >= MAX_PAIR_ATTEMPTS) {
+        cancelPairing()
+        return JSONObject()
+          .put("ok", false)
+          .put("error", "Too many failed attempts. Start pairing again.")
+      }
       return JSONObject().put("ok", false).put("error", "Incorrect 6-digit code.")
     }
-    val token = UUID.randomUUID().toString().replace("-", "")
+    pairingAttempts = 0
+    val tokenBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
+    val token = tokenBytes.joinToString("") { "%02x".format(it) }
     val boundId = peerId.ifBlank { session.peer.id }
     val boundName = peerName.ifBlank { session.peer.name }
     prefs.edit {
@@ -1437,10 +1533,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _syncBusy.value = true
     scope.launch {
       try {
+        val token = currentPairToken()
         val bundle = buildLocalSyncBundle()
-        val body = executePostWithFallback(target, "/v1/sync", bundle.toString())
+        val encrypted = encryptSyncBundle(token, bundle)
+        val body = executePostWithFallback(target, "/v1/sync", encrypted.toString())
         if (body != null) {
-          applyIncomingSyncBundle(JSONObject(body))
+          applyIncomingSyncBundle(decryptSyncBundle(token, JSONObject(body)))
           _statusMessage.value = "Sync complete with ${target.name}"
         } else {
           _statusMessage.value = "Sync failed: empty response"

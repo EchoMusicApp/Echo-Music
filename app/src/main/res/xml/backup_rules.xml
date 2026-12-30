@@ -18,4 +18,10 @@
     <exclude
         domain="sharedpref"
         path="automotive_artwork_secret.xml" />
+    <exclude
+        domain="sharedpref"
+        path="lan_sync_prefs.xml" />
+    <exclude
+        domain="file"
+        path="datastore/settings.preferences_pb" />
 </full-backup-content>
