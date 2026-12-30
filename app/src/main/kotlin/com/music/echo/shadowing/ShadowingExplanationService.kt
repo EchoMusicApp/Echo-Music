@@ -229,6 +229,7 @@ object ShadowingExplanationService {
     sentences: List<ShadowingSentence>,
     prioritySentenceIndex: Int,
     config: AiExplanationConfig,
+    onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     onBatchReady: (Map<Int, SentenceExplanation>) -> Unit,
   ): Result<DeepFetchResult> =
     withContext(Dispatchers.IO) {
@@ -315,6 +316,8 @@ object ShadowingExplanationService {
         val deepCacheFile = cacheFileFor(context, songId, sentences, config.level, deep = true)
         val accumulated = linkedMapOf<Int, SentenceExplanation>()
         var lastError: Exception? = null
+        val totalCount = practiceSentences.size
+        withContext(Dispatchers.Main) { onProgress(0, totalCount) }
 
         for (batch in batches) {
           try {
@@ -332,7 +335,11 @@ object ShadowingExplanationService {
             if (res.isNotEmpty()) {
               accumulated.putAll(res)
               saveCache(deepCacheFile, accumulated)
-              withContext(Dispatchers.Main) { onBatchReady(res) }
+              val done = accumulated.size.coerceAtMost(totalCount)
+              withContext(Dispatchers.Main) {
+                onBatchReady(res)
+                onProgress(done, totalCount)
+              }
             }
           } catch (err: Exception) {
             lastError = err
@@ -478,9 +485,10 @@ object ShadowingExplanationService {
 
       Return ONLY a valid JSON array with no extra text or markdown fences.
       Schema:
-      {"id":0,"standardEnglish":"exact lyric with contractions expanded ONLY","meaning":"one simple natural sentence explaining what the singer actually means","references":[{"phrase":"exact phrase","explanation":"short explanation"}],"listeningTip":"brief pronunciation or connected-speech tip"}
+      {"id":0,"isEnglish":true,"standardEnglish":"exact lyric with contractions expanded ONLY","meaning":"one simple natural sentence explaining what the singer actually means","references":[{"phrase":"exact phrase","explanation":"short explanation"}],"listeningTip":"brief pronunciation or connected-speech tip"}
 
       STRICT RULES:
+      - If a line is NOT English (e.g. Spanish, French, Hindi, chant like "Tsamina mina"), set "isEnglish":false and keep "meaning":"Non-English lyric".
       - "standardEnglish" MUST keep the singer's exact words and sentence structure; ONLY expand sung contractions like wanna->want to, gonna->going to, burnin'->burning, 'cause->because. DO NOT paraphrase! If already standard English, copy it unchanged.
       - "meaning" MUST explain the actual intent/emotion in one clear sentence (under 18 words) — never copy "standardEnglish".
       - Use simple ASCII double quotes only.
@@ -659,6 +667,7 @@ object ShadowingExplanationService {
         meaning = meaning,
         references = refs,
         listeningTip = obj.optString("listeningTip").trim().takeIf { it.isNotEmpty() },
+        isEnglish = obj.optBoolean("isEnglish", true),
       )
   }
 
@@ -693,6 +702,7 @@ object ShadowingExplanationService {
       arr.put(
         JSONObject()
           .put("id", id)
+          .put("isEnglish", exp.isEnglish)
           .put("standardEnglish", exp.standardEnglish ?: "")
           .put("meaning", exp.meaning)
           .put("references", refs)

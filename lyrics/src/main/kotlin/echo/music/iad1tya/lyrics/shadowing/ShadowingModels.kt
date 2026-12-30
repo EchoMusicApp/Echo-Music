@@ -37,6 +37,7 @@ data class SentenceExplanation(
   val meaning: String,
   val references: List<PhraseExplanation> = emptyList(),
   val listeningTip: String? = null,
+  val isEnglish: Boolean = true,
 )
 
 enum class ExplanationLevel(val label: String, val promptGuidance: String) {
@@ -144,11 +145,13 @@ data class ShadowingConfig(
   val expandContractionsForTts: Boolean = true,
   val enableExplanations: Boolean = true,
   val speakExplanationInUnderstand: Boolean = true,
+  val speakReferencesInUnderstand: Boolean = true,
   val showReferences: Boolean = true,
   val showListeningTips: Boolean = true,
   val explanationLevel: ExplanationLevel = ExplanationLevel.SIMPLE,
   val loopCurrentSentence: Boolean = false,
   val autoAdvance: Boolean = true,
+  val autoAdvanceToNextSong: Boolean = true,
   val screenOffVolumeSkip: Boolean = true,
   val maxLineDurationMs: Long = 7_000L,
   val maxSentenceDurationMs: Long = 8_000L,

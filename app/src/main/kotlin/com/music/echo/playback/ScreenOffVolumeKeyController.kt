@@ -59,7 +59,7 @@ internal class ScreenOffVolumeKeyController(
   companion object {
     private const val TAG = "ScreenOffVolumeKeys"
     private const val LONG_PRESS_TIMEOUT_MS = 500L
-    private const val DOUBLE_TAP_VOLUME_TIMEOUT_MS = 380L
+    private const val DOUBLE_TAP_VOLUME_TIMEOUT_MS = 550L
 
     /**
      * A VolumeProvider only receives directions, not key events, so an adjustment that is not
@@ -254,15 +254,17 @@ internal class ScreenOffVolumeKeyController(
     // dropped if playback then pauses, ends or goes idle; READY/BUFFERING updates keep it.
     if (!playbackActive) cancelPendingPlayPauseToggle()
 
-    // Remote playback drops the mute key and hijacks Bluetooth AVRCP / car head-unit displays,
-    // so keep the main MediaLibrarySession in charge when those routes or settings apply.
+    val isCarMode = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+    val skipForAudioRoute = if (shadowingActive) isCarMode else hasBluetoothOrCarAudioRoute()
+    // Remote playback drops the mute key and hijacks car head-unit displays; keep main session
+    // in charge there, while allowing Bluetooth earbuds during active Shadowing Practice.
     val shouldIntercept =
       shouldInterceptScreenOffVolumeKeys(
         playbackActive = playbackActive,
         isInteractive = powerManager.isInteractive,
         userEnabled = userEnabled || shadowingActive,
         hasExternalMuteKey = hasExternalMuteKey(),
-        hasBluetoothOrCarAudio = hasBluetoothOrCarAudioRoute(),
+        hasBluetoothOrCarAudio = skipForAudioRoute,
       )
     if (shouldIntercept) {
       currentPlaybackState =
@@ -338,6 +340,25 @@ internal class ScreenOffVolumeKeyController(
     // stale-press watchdog alive while they keep arriving.
     if (pressedDirection != 0) {
       if (direction == pressedDirection) scheduleStalePressReset()
+      return
+    }
+
+    if (isShadowingActive() && pendingVolumeTapDirection == direction && pendingVolumeTapRunnable != null) {
+      pendingVolumeTapRunnable?.let(handler::removeCallbacks)
+      pendingVolumeTapRunnable = null
+      pendingVolumeTapDirection = 0
+      pressedDirection = direction
+      longPressTriggered = true
+      if (direction == AudioManager.ADJUST_RAISE) {
+        Timber.tag(TAG).d("Double tap volume up (on press): next shadowing sentence")
+        onDoubleTapVolumeUp()
+        refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_NEXT)
+      } else {
+        Timber.tag(TAG).d("Double tap volume down (on press): previous shadowing sentence")
+        onDoubleTapVolumeDown()
+        refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_PREVIOUS)
+      }
+      scheduleStalePressReset()
       return
     }
 

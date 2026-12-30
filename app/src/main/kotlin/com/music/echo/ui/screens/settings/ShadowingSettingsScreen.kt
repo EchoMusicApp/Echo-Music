@@ -65,7 +65,7 @@ import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.OpenRouterApiKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
-import echo.music.iad1tya.constants.ShadowingDeepFetchEnabledKey
+import echo.music.iad1tya.constants.ShadowingAutoNextSongKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingEnableExplanationsKey
@@ -83,14 +83,17 @@ import echo.music.iad1tya.constants.ShadowingLocalVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
+import echo.music.iad1tya.constants.ShadowingPrefetchNextCountKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingScreenOffVolumeSkipKey
 import echo.music.iad1tya.constants.ShadowingSentenceLengthKey
 import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
 import echo.music.iad1tya.constants.ShadowingShowReferencesKey
+import echo.music.iad1tya.constants.ShadowingShowStatusOverlayKey
 import echo.music.iad1tya.constants.ShadowingSkipRepeatedLinesKey
 import echo.music.iad1tya.constants.ShadowingSkipVocalizationsKey
 import echo.music.iad1tya.constants.ShadowingSpeakExplanationKey
+import echo.music.iad1tya.constants.ShadowingSpeakReferencesKey
 import echo.music.iad1tya.constants.ShadowingTtsApiKey
 import echo.music.iad1tya.constants.ShadowingTtsBaseUrlKey
 import echo.music.iad1tya.constants.ShadowingTtsEngineKey
@@ -143,6 +146,7 @@ fun ShadowingSettingsScreen(
   var skipRepeatedLines by rememberPreference(ShadowingSkipRepeatedLinesKey, true)
   var expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
   var autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
+  var autoNextSong by rememberPreference(ShadowingAutoNextSongKey, true)
   var screenOffVolumeSkip by rememberPreference(ShadowingScreenOffVolumeSkipKey, true)
   var systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
 
@@ -160,13 +164,15 @@ fun ShadowingSettingsScreen(
 
   var enableExplanations by rememberPreference(ShadowingEnableExplanationsKey, true)
   var speakExplanation by rememberPreference(ShadowingSpeakExplanationKey, true)
+  var speakReferences by rememberPreference(ShadowingSpeakReferencesKey, true)
   var autoExplain by rememberPreference(ShadowingAutoExplainKey, true)
   var explanationLevelRaw by rememberPreference(ShadowingExplanationLevelKey, ExplanationLevel.SIMPLE.name)
   var showReferences by rememberPreference(ShadowingShowReferencesKey, true)
   var showListeningTips by rememberPreference(ShadowingShowListeningTipsKey, true)
   var useAiSettings by rememberPreference(ShadowingUseAiSettingsKey, true)
-  var deepFetchDefault by rememberPreference(ShadowingDeepFetchEnabledKey, false)
   var geniusToken by rememberPreference(ShadowingGeniusTokenKey, "")
+  var prefetchNextCount by rememberPreference(ShadowingPrefetchNextCountKey, 2)
+  var showStatusOverlay by rememberPreference(ShadowingShowStatusOverlayKey, true)
 
   val aiProvider by rememberPreference(AiProviderKey, "Kilo")
   val echoAiKey by rememberPreference(OpenRouterApiKey, "")
@@ -245,6 +251,18 @@ fun ShadowingSettingsScreen(
   var showElevenKeyDialog by rememberSaveable { mutableStateOf(false) }
   var showElevenVoiceDialog by rememberSaveable { mutableStateOf(false) }
   var showGeniusTokenDialog by rememberSaveable { mutableStateOf(false) }
+  var showPrefetchDialog by rememberSaveable { mutableStateOf(false) }
+
+  if (showPrefetchDialog) {
+    EnumDialog(
+      onDismiss = { showPrefetchDialog = false },
+      onSelect = { prefetchNextCount = it; showPrefetchDialog = false },
+      title = "Preload upcoming songs",
+      current = prefetchNextCount,
+      values = listOf(0, 1, 2, 3, 4, 5),
+      valueText = { count -> if (count == 0) "Off" else "Next $count song${if (count == 1) "" else "s"}" },
+    )
+  }
 
   if (showSpeakPauseDialog) {
     EnumDialog(
@@ -782,12 +800,39 @@ fun ShadowingSettingsScreen(
             enabled = enableExplanations,
           ),
           Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null) },
-            title = { Text("Auto-use Deep Fetch") },
-            description = { Text("Off by default — tap Deep Fetch on the Shadowing screen per song") },
-            trailingContent = { EchoSwitch(checked = deepFetchDefault, onCheckedChange = { deepFetchDefault = it }) },
-            onClick = { deepFetchDefault = !deepFetchDefault },
+            title = { Text("Speak idiom & phrase meanings") },
+            description = { Text("Read phrases aloud hands-free (e.g. \"left in the dusk means...\")") },
+            trailingContent = { EchoSwitch(checked = speakReferences, onCheckedChange = { speakReferences = it }) },
+            onClick = { speakReferences = !speakReferences },
+            enabled = enableExplanations && speakExplanation && showReferences,
+          ),
+          Material3SettingsItem(
+            title = { Text("Auto-play next song in queue") },
+            description = { Text("Continue shadowing the next song automatically when a track ends") },
+            trailingContent = { EchoSwitch(checked = autoNextSong, onCheckedChange = { autoNextSong = it }) },
+            onClick = { autoNextSong = !autoNextSong },
+          ),
+          Material3SettingsItem(
+            title = { Text("Preload next songs in background") },
+            description = {
+              Text(
+                if (prefetchNextCount == 0) "Off"
+                else "Next $prefetchNextCount song${if (prefetchNextCount == 1) "" else "s"} after current track finishes loading",
+              )
+            },
+            onClick = { showPrefetchDialog = true },
             enabled = enableExplanations,
+          ),
+          Material3SettingsItem(
+            title = { Text("Show bottom status overlay") },
+            description = { Text("Compact pill at the bottom showing preload & Deep Fetch progress") },
+            trailingContent = { EchoSwitch(checked = showStatusOverlay, onCheckedChange = { showStatusOverlay = it }) },
+            onClick = { showStatusOverlay = !showStatusOverlay },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null) },
+            title = { Text("Deep Fetch is per-session") },
+            description = { Text("Tap Deep Fetch on the Shadowing screen to fully load one song before playing (resets next song/session)") },
           ),
           Material3SettingsItem(
             title = { Text("Genius API Token (Optional)") },

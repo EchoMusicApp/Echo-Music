@@ -1661,10 +1661,12 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         },
       )
     echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = {
-      screenOffVolumeKeyController?.update(
-        playWhenReady = player.playWhenReady,
-        playbackState = player.playbackState,
-      )
+      android.os.Handler(android.os.Looper.getMainLooper()).post {
+        screenOffVolumeKeyController?.update(
+          playWhenReady = player.playWhenReady,
+          playbackState = player.playbackState,
+        )
+      }
     }
     observeFailedLikedAutoDownloads()
     scope.launch {

@@ -25,6 +25,7 @@ class ShadowingController(
   private val speaker: SpeechSpeaker,
   initialConfig: ShadowingConfig = ShadowingConfig(),
   private val onAwaitExplanation: (suspend (sentenceId: Int) -> Unit)? = null,
+  private val onTrackCompleted: (() -> Unit)? = null,
 ) {
   private val _state = MutableStateFlow(ShadowingState())
   val state: StateFlow<ShadowingState> = _state.asStateFlow()
@@ -61,7 +62,14 @@ class ShadowingController(
         sentences =
           current.sentences.map { sentence ->
             val exp = explanations[sentence.id]
-            if (exp != null) sentence.copy(explanation = exp) else sentence
+            if (exp != null) {
+              val mode =
+                if (!exp.isEnglish) SentencePracticeMode.PLAY_ONLY_NON_ENGLISH
+                else sentence.practiceMode
+              sentence.copy(explanation = exp, practiceMode = mode)
+            } else {
+              sentence
+            }
           },
       )
     }
@@ -356,13 +364,16 @@ class ShadowingController(
                 clipProgress = 1f,
               )
             }
+            if (index >= latestSentences.lastIndex && latestCfg.autoAdvanceToNextSong) {
+              onTrackCompleted?.invoke()
+            }
             return
           }
           delay(cfg.preSpeakGapMs.coerceAtLeast(0L))
           nextPhase = ShadowingPhase.UNDERSTAND
         }
 
-        // Step 2: Understand (faithful clear English dictation + optional spoken meaning)
+        // Step 2: Understand (faithful clear English dictation + spoken meaning + spoken idioms)
         if (nextPhase == ShadowingPhase.UNDERSTAND) {
           val initialSentence = _state.value.sentences.getOrNull(index) ?: sentence
           val clearEnglish = chooseFaithfulDictation(initialSentence, cfg)
@@ -395,15 +406,24 @@ class ShadowingController(
           }
 
           val latestSentence = _state.value.sentences.getOrNull(index) ?: initialSentence
-          val explanationSpeech =
-            if (cfg.enableExplanations && cfg.speakExplanationInUnderstand) {
-              latestSentence.explanation?.meaning?.takeIf { it.isNotBlank() }
-            } else {
-              null
+          val latestExp = latestSentence.explanation
+          if (cfg.enableExplanations && cfg.speakExplanationInUnderstand && latestExp != null && latestExp.isEnglish) {
+            val meaningText = latestExp.meaning.trim()
+            if (meaningText.isNotEmpty()) {
+              delay(220L)
+              speaker.speak(meaningText, cfg.ttsRate, cfg.selectedVoiceName)
             }
-          if (!explanationSpeech.isNullOrBlank()) {
-            delay(220L)
-            speaker.speak(explanationSpeech, cfg.ttsRate, cfg.selectedVoiceName)
+            // Eyes-free listening: speak idiom/phrase explanations too (e.g. "left in the dusk means ...")
+            if (cfg.speakReferencesInUnderstand && cfg.showReferences && latestExp.references.isNotEmpty()) {
+              latestExp.references.take(3).forEach { ref ->
+                val phrase = ref.phrase.trim()
+                val explanation = ref.explanation.trim()
+                if (phrase.isNotEmpty() && explanation.isNotEmpty()) {
+                  delay(180L)
+                  speaker.speak("$phrase means $explanation", cfg.ttsRate, cfg.selectedVoiceName)
+                }
+              }
+            }
           }
 
           nextPhase =
@@ -514,6 +534,9 @@ class ShadowingController(
               clipProgress = 1f,
               speakPauseRemainingMs = 0L,
             )
+          }
+          if (latestCfg.autoAdvanceToNextSong) {
+            onTrackCompleted?.invoke()
           }
           return
         }

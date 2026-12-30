@@ -134,11 +134,12 @@ class ShadowingCoreTest {
       clipPlayer.calls,
     )
 
-    // Understand speaks faithful clear English + concise natural meaning explanation
+    // Understand speaks faithful clear English + concise natural meaning + idiom explanation (eyes-free)
     assertEquals(
       listOf(
         "I am burning up because I want to stay.",
         "I feel strong passion and do not want to leave you.",
+        "burnin' up means feeling intense love or emotion",
       ),
       speaker.spokenTexts,
     )
@@ -337,5 +338,49 @@ class ShadowingCoreTest {
         ),
       )
     assertFalse(spanish.isEnglish)
+  }
+
+  @Test
+  fun wakaWakaSkipsSpanishAndChantsWhilePracticingEnglish() {
+    val lines =
+      listOf(
+        ShadowingLine("You're a good soldier", 0L, 3_000L),
+        ShadowingLine("Choosing your battles", 3_100L, 6_000L),
+        ShadowingLine("Tsamina mina, eh, eh", 6_200L, 9_000L),
+        ShadowingLine("Waka waka, eh, eh", 9_100L, 12_000L),
+        ShadowingLine("Tsamina mina zangalewa", 12_100L, 15_000L),
+        ShadowingLine("Porque esto es Africa", 15_100L, 18_000L),
+        ShadowingLine("Because this is Africa", 18_100L, 21_000L),
+      )
+    assertTrue(EnglishLyricsDetector.evaluate(lines.map { it.text }).isEnglish)
+    val grouped =
+      SentenceGrouper.groupWithStats(
+        lines,
+        ShadowingConfig(groupSentences = false, sentenceLengthPreset = SentenceLengthPreset.SHORT),
+      )
+    assertEquals(SentencePracticeMode.PRACTICE, grouped.sentences[0].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, grouped.sentences[1].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_NON_ENGLISH, grouped.sentences[2].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_NON_ENGLISH, grouped.sentences[3].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_NON_ENGLISH, grouped.sentences[4].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_NON_ENGLISH, grouped.sentences[5].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, grouped.sentences[6].practiceMode)
+  }
+
+  @Test
+  fun firesOnTrackCompletedWhenSongEnds() = runTest {
+    var completed = false
+    val controller =
+      ShadowingController(
+        scope = this,
+        clipPlayer = RecordingClipPlayer(),
+        speaker = RecordingSpeaker(),
+        initialConfig = ShadowingConfig(autoAdvanceToNextSong = true, preSpeakGapMs = 0L, postSpeakGapMs = 0L),
+        onTrackCompleted = { completed = true },
+      )
+    controller.setLines(listOf(ShadowingLine("We are almost there tonight.", 0L, 2_000L)))
+    controller.togglePlayPause()
+    advanceUntilIdle()
+    assertTrue(completed)
   }
 }

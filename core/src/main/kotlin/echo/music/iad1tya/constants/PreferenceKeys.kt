@@ -605,6 +605,10 @@ val ShadowingShowListeningTipsKey = booleanPreferencesKey("shadowingShowListenin
 val ShadowingUseAiSettingsKey = booleanPreferencesKey("shadowingUseAiSettings")
 val ShadowingDeepFetchEnabledKey = booleanPreferencesKey("shadowingDeepFetchEnabled")
 val ShadowingGeniusTokenKey = stringPreferencesKey("shadowingGeniusToken")
+val ShadowingSpeakReferencesKey = booleanPreferencesKey("shadowingSpeakReferences")
+val ShadowingAutoNextSongKey = booleanPreferencesKey("shadowingAutoNextSong")
+val ShadowingPrefetchNextCountKey = intPreferencesKey("shadowingPrefetchNextCount")
+val ShadowingShowStatusOverlayKey = booleanPreferencesKey("shadowingShowStatusOverlay")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 

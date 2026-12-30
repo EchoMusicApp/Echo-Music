@@ -77,7 +77,7 @@ import echo.music.iad1tya.constants.OpenRouterBaseUrlKey
 import echo.music.iad1tya.constants.OpenRouterModelKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
-import echo.music.iad1tya.constants.ShadowingDeepFetchEnabledKey
+import echo.music.iad1tya.constants.ShadowingAutoNextSongKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingEnableExplanationsKey
@@ -95,14 +95,17 @@ import echo.music.iad1tya.constants.ShadowingLocalVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
+import echo.music.iad1tya.constants.ShadowingPrefetchNextCountKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingScreenOffVolumeSkipKey
 import echo.music.iad1tya.constants.ShadowingSentenceLengthKey
 import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
 import echo.music.iad1tya.constants.ShadowingShowReferencesKey
+import echo.music.iad1tya.constants.ShadowingShowStatusOverlayKey
 import echo.music.iad1tya.constants.ShadowingSkipRepeatedLinesKey
 import echo.music.iad1tya.constants.ShadowingSkipVocalizationsKey
 import echo.music.iad1tya.constants.ShadowingSpeakExplanationKey
+import echo.music.iad1tya.constants.ShadowingSpeakReferencesKey
 import echo.music.iad1tya.constants.ShadowingTtsApiKey
 import echo.music.iad1tya.constants.ShadowingTtsBaseUrlKey
 import echo.music.iad1tya.constants.ShadowingTtsEngineKey
@@ -181,6 +184,7 @@ fun ShadowingSheet(
   val skipRepeatedLines by rememberPreference(ShadowingSkipRepeatedLinesKey, true)
   val expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
   val autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
+  val autoNextSong by rememberPreference(ShadowingAutoNextSongKey, true)
   val screenOffVolumeSkip by rememberPreference(ShadowingScreenOffVolumeSkipKey, true)
   val systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
 
@@ -198,13 +202,15 @@ fun ShadowingSheet(
 
   val enableExplanations by rememberPreference(ShadowingEnableExplanationsKey, true)
   val speakExplanation by rememberPreference(ShadowingSpeakExplanationKey, true)
+  val speakReferences by rememberPreference(ShadowingSpeakReferencesKey, true)
   val autoExplain by rememberPreference(ShadowingAutoExplainKey, true)
   val explanationLevelRaw by rememberPreference(ShadowingExplanationLevelKey, ExplanationLevel.SIMPLE.name)
   val showReferences by rememberPreference(ShadowingShowReferencesKey, true)
   val showListeningTips by rememberPreference(ShadowingShowListeningTipsKey, true)
   val useEchoAiSettings by rememberPreference(ShadowingUseAiSettingsKey, true)
-  var deepFetchEnabled by rememberPreference(ShadowingDeepFetchEnabledKey, false)
   val geniusToken by rememberPreference(ShadowingGeniusTokenKey, "")
+  val prefetchNextCount by rememberPreference(ShadowingPrefetchNextCountKey, 2)
+  val showStatusOverlay by rememberPreference(ShadowingShowStatusOverlayKey, true)
 
   val aiProvider by rememberPreference(AiProviderKey, "Kilo")
   val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
@@ -268,15 +274,19 @@ fun ShadowingSheet(
       )
     }
 
-  // Attach to the process-level session owner (survives minimizing / screen off / Settings nav)
+  // Attach to the single process-level session owner (prevents duplicate loops on minimize/reopen)
   ShadowingSessionManager.attach(
     context = context,
+    database = database,
     playerConnection = playerConnection,
     isRestricted = {
       listenTogetherManager?.isGuestPlaybackRestricted == true ||
         playerConnection.service.castConnectionHandler?.isCasting?.value == true
     },
     settingsProvider = { ttsSettings },
+    aiConfig = aiConfig,
+    prefetchLimit = prefetchNextCount,
+    showStatusOverlay = showStatusOverlay,
   )
 
   val shadowState by ShadowingSessionManager.state.collectAsState()
@@ -286,6 +296,7 @@ fun ShadowingSheet(
   val nonEnglishReason by ShadowingSessionManager.nonEnglishReason.collectAsState()
   val isExplaining by ShadowingSessionManager.isExplaining.collectAsState()
   val isDeepFetching by ShadowingSessionManager.isDeepFetching.collectAsState()
+  val deepFetchProgress by ShadowingSessionManager.deepFetchProgress.collectAsState()
   val deepFetchSources by ShadowingSessionManager.deepFetchSources.collectAsState()
   val deepFetchNote by ShadowingSessionManager.deepFetchNote.collectAsState()
   val explanationError by ShadowingSessionManager.explanationError.collectAsState()
@@ -293,6 +304,10 @@ fun ShadowingSheet(
   val loadedTrackId by ShadowingSessionManager.loadedTrackId.collectAsState()
 
   var lyricsRetryToken by remember { mutableIntStateOf(0) }
+
+  LaunchedEffect(prefetchNextCount, showStatusOverlay, aiConfig) {
+    ShadowingSessionManager.updateBackgroundPrefs(prefetchNextCount, showStatusOverlay, aiConfig)
+  }
 
   LaunchedEffect(
     listenSpeed,
@@ -311,10 +326,12 @@ fun ShadowingSheet(
     expandContractions,
     enableExplanations,
     speakExplanation,
+    speakReferences,
     showReferences,
     showListeningTips,
     explanationLevel,
     autoAdvance,
+    autoNextSong,
     screenOffVolumeSkip,
     systemVoiceName,
   ) {
@@ -336,10 +353,12 @@ fun ShadowingSheet(
         expandContractionsForTts = expandContractions,
         enableExplanations = enableExplanations,
         speakExplanationInUnderstand = speakExplanation,
+        speakReferencesInUnderstand = speakReferences,
         showReferences = showReferences,
         showListeningTips = showListeningTips,
         explanationLevel = explanationLevel,
         autoAdvance = autoAdvance,
+        autoAdvanceToNextSong = autoNextSong,
         screenOffVolumeSkip = screenOffVolumeSkip,
         selectedVoiceName = systemVoiceName.takeIf { name -> name.isNotBlank() },
       )
@@ -440,7 +459,7 @@ fun ShadowingSheet(
 
   val currentExplainKey =
     mediaMetadata?.id?.let { "$it|${explanationLevel.name}|${shadowState.sentences.size}" }
-  LaunchedEffect(currentExplainKey, enableExplanations, autoExplain, deepFetchEnabled, shadowState.sentences.isNotEmpty(), nonEnglishReason) {
+  LaunchedEffect(currentExplainKey, enableExplanations, autoExplain, shadowState.sentences.isNotEmpty(), nonEnglishReason) {
     val meta = mediaMetadata ?: return@LaunchedEffect
     if (
       !enableExplanations ||
@@ -453,23 +472,13 @@ fun ShadowingSheet(
       return@LaunchedEffect
     }
     if (autoExplain) {
-      if (deepFetchEnabled) {
-        ShadowingSessionManager.triggerDeepFetch(
-          songId = meta.id,
-          title = meta.title,
-          artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
-          album = meta.album?.title,
-          aiConfig = aiConfig,
-        )
-      } else {
-        ShadowingSessionManager.triggerFastExplain(
-          songId = meta.id,
-          title = meta.title,
-          artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
-          album = meta.album?.title,
-          aiConfig = aiConfig,
-        )
-      }
+      ShadowingSessionManager.triggerFastExplain(
+        songId = meta.id,
+        title = meta.title,
+        artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+        album = meta.album?.title,
+        aiConfig = aiConfig,
+      )
     }
   }
 
@@ -531,25 +540,26 @@ fun ShadowingSheet(
         )
       }
 
-      // Opt-in Deep Fetch pill (Wikipedia + YouTube + official Genius API if token set)
+      // Opt-in session-only Deep Fetch pill (pauses, loads full song, then auto-plays; cancellable)
       if (nonEnglishReason == null && shadowState.sentences.isNotEmpty()) {
-        val deepActive = deepFetchEnabled || deepFetchSources.isNotEmpty() || isDeepFetching
+        val deepActive = deepFetchSources.isNotEmpty() || isDeepFetching
         Row(
           modifier =
             Modifier.clip(CircleShape)
               .background(if (deepActive) understandColor.copy(alpha = 0.16f) else surfaceSoft)
-              .clickable(enabled = !isDeepFetching) {
-                val meta = mediaMetadata ?: return@clickable
-                if (!deepFetchEnabled) {
-                  deepFetchEnabled = true
+              .clickable {
+                if (isDeepFetching) {
+                  ShadowingSessionManager.cancelDeepFetch()
+                } else {
+                  val meta = mediaMetadata ?: return@clickable
+                  ShadowingSessionManager.triggerDeepFetch(
+                    songId = meta.id,
+                    title = meta.title,
+                    artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+                    album = meta.album?.title,
+                    aiConfig = aiConfig,
+                  )
                 }
-                ShadowingSessionManager.triggerDeepFetch(
-                  songId = meta.id,
-                  title = meta.title,
-                  artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
-                  album = meta.album?.title,
-                  aiConfig = aiConfig,
-                )
               }
               .padding(horizontal = 11.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -570,10 +580,12 @@ fun ShadowingSheet(
             )
           }
           Text(
-            text = if (isDeepFetching) "Fetching…" else "Deep Fetch",
+            text = if (isDeepFetching) "${deepFetchProgress.ifBlank { "Deep Fetch" }} • Cancel" else "Deep Fetch",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = if (deepActive) understandColor else scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
@@ -925,6 +937,26 @@ fun ShadowingSheet(
           )
         }
       }
+    }
+
+    // Tiny user-friendly legend so new users understand the status dot and clickable UI
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier.size(6.dp)
+            .clip(CircleShape)
+            .background(phaseAccent),
+      )
+      Text(
+        text = "Dot = Meaning ready  •  Tap any step or line",
+        style = MaterialTheme.typography.labelSmall,
+        color = subtleInk.copy(alpha = 0.85f),
+        fontSize = 10.5.sp,
+      )
     }
 
     // 5. Calm borderless upcoming lines list (every row clickable!)
