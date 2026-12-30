@@ -134,11 +134,11 @@ class ShadowingCoreTest {
       clipPlayer.calls,
     )
 
-    // Understand speaks standard English + concise meaning explanation
+    // Understand speaks faithful clear English + concise natural meaning explanation
     assertEquals(
       listOf(
         "I am burning up because I want to stay.",
-        "Meaning: I feel strong passion and do not want to leave you.",
+        "I feel strong passion and do not want to leave you.",
       ),
       speaker.spokenTexts,
     )
@@ -200,7 +200,7 @@ class ShadowingCoreTest {
   }
 
   @Test
-  fun skipsVocalizationsAndDuplicateChorusLines() {
+  fun keepsVocalizationsAndDuplicateChorusLinesInFlowWithoutExplanations() = runTest {
     val lines =
       listOf(
         ShadowingLine("Aye, aye, aye, aye", 4_000L, 9_000L),
@@ -221,14 +221,90 @@ class ShadowingCoreTest {
         ),
       )
 
-    assertEquals(2, result.sentences.size)
+    assertEquals(5, result.sentences.size)
     assertEquals(2, result.skippedVocalizationsCount)
     assertEquals(1, result.skippedDuplicatesCount)
-    assertEquals("Needless to say, I keep her in check.", result.sentences[0].sungText)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_VOCALIZATION, result.sentences[0].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_VOCALIZATION, result.sentences[1].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, result.sentences[2].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, result.sentences[3].practiceMode)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_REPEAT, result.sentences[4].practiceMode)
+
+    // Verify controller plays PLAY_ONLY lines ONCE in order without TTS or double replay
+    val clipPlayer = RecordingClipPlayer()
+    val speaker = RecordingSpeaker()
+    val controller =
+      ShadowingController(
+        scope = this,
+        clipPlayer = clipPlayer,
+        speaker = speaker,
+        initialConfig =
+          ShadowingConfig(
+            groupSentences = false,
+            sentenceLengthPreset = SentenceLengthPreset.SHORT,
+            skipVocalizations = true,
+            skipRepeatedLines = true,
+            preSpeakGapMs = 0L,
+            postSpeakGapMs = 0L,
+          ),
+      )
+    controller.setLines(listOf(lines[2], lines[4])) // 1st = PRACTICE, 2nd = PLAY_ONLY_REPEAT
+    controller.togglePlayPause()
+    advanceUntilIdle()
+
+    // 3 clips for 1st (listen + slow + normal) + 1 clip for repeat = 4 clips total
+    assertEquals(4, clipPlayer.calls.size)
+    // Only 1 spoken TTS line (for the first occurrence, not the repeat!)
+    assertEquals(1, speaker.spokenTexts.size)
   }
 
   @Test
-  fun englishDetectorAllowsEnglishAndRejectsHindiHinglishAndSpanish() {
+  fun mixedSpanishAndEnglishSongPracticesEnglishAndFlowsThroughSpanish() {
+    val lines =
+      listOf(
+        ShadowingLine("Quiero respirar tu cuello despacito", 0L, 4_000L),
+        ShadowingLine("I just wanna hold you through the night", 4_500L, 8_000L),
+        ShadowingLine("Baby you know my heart stays with you", 8_500L, 12_000L),
+      )
+
+    val eval = EnglishLyricsDetector.evaluate(lines.map { it.text })
+    assertTrue(eval.isEnglish)
+
+    val grouped =
+      SentenceGrouper.groupWithStats(
+        lines,
+        ShadowingConfig(groupSentences = false, sentenceLengthPreset = SentenceLengthPreset.SHORT),
+      )
+    assertEquals(3, grouped.sentences.size)
+    assertEquals(1, grouped.nonEnglishFlowCount)
+    assertEquals(SentencePracticeMode.PLAY_ONLY_NON_ENGLISH, grouped.sentences[0].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, grouped.sentences[1].practiceMode)
+    assertEquals(SentencePracticeMode.PRACTICE, grouped.sentences[2].practiceMode)
+  }
+
+  @Test
+  fun rejectsParaphrasedAiStandardEnglishForDictation() {
+    val sentence =
+      ShadowingSentence(
+        id = 0,
+        lines = listOf(ShadowingLine("Needless to say, I keep it in check.", 0L, 3_000L)),
+        sungText = "Needless to say, I keep it in check.",
+        spokenText = "Needless to say, I keep it in check.",
+        replacements = emptyList(),
+        startMs = 0L,
+        endMs = 3_000L,
+        explanation =
+          SentenceExplanation(
+            standardEnglish = "It is obvious that I control my feelings.", // loose paraphrase!
+            meaning = "He stays calm and in control.",
+          ),
+      )
+    val chosen = ShadowingController.chooseFaithfulDictation(sentence, ShadowingConfig())
+    assertEquals("Needless to say, I keep it in check.", chosen)
+  }
+
+  @Test
+  fun englishDetectorAllowsEnglishAndRejectsPureHindiHinglishAndSpanish() {
     val english =
       EnglishLyricsDetector.evaluate(
         listOf(

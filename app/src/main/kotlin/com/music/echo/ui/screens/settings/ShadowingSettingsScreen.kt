@@ -1,12 +1,17 @@
 package echo.music.iad1tya.ui.screens.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,7 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -22,12 +29,15 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -35,12 +45,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -53,6 +65,7 @@ import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.OpenRouterApiKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
+import echo.music.iad1tya.constants.ShadowingDeepFetchEnabledKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsApiKey
 import echo.music.iad1tya.constants.ShadowingElevenLabsVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingEnableExplanationsKey
@@ -64,11 +77,14 @@ import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
 import echo.music.iad1tya.constants.ShadowingGeminiApiKey
 import echo.music.iad1tya.constants.ShadowingGeminiModelKey
 import echo.music.iad1tya.constants.ShadowingGeminiVoiceKey
+import echo.music.iad1tya.constants.ShadowingGeniusTokenKey
 import echo.music.iad1tya.constants.ShadowingGroupSentencesKey
+import echo.music.iad1tya.constants.ShadowingLocalVoiceIdKey
 import echo.music.iad1tya.constants.ShadowingNormalReplaySpeedKey
 import echo.music.iad1tya.constants.ShadowingOriginalSpeedKey
 import echo.music.iad1tya.constants.ShadowingPauseMsKey
 import echo.music.iad1tya.constants.ShadowingReplaySpeedKey
+import echo.music.iad1tya.constants.ShadowingScreenOffVolumeSkipKey
 import echo.music.iad1tya.constants.ShadowingSentenceLengthKey
 import echo.music.iad1tya.constants.ShadowingShowListeningTipsKey
 import echo.music.iad1tya.constants.ShadowingShowReferencesKey
@@ -90,6 +106,9 @@ import echo.music.iad1tya.shadowing.AndroidTtsSpeaker
 import echo.music.iad1tya.shadowing.NeuralTtsSettings
 import echo.music.iad1tya.shadowing.NeuralTtsSpeaker
 import echo.music.iad1tya.shadowing.ShadowingExplanationService
+import echo.music.iad1tya.shadowing.ShadowingSessionManager
+import echo.music.iad1tya.shadowing.localtts.LocalOnnxTtsSpeaker
+import echo.music.iad1tya.shadowing.localtts.LocalVoiceCatalog
 import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
 import echo.music.iad1tya.ui.component.Material3SettingsGroup
@@ -97,6 +116,7 @@ import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.ui.component.TextFieldDialog
 import echo.music.iad1tya.utils.rememberPreference
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,9 +143,11 @@ fun ShadowingSettingsScreen(
   var skipRepeatedLines by rememberPreference(ShadowingSkipRepeatedLinesKey, true)
   var expandContractions by rememberPreference(ShadowingExpandContractionsKey, true)
   var autoAdvance by rememberPreference(ShadowingAutoAdvanceKey, true)
+  var screenOffVolumeSkip by rememberPreference(ShadowingScreenOffVolumeSkipKey, true)
   var systemVoiceName by rememberPreference(ShadowingVoiceNameKey, "")
 
   var ttsEngineRaw by rememberPreference(ShadowingTtsEngineKey, ShadowingTtsEngine.SYSTEM_TTS.name)
+  var localVoiceId by rememberPreference(ShadowingLocalVoiceIdKey, "en_US-lessac-medium")
   var ttsBaseUrl by rememberPreference(ShadowingTtsBaseUrlKey, NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL)
   var ttsApiKey by rememberPreference(ShadowingTtsApiKey, "")
   var ttsModel by rememberPreference(ShadowingTtsModelKey, NeuralTtsSettings.DEFAULT_OPENAI_TTS_MODEL)
@@ -143,6 +165,8 @@ fun ShadowingSettingsScreen(
   var showReferences by rememberPreference(ShadowingShowReferencesKey, true)
   var showListeningTips by rememberPreference(ShadowingShowListeningTipsKey, true)
   var useAiSettings by rememberPreference(ShadowingUseAiSettingsKey, true)
+  var deepFetchDefault by rememberPreference(ShadowingDeepFetchEnabledKey, false)
+  var geniusToken by rememberPreference(ShadowingGeniusTokenKey, "")
 
   val aiProvider by rememberPreference(AiProviderKey, "Kilo")
   val echoAiKey by rememberPreference(OpenRouterApiKey, "")
@@ -162,15 +186,21 @@ fun ShadowingSettingsScreen(
     runCatching { SentenceLengthPreset.valueOf(sentenceLengthRaw) }.getOrDefault(SentenceLengthPreset.MEDIUM)
   }
 
+  val voiceManager = remember(context) { ShadowingSessionManager.ensureVoiceManager(context) }
+  val installedVoiceIds by voiceManager.installedIds.collectAsState()
+  val downloadState by voiceManager.downloadState.collectAsState()
+  val testLocalRunner = remember(voiceManager) { LocalOnnxTtsSpeaker(voiceManager) }
+
   val systemTts = remember(context) { AndroidTtsSpeaker(context) }
   val availableSystemVoices by systemTts.availableVoices.collectAsState()
-  val neuralSpeaker = remember(context, systemTts) {
+  val neuralSpeaker = remember(context, systemTts, voiceManager, testLocalRunner) {
     NeuralTtsSpeaker(
       context = context,
       systemFallback = systemTts,
       settingsProvider = {
         NeuralTtsSettings(
           engine = ttsEngine,
+          localVoiceId = localVoiceId,
           baseUrl = ttsBaseUrl,
           apiKey = ttsApiKey,
           model = ttsModel,
@@ -182,20 +212,24 @@ fun ShadowingSettingsScreen(
           elevenLabsVoiceId = elevenLabsVoiceId,
         )
       },
+      localVoiceManager = voiceManager,
+      localOnnxSpeaker = testLocalRunner,
     )
   }
-  DisposableEffect(neuralSpeaker) {
-    onDispose { neuralSpeaker.release() }
+  DisposableEffect(neuralSpeaker, testLocalRunner) {
+    onDispose {
+      neuralSpeaker.release()
+      testLocalRunner.release()
+    }
   }
 
   var cacheBytes by remember { mutableLongStateOf(0L) }
-  LaunchedEffect(Unit) {
+  var voiceDiskBytes by remember { mutableLongStateOf(0L) }
+  LaunchedEffect(installedVoiceIds) {
     cacheBytes = NeuralTtsSpeaker.cacheSizeBytes(context) + ShadowingExplanationService.cacheSizeBytes(context)
+    voiceDiskBytes = voiceManager.totalDiskBytes()
   }
 
-  var showListenSpeedDialog by rememberSaveable { mutableStateOf(false) }
-  var showSlowSpeedDialog by rememberSaveable { mutableStateOf(false) }
-  var showNormalSpeedDialog by rememberSaveable { mutableStateOf(false) }
   var showSpeakPauseDialog by rememberSaveable { mutableStateOf(false) }
   var showLengthDialog by rememberSaveable { mutableStateOf(false) }
   var showEngineDialog by rememberSaveable { mutableStateOf(false) }
@@ -210,44 +244,15 @@ fun ShadowingSettingsScreen(
   var showTtsModelDialog by rememberSaveable { mutableStateOf(false) }
   var showElevenKeyDialog by rememberSaveable { mutableStateOf(false) }
   var showElevenVoiceDialog by rememberSaveable { mutableStateOf(false) }
+  var showGeniusTokenDialog by rememberSaveable { mutableStateOf(false) }
 
-  if (showListenSpeedDialog) {
-    EnumDialog(
-      onDismiss = { showListenSpeedDialog = false },
-      onSelect = { listenSpeed = it; showListenSpeedDialog = false },
-      title = "Step 1 • Listen speed",
-      current = listenSpeed,
-      values = listOf(0.75f, 0.85f, 0.90f, 1.0f),
-      valueText = { formatSpeed(it) },
-    )
-  }
-  if (showSlowSpeedDialog) {
-    EnumDialog(
-      onDismiss = { showSlowSpeedDialog = false },
-      onSelect = { slowReplaySpeed = it; showSlowSpeedDialog = false },
-      title = "Step 4 • Slow replay speed",
-      current = slowReplaySpeed,
-      values = listOf(0.70f, 0.75f, 0.80f, 0.85f, 0.90f),
-      valueText = { formatSpeed(it) },
-    )
-  }
-  if (showNormalSpeedDialog) {
-    EnumDialog(
-      onDismiss = { showNormalSpeedDialog = false },
-      onSelect = { normalReplaySpeed = it; showNormalSpeedDialog = false },
-      title = "Step 4 • Second replay speed",
-      current = normalReplaySpeed,
-      values = listOf(0.90f, 1.0f, 1.05f),
-      valueText = { formatSpeed(it) },
-    )
-  }
   if (showSpeakPauseDialog) {
     EnumDialog(
       onDismiss = { showSpeakPauseDialog = false },
       onSelect = { speakPauseMs = it; showSpeakPauseDialog = false },
-      title = "Step 3 • Speak pause duration",
+      title = "Step 3 • Speak pause",
       current = speakPauseMs,
-      values = listOf(2_000L, 3_000L, 5_000L, 8_000L),
+      values = listOf(2_000L, 3_000L, 4_000L, 5_000L, 7_000L),
       valueText = { "${it / 1000} seconds" },
     )
   }
@@ -258,13 +263,22 @@ fun ShadowingSettingsScreen(
       title = "Sentence length",
       current = sentenceLength,
       values = SentenceLengthPreset.entries,
-      valueText = { it.label },
+      valueText = { "${it.label} (max ${it.maxWords} words)" },
     )
   }
   if (showEngineDialog) {
     EnumDialog(
       onDismiss = { showEngineDialog = false },
-      onSelect = { ttsEngineRaw = it.name; showEngineDialog = false },
+      onSelect = {
+        ttsEngineRaw = it.name
+        if (it == ShadowingTtsEngine.PIPER_LOCAL || it == ShadowingTtsEngine.KOKORO_LOCAL) {
+          val matching = LocalVoiceCatalog.findById(localVoiceId)?.takeIf { spec -> spec.engine == it }
+          if (matching == null) {
+            localVoiceId = LocalVoiceCatalog.defaultForEngine(it).id
+          }
+        }
+        showEngineDialog = false
+      },
       title = "Voice Engine",
       current = ttsEngine,
       values = ShadowingTtsEngine.entries,
@@ -301,10 +315,10 @@ fun ShadowingSettingsScreen(
     EnumDialog(
       onDismiss = { showNeuralVoiceDialog = false },
       onSelect = { ttsVoice = it; showNeuralVoiceDialog = false },
-      title = "AI Neural Voice",
+      title = "Neural Voice",
       current = ttsVoice,
       values = NeuralTtsSettings.OPENAI_VOICES,
-      valueText = { it.replaceFirstChar { c -> c.uppercase() } },
+      valueText = { it.replaceFirstChar { ch -> ch.uppercase() } },
     )
   }
   if (showSystemVoiceDialog) {
@@ -312,7 +326,7 @@ fun ShadowingSettingsScreen(
     EnumDialog(
       onDismiss = { showSystemVoiceDialog = false },
       onSelect = { systemVoiceName = it; showSystemVoiceDialog = false },
-      title = "On-device English Voice",
+      title = "On-device System Voice",
       current = systemVoiceName,
       values = options,
       valueText = { name ->
@@ -333,7 +347,7 @@ fun ShadowingSettingsScreen(
   }
   if (showBaseUrlDialog) {
     TextFieldDialog(
-      title = { Text("TTS Endpoint URL") },
+      title = { Text("Speech Endpoint URL") },
       initialTextFieldValue = TextFieldValue(ttsBaseUrl),
       onDismiss = { showBaseUrlDialog = false },
       onDone = { ttsBaseUrl = it.trim().ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL } },
@@ -341,7 +355,7 @@ fun ShadowingSettingsScreen(
   }
   if (showTtsApiKeyDialog) {
     TextFieldDialog(
-      title = { Text("Neural TTS API Key") },
+      title = { Text("Voice API Key") },
       initialTextFieldValue = TextFieldValue(ttsApiKey),
       onDismiss = { showTtsApiKeyDialog = false },
       onDone = { ttsApiKey = it.trim() },
@@ -371,6 +385,14 @@ fun ShadowingSettingsScreen(
       onDone = { elevenLabsVoiceId = it.trim().ifBlank { NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID } },
     )
   }
+  if (showGeniusTokenDialog) {
+    TextFieldDialog(
+      title = { Text("Genius API Token (Optional)") },
+      initialTextFieldValue = TextFieldValue(geniusToken),
+      onDismiss = { showGeniusTokenDialog = false },
+      onDone = { geniusToken = it.trim() },
+    )
+  }
 
   Column(
     Modifier.windowInsetsPadding(
@@ -382,22 +404,27 @@ fun ShadowingSettingsScreen(
     Spacer(Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)).height(64.dp))
 
     Text(
-      text = "${stringResource(R.string.shadowing_practice_subtitle)} • English songs only",
+      text = "English practice • mixed-language songs play foreign lines normally",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
     )
 
-    // 1. 4-step Practice Flow
+    // 1. Practice Flow & Smooth Speed Sliders
     Material3SettingsGroup(
-      title = "4-Step Practice Flow",
+      title = "Practice Flow & Speeds",
       items =
         listOf(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
             title = { Text("Step 1 • Listen speed") },
-            description = { Text("Original sung line speed (${formatSpeed(listenSpeed)})") },
-            onClick = { showListenSpeedDialog = true },
+            description = {
+              SmoothSpeedSlider(
+                value = listenSpeed,
+                valueRange = 0.60f..1.25f,
+                onCommit = { listenSpeed = it },
+              )
+            },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null) },
@@ -421,26 +448,45 @@ fun ShadowingSettingsScreen(
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
-            title = { Text(stringResource(R.string.shadowing_slow_replay)) },
-            description = { Text("${formatSpeed(slowReplaySpeed)} — tap row to change speed") },
+            title = { Text("Slow first replay") },
+            description = {
+              SmoothSpeedSlider(
+                value = slowReplaySpeed,
+                valueRange = 0.50f..1.00f,
+                enabled = enableSlowReplay,
+                onCommit = { slowReplaySpeed = it },
+              )
+            },
             trailingContent = { EchoSwitch(checked = enableSlowReplay, onCheckedChange = { enableSlowReplay = it }) },
-            onClick = { showSlowSpeedDialog = true },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
-            title = { Text(stringResource(R.string.shadowing_normal_replay)) },
-            description = { Text("${formatSpeed(normalReplaySpeed)} — tap row to change speed") },
+            title = { Text("Normal second replay") },
+            description = {
+              SmoothSpeedSlider(
+                value = normalReplaySpeed,
+                valueRange = 0.75f..1.25f,
+                enabled = enableNormalReplay,
+                onCommit = { normalReplaySpeed = it },
+              )
+            },
             trailingContent = { EchoSwitch(checked = enableNormalReplay, onCheckedChange = { enableNormalReplay = it }) },
-            onClick = { showNormalSpeedDialog = true },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
+            title = { Text("Screen-off volume skip") },
+            description = { Text("Double-tap Vol+ / Vol− when screen is off to jump next / previous lyric (single tap still changes volume)") },
+            trailingContent = { EchoSwitch(checked = screenOffVolumeSkip, onCheckedChange = { screenOffVolumeSkip = it }) },
+            onClick = { screenOffVolumeSkip = !screenOffVolumeSkip },
           ),
         ),
     )
 
     Spacer(Modifier.height(14.dp))
 
-    // 2. Smart Lyric Filtering & Length
+    // 2. Smart Lyric Flow & Length
     Material3SettingsGroup(
-      title = "Lyric Filtering & Length",
+      title = "Lyric Flow & Length",
       items =
         listOf(
           Material3SettingsItem(
@@ -451,15 +497,15 @@ fun ShadowingSettingsScreen(
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.FilterAlt, contentDescription = null) },
-            title = { Text("Skip vocalizations & fillers") },
-            description = { Text("Skip lines like \"Ooh, ooh, ooh\" and \"Aye, aye\"") },
+            title = { Text("Play filler lines without explaining") },
+            description = { Text("Lines like \"Ooh, ooh, ooh\" still play in song order without TTS") },
             trailingContent = { EchoSwitch(checked = skipVocalizations, onCheckedChange = { skipVocalizations = it }) },
             onClick = { skipVocalizations = !skipVocalizations },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.FilterAlt, contentDescription = null) },
-            title = { Text("Skip repeated lines & choruses") },
-            description = { Text("Practice each unique sentence once per song") },
+            title = { Text("Play repeated choruses without explaining") },
+            description = { Text("Full shadowing on the 1st time; repeats flow normally once") },
             trailingContent = { EchoSwitch(checked = skipRepeatedLines, onCheckedChange = { skipRepeatedLines = it }) },
             onClick = { skipRepeatedLines = !skipRepeatedLines },
           ),
@@ -486,20 +532,104 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 3. Human-like Voice (TTS)
+    // 3. Voices (Offline Downloadable Piper / Kokoro + Cloud + System)
     Material3SettingsGroup(
-      title = "Human-Like Voice (TTS)",
+      title = "Voice Engine & Offline Models",
       items =
         buildList {
           add(
             Material3SettingsItem(
               customIcon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null) },
-              title = { Text("Voice Engine") },
+              title = { Text("Active Voice Engine") },
               description = { Text(ttsEngine.label) },
               onClick = { showEngineDialog = true },
             ),
           )
           when (ttsEngine) {
+            ShadowingTtsEngine.PIPER_LOCAL, ShadowingTtsEngine.KOKORO_LOCAL -> {
+              val engineVoices = LocalVoiceCatalog.voicesForEngine(ttsEngine)
+              engineVoices.forEach { spec ->
+                val installed = spec.id in installedVoiceIds
+                val isSelected = localVoiceId == spec.id
+                val isThisDownloading = downloadState.voiceId == spec.id
+                add(
+                  Material3SettingsItem(
+                    customIcon = {
+                      Icon(
+                        imageVector = if (installed && isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint =
+                          if (installed && isSelected) MaterialTheme.colorScheme.primary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    },
+                    title = { Text(spec.displayName) },
+                    description = {
+                      Column {
+                        Text(
+                          when {
+                            isThisDownloading -> downloadState.statusLabel
+                            installed && isSelected -> "Selected • Ready offline"
+                            installed -> "Downloaded • Tap to use"
+                            else -> spec.subtitle
+                          },
+                        )
+                        if (isThisDownloading) {
+                          Spacer(Modifier.height(6.dp))
+                          LinearProgressIndicator(
+                            progress = { downloadState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                          )
+                        }
+                      }
+                    },
+                    trailingContent = {
+                      if (installed) {
+                        IconButton(
+                          onClick = {
+                            voiceManager.deleteVoice(spec)
+                            Toast.makeText(context, "Removed ${spec.displayName}", Toast.LENGTH_SHORT).show()
+                          },
+                        ) {
+                          Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete voice")
+                        }
+                      } else if (!downloadState.isDownloading) {
+                        TextButton(
+                          onClick = {
+                            scope.launch {
+                              val res = voiceManager.downloadVoice(spec)
+                              res.onSuccess {
+                                localVoiceId = spec.id
+                                Toast.makeText(context, "Ready offline!", Toast.LENGTH_SHORT).show()
+                              }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                              }
+                            }
+                          },
+                        ) {
+                          Text("Get")
+                        }
+                      }
+                    },
+                    onClick = {
+                      if (installed) {
+                        localVoiceId = spec.id
+                      } else if (!downloadState.isDownloading) {
+                        scope.launch {
+                          val res = voiceManager.downloadVoice(spec)
+                          res.onSuccess {
+                            localVoiceId = spec.id
+                            Toast.makeText(context, "Ready offline!", Toast.LENGTH_SHORT).show()
+                          }.onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                          }
+                        }
+                      }
+                    },
+                  ),
+                )
+              }
+            }
             ShadowingTtsEngine.GEMINI_TTS -> {
               add(
                 Material3SettingsItem(
@@ -556,7 +686,7 @@ fun ShadowingSettingsScreen(
               add(
                 Material3SettingsItem(
                   title = { Text("Endpoint URL") },
-                  description = { Text("$ttsBaseUrl (also works with local Piper/Kokoro servers)") },
+                  description = { Text(ttsBaseUrl) },
                   onClick = { showBaseUrlDialog = true },
                 ),
               )
@@ -594,12 +724,12 @@ fun ShadowingSettingsScreen(
           }
           add(
             Material3SettingsItem(
-              title = { Text("Voice speed (${formatSpeed(ttsRate)})") },
+              title = { Text("Voice speed") },
               description = {
-                Slider(
+                SmoothSpeedSlider(
                   value = ttsRate,
-                  onValueChange = { ttsRate = it },
-                  valueRange = 0.65f..1.20f,
+                  valueRange = 0.65f..1.25f,
+                  onCommit = { ttsRate = it },
                 )
               },
             ),
@@ -613,14 +743,14 @@ fun ShadowingSettingsScreen(
                 scope.launch {
                   try {
                     neuralSpeaker.speak(
-                      text = "That Arizona sky is burning in your eyes. It means the memory of love feels bright and unforgettable.",
+                      text = "That Arizona sky is burning in your eyes.",
                       rate = ttsRate,
                       voiceName = systemVoiceName.takeIf { it.isNotBlank() },
                     )
                     neuralSpeaker.lastFallbackReason.value?.let { reason ->
                       Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                     }
-                  } catch (e: Exception) {
+                  } catch (_: Exception) {
                     Toast.makeText(context, "Could not test voice right now.", Toast.LENGTH_SHORT).show()
                   }
                 }
@@ -632,24 +762,42 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 4. Song Explanations (Feature 2)
+    // 4. Song Explanations & Opt-in Deep Fetch
     Material3SettingsGroup(
-      title = "Song Explanations (Feature 2)",
+      title = "Song Explanations & Deep Fetch",
       items =
         listOf(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
             title = { Text("Enable song explanations") },
-            description = { Text("Turn off to use pure Listen → Speak → Replay practice with zero AI calls") },
+            description = { Text("Turn off for pure Listen → Replay practice with zero AI calls") },
             trailingContent = { EchoSwitch(checked = enableExplanations, onCheckedChange = { enableExplanations = it }) },
             onClick = { enableExplanations = !enableExplanations },
           ),
           Material3SettingsItem(
             title = { Text(stringResource(R.string.shadowing_auto_explain)) },
-            description = { Text("Explain in fast small batches starting from your current line") },
+            description = { Text("Fetches the active line first in a fast 2-line request") },
             trailingContent = { EchoSwitch(checked = autoExplain, onCheckedChange = { autoExplain = it }) },
             onClick = { autoExplain = !autoExplain },
             enabled = enableExplanations,
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null) },
+            title = { Text("Auto-use Deep Fetch") },
+            description = { Text("Off by default — tap Deep Fetch on the Shadowing screen per song") },
+            trailingContent = { EchoSwitch(checked = deepFetchDefault, onCheckedChange = { deepFetchDefault = it }) },
+            onClick = { deepFetchDefault = !deepFetchDefault },
+            enabled = enableExplanations,
+          ),
+          Material3SettingsItem(
+            title = { Text("Genius API Token (Optional)") },
+            description = {
+              Text(
+                if (geniusToken.isBlank()) "Optional free token (genius.com/api-clients) for verified annotations in Deep Fetch"
+                else "••••••••${geniusToken.takeLast(4)} — included during Deep Fetch",
+              )
+            },
+            onClick = { showGeniusTokenDialog = true },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) },
@@ -674,7 +822,7 @@ fun ShadowingSettingsScreen(
           ),
           Material3SettingsItem(
             title = { Text(stringResource(R.string.shadowing_use_echo_ai)) },
-            description = { Text("Free Kilo gateway works with no key; or pick Gemini/OpenRouter in AI Settings") },
+            description = { Text("Free Kilo gateway works with no key; or pick Gemini in AI Settings") },
             trailingContent = { EchoSwitch(checked = useAiSettings, onCheckedChange = { useAiSettings = it }) },
             onClick = { useAiSettings = !useAiSettings },
             enabled = enableExplanations,
@@ -689,20 +837,30 @@ fun ShadowingSettingsScreen(
 
     Spacer(Modifier.height(14.dp))
 
-    // 5. Offline Cache
+    // 5. Offline Storage & Cache
     Material3SettingsGroup(
-      title = "Offline Cache",
+      title = "Offline Cache & Models",
       items =
         listOf(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
             title = { Text(stringResource(R.string.shadowing_clear_cache)) },
-            description = { Text("Cached offline data: ${formatCacheSize(cacheBytes)}") },
+            description = { Text("Audio/explanation cache: ${formatCacheSize(cacheBytes)}") },
             onClick = {
               NeuralTtsSpeaker.clearCache(context)
               ShadowingExplanationService.clearCache(context)
               cacheBytes = 0L
               Toast.makeText(context, "Shadowing cache cleared", Toast.LENGTH_SHORT).show()
+            },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+            title = { Text("Delete downloaded voice models") },
+            description = { Text("Offline voice models: ${formatCacheSize(voiceDiskBytes)}") },
+            onClick = {
+              voiceManager.clearAllVoices()
+              voiceDiskBytes = 0L
+              Toast.makeText(context, "Offline voice models deleted", Toast.LENGTH_SHORT).show()
             },
           ),
         ),
@@ -720,6 +878,45 @@ fun ShadowingSettingsScreen(
     },
     scrollBehavior = scrollBehavior,
   )
+}
+
+/**
+ * Zero-lag slider that tracks drag state strictly in local Compose memory and writes to DataStore
+ * only once when the finger lifts (`onValueChangeFinished`).
+ */
+@Composable
+private fun SmoothSpeedSlider(
+  value: Float,
+  valueRange: ClosedFloatingPointRange<Float>,
+  enabled: Boolean = true,
+  onCommit: (Float) -> Unit,
+) {
+  var sliderPos by remember(value) { mutableFloatStateOf(value.coerceIn(valueRange.start, valueRange.endInclusive)) }
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Slider(
+      value = sliderPos,
+      onValueChange = { raw ->
+        // Snap smoothly to 0.05x increments without touching DataStore mid-drag
+        sliderPos = (raw * 20f).roundToInt() / 20f
+      },
+      onValueChangeFinished = {
+        onCommit(sliderPos)
+      },
+      enabled = enabled,
+      valueRange = valueRange,
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = formatSpeed(sliderPos),
+      style = MaterialTheme.typography.labelMedium,
+      color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.width(44.dp),
+    )
+  }
 }
 
 private fun formatSpeed(speed: Float): String = String.format(Locale.US, "%.2fx", speed)

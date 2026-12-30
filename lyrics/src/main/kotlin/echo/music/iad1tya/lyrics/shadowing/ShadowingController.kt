@@ -24,6 +24,7 @@ class ShadowingController(
   private val clipPlayer: AudioClipPlayer,
   private val speaker: SpeechSpeaker,
   initialConfig: ShadowingConfig = ShadowingConfig(),
+  private val onAwaitExplanation: (suspend (sentenceId: Int) -> Unit)? = null,
 ) {
   private val _state = MutableStateFlow(ShadowingState())
   val state: StateFlow<ShadowingState> = _state.asStateFlow()
@@ -47,6 +48,7 @@ class ShadowingController(
         sentences = sentences,
         skippedDuplicatesCount = grouped.skippedDuplicatesCount,
         skippedVocalizationsCount = grouped.skippedVocalizationsCount,
+        nonEnglishFlowCount = grouped.nonEnglishFlowCount,
         currentIndex = safeIndex,
         phase = ShadowingPhase.IDLE,
       )
@@ -93,9 +95,7 @@ class ShadowingController(
       val anchorStartMs = _state.value.currentSentence?.startMs ?: 0L
       val structureChanged =
         previous.groupSentences != updated.groupSentences ||
-          previous.sentenceLengthPreset != updated.sentenceLengthPreset ||
-          previous.skipVocalizations != updated.skipVocalizations ||
-          previous.skipRepeatedLines != updated.skipRepeatedLines
+          previous.sentenceLengthPreset != updated.sentenceLengthPreset
       val grouped = SentenceGrouper.groupWithStats(rawLines, updated)
       val regrouped =
         grouped.sentences.map { s ->
@@ -114,6 +114,7 @@ class ShadowingController(
           sentences = regrouped,
           skippedDuplicatesCount = grouped.skippedDuplicatesCount,
           skippedVocalizationsCount = grouped.skippedVocalizationsCount,
+          nonEnglishFlowCount = grouped.nonEnglishFlowCount,
           currentIndex = newIndex,
           errorMessage = null,
         )
@@ -135,7 +136,17 @@ class ShadowingController(
     }
   }
 
-  fun playFrom(index: Int, startPhase: ShadowingPhase = ShadowingPhase.LISTEN) {
+  fun jumpToPhase(phase: ShadowingPhase) {
+    val current = _state.value
+    if (current.sentences.isEmpty()) return
+    playFrom(current.currentIndex, phase, forcePracticeSingleStep = true)
+  }
+
+  fun playFrom(
+    index: Int,
+    startPhase: ShadowingPhase = ShadowingPhase.LISTEN,
+    forcePracticeSingleStep: Boolean = false,
+  ) {
     val sentences = _state.value.sentences
     if (sentences.isEmpty()) return
 
@@ -153,13 +164,21 @@ class ShadowingController(
         phase = safePhase,
         isRunning = true,
         isPaused = false,
+        isWaitingForExplanation = false,
         clipProgress = 0f,
         speakPauseRemainingMs = 0L,
         errorMessage = null,
       )
     }
 
-    activeJob = scope.launch { runLoop(startIndex = safeIndex, initialPhase = safePhase) }
+    activeJob =
+      scope.launch {
+        runLoop(
+          startIndex = safeIndex,
+          initialPhase = safePhase,
+          forcePracticeFirst = forcePracticeSingleStep,
+        )
+      }
   }
 
   fun pause() {
@@ -172,6 +191,7 @@ class ShadowingController(
       it.copy(
         isRunning = false,
         isPaused = true,
+        isWaitingForExplanation = false,
         speakPauseRemainingMs = 0L,
       )
     }
@@ -196,7 +216,7 @@ class ShadowingController(
     val current = _state.value
     if (current.sentences.isEmpty()) return
     val nextIndex = (current.currentIndex + 1).coerceAtMost(current.sentences.lastIndex)
-    if (current.isRunning) {
+    if (current.isRunning || current.isPaused) {
       playFrom(nextIndex, ShadowingPhase.LISTEN)
     } else {
       _state.update {
@@ -204,6 +224,7 @@ class ShadowingController(
           currentIndex = nextIndex,
           phase = ShadowingPhase.IDLE,
           isPaused = false,
+          isWaitingForExplanation = false,
           clipProgress = 0f,
           speakPauseRemainingMs = 0L,
           errorMessage = null,
@@ -212,11 +233,18 @@ class ShadowingController(
     }
   }
 
+  fun nextAndPlay() {
+    val current = _state.value
+    if (current.sentences.isEmpty()) return
+    val nextIndex = (current.currentIndex + 1).coerceAtMost(current.sentences.lastIndex)
+    playFrom(nextIndex, ShadowingPhase.LISTEN)
+  }
+
   fun previous() {
     val current = _state.value
     if (current.sentences.isEmpty()) return
     val prevIndex = (current.currentIndex - 1).coerceAtLeast(0)
-    if (current.isRunning) {
+    if (current.isRunning || current.isPaused) {
       playFrom(prevIndex, ShadowingPhase.LISTEN)
     } else {
       _state.update {
@@ -224,12 +252,20 @@ class ShadowingController(
           currentIndex = prevIndex,
           phase = ShadowingPhase.IDLE,
           isPaused = false,
+          isWaitingForExplanation = false,
           clipProgress = 0f,
           speakPauseRemainingMs = 0L,
           errorMessage = null,
         )
       }
     }
+  }
+
+  fun previousAndPlay() {
+    val current = _state.value
+    if (current.sentences.isEmpty()) return
+    val prevIndex = (current.currentIndex - 1).coerceAtLeast(0)
+    playFrom(prevIndex, ShadowingPhase.LISTEN)
   }
 
   fun replayCurrent() {
@@ -251,15 +287,21 @@ class ShadowingController(
         phase = if (resetPhase) ShadowingPhase.IDLE else it.phase,
         isRunning = false,
         isPaused = false,
+        isWaitingForExplanation = false,
         clipProgress = 0f,
         speakPauseRemainingMs = 0L,
       )
     }
   }
 
-  private suspend fun runLoop(startIndex: Int, initialPhase: ShadowingPhase) {
+  private suspend fun runLoop(
+    startIndex: Int,
+    initialPhase: ShadowingPhase,
+    forcePracticeFirst: Boolean = false,
+  ) {
     var index = startIndex
     var nextPhase = initialPhase
+    var forcePractice = forcePracticeFirst
 
     try {
       while (true) {
@@ -272,12 +314,19 @@ class ShadowingController(
         val offsetStartMs = (sentence.startMs - cfg.timingOffsetMs).coerceAtLeast(0L)
         val offsetEndMs = (sentence.endMs - cfg.timingOffsetMs).coerceAtLeast(offsetStartMs + 500L)
 
+        // Repeated chorus lines, filler ad-libs, and non-English lines in mixed songs STILL PLAY
+        // smoothly in exact song order once — without repeating TTS or explanations — unless the
+        // user explicitly tapped a step chip to inspect them.
+        val flowOnly = sentence.isPlayOnly && !forcePractice
+        forcePractice = false
+
         // Step 1: Listen
         if (nextPhase == ShadowingPhase.LISTEN) {
           _state.update {
             it.copy(
               currentIndex = index,
               phase = ShadowingPhase.LISTEN,
+              isWaitingForExplanation = false,
               clipProgress = 0f,
               speakPauseRemainingMs = 0L,
             )
@@ -285,28 +334,44 @@ class ShadowingController(
           clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.listenSpeed) { progress ->
             _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
           }
+          if (flowOnly) {
+            delay(80L)
+            val latestCfg = _config.value
+            val latestSentences = _state.value.sentences
+            if (latestCfg.loopCurrentSentence) {
+              nextPhase = ShadowingPhase.LISTEN
+              continue
+            }
+            if (index < latestSentences.lastIndex && latestCfg.autoAdvance) {
+              index += 1
+              nextPhase = ShadowingPhase.LISTEN
+              continue
+            }
+            _state.update {
+              it.copy(
+                currentIndex = index,
+                phase = if (index >= latestSentences.lastIndex) ShadowingPhase.COMPLETED else ShadowingPhase.IDLE,
+                isRunning = false,
+                isPaused = false,
+                clipProgress = 1f,
+              )
+            }
+            return
+          }
           delay(cfg.preSpeakGapMs.coerceAtLeast(0L))
           nextPhase = ShadowingPhase.UNDERSTAND
         }
 
-        // Step 2: Understand (clear normal English + optional spoken meaning explanation)
+        // Step 2: Understand (faithful clear English dictation + optional spoken meaning)
         if (nextPhase == ShadowingPhase.UNDERSTAND) {
-          val latestSentence = _state.value.sentences.getOrNull(index) ?: sentence
-          val clearEnglish =
-            (if (cfg.enableExplanations) latestSentence.explanation?.standardEnglish else null)
-              ?.takeIf { it.isNotBlank() }
-              ?: if (cfg.expandContractionsForTts) latestSentence.spokenText else latestSentence.sungText
-          val explanationSpeech =
-            if (cfg.enableExplanations && cfg.speakExplanationInUnderstand) {
-              latestSentence.explanation?.meaning?.takeIf { it.isNotBlank() }
-            } else {
-              null
-            }
+          val initialSentence = _state.value.sentences.getOrNull(index) ?: sentence
+          val clearEnglish = chooseFaithfulDictation(initialSentence, cfg)
 
           _state.update {
             it.copy(
               currentIndex = index,
               phase = ShadowingPhase.UNDERSTAND,
+              isWaitingForExplanation = false,
               clipProgress = 0f,
               speakPauseRemainingMs = 0L,
             )
@@ -315,9 +380,30 @@ class ShadowingController(
           if (clearEnglish.isNotBlank()) {
             speaker.speak(clearEnglish, cfg.ttsRate, cfg.selectedVoiceName)
           }
+
+          // Wait briefly if the fast-lane explanation for THIS sentence is already in flight
+          if (
+            cfg.enableExplanations &&
+              cfg.speakExplanationInUnderstand &&
+              !initialSentence.isPlayOnly &&
+              (_state.value.sentences.getOrNull(index)?.explanation == null) &&
+              onAwaitExplanation != null
+          ) {
+            _state.update { it.copy(isWaitingForExplanation = true) }
+            onAwaitExplanation.invoke(initialSentence.id)
+            _state.update { it.copy(isWaitingForExplanation = false) }
+          }
+
+          val latestSentence = _state.value.sentences.getOrNull(index) ?: initialSentence
+          val explanationSpeech =
+            if (cfg.enableExplanations && cfg.speakExplanationInUnderstand) {
+              latestSentence.explanation?.meaning?.takeIf { it.isNotBlank() }
+            } else {
+              null
+            }
           if (!explanationSpeech.isNullOrBlank()) {
-            delay(280L)
-            speaker.speak("Meaning: $explanationSpeech", cfg.ttsRate, cfg.selectedVoiceName)
+            delay(220L)
+            speaker.speak(explanationSpeech, cfg.ttsRate, cfg.selectedVoiceName)
           }
 
           nextPhase =
@@ -441,11 +527,47 @@ class ShadowingController(
         it.copy(
           isRunning = false,
           isPaused = true,
+          isWaitingForExplanation = false,
           speakPauseRemainingMs = 0L,
-          errorMessage = err.message ?: "Shadowing playback error",
+          errorMessage = err.message ?: "Shadowing playback paused.",
         )
       }
     }
+  }
+
+  companion object {
+    /**
+     * Keeps spoken dictation faithful to the actual sung lyric instead of letting AI paraphrase
+     * it into a completely different sentence.
+     */
+    fun chooseFaithfulDictation(sentence: ShadowingSentence, cfg: ShadowingConfig): String {
+      val fallback = if (cfg.expandContractionsForTts) sentence.spokenText else sentence.sungText
+      if (!cfg.enableExplanations) return fallback
+      val aiStandard = sentence.explanation?.standardEnglish?.trim().orEmpty()
+      if (aiStandard.isBlank()) return fallback
+      if (
+        isFaithfulToLyric(sentence.sungText, aiStandard) ||
+          isFaithfulToLyric(sentence.spokenText, aiStandard)
+      ) {
+        return aiStandard
+      }
+      return fallback
+    }
+
+    fun isFaithfulToLyric(sungText: String, candidate: String): Boolean {
+      val sungWords = wordSet(sungText)
+      val candWords = wordSet(candidate)
+      if (sungWords.isEmpty() || candWords.isEmpty()) return false
+      val overlap = sungWords.count { it in candWords }
+      return overlap.toFloat() / sungWords.size.toFloat() >= 0.55f
+    }
+
+    private fun wordSet(text: String): Set<String> =
+      Regex("""[a-z']+""")
+        .findAll(text.lowercase())
+        .map { it.value.trim('\'') }
+        .filter { it.length > 1 }
+        .toSet()
   }
 
   private suspend fun runCountdown(totalMs: Long) {

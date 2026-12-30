@@ -53,10 +53,81 @@ object EnglishLyricsDetector {
       "não", "nao", "você", "voce", "meu", "minha", "com", "isso", "mais",
     )
 
-  fun evaluate(lines: List<String>): DetectionResult {
-    val joined = lines.joinToString(" ").trim()
-    if (joined.isEmpty()) return DetectionResult(isEnglish = true)
+  private val accentedNonEnglishRegex = Regex("""[áéíóúñü¿¡àèìòùâêîôûçãõß]""", RegexOption.IGNORE_CASE)
 
+  /**
+   * Returns true if an individual lyric line is predominantly English (or a short neutral phrase),
+   * false when it is clearly Spanish/Hindi/French/non-Latin so mixed-language songs can play those
+   * lines smoothly without English TTS or explanations.
+   */
+  fun isEnglishLine(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return true
+
+    var totalLetters = 0
+    var nonLatinLetters = 0
+    var devanagariCount = 0
+    for (ch in trimmed) {
+      if (ch.isLetter()) {
+        totalLetters++
+        val block = Character.UnicodeBlock.of(ch)
+        val isBasicLatin = ch in 'A'..'Z' || ch in 'a'..'z'
+        if (!isBasicLatin) {
+          if (block == Character.UnicodeBlock.DEVANAGARI) {
+            devanagariCount++
+            nonLatinLetters++
+          } else if (
+            block != Character.UnicodeBlock.LATIN_1_SUPPLEMENT &&
+              block != Character.UnicodeBlock.LATIN_EXTENDED_A &&
+              block != Character.UnicodeBlock.LATIN_EXTENDED_B
+          ) {
+            nonLatinLetters++
+          }
+        }
+      }
+    }
+
+    if (devanagariCount >= 2 || (totalLetters > 0 && nonLatinLetters.toFloat() / totalLetters >= 0.25f)) {
+      return false
+    }
+
+    val tokens =
+      Regex("""[A-Za-z']+""")
+        .findAll(trimmed.lowercase())
+        .map { it.value.trim('\'') }
+        .filter { it.isNotEmpty() }
+        .toList()
+    if (tokens.isEmpty()) return true
+
+    val englishHits = tokens.count { it in commonEnglishWords }
+    val hindiHits = tokens.count { it in romanizedHindiWords }
+    val otherHits = tokens.count { it in otherRomanizedNonEnglishWords }
+    val hasStrongAccent = accentedNonEnglishRegex.containsMatchIn(trimmed)
+
+    // Clear Hinglish / Hindi line
+    if (hindiHits >= 2 || (hindiHits >= 1 && englishHits == 0)) return false
+
+    // Clear Spanish / French / Portuguese / German line (e.g., "Despacito, quiero respirar tu cuello")
+    if (otherHits >= 2 && otherHits >= englishHits) return false
+    if (otherHits >= 1 && englishHits == 0 && (hasStrongAccent || tokens.size <= 4)) return false
+    if (hasStrongAccent && englishHits == 0) return false
+
+    return true
+  }
+
+  /**
+   * Song-level guard:
+   * - Allows pure English songs.
+   * - Allows mixed English + Spanish/foreign songs (non-English lines are played normally as
+   *   `PLAY_ONLY_NON_ENGLISH` while English lines get full shadowing & explanations!).
+   * - Blocks songs that are purely/overwhelmingly non-English (Hindi/Devanagari, Hinglish,
+   *   pure Spanish/French/non-Latin) with a clear message.
+   */
+  fun evaluate(lines: List<String>): DetectionResult {
+    val nonEmpty = lines.map { it.trim() }.filter { it.isNotEmpty() }
+    if (nonEmpty.isEmpty()) return DetectionResult(isEnglish = true)
+
+    val joined = nonEmpty.joinToString(" ")
     var totalLetters = 0
     var nonLatinLetters = 0
     var devanagariCount = 0
@@ -81,19 +152,30 @@ object EnglishLyricsDetector {
       }
     }
 
-    if (devanagariCount >= 4 || (totalLetters > 0 && nonLatinLetters.toFloat() / totalLetters >= 0.12f)) {
-      return DetectionResult(
-        isEnglish = false,
-        reason = "This song is not in English. Future updates will support additional languages.",
-      )
-    }
-
     val tokens =
       Regex("""[A-Za-z']+""")
         .findAll(joined.lowercase())
         .map { it.value.trim('\'') }
         .filter { it.isNotEmpty() }
         .toList()
+
+    // Count substantive lines that look English vs non-English
+    val substantiveLines = nonEmpty.filter { line ->
+      Regex("""[A-Za-z']+""").findAll(line).count() >= 2 || line.any { !it.isWhitespace() }
+    }
+    val englishLineCount = substantiveLines.count { isEnglishLine(it) }
+    val englishLineRatio =
+      if (substantiveLines.isEmpty()) 1f else englishLineCount.toFloat() / substantiveLines.size
+
+    // Pure / mostly non-Latin script (e.g. Hindi Devanagari, Korean, Japanese, Arabic)
+    if ((devanagariCount >= 8 || (totalLetters > 0 && nonLatinLetters.toFloat() / totalLetters >= 0.45f)) &&
+      englishLineRatio < 0.25f
+    ) {
+      return DetectionResult(
+        isEnglish = false,
+        reason = "This song is not in English. Future updates will support additional languages.",
+      )
+    }
 
     if (tokens.size < 6) {
       return DetectionResult(isEnglish = true)
@@ -109,21 +191,23 @@ object EnglishLyricsDetector {
     val englishRatio = englishHits.toFloat() / tokens.size
     val otherRatio = otherHits.size.toFloat() / tokens.size
 
-    if (distinctHindiHits >= 3 || (hindiRatio >= 0.08f && distinctHindiHits >= 2)) {
+    // Only reject Hinglish if it dominates the song (not a song with 1-2 borrowed words)
+    if ((distinctHindiHits >= 4 || (hindiRatio >= 0.12f && distinctHindiHits >= 2)) && englishLineRatio < 0.35f) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song appears to be in Hindi/Hinglish. Shadowing Practice currently supports English songs only — additional languages will come in future updates.",
       )
     }
 
-    if (distinctOtherHits >= 4 && otherRatio >= 0.12f && otherRatio > englishRatio * 0.6f) {
+    // Only reject Spanish/French/etc. if there are practically NO English lines to practice
+    if (distinctOtherHits >= 4 && otherRatio >= 0.18f && englishLineCount < 2 && englishRatio < 0.15f) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song does not appear to be in English. Future updates will support additional languages.",
       )
     }
 
-    if (tokens.size >= 18 && englishRatio < 0.12f) {
+    if (tokens.size >= 18 && englishRatio < 0.10f && englishLineCount < 2) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song does not appear to be in English. Future updates will support additional languages.",

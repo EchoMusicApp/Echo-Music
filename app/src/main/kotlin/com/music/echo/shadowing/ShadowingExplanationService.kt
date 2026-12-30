@@ -2,6 +2,7 @@ package echo.music.iad1tya.shadowing
 
 import android.content.Context
 import echo.music.iad1tya.api.KiloPreset
+import com.music.innertube.YouTube
 import echo.music.iad1tya.lyrics.shadowing.ExplanationLevel
 import echo.music.iad1tya.lyrics.shadowing.PhraseExplanation
 import echo.music.iad1tya.lyrics.shadowing.SentenceExplanation
@@ -10,7 +11,9 @@ import echo.music.iad1tya.utils.Wikipedia
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -20,6 +23,8 @@ import io.ktor.http.isSuccess
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -32,33 +37,47 @@ data class AiExplanationConfig(
   val model: String = KiloPreset.DEFAULT_MODEL,
   val level: ExplanationLevel = ExplanationLevel.SIMPLE,
   val useEchoAiSettings: Boolean = true,
+  val geniusToken: String = "",
+)
+
+data class DeepFetchResult(
+  val explanations: Map<Int, SentenceExplanation>,
+  val sourcesUsed: List<String>,
+  val note: String? = null,
 )
 
 /**
- * Feature 2 engine: generates grounded, per-sentence English tutor explanations in small fast
- * batches (starting with the sentence currently on screen) so:
- * - First results appear in a few seconds instead of stalling on the whole song.
- * - Free AI models never run out of output tokens mid-JSON.
- * - Partial or slightly malformed JSON still recovers every completed sentence object cleanly.
- * - Users only ever see friendly plain-English messages instead of raw JSONException dumps.
+ * Feature 2 engine with two isolated modes:
  *
- * Uses Echo Music's existing [Wikipedia.fetchSongStory] (4s timeout) for real backstory grounding
- * and caches results on disk under `filesDir/shadowing_explanations/` for offline reuse.
+ * 1. **Fast-lane default ([explainSongFast]):**
+ *    - Skips repeated / vocalization / non-English flow-through lines (zero wasted tokens).
+ *    - Immediately requests ONLY the active sentence + next sentence (`[current, current+1]`)
+ *      WITHOUT waiting for Wikipedia so the first meaning arrives right as Step 1 finishes.
+ *    - Fetches Wikipedia song backstory in parallel and streams the rest in small 5-line batches.
+ *
+ * 2. **Opt-in Deep Fetch ([deepFetchSong]):**
+ *    - Runs ONLY when the user explicitly toggles/taps Deep Fetch for the current song.
+ *    - Combines Wikipedia song story + artist bio, YouTube InnerTube description/credits, and
+ *      official Genius API annotations (when a free Genius Client Access Token is configured —
+ *      never scrapes or bypasses bot checks).
+ *    - Stores separately under a `deep` cache key so failures never disturb normal shadowing.
  */
 object ShadowingExplanationService {
 
-  private const val BATCH_SIZE = 6
+  private const val FAST_LEAD_SIZE = 2
+  private const val BACKGROUND_BATCH_SIZE = 5
+  private const val DEEP_BATCH_SIZE = 6
 
   private val httpClient =
     HttpClient(OkHttp) {
       install(HttpTimeout) {
-        connectTimeoutMillis = 15_000
-        requestTimeoutMillis = 45_000
-        socketTimeoutMillis = 40_000
+        connectTimeoutMillis = 12_000
+        requestTimeoutMillis = 35_000
+        socketTimeoutMillis = 30_000
       }
     }
 
-  suspend fun explainSongInBatches(
+  suspend fun explainSongFast(
     context: Context,
     songId: String,
     title: String,
@@ -72,79 +91,117 @@ object ShadowingExplanationService {
   ): Result<Map<Int, SentenceExplanation>> =
     withContext(Dispatchers.IO) {
       try {
-        if (sentences.isEmpty()) {
+        val practiceSentences = sentences.filter { !it.isPlayOnly }
+        if (practiceSentences.isEmpty()) {
           return@withContext Result.failure(
             IllegalStateException("Play a song with English synced lyrics first."),
           )
         }
 
-        val cacheFile = cacheFileFor(context, songId, sentences, config.level)
+        val cacheFile = cacheFileFor(context, songId, sentences, config.level, deep = false)
+        val deepCacheFile = cacheFileFor(context, songId, sentences, config.level, deep = true)
+        val accumulated = linkedMapOf<Int, SentenceExplanation>()
+
+        // Prefer already-fetched deep cache if present and not forcing refresh
+        if (!forceRefresh && deepCacheFile.exists()) {
+          val deepCached = parseExplanationObjectsSafely(deepCacheFile.readText())
+          if (deepCached.isNotEmpty()) {
+            accumulated.putAll(deepCached)
+            withContext(Dispatchers.Main) { onBatchReady(deepCached) }
+            if (practiceSentences.all { it.id in accumulated }) {
+              return@withContext Result.success(accumulated)
+            }
+          }
+        }
         if (!forceRefresh && cacheFile.exists()) {
           val cached = parseExplanationObjectsSafely(cacheFile.readText())
           if (cached.isNotEmpty()) {
-            onBatchReady(cached)
-            if (cached.size >= sentences.size) {
-              return@withContext Result.success(cached)
+            accumulated.putAll(cached)
+            withContext(Dispatchers.Main) { onBatchReady(cached) }
+            if (practiceSentences.all { it.id in accumulated }) {
+              return@withContext Result.success(accumulated)
             }
           }
         }
 
-        // Quick 4-second Wikipedia backstory fetch so cultural references stay grounded without lagging
-        val backstory =
-          withTimeoutOrNull(4_000L) {
-            runCatching {
-              Wikipedia.fetchSongStory(title, artist, album)?.extract?.take(700)
-            }.getOrNull()
-          }
+        val endpoint = resolveEndpoint(config)
 
-        val (finalUrl, finalModel, finalKey, isAnthropic) = resolveEndpoint(config)
-
-        // Order batches starting around the user's current sentence so it appears right away!
-        val safeStart = prioritySentenceIndex.coerceIn(0, sentences.lastIndex)
-        val reordered =
-          sentences.drop(safeStart) + sentences.take(safeStart)
-        val batches = reordered.chunked(BATCH_SIZE)
-
-        val accumulated = linkedMapOf<Int, SentenceExplanation>()
-        if (!forceRefresh && cacheFile.exists()) {
-          accumulated.putAll(parseExplanationObjectsSafely(cacheFile.readText()))
+        // Reorder strictly from the user's current sentence forward (wrapping around)
+        val safeAnchorId = sentences.getOrNull(prioritySentenceIndex.coerceIn(0, sentences.lastIndex))?.id ?: 0
+        val startPos = practiceSentences.indexOfFirst { it.id >= safeAnchorId }.takeIf { it >= 0 } ?: 0
+        val ordered = practiceSentences.drop(startPos) + practiceSentences.take(startPos)
+        val missingAll = if (forceRefresh) ordered else ordered.filter { it.id !in accumulated }
+        if (missingAll.isEmpty()) {
+          return@withContext Result.success(accumulated)
         }
 
+        // Launch Wikipedia lookup IN PARALLEL so the first 2-line fast-lane never waits for it!
+        val leadChunk = missingAll.take(FAST_LEAD_SIZE)
+        val remainingChunks = missingAll.drop(FAST_LEAD_SIZE).chunked(BACKGROUND_BATCH_SIZE)
+
         var lastBatchError: Exception? = null
-        var succeededBatches = 0
+        coroutineScope {
+          val wikiDeferred =
+            async {
+              withTimeoutOrNull(3_500L) {
+                runCatching { Wikipedia.fetchSongStory(title, artist, album)?.extract?.take(650) }
+                  .getOrNull()
+              }
+            }
 
-        for (batch in batches) {
-          val missing = if (forceRefresh) batch else batch.filter { it.id !in accumulated }
-          if (missing.isEmpty()) continue
-
+          // 1) Instant fast-lane for active + next sentence (NO waiting on Wikipedia!)
           try {
-            val batchResult =
+            val leadResult =
               fetchBatch(
-                url = finalUrl,
-                model = finalModel,
-                apiKey = finalKey,
-                isAnthropic = isAnthropic,
+                endpoint = endpoint,
                 title = title,
                 artist = artist,
                 album = album,
-                backstory = backstory,
-                batch = missing,
+                contextText = null,
+                batch = leadChunk,
                 level = config.level,
+                deepMode = false,
               )
-            if (batchResult.isNotEmpty()) {
-              accumulated.putAll(batchResult)
-              succeededBatches++
+            if (leadResult.isNotEmpty()) {
+              accumulated.putAll(leadResult)
               saveCache(cacheFile, accumulated)
-              withContext(Dispatchers.Main) { onBatchReady(batchResult) }
-            } else {
-              lastBatchError = IllegalStateException("empty_parse")
+              withContext(Dispatchers.Main) { onBatchReady(leadResult) }
             }
           } catch (err: Exception) {
             lastBatchError = err
-            // If we already got at least one batch successfully, keep serving what we have and stop on rate-limit
-            val msg = err.message.orEmpty()
-            if (msg.contains("401") || msg.contains("403") || msg.contains("429")) {
-              break
+          }
+
+          val backstory = wikiDeferred.await()
+
+          // 2) Background streaming batches for the rest of the song
+          for (batch in remainingChunks) {
+            val missing = if (forceRefresh) batch else batch.filter { it.id !in accumulated }
+            if (missing.isEmpty()) continue
+            try {
+              val batchResult =
+                fetchBatch(
+                  endpoint = endpoint,
+                  title = title,
+                  artist = artist,
+                  album = album,
+                  contextText = backstory,
+                  batch = missing,
+                  level = config.level,
+                  deepMode = false,
+                )
+              if (batchResult.isNotEmpty()) {
+                accumulated.putAll(batchResult)
+                saveCache(cacheFile, accumulated)
+                withContext(Dispatchers.Main) { onBatchReady(batchResult) }
+              } else {
+                lastBatchError = IllegalStateException("empty_parse")
+              }
+            } catch (err: Exception) {
+              lastBatchError = err
+              val msg = err.message.orEmpty()
+              if (msg.contains("401") || msg.contains("403") || msg.contains("429")) {
+                break
+              }
             }
           }
         }
@@ -158,6 +215,207 @@ object ShadowingExplanationService {
         Result.failure(Exception(friendlyErrorMessage(err)))
       }
     }
+
+  /**
+   * Opt-in comprehensive fetch gathering Wikipedia (song + artist), YouTube InnerTube description,
+   * and official Genius API annotations (if the user added a free Genius Client Access Token).
+   */
+  suspend fun deepFetchSong(
+    context: Context,
+    songId: String,
+    title: String,
+    artist: String?,
+    album: String?,
+    sentences: List<ShadowingSentence>,
+    prioritySentenceIndex: Int,
+    config: AiExplanationConfig,
+    onBatchReady: (Map<Int, SentenceExplanation>) -> Unit,
+  ): Result<DeepFetchResult> =
+    withContext(Dispatchers.IO) {
+      try {
+        val practiceSentences = sentences.filter { !it.isPlayOnly }
+        if (practiceSentences.isEmpty()) {
+          return@withContext Result.failure(
+            IllegalStateException("Play an English song with synced lyrics first."),
+          )
+        }
+
+        val sourcesUsed = mutableListOf<String>()
+        var geniusNote: String? = null
+
+        val gatheredContext =
+          coroutineScope {
+            val wikiSongDeferred =
+              async {
+                withTimeoutOrNull(8_000L) {
+                  runCatching { Wikipedia.fetchSongStory(title, artist, album)?.extract?.take(1_600) }
+                    .getOrNull()
+                }
+              }
+            val wikiArtistDeferred =
+              async {
+                if (artist.isNullOrBlank()) null
+                else {
+                  withTimeoutOrNull(6_000L) {
+                    runCatching { Wikipedia.fetchArtistBio(artist)?.extract?.take(700) }.getOrNull()
+                  }
+                }
+              }
+            val ytDescDeferred =
+              async {
+                withTimeoutOrNull(6_000L) {
+                  runCatching { YouTube.getMediaInfo(songId).getOrNull()?.description?.take(1_000) }
+                    .getOrNull()
+                }
+              }
+            val geniusDeferred =
+              async {
+                val token = config.geniusToken.trim()
+                if (token.isBlank()) {
+                  geniusNote = "Tip: add a free Genius API token in Settings → Shadowing Practice to include verified Genius annotations."
+                  null
+                } else {
+                  withTimeoutOrNull(10_000L) {
+                    fetchGeniusAnnotations(title, artist, token)
+                  }
+                }
+              }
+
+            val wikiSong = wikiSongDeferred.await()
+            val wikiArtist = wikiArtistDeferred.await()
+            val ytDesc = ytDescDeferred.await()
+            val genius = geniusDeferred.await()
+
+            buildString {
+              if (!wikiSong.isNullOrBlank()) {
+                sourcesUsed.add("Wikipedia")
+                appendLine("WIKIPEDIA SONG STORY:\n$wikiSong")
+              }
+              if (!wikiArtist.isNullOrBlank()) {
+                if ("Wikipedia" !in sourcesUsed) sourcesUsed.add("Wikipedia")
+                appendLine("ARTIST BACKGROUND:\n$wikiArtist")
+              }
+              if (!ytDesc.isNullOrBlank()) {
+                sourcesUsed.add("YouTube")
+                appendLine("YOUTUBE DESCRIPTION/CREDITS:\n$ytDesc")
+              }
+              if (!genius.isNullOrBlank()) {
+                sourcesUsed.add("Genius")
+                appendLine("GENIUS ANNOTATIONS:\n$genius")
+              }
+            }.trim().takeIf { it.isNotBlank() }
+          }
+
+        val endpoint = resolveEndpoint(config)
+        val safeAnchorId = sentences.getOrNull(prioritySentenceIndex.coerceIn(0, sentences.lastIndex))?.id ?: 0
+        val startPos = practiceSentences.indexOfFirst { it.id >= safeAnchorId }.takeIf { it >= 0 } ?: 0
+        val ordered = practiceSentences.drop(startPos) + practiceSentences.take(startPos)
+        val batches = ordered.chunked(DEEP_BATCH_SIZE)
+
+        val deepCacheFile = cacheFileFor(context, songId, sentences, config.level, deep = true)
+        val accumulated = linkedMapOf<Int, SentenceExplanation>()
+        var lastError: Exception? = null
+
+        for (batch in batches) {
+          try {
+            val res =
+              fetchBatch(
+                endpoint = endpoint,
+                title = title,
+                artist = artist,
+                album = album,
+                contextText = gatheredContext,
+                batch = batch,
+                level = config.level,
+                deepMode = true,
+              )
+            if (res.isNotEmpty()) {
+              accumulated.putAll(res)
+              saveCache(deepCacheFile, accumulated)
+              withContext(Dispatchers.Main) { onBatchReady(res) }
+            }
+          } catch (err: Exception) {
+            lastError = err
+            val msg = err.message.orEmpty()
+            if (msg.contains("401") || msg.contains("403") || msg.contains("429")) break
+          }
+        }
+
+        if (accumulated.isNotEmpty()) {
+          Result.success(
+            DeepFetchResult(
+              explanations = accumulated,
+              sourcesUsed = sourcesUsed.ifEmpty { listOf("AI") },
+              note = geniusNote,
+            ),
+          )
+        } else {
+          Result.failure(Exception(friendlyErrorMessage(lastError)))
+        }
+      } catch (err: Exception) {
+        Result.failure(Exception(friendlyErrorMessage(err)))
+      }
+    }
+
+  private suspend fun fetchGeniusAnnotations(
+    title: String,
+    artist: String?,
+    token: String,
+  ): String? {
+    val cleanQuery = listOfNotNull(title.trim().takeIf { it.isNotEmpty() }, artist?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" ")
+    if (cleanQuery.isBlank()) return null
+
+    val searchRes =
+      httpClient.get("https://api.genius.com/search") {
+        header("Authorization", "Bearer $token")
+        parameter("q", cleanQuery)
+      }
+    if (!searchRes.status.isSuccess()) return null
+
+    val searchJson = runCatching { JSONObject(searchRes.bodyAsText()) }.getOrNull() ?: return null
+    val hits = searchJson.optJSONObject("response")?.optJSONArray("hits") ?: return null
+    val songId =
+      (0 until minOf(hits.length(), 4))
+        .asSequence()
+        .mapNotNull { hits.optJSONObject(it)?.optJSONObject("result") }
+        .firstOrNull { res ->
+          val resTitle = res.optString("title")
+          resTitle.contains(title.substringBefore("(").trim(), ignoreCase = true)
+        }?.optInt("id", -1)
+        ?.takeIf { it > 0 }
+        ?: hits.optJSONObject(0)?.optJSONObject("result")?.optInt("id", -1)?.takeIf { it > 0 }
+        ?: return null
+
+    val refRes =
+      httpClient.get("https://api.genius.com/referents") {
+        header("Authorization", "Bearer $token")
+        parameter("song_id", songId)
+        parameter("text_format", "plain")
+        parameter("per_page", 15)
+      }
+    if (!refRes.status.isSuccess()) return null
+
+    val refJson = runCatching { JSONObject(refRes.bodyAsText()) }.getOrNull() ?: return null
+    val referents = refJson.optJSONObject("response")?.optJSONArray("referents") ?: return null
+    return buildString {
+      for (i in 0 until referents.length()) {
+        val ref = referents.optJSONObject(i) ?: continue
+        val fragment = ref.optString("fragment").replace(Regex("""\s+"""), " ").trim()
+        val body =
+          ref.optJSONArray("annotations")
+            ?.optJSONObject(0)
+            ?.optJSONObject("body")
+            ?.optString("plain")
+            ?.replace(Regex("""\s+"""), " ")
+            ?.trim()
+            .orEmpty()
+        if (fragment.isNotEmpty() && body.isNotEmpty()) {
+          appendLine("\"$fragment\": ${body.take(260)}")
+        }
+        if (length > 1_800) break
+      }
+    }.trim().takeIf { it.isNotBlank() }
+  }
 
   private data class EndpointConfig(
     val url: String,
@@ -199,30 +457,34 @@ object ShadowingExplanationService {
   }
 
   private suspend fun fetchBatch(
-    url: String,
-    model: String,
-    apiKey: String,
-    isAnthropic: Boolean,
+    endpoint: EndpointConfig,
     title: String,
     artist: String?,
     album: String?,
-    backstory: String?,
+    contextText: String?,
     batch: List<ShadowingSentence>,
     level: ExplanationLevel,
+    deepMode: Boolean,
   ): Map<Int, SentenceExplanation> {
+    val depthNote =
+      if (deepMode) "Use the verified song backstory, credits, and Genius annotations below to explain metaphors, slang, and references accurately."
+      else "Keep explanations crisp and instant."
+
     val systemPrompt =
       """
       You are a friendly English tutor explaining English song lyrics for non-native learners.
       ${level.promptGuidance}
+      $depthNote
 
       Return ONLY a valid JSON array with no extra text or markdown fences.
-      Each object MUST match this schema:
-      {"id":0,"standardEnglish":"plain English line","meaning":"short simple meaning (under 20 words)","references":[{"phrase":"exact phrase","explanation":"short meaning"}],"listeningTip":"brief connected-speech tip"}
+      Schema:
+      {"id":0,"standardEnglish":"exact lyric with contractions expanded ONLY","meaning":"one simple natural sentence explaining what the singer actually means","references":[{"phrase":"exact phrase","explanation":"short explanation"}],"listeningTip":"brief pronunciation or connected-speech tip"}
 
-      Rules:
-      - Explain every sentence ID below, keeping answers short and crisp.
+      STRICT RULES:
+      - "standardEnglish" MUST keep the singer's exact words and sentence structure; ONLY expand sung contractions like wanna->want to, gonna->going to, burnin'->burning, 'cause->because. DO NOT paraphrase! If already standard English, copy it unchanged.
+      - "meaning" MUST explain the actual intent/emotion in one clear sentence (under 18 words) — never copy "standardEnglish".
       - Use simple ASCII double quotes only.
-      - If a line has no idiom/cultural reference, use "references":[].
+      - If no idiom/cultural reference exists, return "references":[].
       """.trimIndent()
 
     val userPrompt =
@@ -230,17 +492,22 @@ object ShadowingExplanationService {
         appendLine("Song: $title")
         if (!artist.isNullOrBlank()) appendLine("Artist: $artist")
         if (!album.isNullOrBlank()) appendLine("Album: $album")
-        if (!backstory.isNullOrBlank()) {
-          appendLine("Context: $backstory")
-        }
+        if (!contextText.isNullOrBlank()) appendLine("Verified context:\n$contextText")
         appendLine("Lines:")
         batch.forEach { s -> appendLine("[${s.id}] ${s.sungText}") }
       }
 
+    val maxTokens =
+      when {
+        deepMode -> 2_600
+        batch.size <= 2 -> 500
+        else -> 1_400
+      }
+
     val requestJson =
       JSONObject().apply {
-        if (model.isNotBlank()) put("model", model)
-        if (isAnthropic) {
+        if (endpoint.model.isNotBlank()) put("model", endpoint.model)
+        if (endpoint.isAnthropic) {
           put("system", systemPrompt)
           put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt)))
         } else {
@@ -251,17 +518,17 @@ object ShadowingExplanationService {
               .put(JSONObject().put("role", "user").put("content", userPrompt)),
           )
         }
-        put("temperature", 0.25)
-        put("max_tokens", 1800)
+        put("temperature", 0.2)
+        put("max_tokens", maxTokens)
       }
 
     val response =
-      httpClient.post(url) {
-        if (apiKey.isNotBlank()) {
-          if (isAnthropic) header("x-api-key", apiKey)
-          else header("Authorization", "Bearer $apiKey")
+      httpClient.post(endpoint.url) {
+        if (endpoint.apiKey.isNotBlank()) {
+          if (endpoint.isAnthropic) header("x-api-key", endpoint.apiKey)
+          else header("Authorization", "Bearer ${endpoint.apiKey}")
         }
-        if (isAnthropic) {
+        if (endpoint.isAnthropic) {
           header("anthropic-version", "2023-06-01")
         } else {
           header("HTTP-Referer", "https://github.com/EchoMusicApp/Echo-Music")
@@ -298,13 +565,6 @@ object ShadowingExplanationService {
       ?.trim()
   }
 
-  /**
-   * Truncation-proof JSON parser:
-   * 1. First tries standard JSONArray parsing after stripping fences & smart quotes.
-   * 2. If the AI cut off mid-response (e.g. "Unterminated object at character 3776"), scans each
-   *    balanced `{ ... }` top-level object and saves every valid completed explanation instead of
-   *    failing the entire song!
-   */
   internal fun parseExplanationObjectsSafely(rawContent: String): Map<Int, SentenceExplanation> {
     val cleaned =
       rawContent
@@ -315,7 +575,6 @@ object ShadowingExplanationService {
         .replace('”', '"')
         .trim()
 
-    // Fast path: valid full JSON array
     val startIdx = cleaned.indexOf('[')
     val endIdx = cleaned.lastIndexOf(']')
     if (startIdx >= 0 && endIdx > startIdx) {
@@ -326,7 +585,6 @@ object ShadowingExplanationService {
       if (!arrayParsed.isNullOrEmpty()) return arrayParsed
     }
 
-    // Recovery path: extract every complete balanced `{ ... }` top-level item even if truncated later
     val recovered = linkedMapOf<Int, SentenceExplanation>()
     var depth = 0
     var inString = false
@@ -408,20 +666,20 @@ object ShadowingExplanationService {
     val msg = err?.message.orEmpty()
     return when {
       msg.contains("401") || msg.contains("403") ->
-        "Your AI API key isn't accepted. Please double-check Settings → AI Settings."
+        "Your AI API key wasn't accepted. Check Settings → AI Settings."
       msg.contains("429") ->
-        "The free AI tutor is busy right now. Wait a few seconds and tap Explain again."
+        "The free AI tutor is busy right now. Try again in a moment."
       msg.contains("500") || msg.contains("502") || msg.contains("503") ->
-        "The AI service is temporarily down. Please try again in a moment."
+        "The AI service is temporarily down. Please try again shortly."
       msg.contains("timeout", ignoreCase = true) ->
-        "The explanation took too long. Tap Explain again to retry."
+        "Explanation timed out. Tap Deep Fetch or try Gemini in AI Settings for faster replies."
       msg.contains("Unable to resolve host", ignoreCase = true) ||
         msg.contains("UnknownHost", ignoreCase = true) ->
         "No internet connection. Previously explained songs still work offline."
       msg.contains("empty_parse") || msg.contains("empty_response") ->
-        "The AI reply came back incomplete. Tap Explain again — or try Gemini in AI Settings for faster, cleaner results."
+        "The AI reply came back incomplete. Try again or pick Gemini in AI Settings."
       else ->
-        "Could not explain this song right now. Tap Explain to retry, or switch to another model in AI Settings."
+        "Couldn't load explanations right now. Tap to retry, or switch model in AI Settings."
     }
   }
 
@@ -450,8 +708,10 @@ object ShadowingExplanationService {
     songId: String,
     sentences: List<ShadowingSentence>,
     level: ExplanationLevel,
+    deep: Boolean,
   ): File {
-    val fingerprint = sha256("$songId|${level.name}|${sentences.size}|${sentences.first().sungText}")
+    val mode = if (deep) "deep" else "fast"
+    val fingerprint = sha256("$mode|$songId|${level.name}|${sentences.size}|${sentences.first().sungText}")
     return File(File(context.applicationContext.filesDir, "shadowing_explanations"), "$fingerprint.json")
   }
 

@@ -30,11 +30,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import echo.music.iad1tya.shadowing.localtts.LocalOnnxTtsSpeaker
+import echo.music.iad1tya.shadowing.localtts.LocalVoiceCatalog
+import echo.music.iad1tya.shadowing.localtts.LocalVoiceManager
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class NeuralTtsSettings(
   val engine: ShadowingTtsEngine = ShadowingTtsEngine.SYSTEM_TTS,
+  val localVoiceId: String = "en_US-lessac-medium",
   val baseUrl: String = DEFAULT_OPENAI_SPEECH_URL,
   val apiKey: String = "",
   val model: String = DEFAULT_OPENAI_TTS_MODEL,
@@ -59,19 +63,15 @@ data class NeuralTtsSettings(
 }
 
 /**
- * Human-like neural TTS engine built with Ktor + local audio caching + automatic fallback to
- * [AndroidTtsSpeaker].
- *
- * Supports:
- * - **Gemini Neural Voice** (free-tier API key via Google AI Studio — wraps 24kHz PCM into WAV)
- * - **OpenAI-compatible `/v1/audio/speech`** (OpenAI, self-hosted Kokoro/Piper proxies, etc.)
- * - **ElevenLabs Neural Voice**
- * - **On-device System TTS** (HQ fallback)
+ * Human-like neural TTS engine built with Ktor + local ONNX Runtime (Piper / Kokoro-82M) +
+ * audio caching + automatic fallback to [AndroidTtsSpeaker].
  */
 class NeuralTtsSpeaker(
   context: Context,
   private val systemFallback: AndroidTtsSpeaker,
   private val settingsProvider: () -> NeuralTtsSettings,
+  private val localVoiceManager: LocalVoiceManager? = null,
+  private val localOnnxSpeaker: LocalOnnxTtsSpeaker? = null,
 ) : SpeechSpeaker {
 
   private val cacheDir = File(context.applicationContext.cacheDir, "shadowing_tts").apply { mkdirs() }
@@ -84,7 +84,7 @@ class NeuralTtsSpeaker(
       }
     }
 
-  private val _activeVoiceLabel = MutableStateFlow("System Voice (HQ)")
+  private val _activeVoiceLabel = MutableStateFlow("System Voice")
   val activeVoiceLabel: StateFlow<String> = _activeVoiceLabel.asStateFlow()
 
   private val _lastFallbackReason = MutableStateFlow<String?>(null)
@@ -104,12 +104,13 @@ class NeuralTtsSpeaker(
     val effectiveEngine = resolveEffectiveEngine(settings)
 
     if (effectiveEngine == ShadowingTtsEngine.SYSTEM_TTS) {
-      _activeVoiceLabel.value = "System Voice (HQ)"
+      _activeVoiceLabel.value = "System Voice"
       _lastFallbackReason.value =
-        if (settings.engine != ShadowingTtsEngine.SYSTEM_TTS) {
-          "Add your voice API key in Settings → Shadowing Practice to switch to the natural neural voice."
-        } else {
-          null
+        when (settings.engine) {
+          ShadowingTtsEngine.PIPER_LOCAL, ShadowingTtsEngine.KOKORO_LOCAL ->
+            "Download your offline voice model in Settings → Shadowing Practice to switch off System Voice."
+          ShadowingTtsEngine.SYSTEM_TTS -> null
+          else -> "Add your voice API key in Settings → Shadowing Practice to switch to the neural voice."
         }
       systemFallback.speak(cleanText, rate, voiceName)
       return
@@ -119,8 +120,8 @@ class NeuralTtsSpeaker(
       try {
         fetchOrLoadCachedAudio(cleanText, rate, settings, effectiveEngine)
       } catch (err: Exception) {
-        _activeVoiceLabel.value = "System Voice (Fallback)"
-        _lastFallbackReason.value = friendlyTtsError(err)
+        _activeVoiceLabel.value = "System Voice"
+        _lastFallbackReason.value = friendlyTtsError(err, effectiveEngine)
         systemFallback.speak(cleanText, rate, voiceName)
         return
       }
@@ -129,25 +130,38 @@ class NeuralTtsSpeaker(
     playAudioFile(cacheFile)
   }
 
-  private fun friendlyTtsError(err: Exception): String {
+  private fun friendlyTtsError(err: Exception, engine: ShadowingTtsEngine): String {
+    if (engine == ShadowingTtsEngine.PIPER_LOCAL || engine == ShadowingTtsEngine.KOKORO_LOCAL) {
+      return "Offline neural voice couldn't synthesize that line — using System Voice for now."
+    }
     val msg = err.message.orEmpty()
     return when {
       msg.contains("401") || msg.contains("403") ->
-        "Voice API key was rejected. Check Settings → Shadowing Practice. Using system voice for now."
+        "Voice API key was rejected. Check Settings → Shadowing Practice. Using System Voice."
       msg.contains("429") ->
-        "Free voice limit reached for this minute. Using system voice for now."
+        "Free voice limit reached for this minute. Using System Voice for now."
       msg.contains("timeout", ignoreCase = true) ->
-        "Voice server took too long to reply. Using system voice for now."
+        "Voice server took too long to reply. Using System Voice for now."
       msg.contains("Unable to resolve host", ignoreCase = true) ||
         msg.contains("UnknownHost", ignoreCase = true) ->
-        "No internet for neural voice — using offline system voice."
+        "No internet for cloud voice — using offline System Voice."
       else ->
-        "Could not load neural voice right now. Using system voice instead."
+        "Could not load neural voice right now. Using System Voice instead."
     }
   }
 
   private fun resolveEffectiveEngine(settings: NeuralTtsSettings): ShadowingTtsEngine =
     when (settings.engine) {
+      ShadowingTtsEngine.PIPER_LOCAL, ShadowingTtsEngine.KOKORO_LOCAL -> {
+        val manager = localVoiceManager
+        val spec = LocalVoiceCatalog.findById(settings.localVoiceId)?.takeIf { it.engine == settings.engine }
+          ?: LocalVoiceCatalog.defaultForEngine(settings.engine)
+        if (manager != null && localOnnxSpeaker != null && manager.isInstalled(spec)) {
+          settings.engine
+        } else {
+          ShadowingTtsEngine.SYSTEM_TTS
+        }
+      }
       ShadowingTtsEngine.GEMINI_TTS ->
         if (settings.geminiApiKey.isNotBlank()) ShadowingTtsEngine.GEMINI_TTS
         else ShadowingTtsEngine.SYSTEM_TTS
@@ -177,10 +191,26 @@ class NeuralTtsSpeaker(
   ): File =
     withContext(Dispatchers.IO) {
       val clampedSpeed = rate.coerceIn(0.6f, 1.3f)
-      val ext = if (engine == ShadowingTtsEngine.GEMINI_TTS) "wav" else "mp3"
+      val localSpec =
+        if (engine == ShadowingTtsEngine.PIPER_LOCAL || engine == ShadowingTtsEngine.KOKORO_LOCAL) {
+          LocalVoiceCatalog.findById(settings.localVoiceId)?.takeIf { it.engine == engine }
+            ?: LocalVoiceCatalog.defaultForEngine(engine)
+        } else {
+          null
+        }
+      val ext =
+        when (engine) {
+          ShadowingTtsEngine.GEMINI_TTS,
+          ShadowingTtsEngine.PIPER_LOCAL,
+          ShadowingTtsEngine.KOKORO_LOCAL,
+          -> "wav"
+          else -> "mp3"
+        }
       val cacheKey =
         sha256(
           when (engine) {
+            ShadowingTtsEngine.PIPER_LOCAL, ShadowingTtsEngine.KOKORO_LOCAL ->
+              "local|${localSpec?.id}|$clampedSpeed|$text"
             ShadowingTtsEngine.GEMINI_TTS ->
               "gem|${settings.geminiModel}|${settings.geminiVoice}|$clampedSpeed|$text"
             ShadowingTtsEngine.OPENAI_COMPATIBLE ->
@@ -192,17 +222,17 @@ class NeuralTtsSpeaker(
         )
       val file = File(cacheDir, "$cacheKey.$ext")
       if (file.exists() && file.length() > 128L) {
-        _activeVoiceLabel.value =
-          when (engine) {
-            ShadowingTtsEngine.GEMINI_TTS -> "Gemini • ${settings.geminiVoice} (Cached)"
-            ShadowingTtsEngine.ELEVENLABS -> "ElevenLabs (Cached)"
-            else -> "Neural • ${settings.voice} (Cached)"
-          }
+        _activeVoiceLabel.value = labelFor(engine, settings, localSpec?.displayName)
         return@withContext file
       }
 
       val bytes =
         when (engine) {
+          ShadowingTtsEngine.PIPER_LOCAL, ShadowingTtsEngine.KOKORO_LOCAL -> {
+            val runner = localOnnxSpeaker ?: throw IllegalStateException("Local engine unavailable")
+            val spec = localSpec ?: throw IllegalStateException("Local voice not found")
+            runner.synthesizeToWav(text, clampedSpeed, spec)
+          }
           ShadowingTtsEngine.GEMINI_TTS -> fetchGeminiTtsWav(text, clampedSpeed, settings)
           ShadowingTtsEngine.OPENAI_COMPATIBLE -> fetchOpenAiCompatible(text, clampedSpeed, settings)
           ShadowingTtsEngine.ELEVENLABS -> fetchElevenLabs(text, settings)
@@ -215,13 +245,22 @@ class NeuralTtsSpeaker(
       tmp.writeBytes(bytes)
       tmp.renameTo(file)
 
-      _activeVoiceLabel.value =
-        when (engine) {
-          ShadowingTtsEngine.GEMINI_TTS -> "Gemini • ${settings.geminiVoice}"
-          ShadowingTtsEngine.ELEVENLABS -> "ElevenLabs Neural"
-          else -> "Neural • ${settings.voice}"
-        }
+      _activeVoiceLabel.value = labelFor(engine, settings, localSpec?.displayName)
       file
+    }
+
+  private fun labelFor(
+    engine: ShadowingTtsEngine,
+    settings: NeuralTtsSettings,
+    localName: String?,
+  ): String =
+    when (engine) {
+      ShadowingTtsEngine.PIPER_LOCAL -> localName?.substringAfter("• ")?.substringBefore(" (")?.let { "Piper • $it" } ?: "Piper Offline"
+      ShadowingTtsEngine.KOKORO_LOCAL -> localName?.substringAfter("• ")?.substringBefore(" (")?.let { "Kokoro • $it" } ?: "Kokoro Offline"
+      ShadowingTtsEngine.GEMINI_TTS -> "Gemini • ${settings.geminiVoice}"
+      ShadowingTtsEngine.ELEVENLABS -> "ElevenLabs"
+      ShadowingTtsEngine.OPENAI_COMPATIBLE -> "Neural • ${settings.voice}"
+      ShadowingTtsEngine.SYSTEM_TTS -> "System Voice"
     }
 
   private suspend fun fetchGeminiTtsWav(

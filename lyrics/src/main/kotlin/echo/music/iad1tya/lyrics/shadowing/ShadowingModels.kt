@@ -85,10 +85,19 @@ enum class SentenceLengthPreset(
 }
 
 enum class ShadowingTtsEngine(val label: String) {
-  SYSTEM_TTS("On-device System TTS (HQ fallback)"),
+  PIPER_LOCAL("Piper Offline Neural (Download ~63 MB, instant)"),
+  KOKORO_LOCAL("Kokoro-82M Offline Neural (Download ~92 MB, studio)"),
+  SYSTEM_TTS("On-device System TTS (Built-in fallback)"),
   GEMINI_TTS("Gemini Neural Voice (Free tier API key)"),
   OPENAI_COMPATIBLE("AI Neural Voice (OpenAI-compatible)"),
   ELEVENLABS("ElevenLabs Neural Voice"),
+}
+
+enum class SentencePracticeMode {
+  PRACTICE,
+  PLAY_ONLY_REPEAT,
+  PLAY_ONLY_VOCALIZATION,
+  PLAY_ONLY_NON_ENGLISH,
 }
 
 data class ShadowingSentence(
@@ -100,8 +109,10 @@ data class ShadowingSentence(
   val startMs: Long,
   val endMs: Long,
   val explanation: SentenceExplanation? = null,
+  val practiceMode: SentencePracticeMode = SentencePracticeMode.PRACTICE,
 ) {
   val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
+  val isPlayOnly: Boolean get() = practiceMode != SentencePracticeMode.PRACTICE
 }
 
 enum class ShadowingPhase {
@@ -138,6 +149,7 @@ data class ShadowingConfig(
   val explanationLevel: ExplanationLevel = ExplanationLevel.SIMPLE,
   val loopCurrentSentence: Boolean = false,
   val autoAdvance: Boolean = true,
+  val screenOffVolumeSkip: Boolean = true,
   val maxLineDurationMs: Long = 7_000L,
   val maxSentenceDurationMs: Long = 8_000L,
   val maxLinesPerSentence: Int = 2,
@@ -150,10 +162,12 @@ data class ShadowingState(
   val sentences: List<ShadowingSentence> = emptyList(),
   val skippedDuplicatesCount: Int = 0,
   val skippedVocalizationsCount: Int = 0,
+  val nonEnglishFlowCount: Int = 0,
   val currentIndex: Int = 0,
   val phase: ShadowingPhase = ShadowingPhase.IDLE,
   val isRunning: Boolean = false,
   val isPaused: Boolean = false,
+  val isWaitingForExplanation: Boolean = false,
   val clipProgress: Float = 0f,
   val speakPauseRemainingMs: Long = 0L,
   val errorMessage: String? = null,

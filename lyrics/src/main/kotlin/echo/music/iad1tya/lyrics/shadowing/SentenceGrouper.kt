@@ -12,6 +12,7 @@ object SentenceGrouper {
     val sentences: List<ShadowingSentence>,
     val skippedVocalizationsCount: Int,
     val skippedDuplicatesCount: Int,
+    val nonEnglishFlowCount: Int = 0,
   )
 
   private val strongEndingRegex = Regex("""[.!?…]["')\]”’]*$""")
@@ -30,41 +31,34 @@ object SentenceGrouper {
     )
 
   fun groupWithStats(lines: List<ShadowingLine>, config: ShadowingConfig): GroupingResult {
-    if (lines.isEmpty()) return GroupingResult(emptyList(), 0, 0)
+    if (lines.isEmpty()) return GroupingResult(emptyList(), 0, 0, 0)
 
     val preset = config.sentenceLengthPreset
     val maxLines = if (config.groupSentences) preset.maxLines else 1
     val maxWords = preset.maxWords
     val maxDurationMs = preset.maxDurationMs
 
-    var skippedVocalizations = 0
-    val filteredLines =
-      if (config.skipVocalizations) {
-        lines.filter { line ->
-          val isVocal = isVocalizationOnly(line.text)
-          if (isVocal) skippedVocalizations++
-          !isVocal
-        }
-      } else {
-        lines
-      }
-
-    // Safety: if EVERY line looked like vocalization, keep original lines rather than showing blank
-    val usableLines = if (filteredLines.isEmpty()) {
-      skippedVocalizations = 0
-      lines
-    } else {
-      filteredLines
-    }
-
     val rawSentences = mutableListOf<ShadowingSentence>()
     if (!config.groupSentences || maxLines <= 1) {
-      usableLines.forEachIndexed { index, line ->
+      lines.forEachIndexed { index, line ->
         rawSentences.add(buildSentence(index, listOf(line), config.expandContractionsForTts))
       }
     } else {
       var buffer = mutableListOf<ShadowingLine>()
-      for (line in usableLines) {
+      for (line in lines) {
+        val lineIsVocal = config.skipVocalizations && isVocalizationOnly(line.text)
+        val lineIsNonEnglish = !lineIsVocal && !EnglishLyricsDetector.isEnglishLine(line.text)
+
+        if (lineIsVocal || lineIsNonEnglish) {
+          if (buffer.isNotEmpty()) {
+            rawSentences.add(buildSentence(rawSentences.size, buffer, config.expandContractionsForTts))
+            buffer = mutableListOf()
+          }
+          // Keep vocalizations and non-English lines in exact chronological flow as standalone items
+          rawSentences.add(buildSentence(rawSentences.size, listOf(line), config.expandContractionsForTts))
+          continue
+        }
+
         if (buffer.isEmpty()) {
           buffer.add(line)
           continue
@@ -99,29 +93,57 @@ object SentenceGrouper {
       }
     }
 
-    if (!config.skipRepeatedLines) {
-      return GroupingResult(rawSentences, skippedVocalizations, 0)
-    }
-
     val seenKeys = mutableSetOf<String>()
-    val deduped = mutableListOf<ShadowingSentence>()
-    var skippedDuplicates = 0
+    var vocalFlowCount = 0
+    var duplicateFlowCount = 0
+    var nonEnglishFlowCount = 0
 
-    for (sentence in rawSentences) {
-      val key = dedupeKey(sentence.sungText)
-      if (key.isEmpty()) continue
-      if (seenKeys.add(key)) {
-        deduped.add(sentence.copy(id = deduped.size))
-      } else {
-        skippedDuplicates++
+    val tagged =
+      rawSentences.mapIndexed { idx, sentence ->
+        val isVocal = config.skipVocalizations && isVocalizationOnly(sentence.sungText)
+        val isNonEnglish = !isVocal && !EnglishLyricsDetector.isEnglishLine(sentence.sungText)
+        val key = dedupeKey(sentence.sungText)
+        val isRepeat =
+          config.skipRepeatedLines &&
+            !isVocal &&
+            !isNonEnglish &&
+            key.isNotEmpty() &&
+            !seenKeys.add(key)
+
+        val mode =
+          when {
+            isVocal -> {
+              vocalFlowCount++
+              SentencePracticeMode.PLAY_ONLY_VOCALIZATION
+            }
+            isNonEnglish -> {
+              nonEnglishFlowCount++
+              SentencePracticeMode.PLAY_ONLY_NON_ENGLISH
+            }
+            isRepeat -> {
+              duplicateFlowCount++
+              SentencePracticeMode.PLAY_ONLY_REPEAT
+            }
+            else -> SentencePracticeMode.PRACTICE
+          }
+
+        sentence.copy(id = idx, practiceMode = mode)
       }
-    }
 
-    val finalSentences = if (deduped.isEmpty()) rawSentences else deduped
+    // Safety: if every single sentence became vocalization-only, treat them as normal practice
+    val finalSentences =
+      if (tagged.isNotEmpty() && tagged.all { it.practiceMode == SentencePracticeMode.PLAY_ONLY_VOCALIZATION }) {
+        vocalFlowCount = 0
+        tagged.map { it.copy(practiceMode = SentencePracticeMode.PRACTICE) }
+      } else {
+        tagged
+      }
+
     return GroupingResult(
       sentences = finalSentences,
-      skippedVocalizationsCount = skippedVocalizations,
-      skippedDuplicatesCount = if (deduped.isEmpty()) 0 else skippedDuplicates,
+      skippedVocalizationsCount = vocalFlowCount,
+      skippedDuplicatesCount = duplicateFlowCount,
+      nonEnglishFlowCount = nonEnglishFlowCount,
     )
   }
 

@@ -1650,7 +1650,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         onFastForwardRequested = { player.seekForward() },
         onRewindRequested = { player.seekBack() },
         onStopRequested = { player.stop() },
+        isShadowingActive = {
+          echo.music.iad1tya.shadowing.ShadowingSessionManager.isVolumeSkipActive()
+        },
+        onDoubleTapVolumeUp = {
+          echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeSkipNext()
+        },
+        onDoubleTapVolumeDown = {
+          echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeSkipPrevious()
+        },
       )
+    echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = {
+      screenOffVolumeKeyController?.update(
+        playWhenReady = player.playWhenReady,
+        playbackState = player.playbackState,
+      )
+    }
     observeFailedLikedAutoDownloads()
     scope.launch {
       dataStore.data
@@ -6519,6 +6534,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     } finally {
       fadingLoudnessEnhancer = null
     }
+    echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = null
     screenOffVolumeKeyController?.release()
     screenOffVolumeKeyController = null
     releaseMediaSessionSafely()

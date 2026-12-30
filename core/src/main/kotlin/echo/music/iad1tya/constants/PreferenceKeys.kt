@@ -591,6 +591,10 @@ val ShadowingGeminiModelKey = stringPreferencesKey("shadowingGeminiModel")
 val ShadowingElevenLabsApiKey = stringPreferencesKey("shadowingElevenLabsApiKey")
 val ShadowingElevenLabsVoiceIdKey = stringPreferencesKey("shadowingElevenLabsVoiceId")
 
+// Local Offline Neural TTS (Piper / Kokoro ONNX)
+val ShadowingLocalVoiceIdKey = stringPreferencesKey("shadowingLocalVoiceId")
+val ShadowingScreenOffVolumeSkipKey = booleanPreferencesKey("shadowingScreenOffVolumeSkip")
+
 // Feature 2: Song Explanations
 val ShadowingEnableExplanationsKey = booleanPreferencesKey("shadowingEnableExplanations")
 val ShadowingSpeakExplanationKey = booleanPreferencesKey("shadowingSpeakExplanation")
@@ -599,6 +603,8 @@ val ShadowingExplanationLevelKey = stringPreferencesKey("shadowingExplanationLev
 val ShadowingShowReferencesKey = booleanPreferencesKey("shadowingShowReferences")
 val ShadowingShowListeningTipsKey = booleanPreferencesKey("shadowingShowListeningTips")
 val ShadowingUseAiSettingsKey = booleanPreferencesKey("shadowingUseAiSettings")
+val ShadowingDeepFetchEnabledKey = booleanPreferencesKey("shadowingDeepFetchEnabled")
+val ShadowingGeniusTokenKey = stringPreferencesKey("shadowingGeniusToken")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 
