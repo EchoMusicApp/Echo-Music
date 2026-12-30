@@ -137,6 +137,8 @@ data class ShadowingConfig(
   val ttsRate: Float = 0.92f,
   val preSpeakGapMs: Long = 220L,
   val postSpeakGapMs: Long = 220L,
+  val fadeInMs: Long = 140L,
+  val fadeOutMs: Long = 220L,
   val timingOffsetMs: Long = 0L,
   val groupSentences: Boolean = true,
   val sentenceLengthPreset: SentenceLengthPreset = SentenceLengthPreset.MEDIUM,

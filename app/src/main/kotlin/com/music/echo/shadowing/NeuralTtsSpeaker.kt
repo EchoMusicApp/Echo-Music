@@ -492,6 +492,10 @@ class NeuralTtsSpeaker(
     } catch (_: Exception) {}
   }
 
+  fun clearFallbackReason() {
+    _lastFallbackReason.value = null
+  }
+
   override fun stop() {
     stopActiveMediaPlayer()
     systemFallback.stop()

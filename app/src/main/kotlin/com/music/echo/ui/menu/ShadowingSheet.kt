@@ -86,6 +86,8 @@ import echo.music.iad1tya.constants.ShadowingEnableSlowReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSpeakStepKey
 import echo.music.iad1tya.constants.ShadowingExpandContractionsKey
 import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
+import echo.music.iad1tya.constants.ShadowingFadeInMsKey
+import echo.music.iad1tya.constants.ShadowingFadeOutMsKey
 import echo.music.iad1tya.constants.ShadowingGeminiApiKey
 import echo.music.iad1tya.constants.ShadowingGeminiModelKey
 import echo.music.iad1tya.constants.ShadowingGeminiVoiceKey
@@ -130,6 +132,7 @@ import echo.music.iad1tya.lyrics.shadowing.ShadowingTtsEngine
 import echo.music.iad1tya.shadowing.AiExplanationConfig
 import echo.music.iad1tya.shadowing.NeuralTtsSettings
 import echo.music.iad1tya.shadowing.ShadowingSessionManager
+import echo.music.iad1tya.shadowing.ShadowingStatusOverlay
 import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -178,6 +181,8 @@ fun ShadowingSheet(
   val enableSpeakStep by rememberPreference(ShadowingEnableSpeakStepKey, false)
   val speakPauseMs by rememberPreference(ShadowingPauseMsKey, 3_000L)
   val ttsRate by rememberPreference(ShadowingTtsRateKey, 0.92f)
+  val fadeInMs by rememberPreference(ShadowingFadeInMsKey, 140L)
+  val fadeOutMs by rememberPreference(ShadowingFadeOutMsKey, 220L)
   val groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
   val sentenceLengthRaw by rememberPreference(ShadowingSentenceLengthKey, SentenceLengthPreset.MEDIUM.name)
   val skipVocalizations by rememberPreference(ShadowingSkipVocalizationsKey, true)
@@ -318,6 +323,8 @@ fun ShadowingSheet(
     enableNormalReplay,
     normalReplaySpeed,
     ttsRate,
+    fadeInMs,
+    fadeOutMs,
     savedLyricsOffsetMs,
     groupSentences,
     sentenceLength,
@@ -345,6 +352,8 @@ fun ShadowingSheet(
         enableNormalReplay = enableNormalReplay,
         normalReplaySpeed = normalReplaySpeed,
         ttsRate = ttsRate,
+        fadeInMs = fadeInMs,
+        fadeOutMs = fadeOutMs,
         timingOffsetMs = savedLyricsOffsetMs,
         groupSentences = groupSentences,
         sentenceLengthPreset = sentenceLength,
@@ -626,17 +635,23 @@ fun ShadowingSheet(
             color = if (shadowState.errorMessage != null) scheme.error else subtleInk,
             modifier = Modifier.weight(1f),
           )
-          Icon(
-            imageVector = Icons.Rounded.Close,
-            contentDescription = null,
-            tint = subtleInk,
-            modifier =
-              Modifier.size(16.dp)
-                .clickable { ShadowingSessionManager.clearError() },
-          )
+          IconButton(
+            onClick = { ShadowingSessionManager.clearError() },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Close,
+              contentDescription = "Dismiss",
+              tint = subtleInk,
+              modifier = Modifier.size(16.dp),
+            )
+          }
         }
       }
     }
+
+    // Background prefetch / Deep Fetch status pill lives cleanly INSIDE the Shadowing page
+    ShadowingStatusOverlay()
 
     Spacer(Modifier.height(14.dp))
 

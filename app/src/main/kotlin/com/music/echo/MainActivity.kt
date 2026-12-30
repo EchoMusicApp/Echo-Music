@@ -2086,10 +2086,6 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier.align(Alignment.BottomCenter),
           )
 
-          echo.music.iad1tya.shadowing.ShadowingStatusOverlay(
-            modifier = Modifier.align(Alignment.BottomCenter),
-          )
-
           if (showAudioDeviceBottomSheet) {
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
           }

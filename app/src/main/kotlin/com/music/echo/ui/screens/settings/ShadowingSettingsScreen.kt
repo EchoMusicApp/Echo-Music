@@ -74,6 +74,8 @@ import echo.music.iad1tya.constants.ShadowingEnableSlowReplayKey
 import echo.music.iad1tya.constants.ShadowingEnableSpeakStepKey
 import echo.music.iad1tya.constants.ShadowingExpandContractionsKey
 import echo.music.iad1tya.constants.ShadowingExplanationLevelKey
+import echo.music.iad1tya.constants.ShadowingFadeInMsKey
+import echo.music.iad1tya.constants.ShadowingFadeOutMsKey
 import echo.music.iad1tya.constants.ShadowingGeminiApiKey
 import echo.music.iad1tya.constants.ShadowingGeminiModelKey
 import echo.music.iad1tya.constants.ShadowingGeminiVoiceKey
@@ -140,6 +142,8 @@ fun ShadowingSettingsScreen(
   var enableSpeakStep by rememberPreference(ShadowingEnableSpeakStepKey, false)
   var speakPauseMs by rememberPreference(ShadowingPauseMsKey, 3_000L)
   var ttsRate by rememberPreference(ShadowingTtsRateKey, 0.92f)
+  var fadeInMs by rememberPreference(ShadowingFadeInMsKey, 140L)
+  var fadeOutMs by rememberPreference(ShadowingFadeOutMsKey, 220L)
   var groupSentences by rememberPreference(ShadowingGroupSentencesKey, true)
   var sentenceLengthRaw by rememberPreference(ShadowingSentenceLengthKey, SentenceLengthPreset.MEDIUM.name)
   var skipVocalizations by rememberPreference(ShadowingSkipVocalizationsKey, true)
@@ -489,6 +493,28 @@ fun ShadowingSettingsScreen(
               )
             },
             trailingContent = { EchoSwitch(checked = enableNormalReplay, onCheckedChange = { enableNormalReplay = it }) },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
+            title = { Text("Fade-in duration") },
+            description = {
+              SmoothMsSlider(
+                valueMs = fadeInMs,
+                maxMs = 600L,
+                onCommit = { fadeInMs = it },
+              )
+            },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
+            title = { Text("Fade-out duration") },
+            description = {
+              SmoothMsSlider(
+                valueMs = fadeOutMs,
+                maxMs = 800L,
+                onCommit = { fadeOutMs = it },
+              )
+            },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
@@ -965,6 +991,39 @@ private fun SmoothSpeedSlider(
 }
 
 private fun formatSpeed(speed: Float): String = String.format(Locale.US, "%.2fx", speed)
+
+@Composable
+private fun SmoothMsSlider(
+  valueMs: Long,
+  maxMs: Long,
+  onCommit: (Long) -> Unit,
+) {
+  var sliderPos by remember(valueMs) { mutableFloatStateOf(valueMs.coerceIn(0L, maxMs).toFloat()) }
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Slider(
+      value = sliderPos,
+      onValueChange = { raw ->
+        // Snap smoothly to 20ms steps without touching DataStore mid-drag
+        sliderPos = ((raw / 20f).roundToInt() * 20f).coerceIn(0f, maxMs.toFloat())
+      },
+      onValueChangeFinished = {
+        onCommit(sliderPos.toLong())
+      },
+      valueRange = 0f..maxMs.toFloat(),
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = "${sliderPos.toLong()} ms",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.width(56.dp),
+    )
+  }
+}
 
 private fun formatCacheSize(bytes: Long): String =
   when {

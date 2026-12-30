@@ -609,6 +609,8 @@ val ShadowingSpeakReferencesKey = booleanPreferencesKey("shadowingSpeakReference
 val ShadowingAutoNextSongKey = booleanPreferencesKey("shadowingAutoNextSong")
 val ShadowingPrefetchNextCountKey = intPreferencesKey("shadowingPrefetchNextCount")
 val ShadowingShowStatusOverlayKey = booleanPreferencesKey("shadowingShowStatusOverlay")
+val ShadowingFadeInMsKey = longPreferencesKey("shadowingFadeInMs")
+val ShadowingFadeOutMsKey = longPreferencesKey("shadowingFadeOutMs")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 

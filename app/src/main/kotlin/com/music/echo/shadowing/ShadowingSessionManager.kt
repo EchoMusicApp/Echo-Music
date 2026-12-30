@@ -74,6 +74,38 @@ object ShadowingSessionManager {
   private var fallbackReasonJob: Job? = null
   private var pendingAutoPlayNextSong: Boolean = false
   private var sessionActive: Boolean = false
+  @Volatile private var suppressClipPause: Boolean = false
+  private var attachedListenerPlayer: androidx.media3.common.Player? = null
+  private val normalPlaybackYieldListener =
+    object : androidx.media3.common.Player.Listener {
+      override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (
+          sessionActive &&
+            playWhenReady &&
+            reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+        ) {
+          val cp = clipPlayer
+          val recentlyDriven =
+            cp != null &&
+              (cp.isDrivingPlayer ||
+                (android.os.SystemClock.elapsedRealtime() - cp.lastDriveEndElapsedMs) < 350L)
+          if (!recentlyDriven) {
+            stopSession(keepPlayerRunning = true)
+          }
+        }
+      }
+
+      override fun onMediaItemTransition(
+        mediaItem: androidx.media3.common.MediaItem?,
+        reason: Int,
+      ) {
+        val newId = mediaItem?.mediaId ?: return
+        val loaded = _loadedTrackId.value
+        if (sessionActive && !pendingAutoPlayNextSong && loaded != null && newId != loaded) {
+          stopSession(keepPlayerRunning = true)
+        }
+      }
+    }
 
   private val _state = MutableStateFlow(ShadowingState())
   val state: StateFlow<ShadowingState> = _state.asStateFlow()
@@ -197,8 +229,15 @@ object ShadowingSessionManager {
         EchoMusicClipPlayer(
           playerConnection = playerConnection,
           isRestricted = { isRestrictedProvider() },
+          fadeProvider = { _config.value.fadeInMs to _config.value.fadeOutMs },
+          suppressPauseProvider = { suppressClipPause },
         )
       clipPlayer = newClipPlayer
+
+      // Re-attach yield listener so pressing normal Play or switching songs yields immediately
+      runCatching { attachedListenerPlayer?.removeListener(normalPlaybackYieldListener) }
+      attachedListenerPlayer = playerConnection.player
+      runCatching { playerConnection.player.addListener(normalPlaybackYieldListener) }
 
       val newController =
         ShadowingController(
@@ -415,6 +454,9 @@ object ShadowingSessionManager {
   fun clearError() {
     controller?.clearError()
     _explanationError.value = null
+    _deepFetchNote.value = null
+    _fallbackReason.value = null
+    neuralSpeaker?.clearFallbackReason()
   }
 
   fun clearBackgroundStatus() {
@@ -721,7 +763,7 @@ object ShadowingSessionManager {
     controller?.previousAndPlay()
   }
 
-  fun stopSession() {
+  fun stopSession(keepPlayerRunning: Boolean = false) {
     sessionActive = false
     pendingAutoPlayNextSong = false
     explainJob?.cancel()
@@ -731,9 +773,17 @@ object ShadowingSessionManager {
     _isDeepFetching.value = false
     _deepFetchProgress.value = ""
     _backgroundStatusText.value = null
-    controller?.stop()
-    clipPlayer?.restorePlaybackSpeed()
-    neuralSpeaker?.stop()
+    suppressClipPause = keepPlayerRunning
+    if (keepPlayerRunning) {
+      clipPlayer?.markYieldingToNormalPlayback()
+    }
+    try {
+      controller?.stop()
+      clipPlayer?.restorePlaybackSpeed()
+      neuralSpeaker?.stop()
+    } finally {
+      suppressClipPause = false
+    }
     onVolumeRoutingChanged?.invoke()
   }
 }

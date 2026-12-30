@@ -3,16 +3,15 @@ package echo.music.iad1tya.shadowing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,14 +21,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Compact floating bottom status pill showing what Shadowing Practice is doing in the background
- * (e.g. Deep Fetch progress with Cancel button, or preloading upcoming songs in queue).
+ * Compact inline status banner rendered ONLY inside the Shadowing Practice sheet so it never
+ * overlaps or blocks Echo Music's main Player controls.
  * Controlled by Settings → Shadowing Practice → Show bottom status overlay.
  */
 @Composable
@@ -43,42 +41,43 @@ fun ShadowingStatusOverlay(
   val visible = enabled && !statusText.isNullOrBlank()
   AnimatedVisibility(
     visible = visible,
-    enter = fadeIn() + slideInVertically { it / 2 },
-    exit = fadeOut() + slideOutVertically { it / 2 },
-    modifier = modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+    enter = fadeIn(),
+    exit = fadeOut(),
+    modifier = modifier.fillMaxWidth(),
   ) {
     val label = statusText.orEmpty()
     val scheme = MaterialTheme.colorScheme
     Row(
       modifier =
-        Modifier.shadow(6.dp, CircleShape)
-          .clip(CircleShape)
-          .background(scheme.inverseSurface.copy(alpha = 0.94f))
-          .padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth()
+          .padding(top = 8.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .background(scheme.surfaceContainerHighest.copy(alpha = 0.85f))
+          .padding(horizontal = 12.dp, vertical = 7.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       if (isDeepFetching || label.startsWith("Preloading") || label.startsWith("Loading")) {
         CircularProgressIndicator(
-          modifier = Modifier.size(13.dp),
-          strokeWidth = 1.8.dp,
-          color = scheme.inversePrimary,
+          modifier = Modifier.size(12.dp),
+          strokeWidth = 1.6.dp,
+          color = scheme.primary,
         )
       }
       Text(
         text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = scheme.inverseOnSurface,
+        style = MaterialTheme.typography.labelSmall,
+        color = scheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f, fill = false),
+        modifier = Modifier.weight(1f),
       )
       if (isDeepFetching) {
         Text(
           text = "Cancel",
-          style = MaterialTheme.typography.labelMedium,
+          style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.Bold,
-          color = scheme.inversePrimary,
+          color = scheme.primary,
           modifier =
             Modifier.clip(CircleShape)
               .clickable { ShadowingSessionManager.cancelDeepFetch() }
