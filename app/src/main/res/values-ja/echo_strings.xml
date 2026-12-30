@@ -542,7 +542,7 @@
     <string name="ai_api_key_required">APIキーが必要です</string>
     <string name="ai_error_api_key_required">APIキーを入力してください</string>
     <string name="ai_error_no_lyrics">翻訳できる歌詞がありません</string>
-    <string name="ai_error_lyrics_empty">歌詞がありません</string>
+    <string name="ai_error_lyrics_empty">歌詞が空です</string>
     <string name="ai_error_language_required">翻訳先の言語を設定してください</string>
     <string name="ai_error_unexpected">翻訳結果が正しくありません</string>
     <string name="ai_error_unknown">不明なエラーが発生しました</string>
