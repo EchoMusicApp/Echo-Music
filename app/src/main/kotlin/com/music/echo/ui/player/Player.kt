@@ -2253,6 +2253,13 @@ fun BottomSheetPlayer(
                             ShowOffsetDialog(songProvider = { currentSong?.song })
                           }
                         },
+                        onOpenShadowing = {
+                          bottomSheetPageState.show {
+                            echo.music.iad1tya.ui.menu.ShadowingSheet(
+                              onDismiss = bottomSheetPageState::dismiss,
+                            )
+                          }
+                        },
                       )
                     }
                   },
@@ -2474,6 +2481,13 @@ fun BottomSheetPlayer(
                           onShowOffsetDialog = {
                             bottomSheetPageState.show {
                               ShowOffsetDialog(songProvider = { currentSong?.song })
+                            }
+                          },
+                          onOpenShadowing = {
+                            bottomSheetPageState.show {
+                              echo.music.iad1tya.ui.menu.ShadowingSheet(
+                                onDismiss = bottomSheetPageState::dismiss,
+                              )
                             }
                           },
                         )

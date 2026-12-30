@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shadowing_practice">Shadowing Practice</string>
+    <string name="shadowing_practice_subtitle">Listen, hear clear English, repeat, replay</string>
+    <string name="shadowing_settings">Practice settings</string>
+    <string name="shadowing_no_synced_lyrics">This track does not have time-synced lyrics yet. Open Lyrics → Search to pick a synced source.</string>
+    <string name="shadowing_phase_listen">1 Listen</string>
+    <string name="shadowing_phase_speak">2 Speak</string>
+    <string name="shadowing_phase_repeat">3 Repeat</string>
+    <string name="shadowing_phase_replay">4 Replay</string>
+    <string name="shadowing_phase_replay_short">3 Replay</string>
+    <string name="shadowing_spoken_clearly">Spoken clearly</string>
+    <string name="shadowing_group_sentences">Group lines into sentences</string>
+    <string name="shadowing_expand_contractions">Expand sung contractions</string>
+    <string name="shadowing_auto_advance">Auto-advance</string>
+    <string name="shadowing_test_voice">Test voice</string>
+</resources>

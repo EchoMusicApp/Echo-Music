@@ -562,6 +562,15 @@ val AppleMusicLyricsBlurKey = booleanPreferencesKey("appleMusicLyricsBlur")
 val LyricsStandardBlurKey = booleanPreferencesKey("lyricsStandardBlur")
 val HideStatusBarOnFullscreenKey = booleanPreferencesKey("hideStatusBarOnFullscreen")
 
+val ShadowingOriginalSpeedKey = floatPreferencesKey("shadowingOriginalSpeed")
+val ShadowingReplaySpeedKey = floatPreferencesKey("shadowingReplaySpeed")
+val ShadowingTtsRateKey = floatPreferencesKey("shadowingTtsRate")
+val ShadowingPauseMsKey = longPreferencesKey("shadowingPauseMs")
+val ShadowingGroupSentencesKey = booleanPreferencesKey("shadowingGroupSentences")
+val ShadowingExpandContractionsKey = booleanPreferencesKey("shadowingExpandContractions")
+val ShadowingAutoAdvanceKey = booleanPreferencesKey("shadowingAutoAdvance")
+val ShadowingVoiceNameKey = stringPreferencesKey("shadowingVoiceName")
+
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 
 enum class LyricsAnimationStyle {
