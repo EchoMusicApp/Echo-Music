@@ -1,3 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="appearance_section_player">プレーヤースタイル</string>
+    <string name="appearance_section_player_desc">ミニプレーヤー、フルプレーヤー、アルバムアート</string>
+    <string name="appearance_section_lyrics">歌詞のスタイル</string>
+    <string name="appearance_section_lyrics_desc">テキスト、アニメーション、ぼかし、歌詞のジェスチャー</string>
+    <string name="appearance_section_library">ホームとライブラリ</string>
+    <string name="appearance_section_library_desc">開始タブ、ライブラリのチップ、グリッドサイズ、自動プレイリスト</string>
+    <string name="appearance_section_gestures">ジェスチャーと触覚フィードバック</string>
+    <string name="appearance_section_gestures_desc">スワイプ操作と振動フィードバック</string>
+    <string name="appearance_group_customize">カスタマイズ</string>
+    <string name="appearance_group_full_player">フルプレーヤー</string>
+    <string name="appearance_group_album_art">アルバムアート</string>
+    <string name="appearance_group_player_extras">追加機能</string>
+    <string name="appearance_group_lyrics_display">表示</string>
+    <string name="appearance_group_lyrics_behavior">動作</string>
+    <string name="appearance_group_navigation">ナビゲーション</string>
+    <string name="appearance_group_layout">レイアウト</string>
+    <string name="appearance_group_swipes">スワイプ</string>
+    <string name="appearance_group_feedback">フィードバック</string>
+    <string name="appearance_preview_title">ライブプレビュー</string>
+    <string name="appearance_preview_hint">プレーヤーの部分をタップすると、その設定に移動します。</string>
+    <string name="appearance_preview_enlarge">拡大</string>
+    <string name="preview_jump_to_setting">%1$sへ移動</string>
 </resources>
