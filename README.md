@@ -17,8 +17,18 @@
 
 ---
 
+## Powered by
+
+<a href="https://www.blacksmith.sh/"><img src="assets/blacksmith-powered.png" alt="CI powered by Blacksmith" width="240"></a>
+[![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
+
+Translations are managed with [Weblate](https://hosted.weblate.org/engage/echo-music/).
+
+---
+
 ## Table of Contents
 
+- [Powered by](#powered-by)
 - [Overview](#overview)
 - [Achievements](#achievements)
 - [Screenshots](#screenshots)
@@ -32,7 +42,6 @@
 - [Support the Project](#support-the-project)
 - [Contributors](#contributors)
 - [Special Thanks](#special-thanks)
-- [Powered by](#powered-by)
 - [Legal Disclaimer & Terms of Use](#legal-disclaimer--terms-of-use)
 
 ---
@@ -432,16 +441,6 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 | **[Beat This!](https://github.com/CPJKU/beat_this)**                                                                      | Mix (Beta): beat and bar detection |
 | **[Silero VAD](https://github.com/snakers4/silero-vad)**                                                                  | Mix (Beta): voice detection |
 
----
-
-## Powered by
-
-
-[![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
-
-Translations are managed with [Weblate](https://hosted.weblate.org/engage/echo-music/).
-
----
 
 ## Legal Disclaimer & Terms of Use
 
