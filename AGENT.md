@@ -238,6 +238,13 @@ widget/         Home-screen widget
   design new screens to work across phone/tablet/foldable widths.
   A "floating tab bar" custom component exists at
   `ui/component/floatingtabbar/` — prefer reusing it over building new nav UI.
+  In its expanded bar the standalone (Search) tab is measured first and the
+  tab group gets the rest; within the group the other tabs keep their size and
+  the selected tab is measured last, never narrower than an icon-only tab, so a
+  long label (`Bibliothek`) is cut with an ellipsis instead of pushing Search
+  off the screen. When even icon-only tabs do not fit (a small screen with a
+  large display size), the tab row is scaled down to fit rather than clipped,
+  so every tab stays visible and tappable.
 - Icons: partly Material Symbols/Icons Extended
   (`androidx.compose.material.material-icons-extended`), plus custom SVG
   drawables generated via `scripts/compose_svg_drawable.py` and

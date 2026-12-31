@@ -64,6 +64,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/** Ids per `IN (...)` query, under SQLite's 999 bound variables on older Android. */
+private const val SQL_BATCH_SIZE = 900
+
 @Dao
 interface DatabaseDao {
   @Transaction
@@ -659,6 +662,10 @@ interface DatabaseDao {
   @Transaction
   @Query("SELECT * FROM song WHERE id IN (:songIds)")
   fun getSongsByIdsFlow(songIds: List<String>): Flow<List<Song>>
+
+  @Transaction
+  @Query("SELECT * FROM song WHERE id IN (:songIds)")
+  fun getSongsByIdsBlocking(songIds: List<String>): List<Song>
 
   @Transaction
   @Query("SELECT * FROM song_artist_map WHERE songId = :songId")
@@ -1499,7 +1506,13 @@ interface DatabaseDao {
     mediaMetadata: MediaMetadata,
     block: (SongEntity) -> SongEntity = { it },
   ) {
-    if (insert(mediaMetadata.toSongEntity().let(block)) == -1L) return
+    if (insert(mediaMetadata.toSongEntity().let(block)) == -1L) {
+      // Already saved: only what the row is missing is filled in, as for a download's placeholder.
+      getSongByIdBlocking(mediaMetadata.id)
+        ?.takeIf { it.isMissingMetadata }
+        ?.let { fillMissingMetadata(it, mediaMetadata) }
+      return
+    }
 
     mediaMetadata.artists.forEachIndexed { index, artist ->
       val artistId = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId()
@@ -1615,6 +1628,62 @@ interface DatabaseDao {
         ),
       )
     }
+  }
+
+  /**
+   * Fills in what [song] is missing from [mediaMetadata]: its artists when it has none, and its
+   * artwork, duration and album when unknown. Values it already has stay, as do its likes, library
+   * and download state; the title is replaced only while it is the placeholder's stand-in. Returns
+   * whether it changed.
+   */
+  @Transaction
+  fun fillMissingMetadata(song: Song, mediaMetadata: MediaMetadata): Boolean {
+    val saved = song.song
+    val filled =
+      saved.copy(
+        title =
+          if (song.hasPlaceholderTitle && mediaMetadata.title.isNotBlank()) mediaMetadata.title
+          else saved.title,
+        duration =
+          if (saved.duration <= 0 && mediaMetadata.duration > 0) mediaMetadata.duration
+          else saved.duration,
+        thumbnailUrl = saved.thumbnailUrl ?: mediaMetadata.thumbnailUrl,
+        albumId = saved.albumId ?: mediaMetadata.album?.id,
+        albumName = saved.albumName ?: mediaMetadata.album?.title,
+      )
+    if (filled != saved) update(filled)
+    val addArtists = song.artists.isEmpty() && mediaMetadata.artists.isNotEmpty()
+    if (addArtists) {
+      mediaMetadata.artists.forEachIndexed { index, artist ->
+        val artistId = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId()
+        insert(ArtistEntity(id = artistId, name = artist.name, channelId = artist.id))
+        insert(SongArtistMap(songId = song.id, artistId = artistId, position = index))
+      }
+    }
+    return filled != saved || addArtists
+  }
+
+  /**
+   * Fills in, from [fetched] (a synced playlist's songs), what the saved ones among them are
+   * missing, as [fillMissingMetadata] does for one. Playlist rows are not touched, so a sync
+   * repairs songs whether or not their order changed. Returns whether any song changed.
+   */
+  @Transaction
+  fun fillMissingMetadata(fetched: List<MediaMetadata>): Boolean {
+    var changed = false
+    fetched
+      .distinctBy { it.id }
+      .chunked(SQL_BATCH_SIZE)
+      .forEach { batch ->
+        val byId = batch.associateBy { it.id }
+        getSongsByIdsBlocking(batch.map { it.id })
+          .filter { it.isMissingMetadata }
+          .forEach { saved ->
+            val metadata = byId[saved.id] ?: return@forEach
+            if (fillMissingMetadata(saved, metadata)) changed = true
+          }
+      }
+    return changed
   }
 
   @Update fun update(song: SongEntity)

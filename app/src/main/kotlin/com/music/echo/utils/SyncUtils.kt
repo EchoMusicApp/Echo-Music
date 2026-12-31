@@ -1089,6 +1089,11 @@ constructor(
                 var wrote = false
 
                 database.withTransaction {
+                  // A song a download saved before its metadata was known shows as "Unknown 0:00";
+                  // the fetched metadata fills in what it is missing, whether or not the order
+                  // changes below.
+                  if (database.fillMissingMetadata(songs)) wrote = true
+
                   // Read inside the transaction: a song added while the fetch was in flight is part
                   // of the plan instead of being wiped by the rebuild below.
                   val localMaps = database.playlistSongMaps(playlistId, 0)
