@@ -278,6 +278,18 @@ fun PlaylistMenu(
           onClick = {
             showDeletePlaylistDialog = false
             onDismiss()
+            // Local only: no like/unlike and no delete request leaves the app, so the playlist
+            // stays in the account's library on YouTube and can be added back.
+            database.transaction { delete(playlist.playlist) }
+          },
+        ) {
+          Text(text = stringResource(R.string.remove_playlist_from_echo))
+        }
+
+        TextButton(
+          onClick = {
+            showDeletePlaylistDialog = false
+            onDismiss()
             database.transaction {
               if (playlist.playlist.bookmarkedAt != null) {
 
@@ -292,7 +304,7 @@ fun PlaylistMenu(
             }
           },
         ) {
-          Text(text = stringResource(android.R.string.ok))
+          Text(text = stringResource(R.string.delete))
         }
       },
     )

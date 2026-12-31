@@ -406,6 +406,16 @@ fun LocalPlaylistScreen(
         TextButton(
           onClick = {
             showDeletePlaylistDialog = false
+            // Local only: no delete request leaves the app, so the playlist stays on YouTube.
+            database.query { playlist?.let { delete(it.playlist) } }
+            navController.popBackStack()
+          },
+        ) {
+          Text(text = stringResource(R.string.remove_playlist_from_echo))
+        }
+        TextButton(
+          onClick = {
+            showDeletePlaylistDialog = false
             database.query { playlist?.let { delete(it.playlist) } }
             viewModel.viewModelScope.launch(Dispatchers.IO) {
               playlist?.playlist?.browseId?.let { YouTube.deletePlaylist(it) }
@@ -413,7 +423,7 @@ fun LocalPlaylistScreen(
             navController.popBackStack()
           },
         ) {
-          Text(text = stringResource(android.R.string.ok))
+          Text(text = stringResource(R.string.delete))
         }
       },
     )
