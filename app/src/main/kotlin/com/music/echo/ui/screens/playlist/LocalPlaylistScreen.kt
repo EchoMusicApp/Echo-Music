@@ -394,7 +394,8 @@ fun LocalPlaylistScreen(
       onDismiss = { showDeletePlaylistDialog = false },
       content = {
         Text(
-          text = stringResource(R.string.delete_playlist_confirm, playlist?.playlist!!.name),
+          text =
+            stringResource(R.string.delete_playlist_confirm_youtube, playlist?.playlist!!.name),
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(horizontal = 18.dp),
         )
@@ -406,12 +407,18 @@ fun LocalPlaylistScreen(
         TextButton(
           onClick = {
             showDeletePlaylistDialog = false
-            // Local only: no delete request leaves the app, so the playlist stays on YouTube.
-            database.query { playlist?.let { delete(it.playlist) } }
+            // Out of the library, not deleted: the unlike leaves the playlist on YouTube, and the
+            // next sync does not recreate it because it is gone from the library as well.
+            database.query {
+              playlist?.let {
+                if (it.playlist.bookmarkedAt != null) update(it.playlist.toggleLike())
+                delete(it.playlist)
+              }
+            }
             navController.popBackStack()
           },
         ) {
-          Text(text = stringResource(R.string.remove_playlist_from_echo))
+          Text(text = stringResource(R.string.remove_from_library))
         }
         TextButton(
           onClick = {

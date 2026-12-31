@@ -107,8 +107,8 @@
     <string name="downloaded_songs">Downloaded songs</string>
     <string name="playlist_is_empty">The playlist is empty</string>
     <string name="remove_download_playlist_confirm">Do you really want to remove all "%s" playlist songs from the Downloaded Songs storage?</string>
-    <string name="delete_playlist_confirm">Do you really want to delete the playlist "%s"? This deletes it from YouTube Music as well and cannot be undone.</string>
-    <string name="remove_playlist_from_echo">Remove from Echo only</string>
+    <string name="delete_playlist_confirm">Do you really want to delete the playlist "%s"?</string>
+    <string name="delete_playlist_confirm_youtube">Do you really want to delete the playlist "%s"? This deletes it from YouTube Music as well and cannot be undone.</string>
     <string name="you_might_also_like">Related Playlist</string>
 
     <!-- Button -->

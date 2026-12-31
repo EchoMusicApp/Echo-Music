@@ -264,7 +264,7 @@ fun PlaylistMenu(
       onDismiss = { showDeletePlaylistDialog = false },
       content = {
         Text(
-          text = stringResource(R.string.delete_playlist_confirm, playlist.playlist.name),
+          text = stringResource(R.string.delete_playlist_confirm_youtube, playlist.playlist.name),
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(horizontal = 18.dp),
         )
@@ -278,12 +278,19 @@ fun PlaylistMenu(
           onClick = {
             showDeletePlaylistDialog = false
             onDismiss()
-            // Local only: no like/unlike and no delete request leaves the app, so the playlist
-            // stays in the account's library on YouTube and can be added back.
-            database.transaction { delete(playlist.playlist) }
+            // Takes the playlist out of the library instead of deleting it: the unlike leaves it
+            // on YouTube, and because it is no longer in the library the next sync does not bring
+            // the local copy back.
+            database.transaction {
+              if (playlist.playlist.bookmarkedAt != null) {
+                update(playlist.playlist.toggleLike())
+              }
+
+              delete(playlist.playlist)
+            }
           },
         ) {
-          Text(text = stringResource(R.string.remove_playlist_from_echo))
+          Text(text = stringResource(R.string.remove_from_library))
         }
 
         TextButton(
