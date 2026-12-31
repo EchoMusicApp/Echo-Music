@@ -84,8 +84,12 @@ class LocalOnnxTtsSpeaker(
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
       }
-    val ortSession = ortEnv.createSession(mdlFile.absolutePath, opts)
-    opts.close()
+    val ortSession =
+      try {
+        ortEnv.createSession(mdlFile.absolutePath, opts)
+      } finally {
+        opts.close()
+      }
 
     if (spec.modelFileName.startsWith("kokoro")) {
       loadedKokoroVocab = parseKokoroVocab(cfgFile)
@@ -190,9 +194,10 @@ class LocalOnnxTtsSpeaker(
     val styleRow = (phonemeIds.size - 1).coerceIn(0, 509)
     val styleVec = FloatArray(256)
     val offset = styleRow * 256
-    if (offset + 256 <= voiceFloats.size) {
-      System.arraycopy(voiceFloats, offset, styleVec, 0, 256)
+    if (offset + 256 > voiceFloats.size) {
+      throw IllegalStateException("Voice style file is incomplete or corrupted. Please re-download it.")
     }
+    System.arraycopy(voiceFloats, offset, styleVec, 0, 256)
 
     // Read actual input name (`input_ids` in onnx-community v1.0, `tokens` in some older exports)
     val tokenInputName = if (session.inputNames.contains("input_ids")) "input_ids" else session.inputNames.first()
@@ -270,15 +275,26 @@ class LocalOnnxTtsSpeaker(
   }
 
   private fun flattenFloatOutput(value: Any?): FloatArray {
-    val out = ArrayList<Float>(16_384)
-    fun walk(v: Any?) {
+    fun count(v: Any?): Int =
       when (v) {
-        is FloatArray -> v.forEach { out.add(it) }
-        is Array<*> -> v.forEach { walk(it) }
+        is FloatArray -> v.size
+        is Array<*> -> v.sumOf { count(it) }
+        else -> 0
+      }
+    val total = count(value)
+    val out = FloatArray(total)
+    var pos = 0
+    fun copy(v: Any?) {
+      when (v) {
+        is FloatArray -> {
+          System.arraycopy(v, 0, out, pos, v.size)
+          pos += v.size
+        }
+        is Array<*> -> v.forEach { copy(it) }
       }
     }
-    walk(value)
-    return out.toFloatArray()
+    copy(value)
+    return out
   }
 
   private fun encodeFloatPcmAsWav16Mono(samples: FloatArray, sampleRate: Int): ByteArray {
@@ -318,6 +334,13 @@ class LocalOnnxTtsSpeaker(
     loadedKokoroVocab = null
     cachedVoicePackFile = null
     cachedVoicePackFloats = null
+  }
+
+  suspend fun invalidateCache() {
+    mutex.withLock {
+      releaseSessionLocked()
+      phonemizer.clearMemory()
+    }
   }
 
   fun release() {

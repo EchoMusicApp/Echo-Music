@@ -159,9 +159,12 @@ constructor(
     songArtists: String,
     duration: Int,
     album: String? = null,
+    cancelPrevious: Boolean = true,
     callback: (LyricsResult) -> Unit,
   ) {
-    currentLyricsJob?.cancel()
+    if (cancelPrevious) {
+      currentLyricsJob?.cancel()
+    }
 
     val cacheKey = "$songArtists-$songTitle".replace(" ", "")
     cache.get(cacheKey)?.let { results ->
@@ -182,6 +185,33 @@ constructor(
 
     val allResult = java.util.concurrent.CopyOnWriteArrayList<LyricsResult>()
     val providers = resolveLyricsProviders()
+    if (!cancelPrevious) {
+      coroutineScope {
+        val jobs = providers.mapNotNull { provider ->
+          if (provider.isEnabled(context)) {
+            launch {
+              try {
+                provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics ->
+                  val result = LyricsResult(provider.name, lyrics)
+                  allResult += result
+                  callback(result)
+                }
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                reportException(e)
+              }
+            }
+          } else null
+        }
+        jobs.forEach { it.join() }
+        if (allResult.isNotEmpty()) {
+          cache.put(cacheKey, allResult.toList())
+        }
+      }
+      return
+    }
+
     currentLyricsJob =
       CoroutineScope(SupervisorJob()).launch {
         val jobs = providers.mapNotNull { provider ->

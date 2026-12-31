@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,14 +23,16 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +59,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -63,6 +71,8 @@ import echo.music.iad1tya.LocalPlayerAwareWindowInsets
 import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.OpenRouterApiKey
+import echo.music.iad1tya.constants.OpenRouterBaseUrlKey
+import echo.music.iad1tya.constants.OpenRouterModelKey
 import echo.music.iad1tya.constants.ShadowingAutoAdvanceKey
 import echo.music.iad1tya.constants.ShadowingAutoExplainKey
 import echo.music.iad1tya.constants.ShadowingAutoNextSongKey
@@ -107,12 +117,12 @@ import echo.music.iad1tya.constants.ShadowingVoiceNameKey
 import echo.music.iad1tya.lyrics.shadowing.ExplanationLevel
 import echo.music.iad1tya.lyrics.shadowing.SentenceLengthPreset
 import echo.music.iad1tya.lyrics.shadowing.ShadowingTtsEngine
+import echo.music.iad1tya.shadowing.AiExplanationConfig
 import echo.music.iad1tya.shadowing.AndroidTtsSpeaker
 import echo.music.iad1tya.shadowing.NeuralTtsSettings
 import echo.music.iad1tya.shadowing.NeuralTtsSpeaker
 import echo.music.iad1tya.shadowing.ShadowingExplanationService
 import echo.music.iad1tya.shadowing.ShadowingSessionManager
-import echo.music.iad1tya.shadowing.localtts.LocalOnnxTtsSpeaker
 import echo.music.iad1tya.shadowing.localtts.LocalVoiceCatalog
 import echo.music.iad1tya.ui.component.EchoSwitch
 import echo.music.iad1tya.ui.component.EnumDialog
@@ -180,6 +190,8 @@ fun ShadowingSettingsScreen(
 
   val aiProvider by rememberPreference(AiProviderKey, "Kilo")
   val echoAiKey by rememberPreference(OpenRouterApiKey, "")
+  val openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://api.kilo.ai/api/gateway/chat/completions")
+  val openRouterModel by rememberPreference(OpenRouterModelKey, "kilo-auto/free")
 
   val effectiveGeminiKey =
     geminiApiKey.ifBlank {
@@ -199,45 +211,23 @@ fun ShadowingSettingsScreen(
   val voiceManager = remember(context) { ShadowingSessionManager.ensureVoiceManager(context) }
   val installedVoiceIds by voiceManager.installedIds.collectAsState()
   val downloadState by voiceManager.downloadState.collectAsState()
-  val testLocalRunner = remember(voiceManager) { LocalOnnxTtsSpeaker(voiceManager) }
 
-  val systemTts = remember(context) { AndroidTtsSpeaker(context) }
-  val availableSystemVoices by systemTts.availableVoices.collectAsState()
-  val neuralSpeaker = remember(context, systemTts, voiceManager, testLocalRunner) {
-    NeuralTtsSpeaker(
-      context = context,
-      systemFallback = systemTts,
-      settingsProvider = {
-        NeuralTtsSettings(
-          engine = ttsEngine,
-          localVoiceId = localVoiceId,
-          baseUrl = ttsBaseUrl,
-          apiKey = ttsApiKey,
-          model = ttsModel,
-          voice = ttsVoice,
-          geminiApiKey = effectiveGeminiKey,
-          geminiModel = geminiModel,
-          geminiVoice = geminiVoice,
-          elevenLabsApiKey = elevenLabsApiKey,
-          elevenLabsVoiceId = elevenLabsVoiceId,
-        )
-      },
-      localVoiceManager = voiceManager,
-      localOnnxSpeaker = testLocalRunner,
-    )
-  }
-  DisposableEffect(neuralSpeaker, testLocalRunner) {
-    onDispose {
-      neuralSpeaker.release()
-      testLocalRunner.release()
-    }
+  val previewSystemTts = remember(context) { AndroidTtsSpeaker(context) }
+  val availableSystemVoices by previewSystemTts.availableVoices.collectAsState()
+  DisposableEffect(previewSystemTts) {
+    onDispose { previewSystemTts.release() }
   }
 
   var cacheBytes by remember { mutableLongStateOf(0L) }
   var voiceDiskBytes by remember { mutableLongStateOf(0L) }
   LaunchedEffect(installedVoiceIds) {
-    cacheBytes = NeuralTtsSpeaker.cacheSizeBytes(context) + ShadowingExplanationService.cacheSizeBytes(context)
-    voiceDiskBytes = voiceManager.totalDiskBytes()
+    val (cBytes, vBytes) =
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        (NeuralTtsSpeaker.cacheSizeBytes(context) + ShadowingExplanationService.cacheSizeBytes(context)) to
+          voiceManager.totalDiskBytes()
+      }
+    cacheBytes = cBytes
+    voiceDiskBytes = vBytes
   }
 
   var showSpeakPauseDialog by rememberSaveable { mutableStateOf(false) }
@@ -256,6 +246,22 @@ fun ShadowingSettingsScreen(
   var showElevenVoiceDialog by rememberSaveable { mutableStateOf(false) }
   var showGeniusTokenDialog by rememberSaveable { mutableStateOf(false) }
   var showPrefetchDialog by rememberSaveable { mutableStateOf(false) }
+
+  var isTestingAi by remember { mutableStateOf(false) }
+  var aiTestMessage by remember { mutableStateOf<String?>(null) }
+  var aiTestSuccess by remember { mutableStateOf<Boolean?>(null) }
+  var isTestingGenius by remember { mutableStateOf(false) }
+  var geniusTestMessage by remember { mutableStateOf<String?>(null) }
+  var geniusTestSuccess by remember { mutableStateOf<Boolean?>(null) }
+
+  LaunchedEffect(useAiSettings, aiProvider, openRouterBaseUrl, openRouterModel, echoAiKey) {
+    aiTestMessage = null
+    aiTestSuccess = null
+  }
+  LaunchedEffect(geniusToken) {
+    geniusTestMessage = null
+    geniusTestSuccess = null
+  }
 
   if (showPrefetchDialog) {
     EnumDialog(
@@ -321,6 +327,8 @@ fun ShadowingSettingsScreen(
     TextFieldDialog(
       title = { Text("Gemini API Key (Free tier)") },
       initialTextFieldValue = TextFieldValue(geminiApiKey),
+      keyboardType = KeyboardType.Password,
+      visualTransformation = PasswordVisualTransformation(),
       onDismiss = { showGeminiKeyDialog = false },
       onDone = { geminiApiKey = it.trim() },
     )
@@ -371,6 +379,7 @@ fun ShadowingSettingsScreen(
     TextFieldDialog(
       title = { Text("Speech Endpoint URL") },
       initialTextFieldValue = TextFieldValue(ttsBaseUrl),
+      keyboardType = KeyboardType.Uri,
       onDismiss = { showBaseUrlDialog = false },
       onDone = { ttsBaseUrl = it.trim().ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL } },
     )
@@ -379,6 +388,8 @@ fun ShadowingSettingsScreen(
     TextFieldDialog(
       title = { Text("Voice API Key") },
       initialTextFieldValue = TextFieldValue(ttsApiKey),
+      keyboardType = KeyboardType.Password,
+      visualTransformation = PasswordVisualTransformation(),
       onDismiss = { showTtsApiKeyDialog = false },
       onDone = { ttsApiKey = it.trim() },
     )
@@ -395,6 +406,8 @@ fun ShadowingSettingsScreen(
     TextFieldDialog(
       title = { Text("ElevenLabs API Key") },
       initialTextFieldValue = TextFieldValue(elevenLabsApiKey),
+      keyboardType = KeyboardType.Password,
+      visualTransformation = PasswordVisualTransformation(),
       onDismiss = { showElevenKeyDialog = false },
       onDone = { elevenLabsApiKey = it.trim() },
     )
@@ -411,6 +424,8 @@ fun ShadowingSettingsScreen(
     TextFieldDialog(
       title = { Text("Genius API Token (Optional)") },
       initialTextFieldValue = TextFieldValue(geniusToken),
+      keyboardType = KeyboardType.Password,
+      visualTransformation = PasswordVisualTransformation(),
       onDismiss = { showGeniusTokenDialog = false },
       onDone = { geniusToken = it.trim() },
     )
@@ -442,6 +457,7 @@ fun ShadowingSettingsScreen(
             title = { Text("Step 1 • Listen speed") },
             description = {
               SmoothSpeedSlider(
+                label = "Listen speed",
                 value = listenSpeed,
                 valueRange = 0.60f..1.25f,
                 onCommit = { listenSpeed = it },
@@ -454,6 +470,7 @@ fun ShadowingSettingsScreen(
             description = { Text(stringResource(R.string.shadowing_speak_explanation_desc)) },
             trailingContent = { EchoSwitch(checked = speakExplanation, onCheckedChange = { speakExplanation = it }) },
             onClick = { speakExplanation = !speakExplanation },
+            enabled = enableExplanations,
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null) },
@@ -467,12 +484,14 @@ fun ShadowingSettingsScreen(
             title = { Text("Step 3 • Speak pause") },
             description = { Text("${speakPauseMs / 1000} seconds to repeat aloud") },
             onClick = { showSpeakPauseDialog = true },
+            enabled = enableSpeakStep,
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
             title = { Text("Slow first replay") },
             description = {
               SmoothSpeedSlider(
+                label = "Slow first replay speed",
                 value = slowReplaySpeed,
                 valueRange = 0.50f..1.00f,
                 enabled = enableSlowReplay,
@@ -480,12 +499,14 @@ fun ShadowingSettingsScreen(
               )
             },
             trailingContent = { EchoSwitch(checked = enableSlowReplay, onCheckedChange = { enableSlowReplay = it }) },
+            onClick = { enableSlowReplay = !enableSlowReplay },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.Replay, contentDescription = null) },
             title = { Text("Normal second replay") },
             description = {
               SmoothSpeedSlider(
+                label = "Normal second replay speed",
                 value = normalReplaySpeed,
                 valueRange = 0.75f..1.25f,
                 enabled = enableNormalReplay,
@@ -493,12 +514,14 @@ fun ShadowingSettingsScreen(
               )
             },
             trailingContent = { EchoSwitch(checked = enableNormalReplay, onCheckedChange = { enableNormalReplay = it }) },
+            onClick = { enableNormalReplay = !enableNormalReplay },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
             title = { Text("Fade-in duration") },
             description = {
               SmoothMsSlider(
+                label = "Fade-in duration",
                 valueMs = fadeInMs,
                 maxMs = 600L,
                 onCommit = { fadeInMs = it },
@@ -510,6 +533,7 @@ fun ShadowingSettingsScreen(
             title = { Text("Fade-out duration") },
             description = {
               SmoothMsSlider(
+                label = "Fade-out duration",
                 valueMs = fadeOutMs,
                 maxMs = 800L,
                 onCommit = { fadeOutMs = it },
@@ -518,8 +542,8 @@ fun ShadowingSettingsScreen(
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
-            title = { Text("Screen-off volume skip") },
-            description = { Text("Double-tap Vol+ / Vol− when screen is off to jump next / previous lyric (single tap still changes volume)") },
+            title = { Text("Screen-off & volume skip") },
+            description = { Text("Double-tap Vol+ / Vol− to jump next / previous lyric (screen off, Bluetooth, or in-app; single tap adjusts volume)") },
             trailingContent = { EchoSwitch(checked = screenOffVolumeSkip, onCheckedChange = { screenOffVolumeSkip = it }) },
             onClick = { screenOffVolumeSkip = !screenOffVolumeSkip },
           ),
@@ -596,6 +620,18 @@ fun ShadowingSettingsScreen(
                 val installed = spec.id in installedVoiceIds
                 val isSelected = localVoiceId == spec.id
                 val isThisDownloading = downloadState.voiceId == spec.id
+                val thisError = downloadState.error?.takeIf { downloadState.failedVoiceId == spec.id }
+                val startDownload = {
+                  voiceManager.clearDownloadError()
+                  ShadowingSessionManager.startVoiceDownload(context, spec) { res ->
+                    res.onSuccess {
+                      localVoiceId = spec.id
+                      Toast.makeText(context, "Ready offline!", Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                      Toast.makeText(context, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                    }
+                  }
+                }
                 add(
                   Material3SettingsItem(
                     customIcon = {
@@ -603,20 +639,28 @@ fun ShadowingSettingsScreen(
                         imageVector = if (installed && isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                         contentDescription = null,
                         tint =
-                          if (installed && isSelected) MaterialTheme.colorScheme.primary
-                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                          when {
+                            thisError != null -> MaterialTheme.colorScheme.error
+                            installed && isSelected -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                          },
                       )
                     },
                     title = { Text(spec.displayName) },
                     description = {
                       Column {
                         Text(
-                          when {
-                            isThisDownloading -> downloadState.statusLabel
-                            installed && isSelected -> "Selected • Ready offline"
-                            installed -> "Downloaded • Tap to use"
-                            else -> spec.subtitle
-                          },
+                          text =
+                            when {
+                              isThisDownloading -> downloadState.statusLabel
+                              thisError != null -> thisError
+                              installed && isSelected -> "Selected • Ready offline"
+                              installed -> "Downloaded • Tap to use"
+                              else -> spec.subtitle
+                            },
+                          color =
+                            if (thisError != null) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (isThisDownloading) {
                           Spacer(Modifier.height(6.dp))
@@ -632,26 +676,15 @@ fun ShadowingSettingsScreen(
                         IconButton(
                           onClick = {
                             voiceManager.deleteVoice(spec)
+                            ShadowingSessionManager.invalidateLocalVoiceCache()
                             Toast.makeText(context, "Removed ${spec.displayName}", Toast.LENGTH_SHORT).show()
                           },
                         ) {
                           Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete voice")
                         }
                       } else if (!downloadState.isDownloading) {
-                        TextButton(
-                          onClick = {
-                            scope.launch {
-                              val res = voiceManager.downloadVoice(spec)
-                              res.onSuccess {
-                                localVoiceId = spec.id
-                                Toast.makeText(context, "Ready offline!", Toast.LENGTH_SHORT).show()
-                              }.onFailure { err ->
-                                Toast.makeText(context, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
-                              }
-                            }
-                          },
-                        ) {
-                          Text("Get")
+                        TextButton(onClick = startDownload) {
+                          Text(if (thisError != null) "Retry" else "Get")
                         }
                       }
                     },
@@ -659,15 +692,7 @@ fun ShadowingSettingsScreen(
                       if (installed) {
                         localVoiceId = spec.id
                       } else if (!downloadState.isDownloading) {
-                        scope.launch {
-                          val res = voiceManager.downloadVoice(spec)
-                          res.onSuccess {
-                            localVoiceId = spec.id
-                            Toast.makeText(context, "Ready offline!", Toast.LENGTH_SHORT).show()
-                          }.onFailure { err ->
-                            Toast.makeText(context, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
-                          }
-                        }
+                        startDownload()
                       }
                     },
                   ),
@@ -770,11 +795,21 @@ fun ShadowingSettingsScreen(
             Material3SettingsItem(
               title = { Text("Voice speed") },
               description = {
-                SmoothSpeedSlider(
-                  value = ttsRate,
-                  valueRange = 0.65f..1.25f,
-                  onCommit = { ttsRate = it },
-                )
+                Column {
+                  SmoothSpeedSlider(
+                    label = "Voice speed",
+                    value = ttsRate,
+                    valueRange = 0.65f..1.25f,
+                    onCommit = { ttsRate = it },
+                  )
+                  if (ttsEngine == ShadowingTtsEngine.GEMINI_TTS) {
+                    Text(
+                      text = "Gemini maps speed to slow, normal, or brisk pacing.",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
               },
             ),
           )
@@ -786,12 +821,29 @@ fun ShadowingSettingsScreen(
               onClick = {
                 scope.launch {
                   try {
-                    neuralSpeaker.speak(
-                      text = "That Arizona sky is burning in your eyes.",
-                      rate = ttsRate,
-                      voiceName = systemVoiceName.takeIf { it.isNotBlank() },
-                    )
-                    neuralSpeaker.lastFallbackReason.value?.let { reason ->
+                    val settingsSnapshot =
+                      NeuralTtsSettings(
+                        engine = ttsEngine,
+                        localVoiceId = localVoiceId,
+                        baseUrl = ttsBaseUrl,
+                        apiKey = ttsApiKey,
+                        model = ttsModel,
+                        voice = ttsVoice,
+                        geminiApiKey = effectiveGeminiKey,
+                        geminiModel = geminiModel,
+                        geminiVoice = geminiVoice,
+                        elevenLabsApiKey = elevenLabsApiKey,
+                        elevenLabsVoiceId = elevenLabsVoiceId,
+                      )
+                    val fallbackMsg =
+                      ShadowingSessionManager.testVoice(
+                        context = context,
+                        text = "That Arizona sky is burning in your eyes.",
+                        settings = settingsSnapshot,
+                        rate = ttsRate,
+                        systemVoiceName = systemVoiceName.takeIf { it.isNotBlank() },
+                      )
+                    fallbackMsg?.let { reason ->
                       Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                     }
                   } catch (_: Exception) {
@@ -810,100 +862,255 @@ fun ShadowingSettingsScreen(
     Material3SettingsGroup(
       title = "Song Explanations & Deep Fetch",
       items =
-        listOf(
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-            title = { Text("Enable song explanations") },
-            description = { Text("Turn off for pure Listen → Replay practice with zero AI calls") },
-            trailingContent = { EchoSwitch(checked = enableExplanations, onCheckedChange = { enableExplanations = it }) },
-            onClick = { enableExplanations = !enableExplanations },
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_auto_explain)) },
-            description = { Text("Fetches the active line first in a fast 2-line request") },
-            trailingContent = { EchoSwitch(checked = autoExplain, onCheckedChange = { autoExplain = it }) },
-            onClick = { autoExplain = !autoExplain },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text("Speak idiom & phrase meanings") },
-            description = { Text("Read phrases aloud hands-free (e.g. \"left in the dusk means...\")") },
-            trailingContent = { EchoSwitch(checked = speakReferences, onCheckedChange = { speakReferences = it }) },
-            onClick = { speakReferences = !speakReferences },
-            enabled = enableExplanations && speakExplanation && showReferences,
-          ),
-          Material3SettingsItem(
-            title = { Text("Auto-play next song in queue") },
-            description = { Text("Continue shadowing the next song automatically when a track ends") },
-            trailingContent = { EchoSwitch(checked = autoNextSong, onCheckedChange = { autoNextSong = it }) },
-            onClick = { autoNextSong = !autoNextSong },
-          ),
-          Material3SettingsItem(
-            title = { Text("Preload next songs in background") },
-            description = {
-              Text(
-                if (prefetchNextCount == 0) "Off"
-                else "Next $prefetchNextCount song${if (prefetchNextCount == 1) "" else "s"} after current track finishes loading",
-              )
-            },
-            onClick = { showPrefetchDialog = true },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text("Show bottom status overlay") },
-            description = { Text("Compact pill at the bottom showing preload & Deep Fetch progress") },
-            trailingContent = { EchoSwitch(checked = showStatusOverlay, onCheckedChange = { showStatusOverlay = it }) },
-            onClick = { showStatusOverlay = !showStatusOverlay },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null) },
-            title = { Text("Deep Fetch is per-session") },
-            description = { Text("Tap Deep Fetch on the Shadowing screen to fully load one song before playing (resets next song/session)") },
-          ),
-          Material3SettingsItem(
-            title = { Text("Genius API Token (Optional)") },
-            description = {
-              Text(
-                if (geniusToken.isBlank()) "Optional free token (genius.com/api-clients) for verified annotations in Deep Fetch"
-                else "••••••••${geniusToken.takeLast(4)} — included during Deep Fetch",
-              )
-            },
-            onClick = { showGeniusTokenDialog = true },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) },
-            title = { Text("English level") },
-            description = { Text(explanationLevel.label) },
-            onClick = { showExplanationLevelDialog = true },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_show_references)) },
-            description = { Text("Explain phrases like \"Arizona sky\" or \"California gold\"") },
-            trailingContent = { EchoSwitch(checked = showReferences, onCheckedChange = { showReferences = it }) },
-            onClick = { showReferences = !showReferences },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_show_listening_tips)) },
-            description = { Text("Highlight connected speech and dropped sounds") },
-            trailingContent = { EchoSwitch(checked = showListeningTips, onCheckedChange = { showListeningTips = it }) },
-            onClick = { showListeningTips = !showListeningTips },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text(stringResource(R.string.shadowing_use_echo_ai)) },
-            description = { Text("Free Kilo gateway works with no key; or pick Gemini in AI Settings") },
-            trailingContent = { EchoSwitch(checked = useAiSettings, onCheckedChange = { useAiSettings = it }) },
-            onClick = { useAiSettings = !useAiSettings },
-            enabled = enableExplanations,
-          ),
-          Material3SettingsItem(
-            title = { Text("Open AI Settings") },
-            description = { Text("Configure Gemini (free tier), OpenRouter, OpenAI, Claude, or free Kilo") },
-            onClick = { navController.navigate("settings/ai") },
-          ),
-        ),
+        buildList {
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+              title = { Text("Enable song explanations") },
+              description = { Text("Turn off for pure Listen → Replay practice with zero AI calls") },
+              trailingContent = { EchoSwitch(checked = enableExplanations, onCheckedChange = { enableExplanations = it }) },
+              onClick = { enableExplanations = !enableExplanations },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text(stringResource(R.string.shadowing_auto_explain)) },
+              description = { Text("Fetches the active line first in a fast 2-line request") },
+              trailingContent = { EchoSwitch(checked = autoExplain, onCheckedChange = { autoExplain = it }) },
+              onClick = { autoExplain = !autoExplain },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Speak idiom & phrase meanings") },
+              description = { Text("Read phrases aloud hands-free (e.g. \"left in the dusk means...\")") },
+              trailingContent = { EchoSwitch(checked = speakReferences, onCheckedChange = { speakReferences = it }) },
+              onClick = { speakReferences = !speakReferences },
+              enabled = enableExplanations && speakExplanation && showReferences,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Auto-play next song in queue") },
+              description = { Text("Continue shadowing the next song automatically when a track ends") },
+              trailingContent = { EchoSwitch(checked = autoNextSong, onCheckedChange = { autoNextSong = it }) },
+              onClick = { autoNextSong = !autoNextSong },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Preload next songs in background") },
+              description = {
+                Text(
+                  if (prefetchNextCount == 0) "Off"
+                  else "Next $prefetchNextCount song${if (prefetchNextCount == 1) "" else "s"} after current track finishes loading",
+                )
+              },
+              onClick = { showPrefetchDialog = true },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Show status banner in Shadowing") },
+              description = { Text("Compact inline banner inside the Shadowing page showing preload & Deep Fetch progress") },
+              trailingContent = { EchoSwitch(checked = showStatusOverlay, onCheckedChange = { showStatusOverlay = it }) },
+              onClick = { showStatusOverlay = !showStatusOverlay },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+              title = { Text("Info: Deep Fetch is per-session", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+              description = { Text("Tap Deep Fetch on the Shadowing screen to fully load one song before playing (resets next song/session)") },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Genius API Token (Optional)") },
+              description = {
+                Text(
+                  if (geniusToken.isBlank()) "Optional free token (genius.com/api-clients) for verified annotations in Deep Fetch"
+                  else "••••••••${geniusToken.takeLast(4)} — included during Deep Fetch",
+                )
+              },
+              onClick = { showGeniusTokenDialog = true },
+            ),
+          )
+          if (geniusToken.isNotBlank()) {
+            add(
+              Material3SettingsItem(
+                customIcon = {
+                  when {
+                    isTestingGenius -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    geniusTestSuccess == true -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    geniusTestSuccess == false -> Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    else -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                  }
+                },
+                title = { Text("Test Genius token") },
+                description = {
+                  when {
+                    isTestingGenius -> Text("Checking Genius API…")
+                    geniusTestMessage != null ->
+                      Text(
+                        geniusTestMessage!!,
+                        color =
+                          if (geniusTestSuccess == true) MaterialTheme.colorScheme.primary
+                          else MaterialTheme.colorScheme.error,
+                      )
+                    else -> Text("Verify that your Client Access Token works with Deep Fetch")
+                  }
+                },
+                enabled = !isTestingGenius,
+                onClick = {
+                  if (!isTestingGenius) {
+                    val tokenSnapshot = geniusToken.trim()
+                    isTestingGenius = true
+                    geniusTestMessage = null
+                    geniusTestSuccess = null
+                    scope.launch {
+                      try {
+                        val result = ShadowingExplanationService.testGeniusToken(tokenSnapshot)
+                        if (tokenSnapshot == geniusToken.trim()) {
+                          result
+                            .onSuccess { msg ->
+                              geniusTestSuccess = true
+                              geniusTestMessage = msg
+                            }
+                            .onFailure { err ->
+                              geniusTestSuccess = false
+                              geniusTestMessage = err.message ?: "Genius token check failed."
+                            }
+                        }
+                      } finally {
+                        isTestingGenius = false
+                      }
+                    }
+                  }
+                },
+              ),
+            )
+          }
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) },
+              title = { Text("English level") },
+              description = { Text(explanationLevel.label) },
+              onClick = { showExplanationLevelDialog = true },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text(stringResource(R.string.shadowing_show_references)) },
+              description = { Text("Explain phrases like \"Arizona sky\" or \"California gold\"") },
+              trailingContent = { EchoSwitch(checked = showReferences, onCheckedChange = { showReferences = it }) },
+              onClick = { showReferences = !showReferences },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text(stringResource(R.string.shadowing_show_listening_tips)) },
+              description = { Text("Highlight connected speech and dropped sounds") },
+              trailingContent = { EchoSwitch(checked = showListeningTips, onCheckedChange = { showListeningTips = it }) },
+              onClick = { showListeningTips = !showListeningTips },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text(stringResource(R.string.shadowing_use_echo_ai)) },
+              description = { Text("Free Kilo gateway works with no key; or pick Gemini in AI Settings") },
+              trailingContent = { EchoSwitch(checked = useAiSettings, onCheckedChange = { useAiSettings = it }) },
+              onClick = { useAiSettings = !useAiSettings },
+              enabled = enableExplanations,
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Open AI Settings") },
+              description = { Text("Configure Gemini (free tier), OpenRouter, OpenAI, Claude, or free Kilo") },
+              onClick = { navController.navigate("settings/ai") },
+            ),
+          )
+
+          val usingKiloDefault =
+            !useAiSettings ||
+              openRouterBaseUrl.isBlank() ||
+              aiProvider.equals("Kilo", ignoreCase = true)
+          val activeAiLabel = if (usingKiloDefault) "Kilo (free)" else aiProvider
+          add(
+            Material3SettingsItem(
+              customIcon = {
+                when {
+                  isTestingAi -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                  aiTestSuccess == true -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                  aiTestSuccess == false -> Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                  else -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                }
+              },
+              title = { Text("Test explanation API") },
+              description = {
+                when {
+                  isTestingAi -> Text("Checking $activeAiLabel…")
+                  aiTestMessage != null ->
+                    Text(
+                      aiTestMessage!!,
+                      color =
+                        if (aiTestSuccess == true) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                  else -> Text("Verify that $activeAiLabel responds before shadowing")
+                }
+              },
+              enabled = !isTestingAi,
+              onClick = {
+                if (!isTestingAi) {
+                  val configSnapshot =
+                    AiExplanationConfig(
+                      aiProvider = aiProvider,
+                      baseUrl = openRouterBaseUrl,
+                      apiKey = echoAiKey,
+                      model = openRouterModel,
+                      level = explanationLevel,
+                      useEchoAiSettings = useAiSettings,
+                      geniusToken = geniusToken,
+                    )
+                  isTestingAi = true
+                  aiTestMessage = null
+                  aiTestSuccess = null
+                  scope.launch {
+                    try {
+                      val result = ShadowingExplanationService.testAiConnection(configSnapshot)
+                      val currentMatches =
+                        configSnapshot.useEchoAiSettings == useAiSettings &&
+                          configSnapshot.aiProvider == aiProvider &&
+                          configSnapshot.baseUrl == openRouterBaseUrl &&
+                          configSnapshot.model == openRouterModel &&
+                          configSnapshot.apiKey == echoAiKey
+                      if (currentMatches) {
+                        result
+                          .onSuccess { msg ->
+                            aiTestSuccess = true
+                            aiTestMessage = msg
+                          }
+                          .onFailure { err ->
+                            aiTestSuccess = false
+                            aiTestMessage = err.message ?: "API test failed."
+                          }
+                      }
+                    } finally {
+                      isTestingAi = false
+                    }
+                  }
+                }
+              },
+            ),
+          )
+        },
     )
 
     Spacer(Modifier.height(14.dp))
@@ -918,10 +1125,15 @@ fun ShadowingSettingsScreen(
             title = { Text(stringResource(R.string.shadowing_clear_cache)) },
             description = { Text("Audio/explanation cache: ${formatCacheSize(cacheBytes)}") },
             onClick = {
-              NeuralTtsSpeaker.clearCache(context)
-              ShadowingExplanationService.clearCache(context)
-              cacheBytes = 0L
-              Toast.makeText(context, "Shadowing cache cleared", Toast.LENGTH_SHORT).show()
+              scope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                  NeuralTtsSpeaker.clearCache(context)
+                  ShadowingExplanationService.clearCache(context)
+                }
+                ShadowingSessionManager.onExplanationCacheCleared()
+                cacheBytes = 0L
+                Toast.makeText(context, "Shadowing cache cleared", Toast.LENGTH_SHORT).show()
+              }
             },
           ),
           Material3SettingsItem(
@@ -929,9 +1141,14 @@ fun ShadowingSettingsScreen(
             title = { Text("Delete downloaded voice models") },
             description = { Text("Offline voice models: ${formatCacheSize(voiceDiskBytes)}") },
             onClick = {
-              voiceManager.clearAllVoices()
-              voiceDiskBytes = 0L
-              Toast.makeText(context, "Offline voice models deleted", Toast.LENGTH_SHORT).show()
+              scope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                  voiceManager.clearAllVoices()
+                }
+                ShadowingSessionManager.invalidateLocalVoiceCache()
+                voiceDiskBytes = 0L
+                Toast.makeText(context, "Offline voice models deleted", Toast.LENGTH_SHORT).show()
+              }
             },
           ),
         ),
@@ -957,12 +1174,14 @@ fun ShadowingSettingsScreen(
  */
 @Composable
 private fun SmoothSpeedSlider(
+  label: String,
   value: Float,
   valueRange: ClosedFloatingPointRange<Float>,
   enabled: Boolean = true,
   onCommit: (Float) -> Unit,
 ) {
   var sliderPos by remember(value) { mutableFloatStateOf(value.coerceIn(valueRange.start, valueRange.endInclusive)) }
+  val formatted = formatSpeed(sliderPos)
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
@@ -979,13 +1198,18 @@ private fun SmoothSpeedSlider(
       },
       enabled = enabled,
       valueRange = valueRange,
-      modifier = Modifier.weight(1f),
+      modifier =
+        Modifier.weight(1f).semantics {
+          contentDescription = label
+          stateDescription = formatted
+        },
     )
     Text(
-      text = formatSpeed(sliderPos),
+      text = formatted,
       style = MaterialTheme.typography.labelMedium,
       color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.width(44.dp),
+      maxLines = 1,
+      modifier = Modifier.widthIn(min = 52.dp),
     )
   }
 }
@@ -994,11 +1218,13 @@ private fun formatSpeed(speed: Float): String = String.format(Locale.US, "%.2fx"
 
 @Composable
 private fun SmoothMsSlider(
+  label: String,
   valueMs: Long,
   maxMs: Long,
   onCommit: (Long) -> Unit,
 ) {
   var sliderPos by remember(valueMs) { mutableFloatStateOf(valueMs.coerceIn(0L, maxMs).toFloat()) }
+  val formatted = if (sliderPos.toLong() == 0L) "Off" else "${sliderPos.toLong()} ms"
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
@@ -1014,13 +1240,18 @@ private fun SmoothMsSlider(
         onCommit(sliderPos.toLong())
       },
       valueRange = 0f..maxMs.toFloat(),
-      modifier = Modifier.weight(1f),
+      modifier =
+        Modifier.weight(1f).semantics {
+          contentDescription = label
+          stateDescription = formatted
+        },
     )
     Text(
-      text = "${sliderPos.toLong()} ms",
+      text = formatted,
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.width(56.dp),
+      maxLines = 1,
+      modifier = Modifier.widthIn(min = 62.dp),
     )
   }
 }

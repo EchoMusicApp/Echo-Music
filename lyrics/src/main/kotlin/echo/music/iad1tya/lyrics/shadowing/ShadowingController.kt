@@ -30,6 +30,9 @@ class ShadowingController(
   private val _state = MutableStateFlow(ShadowingState())
   val state: StateFlow<ShadowingState> = _state.asStateFlow()
 
+  private val _clipProgress = MutableStateFlow(0f)
+  val clipProgress: StateFlow<Float> = _clipProgress.asStateFlow()
+
   private val _config = MutableStateFlow(initialConfig)
   val config: StateFlow<ShadowingConfig> = _config.asStateFlow()
 
@@ -44,6 +47,7 @@ class ShadowingController(
     val grouped = SentenceGrouper.groupWithStats(rawLines, _config.value)
     val sentences = grouped.sentences
     val safeIndex = if (sentences.isEmpty()) 0 else startIndex.coerceIn(0, sentences.lastIndex)
+    _clipProgress.value = 0f
     _state.value =
       ShadowingState(
         sentences = sentences,
@@ -53,6 +57,36 @@ class ShadowingController(
         currentIndex = safeIndex,
         phase = ShadowingPhase.IDLE,
       )
+  }
+
+  /**
+   * Restores index, phase, paused flag, and explanations after a PlayerConnection rebind
+   * without launching [runLoop] (no audible blip, seek, or wasted TTS call).
+   */
+  fun restoreState(
+    startIndex: Int,
+    phase: ShadowingPhase,
+    paused: Boolean,
+    explanations: Map<Int, SentenceExplanation>,
+  ) {
+    if (explanations.isNotEmpty()) {
+      attachExplanations(explanations)
+    }
+    _clipProgress.value = 0f
+    _state.update { current ->
+      if (current.sentences.isEmpty()) current
+      else {
+        current.copy(
+          currentIndex = startIndex.coerceIn(0, current.sentences.lastIndex),
+          phase = phase,
+          isRunning = false,
+          isPaused = paused && phase != ShadowingPhase.IDLE && phase != ShadowingPhase.COMPLETED,
+          isWaitingForExplanation = false,
+          clipProgress = 0f,
+          speakPauseRemainingMs = 0L,
+        )
+      }
+    }
   }
 
   fun attachExplanations(explanations: Map<Int, SentenceExplanation>) {
@@ -100,6 +134,7 @@ class ShadowingController(
         previous.maxSentenceGapMs != updated.maxSentenceGapMs
 
     if (needsRegroup && rawLines.isNotEmpty()) {
+      val wasRunning = _state.value.isRunning
       val anchorStartMs = _state.value.currentSentence?.startMs ?: 0L
       val structureChanged =
         previous.groupSentences != updated.groupSentences ||
@@ -108,7 +143,12 @@ class ShadowingController(
       val regrouped =
         grouped.sentences.map { s ->
           val exp = explanationsBySentenceId[s.id]
-          if (exp != null && !structureChanged) s.copy(explanation = exp) else s
+          if (exp != null && !structureChanged) {
+            val mode = if (!exp.isEnglish) SentencePracticeMode.PLAY_ONLY_NON_ENGLISH else s.practiceMode
+            s.copy(explanation = exp, practiceMode = mode)
+          } else {
+            s
+          }
         }
       if (structureChanged) {
         explanationsBySentenceId = emptyMap()
@@ -126,6 +166,10 @@ class ShadowingController(
           currentIndex = newIndex,
           errorMessage = null,
         )
+      }
+      // Restart runLoop cleanly on structural regroup so the coroutine never uses a stale local index
+      if (structureChanged && wasRunning && regrouped.isNotEmpty()) {
+        playFrom(newIndex, ShadowingPhase.LISTEN)
       }
     }
   }
@@ -290,6 +334,7 @@ class ShadowingController(
     activeJob = null
     clipPlayer.pause()
     speaker.stop()
+    _clipProgress.value = 0f
     _state.update {
       it.copy(
         phase = if (resetPhase) ShadowingPhase.IDLE else it.phase,
@@ -330,6 +375,7 @@ class ShadowingController(
 
         // Step 1: Listen
         if (nextPhase == ShadowingPhase.LISTEN) {
+          _clipProgress.value = 0f
           _state.update {
             it.copy(
               currentIndex = index,
@@ -340,13 +386,15 @@ class ShadowingController(
             )
           }
           clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.listenSpeed) { progress ->
-            _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+            _clipProgress.value = progress.coerceIn(0f, 1f)
           }
           if (flowOnly) {
             delay(80L)
             val latestCfg = _config.value
             val latestSentences = _state.value.sentences
-            if (latestCfg.loopCurrentSentence) {
+            val isAiNonEnglish =
+              latestSentences.getOrNull(index)?.explanation?.isEnglish == false
+            if (latestCfg.loopCurrentSentence && !isAiNonEnglish) {
               nextPhase = ShadowingPhase.LISTEN
               continue
             }
@@ -355,6 +403,7 @@ class ShadowingController(
               nextPhase = ShadowingPhase.LISTEN
               continue
             }
+            _clipProgress.value = 1f
             _state.update {
               it.copy(
                 currentIndex = index,
@@ -374,10 +423,11 @@ class ShadowingController(
         }
 
         // Step 2: Understand (faithful clear English dictation + spoken meaning + spoken idioms)
+        var skippedAsAiNonEnglish = false
         if (nextPhase == ShadowingPhase.UNDERSTAND) {
           val initialSentence = _state.value.sentences.getOrNull(index) ?: sentence
-          val clearEnglish = chooseFaithfulDictation(initialSentence, cfg)
 
+          _clipProgress.value = 1f
           _state.update {
             it.copy(
               currentIndex = index,
@@ -388,14 +438,9 @@ class ShadowingController(
             )
           }
 
-          if (clearEnglish.isNotBlank()) {
-            speaker.speak(clearEnglish, cfg.ttsRate, cfg.selectedVoiceName)
-          }
-
-          // Wait briefly if the fast-lane explanation for THIS sentence is already in flight
+          // Check in-flight explanation briefly BEFORE speaking so AI isEnglish=false stops TTS on pass 1
           if (
             cfg.enableExplanations &&
-              cfg.speakExplanationInUnderstand &&
               !initialSentence.isPlayOnly &&
               (_state.value.sentences.getOrNull(index)?.explanation == null) &&
               onAwaitExplanation != null
@@ -407,44 +452,54 @@ class ShadowingController(
 
           val latestSentence = _state.value.sentences.getOrNull(index) ?: initialSentence
           val latestExp = latestSentence.explanation
-          if (cfg.enableExplanations && cfg.speakExplanationInUnderstand && latestExp != null && latestExp.isEnglish) {
-            val meaningText = latestExp.meaning.trim()
-            if (meaningText.isNotEmpty()) {
-              delay(220L)
-              speaker.speak(meaningText, cfg.ttsRate, cfg.selectedVoiceName)
+          if (latestExp != null && !latestExp.isEnglish) {
+            // AI flagged this line as non-English — skip TTS, replays, and single-line loop cleanly
+            skippedAsAiNonEnglish = true
+            nextPhase = ShadowingPhase.COMPLETED
+          } else {
+            val refinedClearEnglish = chooseFaithfulDictation(latestSentence, cfg)
+            if (refinedClearEnglish.isNotBlank()) {
+              speaker.speak(refinedClearEnglish, cfg.ttsRate, cfg.selectedVoiceName)
             }
-            // Eyes-free listening: speak idiom/phrase explanations too (e.g. "left in the dusk means ...")
-            if (cfg.speakReferencesInUnderstand && cfg.showReferences && latestExp.references.isNotEmpty()) {
-              latestExp.references.take(3).forEach { ref ->
-                val phrase = ref.phrase.trim()
-                val explanation = ref.explanation.trim()
-                if (phrase.isNotEmpty() && explanation.isNotEmpty()) {
-                  delay(180L)
-                  speaker.speak("$phrase means $explanation", cfg.ttsRate, cfg.selectedVoiceName)
+            if (cfg.enableExplanations && cfg.speakExplanationInUnderstand && latestExp != null && latestExp.isEnglish) {
+              val meaningText = latestExp.meaning.trim()
+              if (meaningText.isNotEmpty() && !meaningText.equals("Non-English lyric", ignoreCase = true)) {
+                delay(220L)
+                speaker.speak(meaningText, cfg.ttsRate, cfg.selectedVoiceName)
+              }
+              // Eyes-free listening: speak idiom/phrase explanations too (e.g. "left in the dusk means ...")
+              if (cfg.speakReferencesInUnderstand && cfg.showReferences && latestExp.references.isNotEmpty()) {
+                latestExp.references.take(3).forEach { ref ->
+                  val phrase = ref.phrase.trim().trimEnd(':', ',', ';', '-')
+                  val explanation = cleanReferenceExplanation(ref.explanation)
+                  if (phrase.isNotEmpty() && explanation.isNotEmpty()) {
+                    delay(180L)
+                    speaker.speak("$phrase means $explanation", cfg.ttsRate, cfg.selectedVoiceName)
+                  }
                 }
               }
             }
+            nextPhase =
+              when {
+                cfg.enableSpeakStep && cfg.speakPauseMs > 0L -> ShadowingPhase.SPEAK
+                cfg.enableSlowReplay -> {
+                  delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
+                  ShadowingPhase.REPLAY_SLOW
+                }
+                cfg.enableNormalReplay -> {
+                  delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
+                  ShadowingPhase.REPLAY_NORMAL
+                }
+                else -> ShadowingPhase.COMPLETED
+              }
           }
-
-          nextPhase =
-            when {
-              cfg.enableSpeakStep && cfg.speakPauseMs > 0L -> ShadowingPhase.SPEAK
-              cfg.enableSlowReplay -> {
-                delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
-                ShadowingPhase.REPLAY_SLOW
-              }
-              cfg.enableNormalReplay -> {
-                delay(cfg.postSpeakGapMs.coerceAtLeast(0L))
-                ShadowingPhase.REPLAY_NORMAL
-              }
-              else -> ShadowingPhase.COMPLETED
-            }
         }
 
         // Step 3: Speak (optional shadowing pause, OFF by default)
         if (nextPhase == ShadowingPhase.SPEAK) {
           val totalPauseMs = cfg.speakPauseMs.coerceAtLeast(0L)
           if (cfg.enableSpeakStep && totalPauseMs > 0L) {
+            _clipProgress.value = 0f
             _state.update {
               it.copy(
                 currentIndex = index,
@@ -466,6 +521,7 @@ class ShadowingController(
         // Step 4a: Replay #1 — slightly slower
         if (nextPhase == ShadowingPhase.REPLAY_SLOW) {
           if (cfg.enableSlowReplay) {
+            _clipProgress.value = 0f
             _state.update {
               it.copy(
                 currentIndex = index,
@@ -475,7 +531,7 @@ class ShadowingController(
               )
             }
             clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.slowReplaySpeed) { progress ->
-              _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+              _clipProgress.value = progress.coerceIn(0f, 1f)
             }
             if (cfg.enableNormalReplay) {
               delay(320L)
@@ -487,6 +543,7 @@ class ShadowingController(
         // Step 4b: Replay #2 — original speed
         if (nextPhase == ShadowingPhase.REPLAY_NORMAL) {
           if (cfg.enableNormalReplay) {
+            _clipProgress.value = 0f
             _state.update {
               it.copy(
                 currentIndex = index,
@@ -496,7 +553,7 @@ class ShadowingController(
               )
             }
             clipPlayer.playClip(offsetStartMs, offsetEndMs, cfg.normalReplaySpeed) { progress ->
-              _state.update { it.copy(clipProgress = progress.coerceIn(0f, 1f)) }
+              _clipProgress.value = progress.coerceIn(0f, 1f)
             }
             delay(220L)
           }
@@ -504,12 +561,13 @@ class ShadowingController(
 
         val latestCfg = _config.value
         val latestSentences = _state.value.sentences
-        if (latestCfg.loopCurrentSentence) {
+        if (latestCfg.loopCurrentSentence && !skippedAsAiNonEnglish) {
           nextPhase = ShadowingPhase.LISTEN
           continue
         }
 
         if (!latestCfg.autoAdvance) {
+          _clipProgress.value = 1f
           _state.update {
             it.copy(
               isRunning = false,
@@ -525,6 +583,7 @@ class ShadowingController(
           index += 1
           nextPhase = ShadowingPhase.LISTEN
         } else {
+          _clipProgress.value = 1f
           _state.update {
             it.copy(
               currentIndex = index,
@@ -559,13 +618,27 @@ class ShadowingController(
   }
 
   companion object {
+    private val leadingCopulaRegex =
+      Regex("""^(?:means|refers\s+to|stands\s+for|is)\s+""", RegexOption.IGNORE_CASE)
+
+    private val negationWords =
+      setOf(
+        "not", "never", "no", "none", "nothing", "nobody", "neither", "nor",
+        "don't", "doesn't", "didn't", "can't", "cannot", "won't", "wouldn't",
+        "couldn't", "shouldn't", "isn't", "aren't", "wasn't", "weren't",
+        "hasn't", "haven't", "hadn't", "ain't",
+      )
+
+    fun cleanReferenceExplanation(raw: String): String =
+      raw.trim().replaceFirst(leadingCopulaRegex, "").trim()
+
     /**
      * Keeps spoken dictation faithful to the actual sung lyric instead of letting AI paraphrase
      * it into a completely different sentence.
      */
     fun chooseFaithfulDictation(sentence: ShadowingSentence, cfg: ShadowingConfig): String {
       val fallback = if (cfg.expandContractionsForTts) sentence.spokenText else sentence.sungText
-      if (!cfg.enableExplanations) return fallback
+      if (!cfg.enableExplanations || !cfg.expandContractionsForTts) return fallback
       val aiStandard = sentence.explanation?.standardEnglish?.trim().orEmpty()
       if (aiStandard.isBlank()) return fallback
       if (
@@ -582,14 +655,21 @@ class ShadowingController(
       val candWords = wordSet(candidate)
       if (sungWords.isEmpty() || candWords.isEmpty()) return false
       val overlap = sungWords.count { it in candWords }
-      return overlap.toFloat() / sungWords.size.toFloat() >= 0.55f
+      if (overlap.toFloat() / sungWords.size.toFloat() < 0.55f) return false
+      // Reject candidates that add OR drop negation (e.g. "want to stay" <-> "do not want to stay")
+      val sungHasNeg = sungWords.any { it in negationWords }
+      val candHasNeg = candWords.any { it in negationWords }
+      if (candHasNeg != sungHasNeg) return false
+      // Reject candidates that rewrite/pad the sentence well beyond normal contraction expansion
+      if (candWords.size > (sungWords.size * 2 + 2)) return false
+      return true
     }
 
     private fun wordSet(text: String): Set<String> =
       Regex("""[a-z']+""")
         .findAll(text.lowercase())
         .map { it.value.trim('\'') }
-        .filter { it.length > 1 }
+        .filter { it.length > 1 || it == "i" }
         .toSet()
   }
 
@@ -598,15 +678,12 @@ class ShadowingController(
     val tickMs = 100L
     while (remaining > 0L) {
       val step = minOf(tickMs, remaining)
-      _state.update {
-        it.copy(
-          speakPauseRemainingMs = remaining,
-          clipProgress = ((totalMs - remaining).toFloat() / totalMs.toFloat()).coerceIn(0f, 1f),
-        )
-      }
+      _clipProgress.value = ((totalMs - remaining).toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+      _state.update { it.copy(speakPauseRemainingMs = remaining) }
       delay(step)
       remaining -= step
     }
+    _clipProgress.value = 1f
     _state.update { it.copy(speakPauseRemainingMs = 0L, clipProgress = 1f) }
   }
 }

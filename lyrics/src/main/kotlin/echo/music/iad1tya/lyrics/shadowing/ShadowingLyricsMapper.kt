@@ -17,10 +17,17 @@ import kotlin.math.min
 object ShadowingLyricsMapper {
 
   private val instrumentalOnlyRegex = Regex("""^[\s♪♫♩♬*•\-–—.~()\[\]]*$""")
-  private val offsetTagRegex = Regex("""\[offset\s*:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
-  private val lineTimestampRegex = Regex("""\[(\d{1,3}):(\d{2})(?:[.:,](\d{1,3}))?]""")
+  private val instrumentalLabelRegex =
+    Regex(
+      """^[\[(]\s*(?:instrumental|music|intro|outro|interlude|solo|guitar\s+solo|beat|applause|break|end)\s*[\])]$""",
+      RegexOption.IGNORE_CASE,
+    )
+  private val inlineMetaTagRegex = Regex("""\{[^}]*\}""")
+  private val offsetTagRegex = Regex("""\[offset\s*:\s*([+-]?\d+)\s*\]""", RegexOption.IGNORE_CASE)
+  private val leadingTimestampsRegex = Regex("""^(?:\[\d{1,3}:\d{2}(?:[.:,]\d{1,3})?\])+""")
+  private val lineTimestampRegex = Regex("""\[(\d{1,3}):(\d{2})(?:[.:,](\d{1,3}))?\]""")
   private val wordTimestampRegex = Regex("""<(\d{1,3}):(\d{2})(?:[.:,](\d{1,3}))?>""")
-  private val metadataTagRegex = Regex("""^\[[a-zA-Z]{1,12}\s*:.*]$""")
+  private val metadataTagRegex = Regex("""^\[[a-zA-Z]{1,12}\s*:.*\]$""")
 
   data class RawFallbackEntry(
     val timeMs: Long,
@@ -91,13 +98,17 @@ object ShadowingLyricsMapper {
       val cleanedText =
         current.text
           .replace(wordTimestampRegex, "")
+          .replace(inlineMetaTagRegex, "")
           .replace(Regex("""\s+"""), " ")
           .trim()
-      if (cleanedText.isEmpty() || instrumentalOnlyRegex.matches(cleanedText)) continue
+      if (cleanedText.isEmpty() || instrumentalOnlyRegex.matches(cleanedText) || instrumentalLabelRegex.matches(cleanedText)) {
+        continue
+      }
       if (!includeBackground && current.isBackground) continue
 
       val startMs = current.time.coerceAtLeast(0L)
-      val nextBoundaryMs = sorted.getOrNull(i + 1)?.time?.takeIf { it > startMs }
+      val nextBoundaryMs =
+        sorted.subList(i + 1, sorted.size).firstOrNull { it.time > startMs }?.time
 
       val words =
         current.words
@@ -157,12 +168,15 @@ object ShadowingLyricsMapper {
     maxLineDurationMs: Long = 9_000L,
     endPaddingTrimMs: Long = 60L,
   ): List<ShadowingLine> {
+    val trimmed = rawLrc.trim().removePrefix("\uFEFF")
+    val unquoted =
+      if (trimmed.length >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+        trimmed.substring(1, trimmed.length - 1)
+      } else {
+        trimmed
+      }
     val unescaped =
-      rawLrc
-        .trim()
-        .removePrefix("\uFEFF")
-        .removePrefix("\"")
-        .removeSuffix("\"")
+      unquoted
         .replace("\\r\\n", "\n")
         .replace("\\n", "\n")
         .replace("\\r", "\n")
@@ -179,27 +193,32 @@ object ShadowingLyricsMapper {
         continue
       }
 
-      val matches = lineTimestampRegex.findAll(line).toList()
-      if (matches.isEmpty()) {
+      val prefixMatch = leadingTimestampsRegex.find(line)
+      if (prefixMatch == null) {
         if (metadataTagRegex.matches(line)) continue
         continue
       }
+      val matches = lineTimestampRegex.findAll(prefixMatch.value).toList()
+      if (matches.isEmpty()) continue
 
-      val contentStart = matches.last().range.last + 1
+      val contentStart = prefixMatch.range.last + 1
       val rawContent = if (contentStart <= line.length) line.substring(contentStart).trim() else ""
-      val words = parseEnhancedWords(rawContent)
+      val words = parseEnhancedWords(rawContent, globalOffsetMs)
       val displayText =
         if (words.isNotEmpty()) {
           words.joinToString(" ") { it.text }.trim()
         } else {
           rawContent
             .replace(wordTimestampRegex, "")
-            .replace(Regex("""\{[^}]*}"""), "")
+            .replace(inlineMetaTagRegex, "")
             .replace(Regex("""\s+"""), " ")
             .trim()
         }
 
-      val isBoundaryOnly = displayText.isEmpty() || instrumentalOnlyRegex.matches(displayText)
+      val isBoundaryOnly =
+        displayText.isEmpty() ||
+          instrumentalOnlyRegex.matches(displayText) ||
+          instrumentalLabelRegex.matches(displayText)
 
       for (match in matches) {
         val baseTimeMs =
@@ -229,7 +248,8 @@ object ShadowingLyricsMapper {
       val current = sorted[i]
       if (current.isBoundaryOnly) continue
 
-      val nextBoundaryMs = sorted.getOrNull(i + 1)?.timeMs?.takeIf { it > current.timeMs }
+      val nextBoundaryMs =
+        sorted.subList(i + 1, sorted.size).firstOrNull { it.timeMs > current.timeMs }?.timeMs
       val wordEndMs = current.words.lastOrNull()?.endMs
       val candidateEndMs =
         when {
@@ -267,20 +287,20 @@ object ShadowingLyricsMapper {
       rawLyrics.contains("<p begin", ignoreCase = true)
   }
 
-  private fun parseEnhancedWords(rawContent: String): List<ShadowingWord> {
+  private fun parseEnhancedWords(rawContent: String, globalOffsetMs: Long = 0L): List<ShadowingWord> {
     val matches = wordTimestampRegex.findAll(rawContent).toList()
     if (matches.isEmpty()) return emptyList()
     return buildList {
       for (i in matches.indices) {
         val m = matches[i]
-        val start = parseTimeToken(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+        val start = (parseTimeToken(m.groupValues[1], m.groupValues[2], m.groupValues[3]) - globalOffsetMs).coerceAtLeast(0L)
         val textStart = m.range.last + 1
         val textEnd = matches.getOrNull(i + 1)?.range?.first ?: rawContent.length
-        val token = rawContent.substring(textStart, textEnd).trim()
+        val token = rawContent.substring(textStart, textEnd).replace(inlineMetaTagRegex, "").trim()
         if (token.isEmpty()) continue
         val nextStart =
           matches.getOrNull(i + 1)?.let { n ->
-            parseTimeToken(n.groupValues[1], n.groupValues[2], n.groupValues[3])
+            (parseTimeToken(n.groupValues[1], n.groupValues[2], n.groupValues[3]) - globalOffsetMs).coerceAtLeast(0L)
           }
         add(ShadowingWord(text = token, startMs = start, endMs = nextStart))
       }

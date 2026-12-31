@@ -249,7 +249,7 @@ internal class ScreenOffVolumeKeyController(
       shadowingActive ||
         (playWhenReady &&
           (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY))
-    if (!playWhenReady && !shadowingActive) cancelPendingPress()
+    if (!playWhenReady && !shadowingActive) cancelPendingPress(flushSingleTap = true)
     // Independent of `enabled`: a tap accepted before the screen turned on must still be
     // dropped if playback then pauses, ends or goes idle; READY/BUFFERING updates keep it.
     if (!playbackActive) cancelPendingPlayPauseToggle()
@@ -289,7 +289,7 @@ internal class ScreenOffVolumeKeyController(
     } else if (enabled) {
       enabled = false
       currentPlaybackState = PlaybackState.STATE_NONE
-      cancelPendingPress()
+      cancelPendingPress(flushSingleTap = true)
       playPauseToggleGestureConsumed = false
       mediaSession.setActive(false)
       mediaSession.setPlaybackToLocal(
@@ -471,14 +471,18 @@ internal class ScreenOffVolumeKeyController(
     }
   }
 
-  private fun cancelPendingPress() {
+  private fun cancelPendingPress(flushSingleTap: Boolean = false) {
     longPressRunnable?.let(handler::removeCallbacks)
     longPressRunnable = null
     stalePressRunnable?.let(handler::removeCallbacks)
     stalePressRunnable = null
-    pendingVolumeTapRunnable?.let(handler::removeCallbacks)
-    pendingVolumeTapRunnable = null
-    pendingVolumeTapDirection = 0
+    if (flushSingleTap) {
+      flushPendingVolumeTap()
+    } else {
+      pendingVolumeTapRunnable?.let(handler::removeCallbacks)
+      pendingVolumeTapRunnable = null
+      pendingVolumeTapDirection = 0
+    }
     pressedDirection = 0
     longPressTriggered = false
   }

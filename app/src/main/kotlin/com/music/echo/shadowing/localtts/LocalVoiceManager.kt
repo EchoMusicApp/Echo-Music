@@ -11,10 +11,12 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 data class VoiceDownloadState(
@@ -22,6 +24,7 @@ data class VoiceDownloadState(
   val progress: Float = 0f,
   val statusLabel: String = "",
   val error: String? = null,
+  val failedVoiceId: String? = null,
 ) {
   val isDownloading: Boolean get() = voiceId != null
 }
@@ -34,6 +37,8 @@ class LocalVoiceManager(context: Context) {
 
   val voicesDir: File = File(context.applicationContext.filesDir, "shadowing_voices").apply { mkdirs() }
   val cmuDictFile: File = File(voicesDir, LocalVoiceCatalog.CMUDICT_FILE_NAME)
+
+  private val downloadMutex = Mutex()
 
   private val httpClient =
     HttpClient(OkHttp) {
@@ -51,12 +56,12 @@ class LocalVoiceManager(context: Context) {
   val installedIds: StateFlow<Set<String>> = _installedIds.asStateFlow()
 
   fun isInstalled(spec: LocalVoiceSpec): Boolean {
-    val modelOk = File(voicesDir, spec.modelFileName).let { it.exists() && it.length() > 1_000_000L }
-    val cfgOk = File(voicesDir, spec.configFileName).let { it.exists() && it.length() > 100L }
+    val modelOk = File(voicesDir, spec.modelFileName).let { it.exists() && it.length() >= spec.minModelBytes }
+    val cfgOk = File(voicesDir, spec.configFileName).let { it.exists() && it.length() >= spec.minConfigBytes }
     val packOk =
       spec.voicePackFileName == null ||
-        File(voicesDir, spec.voicePackFileName).let { it.exists() && it.length() > 10_000L }
-    val dictOk = cmuDictFile.exists() && cmuDictFile.length() > 500_000L
+        File(voicesDir, spec.voicePackFileName).let { it.exists() && it.length() >= spec.minVoicePackBytes }
+    val dictOk = cmuDictFile.exists() && cmuDictFile.length() >= LocalVoiceCatalog.CMUDICT_MIN_BYTES
     return modelOk && cfgOk && packOk && dictOk
   }
 
@@ -69,30 +74,45 @@ class LocalVoiceManager(context: Context) {
 
   suspend fun downloadVoice(spec: LocalVoiceSpec): Result<Unit> =
     withContext(Dispatchers.IO) {
-      if (_downloadState.value.isDownloading) {
+      if (!downloadMutex.tryLock()) {
         return@withContext Result.failure(IllegalStateException("Another voice download is in progress."))
       }
       try {
         // 1. Download shared CMUdict once (~3.6 MB)
-        if (!cmuDictFile.exists() || cmuDictFile.length() < 500_000L) {
+        if (!cmuDictFile.exists() || cmuDictFile.length() < LocalVoiceCatalog.CMUDICT_MIN_BYTES) {
           _downloadState.value = VoiceDownloadState(spec.id, 0.02f, "Downloading English dictionary…")
-          downloadFile(LocalVoiceCatalog.CMUDICT_URL, cmuDictFile) { frac ->
+          downloadFile(
+            url = LocalVoiceCatalog.CMUDICT_URL,
+            dest = cmuDictFile,
+            minBytes = LocalVoiceCatalog.CMUDICT_MIN_BYTES,
+            expectedSha256 = LocalVoiceCatalog.CMUDICT_EXPECTED_SHA256,
+          ) { frac ->
             _downloadState.value = VoiceDownloadState(spec.id, 0.02f + frac * 0.08f, "Downloading English dictionary…")
           }
         }
 
-        // 2. Download config / tokenizer JSON (tiny)
+        // 2. Download config / tokenizer JSON
         val cfgFile = configFile(spec)
-        if (!cfgFile.exists() || cfgFile.length() < 100L) {
+        if (!cfgFile.exists() || cfgFile.length() < spec.minConfigBytes) {
           _downloadState.value = VoiceDownloadState(spec.id, 0.10f, "Downloading voice config…")
-          downloadFile(spec.configUrl, cfgFile) {}
+          downloadFile(
+            url = spec.configUrl,
+            dest = cfgFile,
+            minBytes = spec.minConfigBytes,
+            expectedSha256 = spec.expectedConfigSha256,
+          ) {}
         }
 
         // 3. Download ONNX model (shared between Kokoro voices!)
         val mdlFile = modelFile(spec)
-        if (!mdlFile.exists() || mdlFile.length() < 1_000_000L) {
+        if (!mdlFile.exists() || mdlFile.length() < spec.minModelBytes) {
           _downloadState.value = VoiceDownloadState(spec.id, 0.12f, "Downloading ${spec.displayName}…")
-          downloadFile(spec.modelUrl, mdlFile) { frac ->
+          downloadFile(
+            url = spec.modelUrl,
+            dest = mdlFile,
+            minBytes = spec.minModelBytes,
+            expectedSha256 = spec.expectedModelSha256,
+          ) { frac ->
             val pct = (frac * 100).toInt()
             _downloadState.value =
               VoiceDownloadState(
@@ -105,24 +125,38 @@ class LocalVoiceManager(context: Context) {
 
         // 4. Optional voice embedding pack (Kokoro only, ~0.5 MB)
         val packFile = voicePackFile(spec)
-        if (packFile != null && spec.voicePackUrl != null && (!packFile.exists() || packFile.length() < 10_000L)) {
+        if (packFile != null && spec.voicePackUrl != null && (!packFile.exists() || packFile.length() < spec.minVoicePackBytes)) {
           _downloadState.value = VoiceDownloadState(spec.id, 0.94f, "Downloading voice style…")
-          downloadFile(spec.voicePackUrl, packFile) {}
+          downloadFile(
+            url = spec.voicePackUrl,
+            dest = packFile,
+            minBytes = spec.minVoicePackBytes,
+            expectedSha256 = spec.expectedVoicePackSha256,
+          ) {}
         }
 
         _installedIds.value = computeInstalledIds()
         _downloadState.value = VoiceDownloadState()
         Result.success(Unit)
+      } catch (cancel: kotlinx.coroutines.CancellationException) {
+        _downloadState.value = VoiceDownloadState()
+        throw cancel
       } catch (err: Exception) {
         val msg =
           when {
             err.message?.contains("Unable to resolve host", ignoreCase = true) == true ||
               err.message?.contains("UnknownHost", ignoreCase = true) == true ->
               "No internet connection to download the voice model."
+            err.message?.contains("Incomplete download", ignoreCase = true) == true ->
+              "Download was interrupted before finishing. Tap Retry to try again."
+            err.message?.contains("checksum", ignoreCase = true) == true ->
+              "Downloaded file failed integrity check. Tap Retry."
             else -> "Voice download failed. Check your connection and try again."
           }
-        _downloadState.value = VoiceDownloadState(error = msg)
+        _downloadState.value = VoiceDownloadState(error = msg, failedVoiceId = spec.id)
         Result.failure(Exception(msg))
+      } finally {
+        downloadMutex.unlock()
       }
     }
 
@@ -139,7 +173,11 @@ class LocalVoiceManager(context: Context) {
       modelFile(spec).delete()
       configFile(spec).delete()
     }
-    _installedIds.value = computeInstalledIds()
+    val remaining = computeInstalledIds()
+    if (remaining.isEmpty()) {
+      cmuDictFile.delete()
+    }
+    _installedIds.value = remaining
   }
 
   fun clearAllVoices() {
@@ -159,32 +197,48 @@ class LocalVoiceManager(context: Context) {
   private suspend fun downloadFile(
     url: String,
     dest: File,
+    minBytes: Long,
+    expectedSha256: String?,
     onProgress: (Float) -> Unit,
   ) {
-    val tmp = File(dest.parentFile, "${dest.name}.tmp")
-    if (tmp.exists()) tmp.delete()
+    val tmp = File.createTempFile("${dest.name}.", ".tmp", dest.parentFile ?: voicesDir)
     try {
+      var expectedTotalBytes = -1L
+      var downloaded = 0L
+      val digest = if (!expectedSha256.isNullOrBlank()) MessageDigest.getInstance("SHA-256") else null
       httpClient.prepareGet(url).execute { response ->
         if (!response.status.isSuccess()) {
           throw IllegalStateException("HTTP ${response.status.value}")
         }
-        val totalBytes = response.contentLength() ?: -1L
+        expectedTotalBytes = response.contentLength() ?: -1L
         val channel = response.bodyAsChannel()
         val buffer = ByteArray(32 * 1024)
-        var downloaded = 0L
         FileOutputStream(tmp).use { out ->
           while (true) {
             val read = channel.readAvailable(buffer, 0, buffer.size)
             if (read <= 0) break
             out.write(buffer, 0, read)
+            digest?.update(buffer, 0, read)
             downloaded += read
-            if (totalBytes > 0L) {
-              onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+            if (expectedTotalBytes > 0L) {
+              onProgress((downloaded.toFloat() / expectedTotalBytes.toFloat()).coerceIn(0f, 1f))
             }
           }
         }
       }
-      if (!tmp.exists() || tmp.length() == 0L) throw IllegalStateException("Empty download")
+      if (!tmp.exists() || downloaded == 0L) throw IllegalStateException("Empty download")
+      if (expectedTotalBytes > 0L && downloaded != expectedTotalBytes) {
+        throw IllegalStateException("Incomplete download ($downloaded/$expectedTotalBytes bytes)")
+      }
+      if (downloaded < minBytes) {
+        throw IllegalStateException("Incomplete download ($downloaded < $minBytes bytes)")
+      }
+      if (digest != null && expectedSha256 != null) {
+        val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actualHex.equals(expectedSha256.trim(), ignoreCase = true)) {
+          throw IllegalStateException("SHA-256 checksum mismatch")
+        }
+      }
       if (dest.exists()) dest.delete()
       if (!tmp.renameTo(dest)) {
         tmp.copyTo(dest, overwrite = true)

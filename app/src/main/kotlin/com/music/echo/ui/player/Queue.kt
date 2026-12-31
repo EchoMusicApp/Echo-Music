@@ -432,10 +432,11 @@ fun Queue(
               textBackgroundColor = TextBackgroundColor,
               playerBackground = playerBackground,
             )
+            val shadowUiState by echo.music.iad1tya.shadowing.ShadowingSessionManager.state.collectAsState()
             PlayerQueueButton(
               icon = R.drawable.graphic_eq,
               onClick = { onOpenShadowing() },
-              isActive = false,
+              isActive = shadowUiState.isRunning || shadowUiState.isPaused,
               shape = middleShape,
               modifier = Modifier.size(buttonSize),
               textButtonColor = textButtonColor,

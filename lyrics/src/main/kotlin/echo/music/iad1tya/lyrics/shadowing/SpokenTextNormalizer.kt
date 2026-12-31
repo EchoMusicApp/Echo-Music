@@ -28,17 +28,22 @@ object SpokenTextNormalizer {
       PhraseRule(Regex("""\b(woulda)\b""", RegexOption.IGNORE_CASE), "would have", "would have"),
       PhraseRule(Regex("""\b(coulda)\b""", RegexOption.IGNORE_CASE), "could have", "could have"),
       PhraseRule(Regex("""\b(musta)\b""", RegexOption.IGNORE_CASE), "must have", "must have"),
-      PhraseRule(Regex("""\b(ima|i'ma|imma)\b""", RegexOption.IGNORE_CASE), "I am going to", "I'm going to"),
-      PhraseRule(Regex("""(?<!\w)(?:'cause|’cause|cuz|cos)\b""", RegexOption.IGNORE_CASE), "because", "because"),
-      PhraseRule(Regex("""\b(bout)\b""", RegexOption.IGNORE_CASE), "about", "about"),
+      PhraseRule(Regex("""\b(i'ma|imma)\b""", RegexOption.IGNORE_CASE), "I am going to", "I'm going to"),
+      PhraseRule(Regex("""(?<!\w)(?:'cause|’cause|cuz|'cos|’cos)\b""", RegexOption.IGNORE_CASE), "because", "because"),
       PhraseRule(Regex("""(?<!\w)(?:'bout|’bout)\b""", RegexOption.IGNORE_CASE), "about", "about"),
-      PhraseRule(Regex("""\b(ya|y'all|y’all)\b""", RegexOption.IGNORE_CASE), "you", "you / you all"),
-      PhraseRule(Regex("""\b(ain't|ain’t)\b""", RegexOption.IGNORE_CASE), "is not", "isn't / am not / aren't"),
-      PhraseRule(Regex("""\b(n')\b""", RegexOption.IGNORE_CASE), "and", "and"),
-      PhraseRule(Regex("""\b('em|’em)\b""", RegexOption.IGNORE_CASE), "them", "them"),
-      PhraseRule(Regex("""\b(lil'|lil’)\b""", RegexOption.IGNORE_CASE), "little", "little"),
-      PhraseRule(Regex("""\b(til|’til|'til)\b""", RegexOption.IGNORE_CASE), "until", "until"),
+      PhraseRule(Regex("""\b(y'all|y’all|ya'll|ya’ll|ya)\b""", RegexOption.IGNORE_CASE), "you", "you / you all"),
+      PhraseRule(Regex("""(?<!\w)(?:'n'|’n’|n')(?!\w)""", RegexOption.IGNORE_CASE), "and", "and"),
+      PhraseRule(Regex("""(?<!\w)('em|’em)(?!\w)""", RegexOption.IGNORE_CASE), "them", "them"),
+      PhraseRule(Regex("""(?<!\w)(lil'|lil’)(?!\w)""", RegexOption.IGNORE_CASE), "little", "little"),
+      PhraseRule(Regex("""(?<!\w)(til|’til|'til)(?!\w)""", RegexOption.IGNORE_CASE), "until", "until"),
     )
+
+  private val aintAdverbs = "(?:just|really|still|even|never|also|already|sure|probably|always|definitely|certainly|honestly|truly)"
+  private val aintWithISubjectRegex =
+    Regex("""\b(I(?:\s+$aintAdverbs){0,2}\s+)(ain['’]t)(?!\w)""", RegexOption.IGNORE_CASE)
+  private val aintWithPluralSubjectRegex =
+    Regex("""\b((?:you|we|they)(?:\s+$aintAdverbs){0,2}\s+)(ain['’]t)(?!\w)""", RegexOption.IGNORE_CASE)
+  private val aintFallbackRegex = Regex("""(?<!\w)(ain['’]t)(?!\w)""", RegexOption.IGNORE_CASE)
 
   private val gDroppingRegex = Regex("""\b([A-Za-z]{2,})in['’](?=\s|[.,!?;:\-]|$)""")
   private val musicSymbolsRegex = Regex("""[♪♫♩♬★☆]+""")
@@ -69,15 +74,16 @@ object SpokenTextNormalizer {
       result =
         rule.regex.replace(result) { match ->
           val sung = match.value
+          val isYouAll = sung.equals("y'all", ignoreCase = true) || sung.equals("ya'll", ignoreCase = true)
           val normalDisplay =
             when {
-              sung.equals("y'all", ignoreCase = true) -> "you all"
+              isYouAll -> "you all"
               sung.equals("ya", ignoreCase = true) -> "you"
               else -> rule.displayNormal
             }
           val replacementText =
             when {
-              sung.equals("y'all", ignoreCase = true) -> "you all"
+              isYouAll -> "you all"
               sung.equals("ya", ignoreCase = true) -> "you"
               else -> rule.replacement
             }
@@ -85,6 +91,28 @@ object SpokenTextNormalizer {
           preserveLeadingCase(sung, replacementText)
         }
     }
+
+    // Subject-aware "ain't" using capturing groups (avoids Java Pattern unbounded-lookbehind error)
+    result =
+      aintWithISubjectRegex.replace(result) { match ->
+        val prefix = match.groupValues[1]
+        val sung = match.groupValues[2]
+        replacements.putIfAbsent(sung.lowercase(), "$sung→am not")
+        prefix + preserveLeadingCase(sung, "am not")
+      }
+    result =
+      aintWithPluralSubjectRegex.replace(result) { match ->
+        val prefix = match.groupValues[1]
+        val sung = match.groupValues[2]
+        replacements.putIfAbsent(sung.lowercase(), "$sung→are not")
+        prefix + preserveLeadingCase(sung, "are not")
+      }
+    result =
+      aintFallbackRegex.replace(result) { match ->
+        val sung = match.groupValues[1]
+        replacements.putIfAbsent(sung.lowercase(), "$sung→isn't / am not / aren't")
+        preserveLeadingCase(sung, "is not")
+      }
 
     result =
       gDroppingRegex.replace(result) { match ->

@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
@@ -45,13 +48,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,13 +69,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dagger.hilt.android.EntryPointAccessors
 import echo.music.iad1tya.LocalDatabase
 import echo.music.iad1tya.LocalListenTogetherManager
@@ -133,17 +150,24 @@ import echo.music.iad1tya.shadowing.AiExplanationConfig
 import echo.music.iad1tya.shadowing.NeuralTtsSettings
 import echo.music.iad1tya.shadowing.ShadowingSessionManager
 import echo.music.iad1tya.shadowing.ShadowingStatusOverlay
+import echo.music.iad1tya.ui.component.DefaultDialog
+import echo.music.iad1tya.ui.component.ListDialog
 import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
+import echo.music.iad1tya.utils.dataStore
 import echo.music.iad1tya.utils.rememberPreference
+import echo.music.iad1tya.viewmodels.LyricsMenuViewModel
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private val nonAlnumRegex = Regex("""[^a-z0-9]""")
 
 /**
  * Redesigned Shadowing Practice sheet backed by [ShadowingSessionManager]:
@@ -159,6 +183,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun ShadowingSheet(
   onDismiss: () -> Unit,
   onOpenSettings: (() -> Unit)? = null,
+  lyricsSearchViewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
   val playerConnection = LocalPlayerConnection.current ?: return
   val database = LocalDatabase.current
@@ -168,6 +193,7 @@ fun ShadowingSheet(
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
   val scheme = MaterialTheme.colorScheme
+  val isLightSurface = scheme.surface.luminance() > 0.5f
 
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
@@ -217,6 +243,8 @@ fun ShadowingSheet(
   val prefetchNextCount by rememberPreference(ShadowingPrefetchNextCountKey, 2)
   val showStatusOverlay by rememberPreference(ShadowingShowStatusOverlayKey, true)
 
+  // Shadowing intentionally defaults to free Kilo when AiProviderKey is unset so learners get
+  // explanations out of the box even before configuring Settings -> AI Settings.
   val aiProvider by rememberPreference(AiProviderKey, "Kilo")
   val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
   val openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://api.kilo.ai/api/gateway/chat/completions")
@@ -279,29 +307,47 @@ fun ShadowingSheet(
       )
     }
 
-  // Attach to the single process-level session owner (prevents duplicate loops on minimize/reopen)
-  ShadowingSessionManager.attach(
-    context = context,
-    database = database,
-    playerConnection = playerConnection,
-    isRestricted = {
-      listenTogetherManager?.isGuestPlaybackRestricted == true ||
-        playerConnection.service.castConnectionHandler?.isCasting?.value == true
-    },
-    settingsProvider = { ttsSettings },
-    aiConfig = aiConfig,
-    prefetchLimit = prefetchNextCount,
-    showStatusOverlay = showStatusOverlay,
-  )
+  var prefsLoaded by remember { mutableStateOf(false) }
+  LaunchedEffect(context) {
+    context.dataStore.data.firstOrNull()
+    prefsLoaded = true
+  }
+
+  // Attach only after preferences have loaded so initial config/AI/length never flash defaults
+  LaunchedEffect(prefsLoaded, context, database, playerConnection) {
+    if (!prefsLoaded) return@LaunchedEffect
+    ShadowingSessionManager.attach(
+      context = context,
+      database = database,
+      playerConnection = playerConnection,
+      isRestricted = {
+        listenTogetherManager?.isGuestPlaybackRestricted == true ||
+          playerConnection.service.castConnectionHandler?.isCasting?.value == true
+      },
+      settingsProvider = { ttsSettings },
+      aiConfig = aiConfig,
+      prefetchLimit = prefetchNextCount,
+      showStatusOverlay = showStatusOverlay,
+    )
+  }
+  SideEffect {
+    ShadowingSessionManager.updateLiveProviders(
+      isRestricted = {
+        listenTogetherManager?.isGuestPlaybackRestricted == true ||
+          playerConnection.service.castConnectionHandler?.isCasting?.value == true
+      },
+      settingsProvider = { ttsSettings },
+    )
+  }
 
   val shadowState by ShadowingSessionManager.state.collectAsState()
+  val shadowConfig by ShadowingSessionManager.config.collectAsState()
   val activeVoiceLabel by ShadowingSessionManager.activeVoiceLabel.collectAsState()
   val fallbackReason by ShadowingSessionManager.fallbackReason.collectAsState()
   val isFetchingLyrics by ShadowingSessionManager.isFetchingLyrics.collectAsState()
   val nonEnglishReason by ShadowingSessionManager.nonEnglishReason.collectAsState()
   val isExplaining by ShadowingSessionManager.isExplaining.collectAsState()
   val isDeepFetching by ShadowingSessionManager.isDeepFetching.collectAsState()
-  val deepFetchProgress by ShadowingSessionManager.deepFetchProgress.collectAsState()
   val deepFetchSources by ShadowingSessionManager.deepFetchSources.collectAsState()
   val deepFetchNote by ShadowingSessionManager.deepFetchNote.collectAsState()
   val explanationError by ShadowingSessionManager.explanationError.collectAsState()
@@ -309,12 +355,145 @@ fun ShadowingSheet(
   val loadedTrackId by ShadowingSessionManager.loadedTrackId.collectAsState()
 
   var lyricsRetryToken by remember { mutableIntStateOf(0) }
+  var showManualSearchDialog by rememberSaveable { mutableStateOf(false) }
+  var showManualSearchResults by rememberSaveable { mutableStateOf(false) }
+  var activeSearchMeta by remember { mutableStateOf<echo.music.iad1tya.models.MediaMetadata?>(null) }
+  val searchMeta = activeSearchMeta
+  var searchTitleField by rememberSaveable(showManualSearchDialog, activeSearchMeta?.id, stateSaver = TextFieldValue.Saver) {
+    mutableStateOf(TextFieldValue(activeSearchMeta?.title ?: mediaMetadata?.title.orEmpty()))
+  }
+  var searchArtistField by rememberSaveable(showManualSearchDialog, activeSearchMeta?.id, stateSaver = TextFieldValue.Saver) {
+    mutableStateOf(TextFieldValue(activeSearchMeta?.artists?.joinToString { it.name } ?: mediaMetadata?.artists?.joinToString { it.name }.orEmpty()))
+  }
 
-  LaunchedEffect(prefetchNextCount, showStatusOverlay, aiConfig) {
+  if (showManualSearchDialog && searchMeta != null) {
+    DefaultDialog(
+      onDismiss = { showManualSearchDialog = false },
+      icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+      title = { Text(stringResource(R.string.search_lyrics)) },
+      buttons = {
+        TextButton(onClick = { showManualSearchDialog = false }) {
+          Text(stringResource(android.R.string.cancel))
+        }
+        TextButton(
+          onClick = {
+            lyricsSearchViewModel.search(
+              searchMeta.id,
+              searchTitleField.text,
+              searchArtistField.text,
+              searchMeta.duration,
+              searchMeta.album?.title,
+            )
+            showManualSearchDialog = false
+            showManualSearchResults = true
+          },
+        ) {
+          Text(stringResource(android.R.string.ok))
+        }
+      },
+    ) {
+      OutlinedTextField(
+        value = searchTitleField,
+        onValueChange = { searchTitleField = it },
+        singleLine = true,
+        label = { Text(stringResource(R.string.song_title)) },
+      )
+      Spacer(Modifier.height(10.dp))
+      OutlinedTextField(
+        value = searchArtistField,
+        onValueChange = { searchArtistField = it },
+        singleLine = true,
+        label = { Text(stringResource(R.string.song_artists)) },
+      )
+    }
+  }
+
+  if (showManualSearchResults && searchMeta != null) {
+    val searchResults by lyricsSearchViewModel.results.collectAsState()
+    val searchLoading by lyricsSearchViewModel.isLoading.collectAsState()
+    ListDialog(
+      onDismiss = {
+        lyricsSearchViewModel.cancelSearch()
+        showManualSearchResults = false
+      },
+      title = { Text(stringResource(R.string.shadowing_search_lyrics), style = MaterialTheme.typography.titleMedium) },
+    ) {
+      if (searchLoading && searchResults.isEmpty()) {
+        item {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.shadowing_finding_lyrics))
+          }
+        }
+      } else if (searchResults.isEmpty()) {
+        item {
+          Text(
+            text = "No lyrics found. Try editing the title or artist.",
+            modifier = Modifier.padding(24.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      } else {
+        itemsIndexed(searchResults) { _, result ->
+          val isSynced = ShadowingLyricsMapper.hasPotentialTimestamps(result.lyrics)
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable {
+                  lyricsSearchViewModel.cancelSearch()
+                  showManualSearchResults = false
+                  database.query {
+                    upsert(LyricsEntity(searchMeta.id, result.lyrics, result.providerName))
+                  }
+                  lyricsRetryToken++
+                }
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = result.lyrics.trim(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+              )
+              Spacer(Modifier.height(4.dp))
+              Surface(
+                color = if (isSynced) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(6.dp),
+              ) {
+                Text(
+                  text = if (isSynced) "${result.providerName} • Synced" else result.providerName,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (isSynced) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  LaunchedEffect(prefsLoaded, savedLyricsOffsetMs) {
+    if (!prefsLoaded) return@LaunchedEffect
+    ShadowingSessionManager.updateConfig { it.copy(timingOffsetMs = savedLyricsOffsetMs) }
+  }
+
+  LaunchedEffect(prefsLoaded, prefetchNextCount, showStatusOverlay, aiConfig) {
+    if (!prefsLoaded) return@LaunchedEffect
     ShadowingSessionManager.updateBackgroundPrefs(prefetchNextCount, showStatusOverlay, aiConfig)
   }
 
   LaunchedEffect(
+    prefsLoaded,
     listenSpeed,
     enableSpeakStep,
     speakPauseMs,
@@ -325,7 +504,6 @@ fun ShadowingSheet(
     ttsRate,
     fadeInMs,
     fadeOutMs,
-    savedLyricsOffsetMs,
     groupSentences,
     sentenceLength,
     skipVocalizations,
@@ -342,6 +520,7 @@ fun ShadowingSheet(
     screenOffVolumeSkip,
     systemVoiceName,
   ) {
+    if (!prefsLoaded) return@LaunchedEffect
     ShadowingSessionManager.updateConfig {
       it.copy(
         listenSpeed = listenSpeed,
@@ -377,19 +556,16 @@ fun ShadowingSheet(
   val matchingLyrics = lyricsEntity?.takeIf { it.id == mediaMetadata?.id }
   val rawLyrics = matchingLyrics?.lyrics?.trim()
 
-  LaunchedEffect(mediaMetadata?.id, rawLyrics?.hashCode(), lyricsRetryToken) {
-    val meta = mediaMetadata
-    if (meta == null) {
-      return@LaunchedEffect
-    }
-
-    // Key safeguard: if ShadowingSessionManager already holds valid lines for this exact track,
-    // NEVER clear or reload them when reopening the app after minimizing!
-    if (ShadowingSessionManager.hasLoadedLinesFor(meta.id) && lyricsRetryToken == 0) {
-      return@LaunchedEffect
-    }
+  LaunchedEffect(prefsLoaded, mediaMetadata?.id, rawLyrics?.hashCode(), lyricsRetryToken) {
+    val meta = mediaMetadata ?: return@LaunchedEffect
+    if (!prefsLoaded) return@LaunchedEffect
 
     val currentHash = rawLyrics?.hashCode()
+    // Reuse loaded lines only if both track ID and lyrics hash still match (manual edits reload cleanly!)
+    if (ShadowingSessionManager.hasLoadedLinesFor(meta.id, currentHash) && lyricsRetryToken == 0) {
+      return@LaunchedEffect
+    }
+
     val durationSnapshot =
       playerConnection.duration.value.takeIf { it > 0L }
         ?: meta.duration.takeIf { it > 0 }?.let { it * 1000L }
@@ -404,15 +580,24 @@ fun ShadowingSheet(
       )
     }
 
+    var resolvedText = rawLyrics
     var candidateLines = tryMap(rawLyrics)
     if (candidateLines.isEmpty()) {
       ShadowingSessionManager.setFetchingLyrics(true)
       val dbEntity = withContext(Dispatchers.IO) { database.lyrics(meta.id).firstOrNull() }
-      candidateLines = tryMap(dbEntity?.lyrics?.trim())
+      val dbText = dbEntity?.lyrics?.trim()
+      candidateLines = tryMap(dbText)
+      if (candidateLines.isNotEmpty()) {
+        resolvedText = dbText
+      }
       if (candidateLines.isEmpty()) {
         delay(250L)
         val dbRetry = withContext(Dispatchers.IO) { database.lyrics(meta.id).firstOrNull() }
-        candidateLines = tryMap(dbRetry?.lyrics?.trim())
+        val dbRetryText = dbRetry?.lyrics?.trim()
+        candidateLines = tryMap(dbRetryText)
+        if (candidateLines.isNotEmpty()) {
+          resolvedText = dbRetryText
+        }
       }
       if (candidateLines.isEmpty()) {
         val syncedFound =
@@ -422,16 +607,25 @@ fun ShadowingSheet(
                 val ep = EntryPointAccessors.fromApplication(context.applicationContext, LyricsHelperEntryPoint::class.java)
                 val helper = ep.lyricsHelper()
                 val first = helper.getLyrics(meta)
-                if (tryMap(first.lyrics?.trim()).isNotEmpty()) {
-                  first.lyrics!!.trim() to first.providerName
+                val firstTrimmed = first.lyrics?.trim()
+                if (tryMap(firstTrimmed).isNotEmpty() && firstTrimmed != null) {
+                  firstTrimmed to first.providerName
                 } else {
-                  var winning: Pair<String, String>? = null
-                  helper.getAllLyrics(meta.id, meta.title, meta.artists.joinToString { it.name }, meta.duration, meta.album?.title) { result ->
-                    if (winning == null && tryMap(result.lyrics.trim()).isNotEmpty()) {
-                      winning = result.lyrics.trim() to result.providerName
+                  val winning = AtomicReference<Pair<String, String>?>(null)
+                  helper.getAllLyrics(
+                    mediaId = meta.id,
+                    songTitle = meta.title,
+                    songArtists = meta.artists.joinToString { it.name },
+                    duration = meta.duration,
+                    album = meta.album?.title,
+                    cancelPrevious = false,
+                  ) { result ->
+                    val candidate = result.lyrics.trim()
+                    if (winning.get() == null && tryMap(candidate).isNotEmpty()) {
+                      winning.compareAndSet(null, candidate to result.providerName)
                     }
                   }
-                  winning
+                  winning.get()
                 }
               } catch (_: Exception) {
                 null
@@ -442,6 +636,7 @@ fun ShadowingSheet(
           val (text, prov) = syncedFound
           database.query { upsert(LyricsEntity(meta.id, text, prov)) }
           ShadowingSessionManager.setProviderName(prov)
+          resolvedText = text
           candidateLines = tryMap(text)
         }
       } else {
@@ -458,20 +653,26 @@ fun ShadowingSheet(
     }
 
     val currentPos = try { playerConnection.player.currentPosition } catch (_: Exception) { 0L }
+    val resolvedHash = resolvedText?.hashCode() ?: currentHash
     ShadowingSessionManager.applyLines(
       trackId = meta.id,
-      lyricsHash = currentHash,
+      lyricsHash = resolvedHash,
       lines = candidateLines,
       playbackPositionMs = currentPos,
+      rawLyrics = resolvedText,
+      trackDurationMs = durationSnapshot,
     )
   }
 
   val currentExplainKey =
-    mediaMetadata?.id?.let { "$it|${explanationLevel.name}|${shadowState.sentences.size}" }
-  LaunchedEffect(currentExplainKey, enableExplanations, autoExplain, shadowState.sentences.isNotEmpty(), nonEnglishReason) {
+    mediaMetadata?.id?.let {
+      ShadowingSessionManager.explainKeyFor(it, shadowState.sentences, aiConfig)
+    }
+  LaunchedEffect(prefsLoaded, currentExplainKey, enableExplanations, autoExplain, shadowState.sentences.isNotEmpty(), nonEnglishReason) {
     val meta = mediaMetadata ?: return@LaunchedEffect
     if (
-      !enableExplanations ||
+      !prefsLoaded ||
+        !enableExplanations ||
         nonEnglishReason != null ||
         shadowState.sentences.isEmpty() ||
         explainedSongKey == currentExplainKey ||
@@ -494,15 +695,36 @@ fun ShadowingSheet(
   val listState = rememberLazyListState()
   LaunchedEffect(shadowState.currentIndex, shadowState.sentences.size) {
     if (shadowState.sentences.isNotEmpty() && shadowState.currentIndex in shadowState.sentences.indices) {
-      listState.animateScrollToItem((shadowState.currentIndex - 1).coerceAtLeast(0))
+      // Offset by header/hero/play-button items so active sentence stays nicely visible when scrolling
+      listState.animateScrollToItem((shadowState.currentIndex + 3).coerceAtLeast(0))
     }
   }
 
-  // Calm semantic accent colors per step (harmonized for Nothing & Material themes)
-  val listenColor = if (isNothing) NothingRed else Color(0xFF38BDF8)
-  val understandColor = if (isNothing) NothingRed else Color(0xFFF59E0B)
-  val speakColor = if (isNothing) NothingRed else Color(0xFF34D399)
-  val replayColor = if (isNothing) NothingRed else Color(0xFFA78BFA)
+  // Contrast-safe semantic step colors across Nothing, dark Material, and light Material themes
+  val listenColor =
+    when {
+      isNothing -> NothingRed
+      isLightSurface -> Color(0xFF0369A1)
+      else -> Color(0xFF38BDF8)
+    }
+  val understandColor =
+    when {
+      isNothing -> NothingRed
+      isLightSurface -> Color(0xFFB45309)
+      else -> Color(0xFFF59E0B)
+    }
+  val speakColor =
+    when {
+      isNothing -> NothingRed
+      isLightSurface -> Color(0xFF047857)
+      else -> Color(0xFF34D399)
+    }
+  val replayColor =
+    when {
+      isNothing -> NothingRed
+      isLightSurface -> Color(0xFF6D28D9)
+      else -> Color(0xFFA78BFA)
+    }
 
   val phaseAccent by animateColorAsState(
     targetValue =
@@ -519,478 +741,578 @@ fun ShadowingSheet(
   val subtleInk = if (isNothing) nothingTokens.textSecondary else scheme.onSurfaceVariant
   val surfaceSoft = if (isNothing) nothingTokens.surface1 else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
   val primaryAccent = if (isNothing) NothingRed else scheme.primary
+  val notice = shadowState.errorMessage ?: explanationError ?: deepFetchNote ?: fallbackReason
+  val canRetryExplanation = explanationError != null && mediaMetadata != null && !isExplaining && !isDeepFetching
 
-  Column(
+  // Single LazyColumn eliminates nested scrolling inside ModalBottomSheet
+  LazyColumn(
+    state = listState,
     modifier =
       Modifier.fillMaxWidth()
-        .padding(horizontal = 4.dp)
-        .padding(bottom = 16.dp),
+        .widthIn(max = 640.dp)
+        .heightIn(max = 640.dp)
+        .navigationBarsPadding()
+        .padding(horizontal = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    // 1. Calm, minimal header
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = if (isNothing) "SHADOWING" else "Shadowing",
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.Bold,
-          color = scheme.onSurface,
-        )
-        Text(
-          text = activeVoiceLabel,
-          style = MaterialTheme.typography.labelSmall,
-          color = subtleInk,
-          modifier =
-            Modifier.clickable(enabled = onOpenSettings != null) { onOpenSettings?.invoke() },
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      // Opt-in session-only Deep Fetch pill (pauses, loads full song, then auto-plays; cancellable)
-      if (nonEnglishReason == null && shadowState.sentences.isNotEmpty()) {
-        val deepActive = deepFetchSources.isNotEmpty() || isDeepFetching
+    // Item 0: Header, notice, status banner
+    item(key = "header") {
+      Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-          modifier =
-            Modifier.clip(CircleShape)
-              .background(if (deepActive) understandColor.copy(alpha = 0.16f) else surfaceSoft)
-              .clickable {
-                if (isDeepFetching) {
-                  ShadowingSessionManager.cancelDeepFetch()
-                } else {
-                  val meta = mediaMetadata ?: return@clickable
-                  ShadowingSessionManager.triggerDeepFetch(
-                    songId = meta.id,
-                    title = meta.title,
-                    artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
-                    album = meta.album?.title,
-                    aiConfig = aiConfig,
-                  )
-                }
-              }
-              .padding(horizontal = 11.dp, vertical = 6.dp),
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-          if (isDeepFetching) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(12.dp),
-              strokeWidth = 1.6.dp,
-              color = understandColor,
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = if (isNothing) "SHADOWING" else stringResource(R.string.shadowing_practice),
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+              color = scheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
-          } else {
-            Icon(
-              imageVector = Icons.Rounded.TravelExplore,
-              contentDescription = "Deep Fetch",
-              tint = if (deepActive) understandColor else subtleInk,
-              modifier = Modifier.size(14.dp),
+            Text(
+              text = activeVoiceLabel,
+              style = MaterialTheme.typography.labelSmall,
+              color = subtleInk,
+              modifier =
+                Modifier.semantics { role = Role.Button }
+                  .clickable(enabled = onOpenSettings != null) { onOpenSettings?.invoke() },
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
-          Text(
-            text = if (isDeepFetching) "${deepFetchProgress.ifBlank { "Deep Fetch" }} • Cancel" else "Deep Fetch",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (deepActive) understandColor else scheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
 
-      if (onOpenSettings != null) {
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
-          Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.shadowing_settings), tint = subtleInk, modifier = Modifier.size(20.dp))
-        }
-      }
-      // Explicit Close stops shadowing; minimizing app keeps ShadowingSessionManager alive!
-      IconButton(
-        onClick = {
-          ShadowingSessionManager.stopSession()
-          onDismiss()
-        },
-        modifier = Modifier.size(38.dp),
-      ) {
-        Icon(Icons.Rounded.Close, contentDescription = stringResource(android.R.string.cancel), tint = subtleInk, modifier = Modifier.size(20.dp))
-      }
-    }
+          // Compact Deep Fetch pill — shows clean "Cancel" while active so text never truncates
+          if (nonEnglishReason == null && shadowState.sentences.isNotEmpty()) {
+            val deepActive = deepFetchSources.isNotEmpty() || isDeepFetching
+            Row(
+              modifier =
+                Modifier.heightIn(min = 40.dp)
+                  .clip(CircleShape)
+                  .background(if (deepActive) understandColor.copy(alpha = 0.16f) else surfaceSoft)
+                  .semantics { role = Role.Button }
+                  .clickable {
+                    if (isDeepFetching) {
+                      ShadowingSessionManager.cancelDeepFetch()
+                    } else {
+                      val meta = mediaMetadata ?: return@clickable
+                      ShadowingSessionManager.triggerDeepFetch(
+                        songId = meta.id,
+                        title = meta.title,
+                        artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+                        album = meta.album?.title,
+                        aiConfig = aiConfig,
+                      )
+                    }
+                  }
+                  .padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              if (isDeepFetching) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(12.dp),
+                  strokeWidth = 1.6.dp,
+                  color = understandColor,
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.TravelExplore,
+                  contentDescription = null,
+                  tint = if (deepActive) understandColor else subtleInk,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+              Text(
+                text = if (isDeepFetching) stringResource(android.R.string.cancel) else "Deep Fetch",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (deepActive) understandColor else scheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+              )
+            }
+          }
 
-    // Subtle single-line notice only when truly helpful (errors or Deep Fetch sources)
-    val notice = shadowState.errorMessage ?: explanationError ?: deepFetchNote ?: fallbackReason
-    AnimatedVisibility(visible = !notice.isNullOrBlank(), enter = fadeIn(), exit = fadeOut()) {
-      notice?.let { msg ->
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(top = 8.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(surfaceSoft)
-              .padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = msg,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (shadowState.errorMessage != null) scheme.error else subtleInk,
-            modifier = Modifier.weight(1f),
-          )
+          if (onOpenSettings != null) {
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
+              Icon(
+                Icons.Rounded.Settings,
+                contentDescription = stringResource(R.string.shadowing_settings),
+                tint = subtleInk,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+          }
           IconButton(
-            onClick = { ShadowingSessionManager.clearError() },
-            modifier = Modifier.size(32.dp),
+            onClick = {
+              ShadowingSessionManager.stopSession(
+                keepPlayerRunning = !shadowState.isRunning && !shadowState.isPaused,
+              )
+              onDismiss()
+            },
+            modifier = Modifier.size(48.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.Close,
-              contentDescription = "Dismiss",
+              Icons.Rounded.Close,
+              contentDescription = stringResource(android.R.string.cancel),
               tint = subtleInk,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(20.dp),
             )
           }
         }
+
+        AnimatedVisibility(visible = !notice.isNullOrBlank(), enter = fadeIn(), exit = fadeOut()) {
+          notice?.let { msg ->
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(top = 8.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(surfaceSoft)
+                  .then(
+                    if (canRetryExplanation) {
+                      Modifier.semantics { role = Role.Button }
+                        .clickable {
+                          val meta = mediaMetadata ?: return@clickable
+                          ShadowingSessionManager.clearError()
+                          ShadowingSessionManager.triggerFastExplain(
+                            songId = meta.id,
+                            title = meta.title,
+                            artist = meta.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+                            album = meta.album?.title,
+                            aiConfig = aiConfig,
+                            forceRefresh = false,
+                          )
+                        }
+                    } else {
+                      Modifier
+                    },
+                  )
+                  .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (shadowState.errorMessage != null) scheme.error else subtleInk,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+              )
+              IconButton(
+                onClick = { ShadowingSessionManager.clearError() },
+                modifier = Modifier.size(48.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = "Dismiss notice",
+                  tint = subtleInk,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            }
+          }
+        }
+
+        ShadowingStatusOverlay()
+        Spacer(Modifier.height(14.dp))
       }
     }
-
-    // Background prefetch / Deep Fetch status pill lives cleanly INSIDE the Shadowing page
-    ShadowingStatusOverlay()
-
-    Spacer(Modifier.height(14.dp))
 
     // Loading / Non-English / Missing states
     if (isFetchingLyrics && loadedTrackId != mediaMetadata?.id) {
-      CenteredStatusCard(bg = surfaceSoft) {
-        CircularProgressIndicator(color = primaryAccent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.shadowing_finding_lyrics), style = MaterialTheme.typography.bodyMedium, color = subtleInk)
+      item(key = "loading") {
+        CenteredStatusCard(bg = surfaceSoft) {
+          CircularProgressIndicator(color = primaryAccent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+          Spacer(Modifier.height(12.dp))
+          Text(stringResource(R.string.shadowing_finding_lyrics), style = MaterialTheme.typography.bodyMedium, color = subtleInk)
+        }
       }
-      return@Column
+      return@LazyColumn
     }
 
     if (!nonEnglishReason.isNullOrBlank()) {
-      CenteredStatusCard(bg = surfaceSoft) {
-        Text("English songs only", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-        Spacer(Modifier.height(6.dp))
-        Text(nonEnglishReason!!, style = MaterialTheme.typography.bodyMedium, color = subtleInk)
+      item(key = "nonEnglish") {
+        CenteredStatusCard(bg = surfaceSoft) {
+          Text("English songs only", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+          Spacer(Modifier.height(6.dp))
+          Text(nonEnglishReason!!, style = MaterialTheme.typography.bodyMedium, color = subtleInk)
+        }
       }
-      return@Column
+      return@LazyColumn
     }
 
     if (shadowState.sentences.isEmpty()) {
-      CenteredStatusCard(bg = surfaceSoft) {
-        Text(stringResource(R.string.shadowing_no_synced_lyrics), style = MaterialTheme.typography.bodyMedium, color = subtleInk)
-        Spacer(Modifier.height(14.dp))
-        Button(
-          onClick = { lyricsRetryToken++ },
-          shape = CircleShape,
-          colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
-        ) {
-          Text(stringResource(R.string.shadowing_search_lyrics), color = if (isNothing) Color.White else scheme.onPrimary)
+      item(key = "empty") {
+        CenteredStatusCard(bg = surfaceSoft) {
+          Text(stringResource(R.string.shadowing_no_synced_lyrics), style = MaterialTheme.typography.bodyMedium, color = subtleInk)
+          Spacer(Modifier.height(14.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+              onClick = {
+                activeSearchMeta = mediaMetadata
+                showManualSearchDialog = true
+              },
+              shape = CircleShape,
+              colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
+            ) {
+              Text(stringResource(R.string.shadowing_search_lyrics), color = if (isNothing) Color.White else scheme.onPrimary)
+            }
+            OutlinedButton(
+              onClick = { lyricsRetryToken++ },
+              shape = CircleShape,
+            ) {
+              Text("Retry")
+            }
+          }
         }
       }
-      return@Column
+      return@LazyColumn
     }
 
     val sentence = shadowState.currentSentence
 
-    // 2. Clickable, vibrant step strip (NO outer nested box!)
-    ClickableStepStrip(
-      activePhase = shadowState.phase,
-      speakEnabled = enableSpeakStep,
-      listenColor = listenColor,
-      understandColor = understandColor,
-      speakColor = speakColor,
-      replayColor = replayColor,
-      onStepClick = { targetPhase ->
-        ShadowingSessionManager.jumpToPhase(targetPhase)
-      },
-    )
-
-    Spacer(Modifier.height(14.dp))
-
-    // 3. ONE unified, breathable Hero Focus Card (NO box inside a box!)
-    Column(
-      modifier =
-        Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(28.dp))
-          .background(phaseAccent.copy(alpha = if (isNothing) 0.08f else 0.11f))
-          .padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
-      if (sentence != null) {
-        val statusText =
-          when {
-            sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_REPEAT -> "Playing in flow • Repeat"
-            sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_NON_ENGLISH -> "Playing in flow • Non-English"
-            sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_VOCALIZATION -> "Playing in flow • Ad-lib"
-            shadowState.phase == ShadowingPhase.IDLE -> "Tap lyric or Play to start"
-            shadowState.phase == ShadowingPhase.LISTEN -> "Listening (${formatRate(listenSpeed)})"
-            shadowState.phase == ShadowingPhase.UNDERSTAND ->
-              if (shadowState.isWaitingForExplanation) "Getting meaning…" else "Understand"
-            shadowState.phase == ShadowingPhase.SPEAK ->
-              "Your turn • ${String.format(Locale.US, "%.1fs", shadowState.speakPauseRemainingMs / 1000f)}"
-            shadowState.phase == ShadowingPhase.REPLAY_SLOW -> "Slow replay (${formatRate(slowReplaySpeed)})"
-            shadowState.phase == ShadowingPhase.REPLAY_NORMAL -> "Original replay (${formatRate(normalReplaySpeed)})"
-            shadowState.phase == ShadowingPhase.COMPLETED -> "Track finished"
-            else -> ""
-          }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelMedium,
-            color = phaseAccent,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = formatMs(sentence.startMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = subtleInk,
-            fontFamily = if (isNothing) NothingFonts.Mono else null,
-          )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Clickable main lyric -> plays/replays this sentence right now
-        Text(
-          text = sentence.sungText,
-          style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 31.sp),
-          fontWeight = FontWeight.Bold,
-          color = scheme.onSurface,
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .clickable { ShadowingSessionManager.playFrom(shadowState.currentIndex, ShadowingPhase.LISTEN) }
-              .padding(vertical = 2.dp),
+    // Item 1: Step strip + Hero card
+    item(key = "hero") {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        ClickableStepStrip(
+          activePhase = shadowState.phase,
+          speakEnabled = enableSpeakStep,
+          replayEnabled = enableSlowReplay || enableNormalReplay,
+          listenColor = listenColor,
+          understandColor = understandColor,
+          speakColor = speakColor,
+          replayColor = replayColor,
+          onStepClick = { targetPhase ->
+            ShadowingSessionManager.jumpToPhase(targetPhase)
+          },
         )
 
-        // Subtle animated insight divider (NO inner bordered box!)
-        val explanation = if (enableExplanations) sentence.explanation else null
-        val faithfulClearEnglish =
-          ShadowingController.chooseFaithfulDictation(
-            sentence = sentence,
-            cfg = ShadowingSessionManager.config.value,
-          )
-        val hasDistinctClearLine =
-          !sentence.isPlayOnly &&
-            faithfulClearEnglish.lowercase().replace(Regex("""[^a-z0-9]"""), "") !=
-              sentence.sungText.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        Spacer(Modifier.height(14.dp))
 
-        val showInsightSection =
-          !sentence.isPlayOnly && (hasDistinctClearLine || explanation != null || isExplaining || isDeepFetching)
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(28.dp))
+              .background(phaseAccent.copy(alpha = if (isNothing) 0.08f else 0.11f))
+              .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) {
+          if (sentence != null) {
+            val statusText =
+              when {
+                sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_REPEAT -> "Playing in flow • Repeat"
+                sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_NON_ENGLISH -> "Playing in flow • Non-English"
+                sentence.practiceMode == SentencePracticeMode.PLAY_ONLY_VOCALIZATION -> "Playing in flow • Ad-lib"
+                shadowState.phase == ShadowingPhase.IDLE -> "Tap lyric or Play to start"
+                shadowState.phase == ShadowingPhase.LISTEN -> "Listening (${formatRate(listenSpeed)})"
+                shadowState.phase == ShadowingPhase.UNDERSTAND ->
+                  if (shadowState.isWaitingForExplanation) "Getting meaning…" else "Understand"
+                shadowState.phase == ShadowingPhase.SPEAK ->
+                  "Your turn • ${String.format(Locale.US, "%.1fs", shadowState.speakPauseRemainingMs / 1000f)}"
+                shadowState.phase == ShadowingPhase.REPLAY_SLOW -> "Slow replay (${formatRate(slowReplaySpeed)})"
+                shadowState.phase == ShadowingPhase.REPLAY_NORMAL -> "Original replay (${formatRate(normalReplaySpeed)})"
+                shadowState.phase == ShadowingPhase.COMPLETED -> "Track finished"
+                else -> ""
+              }
 
-        if (showInsightSection) {
-          Spacer(Modifier.height(14.dp))
-          HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.09f))
-          Spacer(Modifier.height(12.dp))
-
-          if (hasDistinctClearLine) {
-            Column(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .clip(RoundedCornerShape(12.dp))
-                  .clickable { ShadowingSessionManager.speakTextDirectly(faithfulClearEnglish) }
-                  .padding(vertical = 2.dp),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = "Clear English",
-                style = MaterialTheme.typography.labelSmall,
+                text = statusText,
+                style = MaterialTheme.typography.labelMedium,
                 color = phaseAccent,
                 fontWeight = FontWeight.SemiBold,
               )
-              Spacer(Modifier.height(2.dp))
               Text(
-                text = faithfulClearEnglish,
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurface,
+                text = formatMs(sentence.startMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = subtleInk,
+                fontFamily = if (isNothing) NothingFonts.Mono else null,
               )
             }
-            if (explanation != null) Spacer(Modifier.height(10.dp))
-          }
 
-          if (explanation != null) {
-            // Clickable meaning block -> speaks the meaning on tap!
-            Column(
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+              text = sentence.sungText,
+              style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 31.sp),
+              fontWeight = FontWeight.Bold,
+              color = scheme.onSurface,
               modifier =
                 Modifier.fillMaxWidth()
                   .clip(RoundedCornerShape(12.dp))
-                  .clickable { ShadowingSessionManager.speakTextDirectly(explanation.meaning) }
+                  .semantics { role = Role.Button }
+                  .clickable { ShadowingSessionManager.playFrom(shadowState.currentIndex, ShadowingPhase.LISTEN) }
                   .padding(vertical = 2.dp),
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Text(
-                  text = "Meaning",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = understandColor,
-                  fontWeight = FontWeight.SemiBold,
-                )
-                if (deepFetchSources.isNotEmpty()) {
+            )
+
+            val explanation = if (enableExplanations) sentence.explanation else null
+            val faithfulClearEnglish =
+              remember(sentence.id, sentence.explanation, shadowConfig.enableExplanations, shadowConfig.expandContractionsForTts) {
+                ShadowingController.chooseFaithfulDictation(sentence = sentence, cfg = shadowConfig)
+              }
+            val hasDistinctClearLine =
+              remember(sentence.id, sentence.sungText, faithfulClearEnglish) {
+                !sentence.isPlayOnly &&
+                  faithfulClearEnglish.lowercase().replace(nonAlnumRegex, "") !=
+                    sentence.sungText.lowercase().replace(nonAlnumRegex, "")
+              }
+
+            val showInsightSection =
+              !sentence.isPlayOnly && (hasDistinctClearLine || explanation != null || isExplaining || isDeepFetching)
+
+            if (showInsightSection) {
+              Spacer(Modifier.height(14.dp))
+              HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.09f))
+              Spacer(Modifier.height(12.dp))
+
+              if (hasDistinctClearLine) {
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .clip(RoundedCornerShape(12.dp))
+                      .semantics { role = Role.Button }
+                      .clickable { ShadowingSessionManager.speakTextDirectly(faithfulClearEnglish) }
+                      .padding(vertical = 2.dp),
+                ) {
                   Text(
-                    text = deepFetchSources.joinToString(" + "),
+                    text = stringResource(R.string.shadowing_spoken_clearly),
                     style = MaterialTheme.typography.labelSmall,
+                    color = phaseAccent,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Spacer(Modifier.height(2.dp))
+                  Text(
+                    text = faithfulClearEnglish,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
+                  )
+                }
+                if (explanation != null) Spacer(Modifier.height(10.dp))
+              }
+
+              if (explanation != null) {
+                Column(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .clip(RoundedCornerShape(12.dp))
+                      .semantics { role = Role.Button }
+                      .clickable { ShadowingSessionManager.speakTextDirectly(explanation.meaning) }
+                      .padding(vertical = 2.dp),
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Text(
+                      text = stringResource(R.string.shadowing_meaning_title),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = understandColor,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                    if (deepFetchSources.isNotEmpty()) {
+                      Text(
+                        text = deepFetchSources.joinToString(" + "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subtleInk,
+                        fontSize = 10.sp,
+                      )
+                    }
+                  }
+                  Spacer(Modifier.height(2.dp))
+                  Text(
+                    text = explanation.meaning,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                    color = scheme.onSurface.copy(alpha = 0.94f),
+                  )
+                }
+
+                if (showReferences && explanation.references.isNotEmpty()) {
+                  Spacer(Modifier.height(10.dp))
+                  FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    explanation.references.forEach { ref ->
+                      Column(
+                        modifier =
+                          Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(understandColor.copy(alpha = 0.14f))
+                            .semantics { role = Role.Button }
+                            .clickable {
+                              val cleanPhrase = ref.phrase.trim().trimEnd(':', ',', ';', '-')
+                              val cleanExp = ShadowingController.cleanReferenceExplanation(ref.explanation)
+                              ShadowingSessionManager.speakTextDirectly("$cleanPhrase means $cleanExp")
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                      ) {
+                        Text(
+                          text = ref.phrase,
+                          style = MaterialTheme.typography.labelSmall,
+                          fontWeight = FontWeight.Bold,
+                          color = understandColor,
+                        )
+                        Text(
+                          text = ref.explanation,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = scheme.onSurface.copy(alpha = 0.85f),
+                        )
+                      }
+                    }
+                  }
+                }
+
+                if (showListeningTips && !explanation.listeningTip.isNullOrBlank()) {
+                  Spacer(Modifier.height(10.dp))
+                  Text(
+                    text = explanation.listeningTip!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontStyle = FontStyle.Italic,
                     color = subtleInk,
-                    fontSize = 10.sp,
+                  )
+                }
+              } else if (isExplaining || isDeepFetching) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 1.6.dp, color = understandColor)
+                  Text(
+                    text = if (isDeepFetching) "Deep fetching insights…" else "Loading meaning…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtleInk,
                   )
                 }
               }
-              Spacer(Modifier.height(2.dp))
-              Text(
-                text = explanation.meaning,
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                color = scheme.onSurface.copy(alpha = 0.94f),
-              )
-            }
-
-            if (showReferences && explanation.references.isNotEmpty()) {
-              Spacer(Modifier.height(10.dp))
-              FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                explanation.references.forEach { ref ->
-                  Column(
-                    modifier =
-                      Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(understandColor.copy(alpha = 0.14f))
-                        .clickable { ShadowingSessionManager.speakTextDirectly("${ref.phrase}: ${ref.explanation}") }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                  ) {
-                    Text(
-                      text = ref.phrase,
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Bold,
-                      color = understandColor,
-                    )
-                    Text(
-                      text = ref.explanation,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = scheme.onSurface.copy(alpha = 0.85f),
-                    )
-                  }
-                }
-              }
-            }
-
-            if (showListeningTips && !explanation.listeningTip.isNullOrBlank()) {
-              Spacer(Modifier.height(10.dp))
-              Text(
-                text = explanation.listeningTip!!,
-                style = MaterialTheme.typography.bodySmall,
-                fontStyle = FontStyle.Italic,
-                color = subtleInk,
-              )
-            }
-          } else if (isExplaining || isDeepFetching) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 1.6.dp, color = understandColor)
-              Text(
-                text = if (isDeepFetching) "Deep fetching insights…" else "Loading meaning…",
-                style = MaterialTheme.typography.bodySmall,
-                color = subtleInk,
-              )
             }
           }
         }
       }
     }
 
-    // 4. Single centered Play/Pause button with smooth circular progress ring (other 4 buttons removed!)
-    val animatedProgress by animateFloatAsState(
-      targetValue = if (shadowState.phase == ShadowingPhase.UNDERSTAND) 1f else shadowState.clipProgress,
-      animationSpec = tween(120),
-      label = "shadowRingProgress",
-    )
-    Box(
-      modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      val ringTrack = scheme.onSurface.copy(alpha = 0.12f)
-      Box(
-        modifier =
-          Modifier.size(72.dp)
-            .clip(CircleShape)
-            .clickable { ShadowingSessionManager.togglePlayPause() },
-        contentAlignment = Alignment.Center,
-      ) {
-        Canvas(modifier = Modifier.size(72.dp)) {
-          val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-          drawArc(
-            color = ringTrack,
-            startAngle = -90f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = stroke,
-          )
-          drawArc(
-            color = phaseAccent,
-            startAngle = -90f,
-            sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
-            useCenter = false,
-            style = stroke,
-          )
-        }
-        Box(
-          modifier =
-            Modifier.size(56.dp)
-              .clip(CircleShape)
-              .background(phaseAccent),
-          contentAlignment = Alignment.Center,
+    // Item 2: Single centered Play/Pause button with isolated 40Hz progress ring collection
+    item(key = "controls") {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        PlayPauseProgressRing(
+          isRunning = shadowState.isRunning,
+          isUnderstandPhase = shadowState.phase == ShadowingPhase.UNDERSTAND,
+          phaseAccent = phaseAccent,
+          ringTrack = scheme.onSurface.copy(alpha = 0.12f),
+          onToggle = { ShadowingSessionManager.togglePlayPause() },
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(
-            imageVector = if (shadowState.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = if (shadowState.isRunning) "Pause" else "Play",
-            tint = if (isNothing) Color.White else scheme.onPrimary,
-            modifier = Modifier.size(30.dp),
+          if (enableExplanations) {
+            Box(
+              modifier =
+                Modifier.size(6.dp)
+                  .clip(CircleShape)
+                  .background(phaseAccent),
+            )
+          }
+          Text(
+            text = if (enableExplanations) "Dot = Meaning ready  •  Tap any step or line" else "Tap any step or line",
+            style = MaterialTheme.typography.labelSmall,
+            color = subtleInk.copy(alpha = 0.85f),
+            fontSize = 10.5.sp,
           )
         }
       }
     }
 
-    // Tiny user-friendly legend so new users understand the status dot and clickable UI
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(6.dp)
-            .clip(CircleShape)
-            .background(phaseAccent),
-      )
-      Text(
-        text = "Dot = Meaning ready  •  Tap any step or line",
-        style = MaterialTheme.typography.labelSmall,
-        color = subtleInk.copy(alpha = 0.85f),
-        fontSize = 10.5.sp,
+    // Upcoming & past lines (direct LazyColumn items — smooth scrolling, zero nesting!)
+    itemsIndexed(
+      items = shadowState.sentences,
+      key = { _, item -> item.id },
+    ) { index, item ->
+      CleanSentenceRow(
+        sentence = item,
+        index = index,
+        isActive = index == shadowState.currentIndex,
+        showMeaningDot = enableExplanations,
+        accent = phaseAccent,
+        subtleInk = subtleInk,
+        onClick = { ShadowingSessionManager.playFrom(index, ShadowingPhase.LISTEN) },
       )
     }
 
-    // 5. Calm borderless upcoming lines list (every row clickable!)
-    LazyColumn(
-      state = listState,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 210.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+    item(key = "footerPad") {
+      Spacer(Modifier.height(12.dp))
+    }
+  }
+}
+
+/**
+ * Isolated composable that collects [ShadowingSessionManager.clipProgress] so 25ms progress
+ * updates never recompose the rest of [ShadowingSheet].
+ */
+@Composable
+private fun PlayPauseProgressRing(
+  isRunning: Boolean,
+  isUnderstandPhase: Boolean,
+  phaseAccent: Color,
+  ringTrack: Color,
+  onToggle: () -> Unit,
+) {
+  val clipProgress by ShadowingSessionManager.clipProgress.collectAsState()
+  val animatedProgress by animateFloatAsState(
+    targetValue = if (isUnderstandPhase) 1f else clipProgress,
+    animationSpec = tween(120),
+    label = "shadowRingProgress",
+  )
+  val iconTint = if (phaseAccent.luminance() > 0.45f) Color(0xFF0B0F19) else Color.White
+
+  Box(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      modifier =
+        Modifier.size(72.dp)
+          .clip(CircleShape)
+          .semantics {
+            role = Role.Button
+            contentDescription = if (isRunning) "Pause shadowing" else "Start shadowing"
+          }
+          .clickable(onClick = onToggle),
+      contentAlignment = Alignment.Center,
     ) {
-      itemsIndexed(
-        items = shadowState.sentences,
-        key = { _, item -> item.id },
-      ) { index, item ->
-        CleanSentenceRow(
-          sentence = item,
-          index = index,
-          isActive = index == shadowState.currentIndex,
-          accent = phaseAccent,
-          subtleInk = subtleInk,
-          onClick = { ShadowingSessionManager.playFrom(index, ShadowingPhase.LISTEN) },
+      Canvas(modifier = Modifier.size(72.dp)) {
+        val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+        drawArc(
+          color = ringTrack,
+          startAngle = -90f,
+          sweepAngle = 360f,
+          useCenter = false,
+          style = stroke,
+        )
+        drawArc(
+          color = phaseAccent,
+          startAngle = -90f,
+          sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
+          useCenter = false,
+          style = stroke,
+        )
+      }
+      Box(
+        modifier =
+          Modifier.size(56.dp)
+            .clip(CircleShape)
+            .background(phaseAccent),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+          contentDescription = null,
+          tint = iconTint,
+          modifier = Modifier.size(30.dp),
         )
       }
     }
@@ -1001,6 +1323,7 @@ fun ShadowingSheet(
 private fun ClickableStepStrip(
   activePhase: ShadowingPhase,
   speakEnabled: Boolean,
+  replayEnabled: Boolean,
   listenColor: Color,
   understandColor: Color,
   speakColor: Color,
@@ -1016,12 +1339,14 @@ private fun ClickableStepStrip(
       if (speakEnabled) {
         add(StepItem(activePhase == ShadowingPhase.SPEAK, "Speak", Icons.Rounded.RecordVoiceOver, speakColor, ShadowingPhase.SPEAK))
       }
-      add(StepItem(replayActive, "Replay", Icons.Rounded.Replay, replayColor, ShadowingPhase.REPLAY_SLOW))
+      if (replayEnabled) {
+        add(StepItem(replayActive, "Replay", Icons.Rounded.Replay, replayColor, ShadowingPhase.REPLAY_SLOW))
+      }
     }
 
   Row(
     modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
     steps.forEach { step ->
       val bg by animateColorAsState(
@@ -1037,21 +1362,27 @@ private fun ClickableStepStrip(
       Row(
         modifier =
           Modifier.weight(1f)
+            .heightIn(min = 40.dp)
             .clip(CircleShape)
             .background(bg)
+            .semantics {
+              role = Role.Button
+              contentDescription = step.label
+            }
             .clickable { onStepClick(step.target) }
-            .padding(horizontal = 6.dp, vertical = 9.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
-        Icon(imageVector = step.icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(4.dp))
+        Icon(imageVector = step.icon, contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(3.dp))
         Text(
           text = step.label,
           color = fg,
-          fontSize = 11.sp,
+          fontSize = if (steps.size >= 4) 9.5.sp else 11.sp,
           fontWeight = if (step.active) FontWeight.Bold else FontWeight.Medium,
           maxLines = 1,
+          softWrap = false,
           overflow = TextOverflow.Ellipsis,
         )
       }
@@ -1064,6 +1395,7 @@ private fun CleanSentenceRow(
   sentence: ShadowingSentence,
   index: Int,
   isActive: Boolean,
+  showMeaningDot: Boolean = true,
   accent: Color,
   subtleInk: Color,
   onClick: () -> Unit,
@@ -1084,8 +1416,10 @@ private fun CleanSentenceRow(
   Row(
     modifier =
       Modifier.fillMaxWidth()
+        .heightIn(min = 48.dp)
         .clip(RoundedCornerShape(14.dp))
         .background(rowBg)
+        .semantics { role = Role.Button }
         .clickable(onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -1095,7 +1429,8 @@ private fun CleanSentenceRow(
       style = MaterialTheme.typography.labelSmall,
       color = if (isActive) accent else subtleInk.copy(alpha = 0.7f),
       fontWeight = FontWeight.Bold,
-      modifier = Modifier.width(26.dp),
+      maxLines = 1,
+      modifier = Modifier.widthIn(min = 28.dp).padding(end = 6.dp),
     )
     Text(
       text = sentence.sungText,
@@ -1123,7 +1458,7 @@ private fun CleanSentenceRow(
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
       )
-    } else if (sentence.explanation != null) {
+    } else if (showMeaningDot && sentence.explanation != null) {
       Spacer(Modifier.width(8.dp))
       Box(
         modifier =

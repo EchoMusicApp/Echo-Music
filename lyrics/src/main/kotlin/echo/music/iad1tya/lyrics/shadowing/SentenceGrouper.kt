@@ -151,6 +151,8 @@ object SentenceGrouper {
     groupWithStats(lines, config).sentences
 
   fun isVocalizationOnly(text: String): Boolean {
+    // Keep meaningful numeric lines such as "1999" or "24/7" as practice sentences
+    if (text.any { it.isDigit() }) return false
     val cleanedTokens =
       Regex("""[A-Za-z']+""")
         .findAll(text.lowercase())
@@ -164,9 +166,13 @@ object SentenceGrouper {
     }
     if (vocalCount.toFloat() / cleanedTokens.size >= 0.75f) return true
 
-    // Single short word repeated 3+ times (e.g. "run, run, run, run" or "ay ay ay")
-    if (cleanedTokens.size >= 3 && cleanedTokens.toSet().size == 1 && cleanedTokens.first().length <= 4) {
-      return true
+    // Single short non-meaningful token repeated 3+ times (e.g. "ay ay ay"), keeping real English words
+    // like "stay, stay, stay", "cry, cry, cry", "try, try, try", "home, home, home".
+    if (cleanedTokens.size >= 3 && cleanedTokens.toSet().size == 1) {
+      val word = cleanedTokens.first()
+      if (word in vocalizationTokens || isElongatedFiller(word) || word.length <= 2) {
+        return true
+      }
     }
 
     return false

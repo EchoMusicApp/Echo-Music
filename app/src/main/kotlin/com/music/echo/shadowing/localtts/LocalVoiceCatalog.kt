@@ -15,15 +15,24 @@ data class LocalVoiceSpec(
   val voicePackUrl: String? = null,
   val approxSizeMb: Int,
   val defaultSampleRate: Int,
+  val minModelBytes: Long = if (engine == ShadowingTtsEngine.KOKORO_LOCAL) 70_000_000L else 30_000_000L,
+  val minConfigBytes: Long = 1_000L,
+  val minVoicePackBytes: Long = 400_000L,
+  val expectedModelSha256: String? = null,
+  val expectedConfigSha256: String? = null,
+  val expectedVoicePackSha256: String? = null,
 )
 
 /**
  * Verified direct downloads for offline neural voices that run on Echo Music's existing
  * `onnxruntime-android` runtime (zero APK bloat, zero API keys, instant offline speech).
+ * Optional `expected*Sha256` fields are verified whenever pinned digests are provided.
  */
 object LocalVoiceCatalog {
   const val CMUDICT_FILE_NAME = "cmudict.dict"
+  const val CMUDICT_MIN_BYTES = 1_000_000L
   const val CMUDICT_URL = "https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict"
+  val CMUDICT_EXPECTED_SHA256: String? = null
 
   private const val KOKORO_MODEL_URL =
     "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx"

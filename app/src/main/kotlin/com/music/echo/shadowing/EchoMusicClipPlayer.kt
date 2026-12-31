@@ -21,6 +21,7 @@ class EchoMusicClipPlayer(
   private val isRestricted: () -> Boolean = { false },
   private val fadeProvider: () -> Pair<Long, Long> = { 140L to 220L },
   private val suppressPauseProvider: () -> Boolean = { false },
+  private val targetVolumeProvider: () -> Float = { playerConnection.service.skipFadeTargetVolume() },
 ) : AudioClipPlayer {
 
   companion object {
@@ -29,6 +30,7 @@ class EchoMusicClipPlayer(
     private const val TICK_MS = 25L
   }
 
+  private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
   private var savedPlaybackParameters: PlaybackParameters? = null
   private var savedVolume: Float? = null
 
@@ -42,6 +44,18 @@ class EchoMusicClipPlayer(
 
   fun markYieldingToNormalPlayback() {
     skipPauseForTakeover = true
+  }
+
+  fun clearLastDriveTimestamp() {
+    lastDriveEndElapsedMs = 0L
+  }
+
+  private inline fun runOnMain(crossinline block: () -> Unit) {
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+      block()
+    } else {
+      mainHandler.post { block() }
+    }
   }
 
   override suspend fun playClip(
@@ -73,15 +87,15 @@ class EchoMusicClipPlayer(
         savedPlaybackParameters = player.playbackParameters
       }
       if (savedVolume == null) {
-        savedVolume = player.volume.coerceIn(0.05f, 1f)
+        savedVolume = runCatching { targetVolumeProvider() }.getOrElse { player.volume }.coerceIn(0f, 1f)
       }
-      val baseVolume = savedVolume ?: 1f
 
       skipPauseForTakeover = false
       isDrivingPlayer = true
       try {
+        val startTargetVol = runCatching { targetVolumeProvider() }.getOrElse { savedVolume ?: 1f }.coerceIn(0f, 1f)
         player.playbackParameters = PlaybackParameters(safeSpeed, 1.0f)
-        player.volume = if (fadeInMs > 0L) 0f else baseVolume
+        player.volume = if (fadeInMs > 0L) 0f else startTargetVol
         player.seekTo(safeStart)
         player.play()
 
@@ -91,9 +105,21 @@ class EchoMusicClipPlayer(
         var elapsedMs = 0L
 
         while (true) {
+          if (playerConnection.player !== player) {
+            throw IllegalStateException("Audio player changed — shadowing paused.")
+          }
           val activeMediaId = player.currentMediaItem?.mediaId
           if (targetMediaId != null && activeMediaId != null && activeMediaId != targetMediaId) {
             throw IllegalStateException("Track changed — shadowing paused.")
+          }
+          if (player.playerError != null) {
+            throw IllegalStateException("Playback error — shadowing paused.")
+          }
+          if (player.playbackState == Player.STATE_IDLE) {
+            throw IllegalStateException("Playback stopped — shadowing paused.")
+          }
+          if (elapsedMs >= 150L && !player.playWhenReady) {
+            throw IllegalStateException("Playback paused externally.")
           }
 
           if (player.playbackState == Player.STATE_ENDED) {
@@ -105,6 +131,7 @@ class EchoMusicClipPlayer(
           val progress = ((position - safeStart).toFloat() / clipDuration.toFloat()).coerceIn(0f, 1f)
           onProgress(progress)
 
+          val baseVolume = runCatching { targetVolumeProvider() }.getOrElse { savedVolume ?: 1f }.coerceIn(0f, 1f)
           val elapsedClipMs = (position - safeStart).coerceAtLeast(0L)
           val remainingClipMs = (safeEnd - position).coerceAtLeast(0L)
           val fadeInGain =
@@ -119,7 +146,8 @@ class EchoMusicClipPlayer(
               val steps = 4
               val stepDelay = (fadeOutMs / 10L).coerceIn(12L, 35L)
               for (i in steps - 1 downTo 0) {
-                player.volume = baseVolume * (i.toFloat() / steps.toFloat())
+                val liveVol = runCatching { targetVolumeProvider() }.getOrElse { baseVolume }.coerceIn(0f, 1f)
+                player.volume = liveVol * (i.toFloat() / steps.toFloat())
                 delay(stepDelay)
               }
             }
@@ -136,11 +164,10 @@ class EchoMusicClipPlayer(
             player.pause()
           } catch (_: Exception) {}
         }
-        savedVolume?.let { vol ->
-          try {
-            player.volume = vol
-          } catch (_: Exception) {}
-        }
+        val restoreVol = runCatching { targetVolumeProvider() }.getOrElse { savedVolume ?: 1f }.coerceIn(0f, 1f)
+        try {
+          player.volume = restoreVol
+        } catch (_: Exception) {}
         lastDriveEndElapsedMs = android.os.SystemClock.elapsedRealtime()
         isDrivingPlayer = false
       }
@@ -149,26 +176,34 @@ class EchoMusicClipPlayer(
 
   override fun pause() {
     isDrivingPlayer = false
-    lastDriveEndElapsedMs = android.os.SystemClock.elapsedRealtime()
-    try {
-      if (!skipPauseForTakeover && !suppressPauseProvider()) {
-        playerConnection.player.pause()
-      }
-      savedVolume?.let { vol ->
-        playerConnection.player.volume = vol
-      }
-    } catch (_: Exception) {}
+    lastDriveEndElapsedMs = 0L
+    runOnMain {
+      try {
+        if (!skipPauseForTakeover && !suppressPauseProvider()) {
+          playerConnection.player.pause()
+        }
+        val restoreVol = runCatching { targetVolumeProvider() }.getOrElse { savedVolume ?: 1f }.coerceIn(0f, 1f)
+        playerConnection.player.volume = restoreVol
+      } catch (_: Exception) {}
+    }
   }
 
   fun restorePlaybackSpeed() {
     isDrivingPlayer = false
     val previousParams = savedPlaybackParameters ?: PlaybackParameters(1.0f, 1.0f)
-    val previousVolume = savedVolume ?: 1.0f
+    val fallbackVol = savedVolume
     savedPlaybackParameters = null
     savedVolume = null
-    try {
-      playerConnection.player.playbackParameters = previousParams
-      playerConnection.player.volume = previousVolume
-    } catch (_: Exception) {}
+    runOnMain {
+      try {
+        playerConnection.player.playbackParameters = previousParams
+        val restoreVol =
+          runCatching { targetVolumeProvider() }.getOrNull()?.coerceIn(0f, 1f)
+            ?: fallbackVol?.coerceIn(0f, 1f)
+        if (restoreVol != null) {
+          playerConnection.player.volume = restoreVol
+        }
+      } catch (_: Exception) {}
+    }
   }
 }

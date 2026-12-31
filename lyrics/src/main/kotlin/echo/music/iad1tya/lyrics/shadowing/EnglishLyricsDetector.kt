@@ -1,5 +1,7 @@
 package echo.music.iad1tya.lyrics.shadowing
 
+import java.text.Normalizer
+
 /**
  * Lightweight, offline detector keeping Shadowing Practice focused on English lines:
  * - Pure non-English / Hindi / Hinglish tracks are paused with a clear message.
@@ -17,7 +19,7 @@ object EnglishLyricsDetector {
   private val commonEnglishWords =
     setOf(
       "the", "a", "an", "and", "or", "but", "if", "so", "because", "cause", "this", "that", "these", "those",
-      "i", "me", "my", "mine", "you", "your", "yours", "we", "us", "our", "they", "them", "their", "them",
+      "i", "me", "my", "mine", "you", "your", "yours", "we", "us", "our", "they", "them", "their",
       "he", "him", "his", "she", "her", "hers", "it", "its", "what", "which", "who", "whom", "whose",
       "is", "am", "are", "was", "were", "be", "been", "being", "there", "here", "where", "when", "why", "how",
       "have", "has", "had", "do", "does", "did", "will", "would", "can", "could", "should", "shall", "may", "might", "must",
@@ -28,9 +30,11 @@ object EnglishLyricsDetector {
       "love", "heart", "night", "day", "time", "life", "eyes", "way", "feel", "need", "see", "look", "say", "tell", "call", "try", "run", "fall", "walk", "dance", "sing",
       "now", "then", "still", "only", "more", "most", "some", "any", "every", "one", "two", "good", "bad", "right", "wrong", "left", "long", "little", "big", "new", "old",
       "baby", "babe", "girl", "boy", "man", "woman", "world", "home", "sky", "fire", "light", "dark", "dusk", "dawn", "sun", "moon", "rain", "star", "stars", "mind", "soul",
-      "soldier", "battles", "battle", "africa", "pick", "yourself", "myself", "yourself", "himself", "herself", "dust", "stand", "rise", "pressure", "moment", "believe", "ready",
+      "soldier", "battles", "battle", "africa", "pick", "yourself", "myself", "himself", "herself", "dust", "stand", "rise", "pressure", "moment", "believe", "ready",
       "play", "stop", "start", "leave", "turn", "bring", "put", "wait", "think", "thought", "made", "said", "told", "felt", "found", "lost", "done", "real", "true", "close",
       "far", "high", "low", "fast", "slow", "hard", "soft", "sweet", "cold", "hot", "warm", "free", "safe", "alone", "together", "forever", "tonight", "today", "tomorrow", "yesterday",
+      "gold", "golden", "silver", "california", "arizona", "fade", "fades", "dream", "dreams", "shadow", "shadows", "broken", "sleep", "memories", "remember", "forget", "breath", "breathe",
+      "touch", "kiss", "miss", "wish", "hope", "hurt", "cry", "smile", "laugh", "fly", "shine", "burn", "wild", "young", "beautiful", "better", "nothing", "everything", "something", "someone", "anyone", "everyone",
     )
 
   // High-confidence Hinglish / romanized Hindi words
@@ -39,49 +43,71 @@ object EnglishLyricsDetector {
       "hai", "hain", "nahi", "nahin", "mera", "meri", "mere", "tera", "teri", "tere",
       "kya", "kyun", "kyon", "dil", "pyaar", "pyar", "zindagi", "yaad", "yaadein",
       "aankhein", "aankhon", "tum", "tumhe", "tumko", "tujhe", "tujhko", "mujhe", "mujhko",
-      "hum", "humein", "koi", "kuch", "aur", "bahut", "bohat", "saath", "sath",
+      "humein", "koi", "kuch", "aur", "bahut", "bohat", "saath", "sath",
       "jaan", "jaanu", "duniya", "khwab", "khwaab", "sapne", "raat", "mohabbat", "ishq",
       "bewafa", "sanam", "yaara", "yaar", "kaise", "kaisi", "aaja", "jaana", "raho", "raha", "rahi",
       "hua", "hui", "kabhi", "abhi", "hona", "karna", "karte", "lagta", "lagti", "suno",
-      "dekho", "sirf", "magar", "lekin", "phir", "fir", "bhi", "toh", "mein", "par",
+      "dekho", "sirf", "magar", "lekin", "phir", "fir", "bhi", "toh", "mein",
       "yeh", "woh", "apna", "apni", "apne", "dhadkan", "khushi", "gham", "dua",
       "sajna", "chahun", "chahta", "chahti", "jaise", "waise", "kahan", "yahan", "wahan",
-      "main", "tujhse", "mujhse", "humse", "kyunki", "baatein", "baat", "waqt", "khuda",
-      "pal", "chalte", "jeena", "marna", "roya", "hansa", "hasna", "milna", "mile",
+      "tujhse", "mujhse", "humse", "kyunki", "baatein", "baat", "waqt", "khuda",
+      "chalte", "jeena", "marna", "roya", "hansa", "hasna", "milna",
     )
 
-  // Expanded Spanish / French / Portuguese / German / chant markers (excludes English overlaps)
+  // Words that are also valid English words ("main", "mile", "par", "pal", "hum") — only count with another Hindi hit
+  private val weakHindiWords = setOf("main", "mile", "par", "pal", "hum")
+
+  // Expanded Spanish / French / Portuguese / German / chant markers (ascii-folded; excludes English homographs)
   private val otherRomanizedNonEnglishWords =
     setOf(
-      // Spanish (accented & unaccented forms)
-      "que", "como", "pero", "porque", "por", "para", "con", "una", "uno", "unos", "unas",
-      "los", "las", "del", "el", "la", "es", "en", "de", "lo", "esto", "esta", "este", "estos", "estas",
+      // Spanish (matched after diacritic folding so corazón->corazon, qué->que, estás->estas)
+      "que", "como", "pero", "porque", "por", "para", "una", "uno", "unos", "unas",
+      "los", "las", "del", "el", "es", "en", "de", "lo", "esto", "esta", "este", "estos", "estas",
       "eso", "esa", "ese", "todo", "toda", "todos", "nada", "algo", "aqui", "alli", "alla", "ahora",
-      "nunca", "siempre", "cuando", "donde", "quien", "sin", "mas", "muy", "bien", "mal",
-      "voy", "vas", "vamos", "soy", "eres", "somos", "estoy", "estas", "tengo", "tiene", "tienen",
+      "nunca", "siempre", "cuando", "donde", "quien", "mas", "muy", "bien",
+      "voy", "vas", "vamos", "soy", "eres", "somos", "estoy", "tengo", "tiene", "tienen",
       "quiero", "quiere", "puedo", "puede", "siento", "dame", "dale", "mira", "oye", "ven", "vive",
       "baila", "bailando", "canta", "corazon", "amor", "vida", "noche", "dia", "mundo", "fuego",
-      "alma", "cielo", "tiempo", "playa", "calle", "fiesta", "beso", "besos", "cuerpo", "ojos", "manos",
-      "solo", "sola", "contigo", "conmigo", "mami", "papi", "chica", "loco", "loca", "bueno", "buena",
-      "lindo", "linda", "suave", "lento", "despacito", "cuello", "respirar", "mi", "tu", "su", "te", "se", "nos", "yo",
-      "gente", "mismo", "misma", "noche", "verdad", "si", "otra", "otro", "poco", "mucho", "nuestro", "nuestra",
+      "alma", "cielo", "tiempo", "calle", "fiesta", "beso", "besos", "cuerpo", "ojos", "manos",
+      "contigo", "conmigo", "mami", "papi", "chica", "loco", "loca", "bueno", "buena", "bonito", "bonita",
+      "lindo", "linda", "suave", "lento", "despacito", "cuello", "respirar", "tu", "su", "te", "se", "nos",
+      "gente", "mismo", "misma", "verdad", "otra", "otro", "poco", "mucho", "nuestro", "nuestra",
       "llego", "hora", "sigue", "sigueme", "ritmo", "calor", "sol", "luna", "tierra", "sabor", "verano",
       "espera", "escucha", "mueve", "salta", "caminar", "sentir", "amar", "llorar", "olvidar", "recordar",
-      "volver", "hablar", "decir", "hacer", "poder", "saber", "querer", "tener", "estar", "ser",
+      "volver", "hablar", "decir", "hacer", "poder", "saber", "querer", "tener", "estar", "ser", "manana",
       // Non-English song chants (e.g. Waka Waka / Zangalewa)
-      "tsamina", "samina", "mina", "zangalewa", "waka", "anawa", "aawa", "eh", "dja", "waka-waka",
+      "tsamina", "samina", "mina", "zangalewa", "waka", "anawa", "aawa", "dja", "waka-waka",
       // French / German / Portuguese
       "je", "nous", "vous", "est", "sont", "avec", "pour", "dans", "pas", "une", "des", "mon", "ton", "oui", "bonjour", "merci",
-      "ich", "und", "nicht", "aber", "mein", "dein", "wie", "für", "fur", "bist", "bin",
-      "não", "nao", "você", "voce", "meu", "minha", "com", "isso", "mais",
+      "ich", "und", "nicht", "aber", "mein", "dein", "wie", "bist",
+      "nao", "voce", "meu", "minha", "com", "isso", "mais",
     )
 
+  // Words that can appear in English lyrics/slang — only count when paired with a strong foreign marker
+  private val weakForeignMarkers = setOf("solo", "sola", "eh", "si", "yo", "mal", "mi", "la", "playa")
+
   private val accentedNonEnglishRegex = Regex("""[áéíóúñü¿¡àèìòùâêîôûçãõß]""", RegexOption.IGNORE_CASE)
+  private val combiningMarksRegex = Regex("""\p{Mn}+""")
+  private val englishSuffixRegex = Regex("""^[a-z]+(ing|ed|ly|tion|sion|ment|ness|ful|less|n't|'ll|'ve|'re|'m|'d)$""")
+
+  private fun foldAccents(input: String): String =
+    Normalizer.normalize(input, Normalizer.Form.NFD).replace(combiningMarksRegex, "")
+
+  private fun tokenizeFolded(text: String): List<String> =
+    Regex("""[A-Za-z']+""")
+      .findAll(foldAccents(text).lowercase())
+      .map { it.value.trim('\'') }
+      .filter { it.isNotEmpty() }
+      .toList()
+
+  private fun countEnglishHits(tokens: List<String>): Int =
+    tokens.count { it in commonEnglishWords || (it.length >= 5 && englishSuffixRegex.matches(it)) }
 
   /**
    * Returns true if an individual lyric line is predominantly English.
-   * Rejects Devanagari/non-Latin, Hinglish, Spanish (even without accents like "Porque esto es Africa"),
-   * and foreign chants (like "Tsamina mina, eh, eh" / "Tsamina mina zangalewa") so TTS passes over them.
+   * Rejects Devanagari/non-Latin, Hinglish, Spanish (both accented like "Baby, qué bonito" and
+   * unaccented like "Porque esto es Africa"), and foreign chants (like "Tsamina mina, eh, eh")
+   * so TTS passes over them while allowing English lines containing "solo", "eh", "main", or "pal".
    */
   fun isEnglishLine(text: String): Boolean {
     val trimmed = text.trim()
@@ -114,31 +140,33 @@ object EnglishLyricsDetector {
       return false
     }
 
-    val tokens =
-      Regex("""[A-Za-z']+""")
-        .findAll(trimmed.lowercase())
-        .map { it.value.trim('\'') }
-        .filter { it.isNotEmpty() }
-        .toList()
+    val tokens = tokenizeFolded(trimmed)
     if (tokens.isEmpty()) return true
 
-    val englishHits = tokens.count { it in commonEnglishWords }
-    val hindiHits = tokens.count { it in romanizedHindiWords }
-    val otherHits = tokens.count { it in otherRomanizedNonEnglishWords }
+    val englishHits = countEnglishHits(tokens)
+    val strongHindiHits = tokens.count { it in romanizedHindiWords }
+    val weakHindiHits = tokens.count { it in weakHindiWords }
+    val hindiHits = strongHindiHits + weakHindiHits
+    val strongOtherHits = tokens.count { it in otherRomanizedNonEnglishWords }
+    val weakOtherHits = tokens.count { it in weakForeignMarkers }
+    val otherHits = strongOtherHits + weakOtherHits
     val hasStrongAccent = accentedNonEnglishRegex.containsMatchIn(trimmed)
 
-    // Clear Hinglish / Hindi line
-    if (hindiHits >= 2 || (hindiHits >= 1 && englishHits == 0)) return false
+    // Clear Hinglish / Hindi line (ambiguous English words like "main"/"pal" require a strong Hindi marker too)
+    if (strongHindiHits >= 2 || (hindiHits >= 2 && strongHindiHits >= 1) || (strongHindiHits >= 1 && englishHits == 0)) {
+      return false
+    }
 
-    // Clear Spanish / French / Portuguese / German / chant line (e.g. "Porque esto es Africa", "Tsamina mina zangalewa")
-    if (otherHits >= 2 && otherHits >= englishHits) return false
-    if (otherHits >= 1 && englishHits == 0) return false
+    // Clear Spanish / French / Portuguese / German / chant line
+    // (including accented mixed lines like "Baby, qué bonito" where strongOtherHits >= 1 + accent)
+    if (strongOtherHits >= 2 && strongOtherHits >= englishHits) return false
+    if (otherHits >= 2 && strongOtherHits >= 1 && otherHits >= englishHits) return false
+    if (strongOtherHits >= 1 && englishHits == 0) return false
     if (hasStrongAccent && englishHits == 0) return false
-    if (hasStrongAccent && otherHits >= 1) return false
+    if (hasStrongAccent && strongOtherHits >= 1) return false
 
-    // Positive-English safeguard: if a multi-word line contains zero recognizable English grammar
-    // or common vocabulary words (like foreign lyrics/chants without accents), pass over it.
-    if (tokens.size >= 3 && englishHits == 0) {
+    // Positive-English safeguard for longer unaccented foreign lines without common English words or suffixes
+    if (tokens.size >= 4 && englishHits == 0) {
       return false
     }
 
@@ -182,19 +210,21 @@ object EnglishLyricsDetector {
       }
     }
 
-    val tokens =
-      Regex("""[A-Za-z']+""")
-        .findAll(joined.lowercase())
-        .map { it.value.trim('\'') }
-        .filter { it.isNotEmpty() }
-        .toList()
+    val tokens = tokenizeFolded(joined)
 
+    // Exclude symbol-only and pure Latin filler lines (so two "Oh yeah" / "♪" lines cannot bypass blocking),
+    // while keeping non-Latin script lines (Devanagari/CJK/Cyrillic/etc.) as substantive non-English lines.
     val substantiveLines = nonEmpty.filter { line ->
-      Regex("""[A-Za-z']+""").findAll(line).count() >= 2 || line.any { !it.isWhitespace() }
+      val lineTokens = tokenizeFolded(line)
+      val letterCount = line.count { it.isLetter() }
+      letterCount >= 2 && (lineTokens.isEmpty() || !SentenceGrouper.isVocalizationOnly(line))
     }
-    val englishLineCount = substantiveLines.count { isEnglishLine(it) }
+    val positiveEnglishLines = substantiveLines.count { line ->
+      val lineTokens = tokenizeFolded(line)
+      lineTokens.isNotEmpty() && isEnglishLine(line) && countEnglishHits(lineTokens) >= 1
+    }
     val englishLineRatio =
-      if (substantiveLines.isEmpty()) 1f else englishLineCount.toFloat() / substantiveLines.size
+      if (substantiveLines.isEmpty()) 1f else positiveEnglishLines.toFloat() / substantiveLines.size
 
     if ((devanagariCount >= 8 || (totalLetters > 0 && nonLatinLetters.toFloat() / totalLetters >= 0.45f)) &&
       englishLineRatio < 0.25f
@@ -205,35 +235,39 @@ object EnglishLyricsDetector {
       )
     }
 
-    if (tokens.size < 6) {
+    val hindiHits = tokens.filter { it in romanizedHindiWords || it in weakHindiWords }
+    val distinctStrongHindi = tokens.filter { it in romanizedHindiWords }.toSet().size
+    val englishHits = countEnglishHits(tokens)
+    val otherHits = tokens.filter { it in otherRomanizedNonEnglishWords || it in weakForeignMarkers }
+    val distinctOtherHits = otherHits.toSet().size
+    val distinctStrongOther = tokens.count { it in otherRomanizedNonEnglishWords }
+
+    if (substantiveLines.isEmpty() || (tokens.size < 3 && distinctStrongHindi == 0 && distinctStrongOther == 0)) {
       return DetectionResult(isEnglish = true)
     }
-
-    val hindiHits = tokens.filter { it in romanizedHindiWords }
-    val distinctHindiHits = hindiHits.toSet().size
-    val englishHits = tokens.count { it in commonEnglishWords }
-    val otherHits = tokens.filter { it in otherRomanizedNonEnglishWords }
-    val distinctOtherHits = otherHits.toSet().size
 
     val hindiRatio = hindiHits.size.toFloat() / tokens.size
     val englishRatio = englishHits.toFloat() / tokens.size
     val otherRatio = otherHits.size.toFloat() / tokens.size
 
-    if ((distinctHindiHits >= 4 || (hindiRatio >= 0.12f && distinctHindiHits >= 2)) && englishLineRatio < 0.35f) {
+    if ((distinctStrongHindi >= 4 || (hindiRatio >= 0.12f && distinctStrongHindi >= 2)) && englishLineRatio < 0.35f) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song appears to be in Hindi/Hinglish. Shadowing Practice currently supports English songs only — additional languages will come in future updates.",
       )
     }
 
-    if (distinctOtherHits >= 4 && otherRatio >= 0.18f && englishLineCount < 2 && englishRatio < 0.15f) {
+    if (
+      (distinctOtherHits >= 4 && otherRatio >= 0.18f && positiveEnglishLines < 2 && englishRatio < 0.15f) ||
+        (tokens.size in 3..10 && distinctStrongOther >= 2 && englishHits == 0 && positiveEnglishLines == 0)
+    ) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song does not appear to be in English. Future updates will support additional languages.",
       )
     }
 
-    if (tokens.size >= 18 && englishRatio < 0.10f && englishLineCount < 2) {
+    if (tokens.size >= 18 && englishRatio < 0.10f && positiveEnglishLines < 2) {
       return DetectionResult(
         isEnglish = false,
         reason = "This song does not appear to be in English. Future updates will support additional languages.",

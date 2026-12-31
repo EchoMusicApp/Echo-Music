@@ -16,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -74,6 +75,7 @@ class NeuralTtsSpeaker(
   private val localOnnxSpeaker: LocalOnnxTtsSpeaker? = null,
 ) : SpeechSpeaker {
 
+  private val audioFocusHelper = ShadowingAudioFocusHelper(context) { stopActiveMediaPlayer() }
   private val cacheDir = File(context.applicationContext.cacheDir, "shadowing_tts").apply { mkdirs() }
   private val httpClient =
     HttpClient(OkHttp) {
@@ -91,16 +93,24 @@ class NeuralTtsSpeaker(
   val lastFallbackReason: StateFlow<String?> = _lastFallbackReason.asStateFlow()
 
   @Volatile private var activePlayer: MediaPlayer? = null
+  @Volatile private var activeContinuation: kotlinx.coroutines.CancellableContinuation<Unit>? = null
 
   override suspend fun speak(
     text: String,
     rate: Float,
     voiceName: String?,
+  ) = speakWithSettings(text, rate, voiceName, settingsOverride = null)
+
+  suspend fun speakWithSettings(
+    text: String,
+    rate: Float,
+    voiceName: String?,
+    settingsOverride: NeuralTtsSettings? = null,
   ) {
     val cleanText = text.trim()
     if (cleanText.isEmpty()) return
 
-    val settings = settingsProvider()
+    val settings = settingsOverride ?: settingsProvider()
     val effectiveEngine = resolveEffectiveEngine(settings)
 
     if (effectiveEngine == ShadowingTtsEngine.SYSTEM_TTS) {
@@ -119,6 +129,8 @@ class NeuralTtsSpeaker(
     val cacheFile =
       try {
         fetchOrLoadCachedAudio(cleanText, rate, settings, effectiveEngine)
+      } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
       } catch (err: Exception) {
         _activeVoiceLabel.value = "System Voice"
         _lastFallbackReason.value = friendlyTtsError(err, effectiveEngine)
@@ -136,10 +148,12 @@ class NeuralTtsSpeaker(
     }
     val msg = err.message.orEmpty()
     return when {
+      msg.contains("https://", ignoreCase = true) || msg.contains("blocked endpoint", ignoreCase = true) ->
+        msg
       msg.contains("401") || msg.contains("403") ->
         "Voice API key was rejected. Check Settings → Shadowing Practice. Using System Voice."
       msg.contains("429") ->
-        "Free voice limit reached for this minute. Using System Voice for now."
+        "Voice rate limit reached for this minute. Using System Voice for now."
       msg.contains("timeout", ignoreCase = true) ->
         "Voice server took too long to reply. Using System Voice for now."
       msg.contains("Unable to resolve host", ignoreCase = true) ||
@@ -166,7 +180,7 @@ class NeuralTtsSpeaker(
         if (settings.geminiApiKey.isNotBlank()) ShadowingTtsEngine.GEMINI_TTS
         else ShadowingTtsEngine.SYSTEM_TTS
       ShadowingTtsEngine.OPENAI_COMPATIBLE ->
-        if (settings.apiKey.isNotBlank() || isLocalEndpoint(settings.baseUrl)) {
+        if (settings.apiKey.isNotBlank() || ShadowingSecurity.isLocalEndpoint(settings.baseUrl)) {
           ShadowingTtsEngine.OPENAI_COMPATIBLE
         } else {
           ShadowingTtsEngine.SYSTEM_TTS
@@ -176,12 +190,6 @@ class NeuralTtsSpeaker(
         else ShadowingTtsEngine.SYSTEM_TTS
       ShadowingTtsEngine.SYSTEM_TTS -> ShadowingTtsEngine.SYSTEM_TTS
     }
-
-  private fun isLocalEndpoint(url: String): Boolean =
-    url.contains("localhost", ignoreCase = true) ||
-      url.contains("127.0.0.1") ||
-      url.contains("192.168.") ||
-      url.contains("10.0.")
 
   private suspend fun fetchOrLoadCachedAudio(
     text: String,
@@ -235,15 +243,24 @@ class NeuralTtsSpeaker(
           }
           ShadowingTtsEngine.GEMINI_TTS -> fetchGeminiTtsWav(text, clampedSpeed, settings)
           ShadowingTtsEngine.OPENAI_COMPATIBLE -> fetchOpenAiCompatible(text, clampedSpeed, settings)
-          ShadowingTtsEngine.ELEVENLABS -> fetchElevenLabs(text, settings)
+          ShadowingTtsEngine.ELEVENLABS -> fetchElevenLabs(text, clampedSpeed, settings)
           ShadowingTtsEngine.SYSTEM_TTS -> ByteArray(0)
         }
 
       if (bytes.size < 128) throw IllegalStateException("Empty voice audio")
 
-      val tmp = File(cacheDir, "$cacheKey.tmp")
-      tmp.writeBytes(bytes)
-      tmp.renameTo(file)
+      val tmp = File.createTempFile("${cacheKey}_", ".tmp", cacheDir)
+      try {
+        tmp.writeBytes(bytes)
+        if (file.exists()) file.delete()
+        if (!tmp.renameTo(file)) {
+          tmp.copyTo(file, overwrite = true)
+          tmp.delete()
+        }
+      } catch (e: Exception) {
+        tmp.delete()
+        throw e
+      }
 
       _activeVoiceLabel.value = labelFor(engine, settings, localSpec?.displayName)
       file
@@ -268,10 +285,11 @@ class NeuralTtsSpeaker(
     speed: Float,
     settings: NeuralTtsSettings,
   ): ByteArray {
-    val model = settings.geminiModel.ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL }
-    val voice = settings.geminiVoice.ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_VOICE }
+    val model = settings.geminiModel.trim().ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_MODEL }
+    val voice = settings.geminiVoice.trim().ifBlank { NeuralTtsSettings.DEFAULT_GEMINI_TTS_VOICE }
+    val encodedModel = model.encodeURLPathPart()
     val url =
-      "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${settings.geminiApiKey.trim()}"
+      "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent"
     val paceHint =
       when {
         speed < 0.85f -> "slowly and very clearly"
@@ -315,6 +333,7 @@ class NeuralTtsSpeaker(
 
     val response =
       httpClient.post(url) {
+        header("x-goog-api-key", settings.geminiApiKey.trim())
         contentType(ContentType.Application.Json)
         setBody(payload.toString())
       }
@@ -375,7 +394,10 @@ class NeuralTtsSpeaker(
     speed: Float,
     settings: NeuralTtsSettings,
   ): ByteArray {
-    val url = settings.baseUrl.ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL }
+    val url = settings.baseUrl.trim().ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_SPEECH_URL }
+    ShadowingSecurity.validateEndpointUrl(url)?.let { err ->
+      throw IllegalStateException(err)
+    }
     val model = settings.model.ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_TTS_MODEL }
     val voice = settings.voice.ifBlank { NeuralTtsSettings.DEFAULT_OPENAI_TTS_VOICE }
 
@@ -411,10 +433,13 @@ class NeuralTtsSpeaker(
 
   private suspend fun fetchElevenLabs(
     text: String,
+    speed: Float,
     settings: NeuralTtsSettings,
   ): ByteArray {
-    val voiceId = settings.elevenLabsVoiceId.ifBlank { NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID }
-    val url = "https://api.elevenlabs.io/v1/text-to-speech/$voiceId"
+    val voiceId = settings.elevenLabsVoiceId.trim().ifBlank { NeuralTtsSettings.DEFAULT_ELEVENLABS_VOICE_ID }
+    val encodedVoiceId = voiceId.encodeURLPathPart()
+    val url = "https://api.elevenlabs.io/v1/text-to-speech/$encodedVoiceId"
+    val elevenSpeed = speed.coerceIn(0.7f, 1.2f)
     val payload =
       JSONObject().apply {
         put("text", text)
@@ -424,6 +449,7 @@ class NeuralTtsSpeaker(
           JSONObject().apply {
             put("stability", 0.55)
             put("similarity_boost", 0.78)
+            put("speed", elevenSpeed.toDouble())
           },
         )
       }
@@ -445,51 +471,71 @@ class NeuralTtsSpeaker(
   private suspend fun playAudioFile(file: File) =
     withContext(Dispatchers.Main) {
       stopActiveMediaPlayer()
-      suspendCancellableCoroutine { cont ->
-        val mp =
-          MediaPlayer().apply {
-            setAudioAttributes(
-              AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build(),
-            )
-            setDataSource(file.absolutePath)
-            setOnCompletionListener { player ->
-              player.release()
-              if (activePlayer === player) activePlayer = null
-              if (cont.isActive) cont.resume(Unit)
-            }
-            setOnErrorListener { player, _, _ ->
-              player.release()
-              if (activePlayer === player) activePlayer = null
-              if (cont.isActive) {
-                cont.resumeWithException(IllegalStateException("Could not play cached voice audio."))
+      if (!audioFocusHelper.requestFocus()) {
+        throw IllegalStateException("Audio focus unavailable — shadowing paused.")
+      }
+      try {
+        suspendCancellableCoroutine { cont ->
+          activeContinuation = cont
+          val mp =
+            MediaPlayer().apply {
+              setAudioAttributes(
+                AudioAttributes.Builder()
+                  .setUsage(AudioAttributes.USAGE_MEDIA)
+                  .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                  .build(),
+              )
+              setDataSource(file.absolutePath)
+              setOnCompletionListener { player ->
+                player.release()
+                if (activePlayer === player) activePlayer = null
+                if (activeContinuation === cont) activeContinuation = null
+                audioFocusHelper.abandonFocus()
+                if (cont.isActive) cont.resume(Unit)
               }
-              true
+              setOnErrorListener { player, _, _ ->
+                player.release()
+                if (activePlayer === player) activePlayer = null
+                if (activeContinuation === cont) activeContinuation = null
+                audioFocusHelper.abandonFocus()
+                if (cont.isActive) {
+                  cont.resumeWithException(IllegalStateException("Could not play cached voice audio."))
+                }
+                true
+              }
             }
+          activePlayer = mp
+          cont.invokeOnCancellation { stopActiveMediaPlayer() }
+          try {
+            mp.prepare()
+            mp.start()
+          } catch (e: Exception) {
+            stopActiveMediaPlayer()
+            if (cont.isActive) cont.resumeWithException(e)
           }
-        activePlayer = mp
-        cont.invokeOnCancellation { stopActiveMediaPlayer() }
-        try {
-          mp.prepare()
-          mp.start()
-        } catch (e: Exception) {
-          stopActiveMediaPlayer()
-          if (cont.isActive) cont.resumeWithException(e)
         }
+      } finally {
+        if (activePlayer == null) audioFocusHelper.abandonFocus()
       }
     }
 
   private fun stopActiveMediaPlayer() {
-    val player = activePlayer ?: return
+    val player = activePlayer
+    val cont = activeContinuation
     activePlayer = null
-    try {
-      if (player.isPlaying) player.stop()
-    } catch (_: Exception) {}
-    try {
-      player.release()
-    } catch (_: Exception) {}
+    activeContinuation = null
+    if (player != null) {
+      try {
+        if (player.isPlaying) player.stop()
+      } catch (_: Exception) {}
+      try {
+        player.release()
+      } catch (_: Exception) {}
+    }
+    audioFocusHelper.abandonFocus()
+    if (cont != null && cont.isActive) {
+      cont.cancel()
+    }
   }
 
   fun clearFallbackReason() {

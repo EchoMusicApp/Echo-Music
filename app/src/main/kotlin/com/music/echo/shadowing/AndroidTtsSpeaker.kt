@@ -33,6 +33,7 @@ data class TtsVoiceOption(
  */
 class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
 
+  private val audioFocusHelper = ShadowingAudioFocusHelper(context) { stop() }
   private val initDeferred = CompletableDeferred<Boolean>()
   private val pendingUtterances = ConcurrentHashMap<String, CancellableContinuation<Unit>>()
   private val voiceMap = ConcurrentHashMap<String, Voice>()
@@ -84,6 +85,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
           pendingUtterances.remove(id)?.let { cont ->
             if (cont.isActive) cont.resume(Unit)
           }
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
         }
 
         @Deprecated("Deprecated in Java")
@@ -94,6 +96,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
               cont.resumeWithException(IllegalStateException("TTS failed to speak this sentence."))
             }
           }
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
@@ -103,6 +106,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
               cont.resumeWithException(IllegalStateException("TTS error code $errorCode."))
             }
           }
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
         }
 
         override fun onStop(utteranceId: String?, interrupted: Boolean) {
@@ -110,6 +114,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
           pendingUtterances.remove(id)?.let { cont ->
             if (cont.isActive) cont.cancel()
           }
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
         }
       },
     )
@@ -146,41 +151,50 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
     rate: Float,
     voiceName: String?,
   ) {
-    val ready = initDeferred.await()
-    if (!ready) {
-      throw IllegalStateException(_initError.value ?: "Android Text-to-Speech is unavailable.")
+    val ready = kotlinx.coroutines.withTimeoutOrNull(5_000L) { initDeferred.await() }
+    if (ready != true) {
+      throw IllegalStateException(_initError.value ?: "Android Text-to-Speech took too long to start.")
+    }
+    if (!audioFocusHelper.requestFocus()) {
+      throw IllegalStateException("Audio focus unavailable — shadowing paused.")
     }
 
     val engine = tts ?: throw IllegalStateException("TTS engine not initialized.")
     val utteranceId = "echo-shadow-${UUID.randomUUID()}"
 
-    withContext(Dispatchers.Main) {
-      val selectedVoice =
-        voiceName?.let { voiceMap[it] }
-          ?: _availableVoices.value.firstOrNull()?.let { voiceMap[it.name] }
-      if (selectedVoice != null) {
-        engine.voice = selectedVoice
-      } else {
-        engine.language = Locale.US
-      }
-      engine.setSpeechRate(rate.coerceIn(0.5f, 1.5f))
-      engine.setPitch(1.0f)
-    }
-
-    suspendCancellableCoroutine { continuation ->
-      pendingUtterances[utteranceId] = continuation
-      continuation.invokeOnCancellation {
-        pendingUtterances.remove(utteranceId)
-        engine.stop()
+    try {
+      withContext(Dispatchers.Main) {
+        val selectedVoice =
+          voiceName?.let { voiceMap[it] }
+            ?: _availableVoices.value.firstOrNull()?.let { voiceMap[it.name] }
+        if (selectedVoice != null) {
+          engine.voice = selectedVoice
+        } else {
+          engine.language = Locale.US
+        }
+        engine.setSpeechRate(rate.coerceIn(0.5f, 1.5f))
+        engine.setPitch(1.0f)
       }
 
-      val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-      if (result != TextToSpeech.SUCCESS) {
-        pendingUtterances.remove(utteranceId)
-        if (continuation.isActive) {
-          continuation.resumeWithException(IllegalStateException("Could not queue TTS utterance."))
+      suspendCancellableCoroutine { continuation ->
+        pendingUtterances[utteranceId] = continuation
+        continuation.invokeOnCancellation {
+          pendingUtterances.remove(utteranceId)
+          engine.stop()
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
+        }
+
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result != TextToSpeech.SUCCESS) {
+          pendingUtterances.remove(utteranceId)
+          if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
+          if (continuation.isActive) {
+            continuation.resumeWithException(IllegalStateException("Could not queue TTS utterance."))
+          }
         }
       }
+    } finally {
+      if (pendingUtterances.isEmpty()) audioFocusHelper.abandonFocus()
     }
   }
 
@@ -188,6 +202,7 @@ class AndroidTtsSpeaker(context: Context) : SpeechSpeaker {
     val pending = pendingUtterances.values.toList()
     pendingUtterances.clear()
     tts?.stop()
+    audioFocusHelper.abandonFocus()
     pending.forEach { if (it.isActive) it.cancel() }
   }
 

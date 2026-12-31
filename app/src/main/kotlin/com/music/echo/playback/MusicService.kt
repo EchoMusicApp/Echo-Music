@@ -1660,8 +1660,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeSkipPrevious()
         },
       )
+    val shadowingRoutingHandler = android.os.Handler(android.os.Looper.getMainLooper())
     echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = {
-      android.os.Handler(android.os.Looper.getMainLooper()).post {
+      shadowingRoutingHandler.post {
         screenOffVolumeKeyController?.update(
           playWhenReady = player.playWhenReady,
           playbackState = player.playbackState,
@@ -6536,7 +6537,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     } finally {
       fadingLoudnessEnhancer = null
     }
-    echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = null
+    echo.music.iad1tya.shadowing.ShadowingSessionManager.onServiceDestroyed()
     screenOffVolumeKeyController?.release()
     screenOffVolumeKeyController = null
     releaseMediaSessionSafely()
@@ -7537,7 +7538,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       castConnectionHandler?.isCasting?.value != true
 
   /** The volume the player should be at right now (mute and focus ducking included). */
-  private fun skipFadeTargetVolume(): Float =
+  internal fun skipFadeTargetVolume(): Float =
     when {
       isMuted.value -> 0f
       lastAudioFocusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->

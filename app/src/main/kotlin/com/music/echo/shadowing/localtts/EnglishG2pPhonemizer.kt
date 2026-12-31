@@ -118,8 +118,9 @@ class EnglishG2pPhonemizer(private val dictFile: File) {
     if (dictionary != null) return
     synchronized(this) {
       if (dictionary != null) return
+      if (!dictFile.exists()) return
       val map = HashMap<String, List<String>>(135_000)
-      if (dictFile.exists()) {
+      runCatching {
         dictFile.forEachLine(Charsets.UTF_8) { raw ->
           val line = raw.trim()
           if (line.isEmpty() || line.startsWith(";;;")) return@forEachLine
@@ -134,7 +135,78 @@ class EnglishG2pPhonemizer(private val dictFile: File) {
           }
         }
       }
-      dictionary = map
+      if (map.isNotEmpty()) {
+        dictionary = map
+      }
+    }
+  }
+
+  private fun expandSymbolsAndNumbers(input: String): String {
+    var s =
+      input
+        .replace(Regex("""\$([0-9,]+(?:\.[0-9]+)?)""")) { m ->
+          val rawNum = m.groupValues[1].replace(",", "").toDoubleOrNull()
+          if (rawNum != null) "${numberToWords(rawNum.toLong())} ${if (rawNum == 1.0) "dollar" else "dollars"}"
+          else m.value
+        }
+        .replace(Regex("""(\d+)%""")) { m ->
+          val n = m.groupValues[1].toLongOrNull()
+          if (n != null) "${numberToWords(n)} percent" else m.value
+        }
+        .replace(Regex("""\b(\d{1,2})/(\d{1,2})\b""")) { m ->
+          val a = m.groupValues[1].toLongOrNull()
+          val b = m.groupValues[2].toLongOrNull()
+          if (a != null && b != null) "${numberToWords(a)} ${numberToWords(b)}" else m.value
+        }
+        .replace("&", " and ")
+    s =
+      Regex("""\b\d{1,6}\b""").replace(s) { m ->
+        val raw = m.value
+        val n = raw.toLongOrNull() ?: return@replace raw
+        if (raw.length == 4 && n in 1100L..2099L && n % 100L != 0L && n !in 2001L..2009L) {
+          val hi = n / 100L
+          val lo = n % 100L
+          val loWords = if (lo < 10L) "oh ${numberToWords(lo)}" else numberToWords(lo)
+          "${numberToWords(hi)} $loWords"
+        } else {
+          numberToWords(n)
+        }
+      }
+    return s
+  }
+
+  private fun numberToWords(n: Long): String {
+    if (n == 0L) return "zero"
+    if (n < 0L) return "minus ${numberToWords(-n)}"
+    val ones =
+      arrayOf(
+        "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        "seventeen", "eighteen", "nineteen",
+      )
+    val tens = arrayOf("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+    fun below1000(v: Long): String {
+      val rem = v % 100L
+      val h = v / 100L
+      val tail =
+        when {
+          rem == 0L -> ""
+          rem < 20L -> ones[rem.toInt()]
+          rem % 10L == 0L -> tens[(rem / 10L).toInt()]
+          else -> "${tens[(rem / 10L).toInt()]} ${ones[(rem % 10L).toInt()]}"
+        }
+      return when {
+        h == 0L -> tail
+        tail.isEmpty() -> "${ones[h.toInt()]} hundred"
+        else -> "${ones[h.toInt()]} hundred $tail"
+      }
+    }
+    return if (n >= 1000L) {
+      val th = n / 1000L
+      val rem = n % 1000L
+      if (rem == 0L) "${below1000(th)} thousand" else "${below1000(th)} thousand ${below1000(rem)}"
+    } else {
+      below1000(n)
     }
   }
 
@@ -142,10 +214,12 @@ class EnglishG2pPhonemizer(private val dictFile: File) {
     ensureLoaded()
     val dict = dictionary.orEmpty()
     val cleaned =
-      text
-        .replace('’', '\'')
-        .replace('“', '"')
-        .replace('”', '"')
+      expandSymbolsAndNumbers(
+        text
+          .replace('’', '\'')
+          .replace('“', '"')
+          .replace('”', '"'),
+      )
         .replace(Regex("""\s+"""), " ")
         .trim()
     if (cleaned.isEmpty()) return ""
@@ -157,10 +231,15 @@ class EnglishG2pPhonemizer(private val dictFile: File) {
       val token = match.value
       val isPunct = token.length == 1 && !token[0].isLetter() && token[0] != '\''
       if (isPunct) {
-        out.append(token)
+        if (token == "-") {
+          out.append(' ')
+        } else {
+          out.append(token)
+        }
         prevWasWord = false
         continue
       }
+      if (token.none { it.isLetter() }) continue
 
       if (out.isNotEmpty() && (prevWasWord || out.last().let { it != ' ' && it != '(' })) {
         out.append(' ')
