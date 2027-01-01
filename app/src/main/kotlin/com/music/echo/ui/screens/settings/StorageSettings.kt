@@ -80,8 +80,9 @@ fun StorageSettings(
   val context = LocalContext.current
   val database = LocalDatabase.current
   val imageDiskCache = context.imageLoader.diskCache ?: return
-  val playerCache = LocalPlayerConnection.current?.service?.playerCache ?: return
-  val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
+  val playerConnection = LocalPlayerConnection.current
+  val playerCache = playerConnection?.service?.playerCache ?: return
+  val downloadCache = playerConnection.service?.downloadCache ?: return
 
   val coroutineScope = rememberCoroutineScope()
   val songCacheString = stringResource(R.string.song_cache).lowercase()
@@ -175,11 +176,7 @@ fun StorageSettings(
     }
   }
   LaunchedEffect(maxSongCacheSize) {
-    if (maxSongCacheSize == 0) {
-      coroutineScope.launch(Dispatchers.IO) {
-        playerCache.keys.forEach { key -> playerCache.removeResource(key) }
-      }
-    }
+    playerConnection.service?.updateSongCacheLimit(maxSongCacheSize)
   }
 
   LaunchedEffect(imageDiskCache) {
