@@ -37,10 +37,13 @@ class DownloadUtilCacheGuardTest {
   }
 
   @Test
-  fun rejectsMismatchedYoutubeContentLengthAndAcceptsMatchingYoutubeCache() {
+  fun rejectsMismatchedOrUnknownContentLengthAndAcceptsMatchingYoutubeCache() {
     val ytCache = fakeCache(mapOf(MusicService.CACHE_SOURCE_KEY to MusicService.CACHE_SOURCE_YOUTUBE), 3_000_000L)
+    val unknownLenCache = fakeCache(mapOf(MusicService.CACHE_SOURCE_KEY to MusicService.CACHE_SOURCE_YOUTUBE))
 
     assertFalse(DownloadUtil.canReusePlayerCache(ytCache, "song1", 5_000_000L))
+    assertFalse(DownloadUtil.canReusePlayerCache(ytCache, "song1", -1L))
+    assertFalse(DownloadUtil.canReusePlayerCache(unknownLenCache, "song1", 3_000_000L))
     assertTrue(DownloadUtil.canReusePlayerCache(ytCache, "song1", 3_000_000L))
   }
 }

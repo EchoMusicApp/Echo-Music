@@ -134,6 +134,9 @@ constructor(
     androidx.media3.datasource.DataSource.Factory {
       object : androidx.media3.datasource.DataSource {
         private var active: androidx.media3.datasource.DataSource? = null
+        private var activeMediaId: String? = null
+        private var activeExpectedLength: Long = -1L
+        private var usingPlayerCache: Boolean = false
         private val transferListeners =
           mutableListOf<androidx.media3.datasource.TransferListener>()
 
@@ -156,11 +159,22 @@ constructor(
             else upstreamDataSourceFactory.createDataSource()
           transferListeners.forEach { source.addTransferListener(it) }
           active = source
+          activeMediaId = mediaId
+          activeExpectedLength = expectedLength
+          usingPlayerCache = usePlayerCache
           return source.open(dataSpec)
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-          active?.read(buffer, offset, length) ?: androidx.media3.common.C.RESULT_END_OF_INPUT
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+          if (usingPlayerCache) {
+            val id = activeMediaId
+            if (id == null || !canReusePlayerCache(playerCache, id, activeExpectedLength)) {
+              throw java.io.IOException("playerCache invalidated mid-download; retrying from upstream")
+            }
+          }
+          return active?.read(buffer, offset, length)
+            ?: androidx.media3.common.C.RESULT_END_OF_INPUT
+        }
 
         override fun getUri(): android.net.Uri? = active?.uri
 
@@ -172,6 +186,9 @@ constructor(
             active?.close()
           } finally {
             active = null
+            activeMediaId = null
+            activeExpectedLength = -1L
+            usingPlayerCache = false
           }
         }
       }
@@ -208,7 +225,12 @@ constructor(
           }
           .getOrThrow()
       val format = playbackData.format
-      format.contentLength?.takeIf { it > 0L }?.let { resolvedContentLengths[mediaId] = it }
+      val resolvedLen = format.contentLength?.takeIf { it > 0L }
+      if (resolvedLen != null) {
+        resolvedContentLengths[mediaId] = resolvedLen
+      } else {
+        resolvedContentLengths.remove(mediaId)
+      }
 
       database.query {
         upsert(
@@ -516,15 +538,13 @@ constructor(
       mediaId: String,
       expectedContentLength: Long,
     ): Boolean {
+      if (expectedContentLength <= 0L) return false
       val metadata = playerCache.getContentMetadata(mediaId)
       val source = metadata.get(MusicService.CACHE_SOURCE_KEY, null as String?)
       if (source != MusicService.CACHE_SOURCE_YOUTUBE) return false
-      if (expectedContentLength > 0L) {
-        val cachedLength =
-          androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata)
-        if (cachedLength > 0L && cachedLength != expectedContentLength) return false
-      }
-      return true
+      val cachedLength =
+        androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata)
+      return cachedLength > 0L && cachedLength == expectedContentLength
     }
 
     fun autoDownloadData(title: String): ByteArray =
