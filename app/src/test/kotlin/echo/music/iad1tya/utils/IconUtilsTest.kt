@@ -70,5 +70,30 @@ class IconUtilsTest {
       PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
       pm.getComponentEnabledSetting(gta6Component),
     )
+
+    IconUtils.setIcon(context, AppIconType.CYBERPUNK)
+    val cyberpunkComponent = ComponentName(context, "echo.music.iad1tya.MainActivityCyberpunk")
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      pm.getComponentEnabledSetting(cyberpunkComponent),
+    )
+    aliases
+      .filter { it != "echo.music.iad1tya.MainActivityCyberpunk" }
+      .forEach { other ->
+        assertEquals(
+          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+          pm.getComponentEnabledSetting(ComponentName(context, other)),
+        )
+      }
+
+    IconUtils.setIcon(context, AppIconType.DEFAULT)
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      pm.getComponentEnabledSetting(ComponentName(context, "echo.music.iad1tya.MainActivityAlias")),
+    )
+    assertEquals(
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      pm.getComponentEnabledSetting(cyberpunkComponent),
+    )
   }
 }

@@ -425,7 +425,7 @@ fun ThemeScreen(navController: NavController, highlightKey: String? = null) {
         when {
           isCyberpunk ->
             CyberpunkSectionHeader(
-              title = "${stringResource(R.string.color_palette)} // LOCKED",
+              title = "${stringResource(R.string.color_palette)} // ${stringResource(R.string.theme_locked_label)}",
               modifier = Modifier.padding(bottom = 14.dp),
             )
           isNothing ->

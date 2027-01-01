@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import echo.music.iad1tya.R
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -296,6 +298,8 @@ fun CyberpunkSwitch(
   enabled: Boolean = true,
 ) {
   val tokens = MaterialTheme.cyberpunk
+  val onStateLabel = stringResource(R.string.cyberpunk_switch_on)
+  val offStateLabel = stringResource(R.string.cyberpunk_switch_off)
   val trackShape = CutCornerShape(6.dp)
   val thumbOffset by
     animateDpAsState(
@@ -329,7 +333,7 @@ fun CyberpunkSwitch(
         .clip(trackShape)
         .background(trackColor)
         .border(1.dp, borderColor, trackShape)
-        .semantics { stateDescription = if (checked) "On" else "Off" }
+        .semantics { stateDescription = if (checked) onStateLabel else offStateLabel }
         .then(
           if (enabled && onCheckedChange != null) {
             Modifier.clickable(

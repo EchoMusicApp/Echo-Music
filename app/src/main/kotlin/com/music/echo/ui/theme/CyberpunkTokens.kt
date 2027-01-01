@@ -87,7 +87,6 @@ val CyberpunkLightTokens =
 object CyberpunkTextStyles {
   val displayHeader =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 24.sp,
       lineHeight = 30.sp,
@@ -97,7 +96,6 @@ object CyberpunkTextStyles {
 
   val screenTitle =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 19.sp,
       lineHeight = 25.sp,
@@ -107,7 +105,6 @@ object CyberpunkTextStyles {
 
   val sectionHeader =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 12.sp,
       lineHeight = 16.sp,
@@ -117,7 +114,6 @@ object CyberpunkTextStyles {
 
   val trackTitle =
     TextStyle(
-      fontFamily = NothingFonts.Sans,
       fontWeight = FontWeight.SemiBold,
       fontSize = 15.sp,
       lineHeight = 20.sp,
@@ -126,7 +122,6 @@ object CyberpunkTextStyles {
 
   val monoTimer =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Medium,
       fontSize = 12.sp,
       lineHeight = 16.sp,
@@ -136,7 +131,6 @@ object CyberpunkTextStyles {
 
   val monoBadge =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 10.sp,
       lineHeight = 14.sp,

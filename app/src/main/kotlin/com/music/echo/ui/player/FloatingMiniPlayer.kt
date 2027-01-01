@@ -324,66 +324,27 @@ fun FloatingMiniPlayer(
           Text(
             text = resolvedTitle,
             style =
-              if (isNothing || isCyberpunk) {
-                NothingTextStyles.trackTitle.copy(
-                  fontSize = 15.5.sp,
-                  lineHeight = 19.sp,
-                  fontWeight = FontWeight.Medium,
-                )
-              } else {
-                MaterialTheme.typography.bodyMedium
+              when {
+                isNothing ->
+                  NothingTextStyles.trackTitle.copy(
+                    fontSize = 15.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                isCyberpunk ->
+                  MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                else -> MaterialTheme.typography.bodyMedium
               },
             color = effectiveContentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           if (resolvedArtist.isNotBlank()) {
-            if (isCyberpunk) {
-        if (!isInline) {
-          IconButton(
-            onClick = { playerConnection.seekToPrevious() },
-            modifier = Modifier.size(32.dp),
-          ) {
-            Icon(
-              painter = painterResource(R.drawable.skip_previous),
-              contentDescription = null,
-              tint = cyber.textPrimary,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-          Spacer(Modifier.width(4.dp))
-        }
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier =
-            Modifier.size(if (isInline) controlSize else 38.dp)
-              .clip(cyber.pillShape)
-              .background(cyber.accentCyan.copy(alpha = 0.18f))
-              .border(1.dp, cyber.accentCyan, cyber.pillShape)
-              .clickable { playerConnection.togglePlayPause() },
-        ) {
-          Icon(
-            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-            contentDescription = null,
-            tint = cyber.accentCyan,
-            modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
-          )
-        }
-        if (!isInline) {
-          Spacer(Modifier.width(4.dp))
-          IconButton(
-            onClick = { playerConnection.seekToNext() },
-            modifier = Modifier.size(32.dp),
-          ) {
-            Icon(
-              painter = painterResource(R.drawable.skip_next),
-              contentDescription = null,
-              tint = cyber.textPrimary,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
-      } else if (isNothing) {
+            if (isNothing) {
               Spacer(Modifier.height(3.dp))
             }
             Text(
