@@ -9110,7 +9110,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     private const val ADDON_PREFETCH_MAX_BYTES = 8L * 1024L * 1024L
     /** Waiting for data this soon after a seek or a track change is not a stall. */
     private const val STALL_GRACE_MS = 3_000L
-    private const val CACHE_SOURCE_KEY = "echo-source"
+    internal const val CACHE_SOURCE_KEY = "echo-source"
     /** The mix engine starts decoding the next song this long before the blend. */
     /**
    * How long before the blend the preparation starts: fetching the next song's first megabytes and
@@ -9198,7 +9198,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     /** How long the song a mix showed may stay up while the player catches up with it. */
     private const val MIX_DISPLAY_SETTLE_MS = 1_500L
     private const val CACHE_SOURCE_ADDON = "addon"
-    private const val CACHE_SOURCE_YOUTUBE = "youtube"
+    internal const val CACHE_SOURCE_YOUTUBE = "youtube"
     private const val CACHE_QUALITY_KEY = "echo-quality"
 
     /**
