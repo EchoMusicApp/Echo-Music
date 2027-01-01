@@ -128,6 +128,7 @@ fun CanvasArtworkPlayer(
           CacheDataSource.Factory()
             .setCache(downloadCache as androidx.media3.datasource.cache.Cache)
             .setUpstreamDataSourceFactory(upstreamFactory)
+            .setCacheWriteDataSinkFactory(null)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         } else {
           upstreamFactory

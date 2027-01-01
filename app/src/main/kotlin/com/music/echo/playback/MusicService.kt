@@ -85,6 +85,7 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.AudioNormalizationKey
 import echo.music.iad1tya.constants.AudioOffload
 import echo.music.iad1tya.constants.AudioQuality
+import echo.music.iad1tya.constants.MaxSongCacheSizeKey
 import echo.music.iad1tya.constants.AutoDownloadOnListenKey
 import echo.music.iad1tya.constants.AutoDownloadOnLikeKey
 import echo.music.iad1tya.constants.AutoDownloadLimitKey
@@ -941,7 +942,21 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   @Inject @PlayerCache lateinit var playerCache: SimpleCache
 
+  @Inject lateinit var playerCacheEvictor: com.music.echo.playback.DynamicLruCacheEvictor
+
   @Inject @DownloadCache lateinit var downloadCache: SimpleCache
+
+  fun updateSongCacheLimit(maxSizeMb: Int) {
+    playerCacheEvictor.maxBytes =
+      if (maxSizeMb == -1) Long.MAX_VALUE else maxSizeMb.coerceAtLeast(0) * 1024L * 1024L
+    scope.launch(Dispatchers.IO) {
+      if (maxSizeMb == 0) {
+        playerCache.keys.forEach { key -> runCatching { playerCache.removeResource(key) } }
+      } else {
+        runCatching { playerCacheEvictor.applyNow(playerCache) }
+      }
+    }
+  }
 
   lateinit var player: ExoPlayer
     private set
@@ -5500,13 +5515,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         com.music.echo.playback.ChunkedDataSource.Factory(createOkHttpFactory(), 1024 * 1024L)
       }
 
+    val songCacheEnabled = runCatching { (dataStore[MaxSongCacheSizeKey] ?: 1024) != 0 }.getOrDefault(true)
+    val playerCacheFactory =
+      CacheDataSource.Factory()
+        .setCache(playerCache)
+        .setUpstreamDataSourceFactory(upstreamFactory)
+        .apply {
+          if (!songCacheEnabled) {
+            setCacheWriteDataSinkFactory(null)
+          }
+        }
+
     return CacheDataSource.Factory()
       .setCache(downloadCache)
-      .setUpstreamDataSourceFactory(
-        CacheDataSource.Factory()
-          .setCache(playerCache)
-          .setUpstreamDataSourceFactory(upstreamFactory),
-      )
+      .setUpstreamDataSourceFactory(playerCacheFactory)
       .setCacheWriteDataSinkFactory(null)
       .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
   }
@@ -5789,6 +5811,27 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               "Not using the addon for $mediaId: it is downloaded",
             )
           }
+          scope.launch(Dispatchers.IO) { recoverSong(mediaId, isOfflinePlayback = true) }
+          return@Factory dataSpec
+        }
+
+        val playerCachedLength =
+          androidx.media3.datasource.cache.ContentMetadata.getContentLength(
+              playerCache.getContentMetadata(mediaId),
+            )
+            .takeIf { it != androidx.media3.common.C.LENGTH_UNSET.toLong() }
+            ?: dbFormat?.contentLength
+            ?: -1L
+        val isFullyCachedInPlayer =
+          playerCachedLength > 0 && playerCache.isCached(mediaId, 0, playerCachedLength)
+        val spanCheckLen =
+          if (dataSpec.length >= 0) minOf(dataSpec.length, CHUNK_LENGTH) else 1L
+        val isSpanCachedInPlayer = playerCache.isCached(mediaId, dataSpec.position, spanCheckLen)
+
+        if (
+          (isFullyCachedInPlayer && (!canBypassForAddon || !isNetworkConnected.value)) ||
+            (!isNetworkConnected.value && isSpanCachedInPlayer)
+        ) {
           scope.launch(Dispatchers.IO) { recoverSong(mediaId, isOfflinePlayback = true) }
           return@Factory dataSpec
         }
@@ -9640,7 +9683,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 Timber.tag(TAG).d("Preloaded addon stream for $mediaId")
 
                 if (!isPreferredAddonGenerationCurrent(resolutionGeneration)) return@runCatching
-                prefetchStreamBytes(stream, mediaId, ADDON_PREFETCH_MAX_BYTES)
+                if ((dataStore[MaxSongCacheSizeKey] ?: 1024) != 0) {
+                  prefetchStreamBytes(stream, mediaId, ADDON_PREFETCH_MAX_BYTES)
+                }
                 return@runCatching
               }
 
@@ -9684,9 +9729,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 Timber.tag(TAG).d("Preloaded stream for $mediaId")
 
                 if (!isPreferredAddonGenerationCurrent(resolutionGeneration)) return@runCatching
-                kotlin
-                  .runCatching {
-                    Timber.tag(TAG).d("AOT Preloading bytes for $mediaId")
+                if ((dataStore[MaxSongCacheSizeKey] ?: 1024) != 0) {
+                  kotlin
+                    .runCatching {
+                      Timber.tag(TAG).d("AOT Preloading bytes for $mediaId")
                     val dataSpec =
                       DataSpec.Builder()
                         .setUri(stream.url.toUri())
@@ -9709,6 +9755,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                       Timber.tag(TAG).e(e, "AOT Preloading bytes failed for $mediaId")
                     }
                   }
+                }
               }
             }
             // A cancelled prefetch is not a failure to report: the job must stop here.
