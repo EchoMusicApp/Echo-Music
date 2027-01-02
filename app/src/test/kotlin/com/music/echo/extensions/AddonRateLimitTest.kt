@@ -36,6 +36,6 @@ class AddonRateLimitTest {
 
     assertTrue(manager.isPacing(paced, now = 1_500L))
     assertFalse(manager.isPacing(healthy, now = 1_500L))
-    assertTrue(manager.isAnyHostPacing())
+    assertTrue(manager.isAnyHostPacing(now = 1_500L))
   }
 }

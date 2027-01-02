@@ -115,7 +115,8 @@ constructor(
         pacing.isPacing(pacingHostOf(url), now)
 
     /** True while any host is pacing, for the callers that only need to explain a fallback. */
-    fun isAnyHostPacing(): Boolean = pacing.anyPacing()
+    fun isAnyHostPacing(now: Long = System.currentTimeMillis()): Boolean =
+        pacing.anyPacing(now)
 
     /** The host answered 429/503: recorded against that host alone, so it can be skipped for a while. */
     @androidx.annotation.VisibleForTesting
