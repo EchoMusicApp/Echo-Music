@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,8 +62,12 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.SwipeSensitivityKey
 import echo.music.iad1tya.constants.SwipeThumbnailKey
 import echo.music.iad1tya.extensions.togglePlayPause
+import echo.music.iad1tya.ui.component.CyberpunkMiniProgressLine
 import echo.music.iad1tya.ui.component.NothingCircularProgressArtwork
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
@@ -249,7 +254,23 @@ fun FloatingMiniPlayer(
     ) {
       val isNothing = MaterialTheme.isNothingTheme
       val tokens = MaterialTheme.nothing
-      if (isNothing && !isInline) {
+      val isCyberpunk = MaterialTheme.isCyberpunkTheme
+      val cyber = MaterialTheme.cyberpunk
+      if (isCyberpunk) {
+        AsyncImage(
+          model = resolvedArtwork,
+          placeholder = painterResource(R.drawable.music_note),
+          error = painterResource(R.drawable.music_note),
+          fallback = painterResource(R.drawable.music_note),
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier =
+            Modifier.size(artSize)
+              .clip(cyber.pillShape)
+              .border(1.dp, cyber.glowBorder, cyber.pillShape)
+              .background(cyber.surface2),
+        )
+      } else if (isNothing && !isInline) {
         var polledProgress by remember(mediaMetadata?.id) { mutableFloatStateOf(0f) }
         LaunchedEffect(progress, isPlaying, mediaMetadata?.id) {
           if (progress != null) return@LaunchedEffect
@@ -303,14 +324,20 @@ fun FloatingMiniPlayer(
           Text(
             text = resolvedTitle,
             style =
-              if (isNothing) {
-                NothingTextStyles.trackTitle.copy(
-                  fontSize = 15.5.sp,
-                  lineHeight = 19.sp,
-                  fontWeight = FontWeight.Medium,
-                )
-              } else {
-                MaterialTheme.typography.bodyMedium
+              when {
+                isNothing ->
+                  NothingTextStyles.trackTitle.copy(
+                    fontSize = 15.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                isCyberpunk ->
+                  MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                else -> MaterialTheme.typography.bodyMedium
               },
             color = effectiveContentColor,
             maxLines = 1,
@@ -334,7 +361,52 @@ fun FloatingMiniPlayer(
         }
       }
 
-      if (isNothing) {
+      if (isCyberpunk) {
+        if (!isInline) {
+          IconButton(
+            onClick = { playerConnection.seekToPrevious() },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.skip_previous),
+              contentDescription = null,
+              tint = cyber.textPrimary,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+          Spacer(Modifier.width(4.dp))
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier =
+            Modifier.size(if (isInline) controlSize else 38.dp)
+              .clip(cyber.pillShape)
+              .background(cyber.accentCyan.copy(alpha = 0.18f))
+              .border(1.dp, cyber.accentCyan, cyber.pillShape)
+              .clickable { playerConnection.togglePlayPause() },
+        ) {
+          Icon(
+            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+            contentDescription = null,
+            tint = cyber.accentCyan,
+            modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
+          )
+        }
+        if (!isInline) {
+          Spacer(Modifier.width(4.dp))
+          IconButton(
+            onClick = { playerConnection.seekToNext() },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.skip_next),
+              contentDescription = null,
+              tint = cyber.textPrimary,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+      } else if (isNothing) {
         if (!isInline) {
           IconButton(
             onClick = { playerConnection.seekToPrevious() },

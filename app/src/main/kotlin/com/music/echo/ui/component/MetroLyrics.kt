@@ -59,6 +59,8 @@ import echo.music.iad1tya.constants.LyricsRomanizeAsMainKey
 import echo.music.iad1tya.lyrics.LyricsEntry
 import echo.music.iad1tya.ui.screens.settings.LyricsPosition
 import echo.music.iad1tya.ui.theme.NothingFonts
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.utils.rememberPreference
@@ -143,6 +145,8 @@ fun MetroLyricsLine(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   val (romanizeAsMain) = rememberPreference(LyricsRomanizeAsMainKey, false)
 
   val romanizedTextState by entry.romanizedTextFlow.collectAsState()
@@ -358,14 +362,21 @@ fun MetroLyricsLine(
       }
 
     val baseLineColor =
-      if (isNothing) {
-        if (!isSynced || isActive || (isSelectionModeActive && isSelected)) {
-          nothingTokens.textPrimary
-        } else {
-          nothingTokens.textMuted
-        }
-      } else {
-        expressiveAccent.copy(alpha = if (entry.isBackground) focusedAlpha else animatedAlpha)
+      when {
+        isCyberpunk ->
+          if (!isSynced || isActive || (isSelectionModeActive && isSelected)) {
+            cyber.accentCyan
+          } else {
+            cyber.textSecondary.copy(alpha = 0.58f)
+          }
+        isNothing ->
+          if (!isSynced || isActive || (isSelectionModeActive && isSelected)) {
+            nothingTokens.textPrimary
+          } else {
+            nothingTokens.textMuted
+          }
+        else ->
+          expressiveAccent.copy(alpha = if (entry.isBackground) focusedAlpha else animatedAlpha)
       }
 
     if (
@@ -383,11 +394,20 @@ fun MetroLyricsLine(
         lyricStyle = lyricStyle,
         lineColor =
           if (isActive && !entry.isBackground) {
-            if (isNothing) nothingTokens.textPrimary else expressiveAccent.copy(alpha = 1f)
+            when {
+              isCyberpunk -> cyber.accentCyan
+              isNothing -> nothingTokens.textPrimary
+              else -> expressiveAccent.copy(alpha = 1f)
+            }
           } else {
             baseLineColor
           },
-        expressiveAccent = if (isNothing) nothingTokens.textPrimary else expressiveAccent,
+        expressiveAccent =
+          when {
+            isCyberpunk -> cyber.accentYellow
+            isNothing -> nothingTokens.textPrimary
+            else -> expressiveAccent
+          },
         isBackground = entry.isBackground,
         focusedAlpha = focusedAlpha,
         alignment = agentTextAlign,

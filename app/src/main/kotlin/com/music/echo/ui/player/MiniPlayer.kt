@@ -123,6 +123,7 @@ import echo.music.iad1tya.models.MediaMetadata
 import echo.music.iad1tya.playback.CastConnectionHandler
 import echo.music.iad1tya.playback.PlayerConnection
 import echo.music.iad1tya.ui.component.CyberpunkMiniProgressLine
+import echo.music.iad1tya.ui.component.cyberpunkNeonBorder
 import echo.music.iad1tya.ui.component.GlassComponent
 import echo.music.iad1tya.ui.component.HeartBurstIcon
 import echo.music.iad1tya.ui.component.Icon as MIcon
@@ -244,9 +245,9 @@ fun MiniPlayer(
     val tabBarContentModifier =
       when {
         isCyberpunk ->
-          Modifier.clip(cyber.cardShape)
+          Modifier.cyberpunkNeonBorder(cyber.cardShape, highlighted = true)
+            .clip(cyber.cardShape)
             .background(bgTint)
-            .border(1.dp, cyber.glowBorder, cyber.cardShape)
         isNothing ->
           Modifier.clip(RoundedCornerShape(percent = 50))
             .background(bgTint)
@@ -274,6 +275,7 @@ fun MiniPlayer(
         isInline = false,
         contentColor =
           when {
+            isCyberpunk -> cyber.textPrimary
             isNothing -> tokens.textPrimary
             useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
               glassConfig.textColor
@@ -425,9 +427,10 @@ private fun NewMiniPlayer(
     onGradientColorsChange = onGradientColorsChange,
   )
 
-  val isDynamicBackground = !isNothing && miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+  val isDynamicBackground = !isNothing && !isCyberpunk && miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
   val backgroundColor =
     when {
+      isCyberpunk -> cyber.surface1
       isNothing -> if (tokens.isDark) tokens.canvas else tokens.surface1
       useGlass -> Color.Transparent
       pureBlack && useDarkTheme -> Color.Black
@@ -436,6 +439,7 @@ private fun NewMiniPlayer(
 
   val primaryColor =
     when {
+      isCyberpunk -> cyber.accentCyan
       isNothing -> tokens.textPrimary
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
@@ -444,6 +448,7 @@ private fun NewMiniPlayer(
     }
   val onPrimaryColor =
     when {
+      isCyberpunk -> cyber.canvas
       isNothing -> tokens.canvas
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
@@ -452,6 +457,7 @@ private fun NewMiniPlayer(
     }
   val outlineColor =
     when {
+      isCyberpunk -> cyber.glowBorder
       isNothing -> tokens.border
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor.copy(alpha = 0.5f)
@@ -461,13 +467,19 @@ private fun NewMiniPlayer(
     }
   val onSurfaceColor =
     when {
+      isCyberpunk -> cyber.textPrimary
       isNothing -> tokens.textPrimary
       useGlass && glassConfig.textColor != androidx.compose.ui.graphics.Color.Unspecified ->
         glassConfig.textColor
       isDynamicBackground && !useGlass -> androidx.compose.ui.graphics.Color.White
       else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     }
-  val errorColor = if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+  val errorColor =
+    when {
+      isCyberpunk -> cyber.accentMagenta
+      isNothing -> NothingRed
+      else -> MaterialTheme.colorScheme.error
+    }
 
   val animatedStartPadding by
     animateDpAsState(
@@ -561,20 +573,28 @@ private fun NewMiniPlayer(
           .height(MiniPlayerHeight)
           .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
           .let { m ->
-            val shape = RoundedCornerShape(percent = 50)
-            if (useGlass) {
-                m.clip(shape).liquidGlass(config = glassConfig, shape = shape)
-              } else {
-                m.clip(shape).background(bgTint)
-              }
-              .border(
-                1.dp,
-                if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
-                shape,
-              )
+            val shape = if (isCyberpunk) cyber.cardShape else RoundedCornerShape(percent = 50)
+            when {
+              isCyberpunk ->
+                m.cyberpunkNeonBorder(shape, highlighted = true)
+                  .clip(shape)
+                  .background(cyber.surface1)
+              useGlass ->
+                m.clip(shape)
+                  .liquidGlass(config = glassConfig, shape = shape)
+                  .border(1.dp, outlineColor.copy(alpha = 0.3f), shape)
+              else ->
+                m.clip(shape)
+                  .background(bgTint)
+                  .border(
+                    1.dp,
+                    if (isNothing) tokens.border else outlineColor.copy(alpha = 0.3f),
+                    shape,
+                  )
+            }
           },
     ) {
-      if (!isNothing) {
+      if (!isNothing && !isCyberpunk) {
         MiniPlayerBackgroundLayer(
           style = miniPlayerBackground,
           mediaMetadata = mediaMetadata,
@@ -671,53 +691,61 @@ private fun NewMiniPlayerThumbnail(
   val trackColor = outlineColor.copy(alpha = 0.2f)
   val strokeWidth = 3.dp
 
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val artShape = if (isCyberpunk) cyber.pillShape else CircleShape
   Box(
     contentAlignment = Alignment.Center,
     modifier =
       Modifier.size(48.dp).drawWithContent {
         drawContent()
+        if (!isCyberpunk) {
+          val progress = progressState.progress
+          val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+          val startAngle = -90f
+          val sweepAngle = 360f * progress
+          val diameter = size.minDimension
+          val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
 
-        val progress = progressState.progress
-        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
-        val startAngle = -90f
-        val sweepAngle = 360f * progress
-        val diameter = size.minDimension
-        val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
+          drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = Size(diameter, diameter),
+            style = stroke,
+          )
 
-        drawArc(
-          color = trackColor,
-          startAngle = 0f,
-          sweepAngle = 360f,
-          useCenter = false,
-          topLeft = topLeft,
-          size = Size(diameter, diameter),
-          style = stroke,
-        )
-
-        drawArc(
-          color = primaryColor,
-          startAngle = startAngle,
-          sweepAngle = sweepAngle,
-          useCenter = false,
-          topLeft = topLeft,
-          size = Size(diameter, diameter),
-          style = stroke,
-        )
+          drawArc(
+            color = primaryColor,
+            startAngle = startAngle,
+            sweepAngle = sweepAngle,
+            useCenter = false,
+            topLeft = topLeft,
+            size = Size(diameter, diameter),
+            style = stroke,
+          )
+        }
       },
   ) {
     Box(
       contentAlignment = Alignment.Center,
       modifier =
         Modifier.size(40.dp)
-          .clip(CircleShape)
-          .border(1.dp, outlineColor.copy(alpha = 0.3f), CircleShape),
+          .clip(artShape)
+          .border(
+            1.dp,
+            if (isCyberpunk) cyber.glowBorder else outlineColor.copy(alpha = 0.3f),
+            artShape,
+          ),
     ) {
       mediaMetadata?.let { metadata ->
         AsyncImage(
           model = ImageRequest.Builder(LocalContext.current).data(metadata.thumbnailUrl).build(),
           contentDescription = null,
           contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize().clip(CircleShape),
+          modifier = Modifier.fillMaxSize().clip(artShape),
         )
       }
     }
@@ -748,7 +776,10 @@ private fun NewMiniPlayerSongInfo(
               fontWeight = FontWeight.Medium,
             )
           } else {
-            androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            MaterialTheme.typography.titleSmall.copy(
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Medium,
+            )
           },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -771,7 +802,7 @@ private fun NewMiniPlayerSongInfo(
               else onSurfaceColor.copy(alpha = 0.7f),
             style =
               if (isNothing) NothingTextStyles.meta.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
-              else androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+              else MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier =
@@ -895,21 +926,30 @@ private fun LegacyMiniPlayer(progressState: ProgressState, modifier: Modifier = 
         .widthIn(max = if (isTabletLandscape) 480.dp else if (isNothing) 420.dp else 340.dp)
         .height(MiniPlayerHeight)
         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+        .then(
+          if (isCyberpunk) Modifier.cyberpunkNeonBorder(cyber.cardShape, highlighted = true)
+          else Modifier
+        )
         .clip(
-          RoundedCornerShape(
-            topStart = if (isNothing) 20.dp else 16.dp,
-            topEnd = if (isNothing) 20.dp else 16.dp,
-          ),
+          when {
+            isCyberpunk -> cyber.cardShape
+            else ->
+              RoundedCornerShape(
+                topStart = if (isNothing) 20.dp else 16.dp,
+                topEnd = if (isNothing) 20.dp else 16.dp,
+              )
+          },
         )
         .background(
           when {
+            isCyberpunk -> cyber.surface1
             isNothing -> tokens.surface1
             pureBlack && isSystemInDarkTheme() -> Color.Black
             else -> MaterialTheme.colorScheme.surfaceContainer
           },
         )
         .then(
-          if (isNothing) {
+          if (isNothing && !isCyberpunk) {
             Modifier.border(
               1.dp,
               tokens.border,
@@ -1508,10 +1548,13 @@ private fun MiniPlayerControls(
       )
 
     val isNothing = MaterialTheme.isNothingTheme
+    val isCyberpunk = MaterialTheme.isCyberpunkTheme
+    val cyber = MaterialTheme.cyberpunk
+    val playBtnShape = if (isCyberpunk) cyber.pillShape else CircleShape
     Box(
       contentAlignment = Alignment.Center,
       modifier =
-        Modifier.size(48.dp).clip(CircleShape).clickable {
+        Modifier.size(48.dp).clip(playBtnShape).clickable {
           if (isListenTogetherGuest) {
             playerConnection.toggleMute()
             return@clickable
@@ -1529,15 +1572,23 @@ private fun MiniPlayerControls(
       Box(
         modifier =
           Modifier.matchParentSize()
-            .graphicsLayer {
-              rotationZ = if (isNothing) 0f else rotation
-              clip = true
-              shape =
-                if (!isNothing && wavyPlayPause)
-                  PolygonCookieShape(sides = 9, indent = cookieIndent)
-                else androidx.compose.foundation.shape.CircleShape
-            }
-            .background(primaryColor),
+            .then(
+              if (isCyberpunk) {
+                Modifier.clip(cyber.pillShape)
+                  .background(cyber.accentCyan.copy(alpha = 0.18f))
+                  .border(1.dp, cyber.accentCyan, cyber.pillShape)
+              } else {
+                Modifier.graphicsLayer {
+                    rotationZ = if (isNothing) 0f else rotation
+                    clip = true
+                    shape =
+                      if (!isNothing && wavyPlayPause)
+                        PolygonCookieShape(sides = 9, indent = cookieIndent)
+                      else androidx.compose.foundation.shape.CircleShape
+                  }
+                  .background(primaryColor)
+              }
+            ),
       )
 
       Icon(
@@ -1551,7 +1602,7 @@ private fun MiniPlayerControls(
             },
           ),
         contentDescription = null,
-        tint = onPrimaryColor,
+        tint = if (isCyberpunk) cyber.accentCyan else onPrimaryColor,
         modifier = Modifier.size(24.dp),
       )
     }

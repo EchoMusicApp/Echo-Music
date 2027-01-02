@@ -143,6 +143,8 @@ import echo.music.iad1tya.ui.menu.PlayerMenu
 import echo.music.iad1tya.ui.menu.QueueMenu
 import echo.music.iad1tya.ui.menu.SelectionMediaMetadataMenu
 import echo.music.iad1tya.ui.screens.CommentSheet
+import echo.music.iad1tya.ui.component.cyberpunkNeonBorder
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.cyberpunk
@@ -484,13 +486,24 @@ fun Queue(
 
           Spacer(modifier = Modifier.weight(1f))
 
+          val moreShape = if (isCyberpunk) cyber.pillShape else CircleShape
           Box(
             modifier =
               Modifier.size(buttonSize)
-                .clip(CircleShape)
-                .background(if (isNothing) nothingTokens.surface1 else textButtonColor)
                 .then(
-                  if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape)
+                  if (isCyberpunk) Modifier.cyberpunkNeonBorder(moreShape)
+                  else Modifier
+                )
+                .clip(moreShape)
+                .background(
+                  when {
+                    isCyberpunk -> cyber.surface1
+                    isNothing -> nothingTokens.surface1
+                    else -> textButtonColor
+                  },
+                )
+                .then(
+                  if (isNothing && !isCyberpunk) Modifier.border(1.dp, nothingTokens.border, CircleShape)
                   else Modifier,
                 )
                 .clickable {
@@ -515,7 +528,12 @@ fun Queue(
               painter = painterResource(id = R.drawable.more_vert),
               contentDescription = null,
               modifier = Modifier.size(iconSize),
-              tint = if (isNothing) nothingTokens.textPrimary else iconButtonColor,
+              tint =
+                when {
+                  isCyberpunk -> cyber.accentCyan
+                  isNothing -> nothingTokens.textPrimary
+                  else -> iconButtonColor
+                },
             )
           }
         }
@@ -1625,12 +1643,26 @@ private fun PlayerQueueButton(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
   val buttonModifier = Modifier.clip(shape).clickable(enabled = enabled, onClick = onClick)
 
   val alphaFactor = if (enabled) 1f else 0.35f
 
   val appliedModifier =
-    if (isNothing) {
+    if (isCyberpunk) {
+      if (isActive) {
+        modifier
+          .cyberpunkNeonBorder(shape, highlighted = true)
+          .then(buttonModifier.background(cyber.accentCyan.copy(alpha = 0.2f)))
+          .alpha(alphaFactor)
+      } else {
+        modifier
+          .cyberpunkNeonBorder(shape, highlighted = false)
+          .then(buttonModifier.background(cyber.surface1))
+          .alpha(alphaFactor)
+      }
+    } else if (isNothing) {
       if (isActive) {
         modifier
           .then(
@@ -1666,10 +1698,18 @@ private fun PlayerQueueButton(
     if (text != null) {
       Text(
         text = text,
-        style = if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
+        style =
+          when {
+            isCyberpunk -> CyberpunkTextStyles.monoBadge
+            isNothing -> NothingTextStyles.monoBadge
+            else -> MaterialTheme.typography.labelSmall
+          },
         color =
-          if (isNothing) (if (isActive) tokens.canvas else tokens.textPrimary)
-          else iconButtonColor.copy(alpha = if (enabled) 1f else 0.6f),
+          when {
+            isCyberpunk -> if (isActive) cyber.accentCyan else cyber.textPrimary
+            isNothing -> if (isActive) tokens.canvas else tokens.textPrimary
+            else -> iconButtonColor.copy(alpha = if (enabled) 1f else 0.6f)
+          },
         fontSize = 10.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1678,7 +1718,9 @@ private fun PlayerQueueButton(
       )
     } else {
       val baseTint =
-        if (isNothing) {
+        if (isCyberpunk) {
+          if (isActive) cyber.accentCyan else cyber.textPrimary
+        } else if (isNothing) {
           if (isActive) tokens.canvas else tokens.textPrimary
         } else if (isActive) {
           iconButtonColor

@@ -245,6 +245,8 @@ import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.theme.NothingFonts
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.component.cyberpunkNeonBorder
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.PlayerColorExtractor
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
 import echo.music.iad1tya.ui.theme.cyberpunk
@@ -1021,6 +1023,7 @@ fun BottomSheetPlayer(
 
   val (sideButtonContainerColor, sideButtonContentColor) =
     when {
+      isCyberpunk -> Pair(cyberTokens.surface1, cyberTokens.textPrimary)
       isNothing -> Pair(nothingTokens.surface1, nothingTokens.textPrimary)
       playerButtonsStyle == PlayerButtonsStyle.DEFAULT ->
         Pair(Color.White.copy(alpha = 0.2f), Color.White)
@@ -2115,37 +2118,58 @@ fun BottomSheetPlayer(
 
         if (useNewPlayerDesign) {
           val shareShape =
-            if (isNothing) {
-              CircleShape
-            } else {
-              RoundedCornerShape(
-                topStart = 50.dp,
-                bottomStart = 50.dp,
-                topEnd = 3.dp,
-                bottomEnd = 3.dp,
-              )
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 50.dp,
+                  bottomStart = 50.dp,
+                  topEnd = 3.dp,
+                  bottomEnd = 3.dp,
+                )
             }
 
           val favShape =
-            if (isNothing) {
-              CircleShape
-            } else {
-              RoundedCornerShape(
-                topStart = 3.dp,
-                bottomStart = 3.dp,
-                topEnd = 50.dp,
-                bottomEnd = 50.dp,
-              )
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else ->
+                RoundedCornerShape(
+                  topStart = 3.dp,
+                  bottomStart = 3.dp,
+                  topEnd = 50.dp,
+                  bottomEnd = 50.dp,
+                )
             }
 
-          val middleShape = if (isNothing) CircleShape else RoundedCornerShape(3.dp)
-          val actionButtonBg = if (isNothing) nothingTokens.surface1 else textButtonColor
-          val actionButtonFg = if (isNothing) nothingTokens.textPrimary else iconButtonColor
+          val middleShape =
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else -> RoundedCornerShape(3.dp)
+            }
+          val actionButtonBg =
+            when {
+              isCyberpunk -> cyberTokens.surface1
+              isNothing -> nothingTokens.surface1
+              else -> textButtonColor
+            }
+          val actionButtonFg =
+            when {
+              isCyberpunk -> cyberTokens.accentCyan
+              isNothing -> nothingTokens.textPrimary
+              else -> iconButtonColor
+            }
           val actionBorderModifier =
-            if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
+            when {
+              isCyberpunk -> Modifier.cyberpunkNeonBorder(cyberTokens.pillShape)
+              isNothing -> Modifier.border(1.dp, nothingTokens.border, CircleShape)
+              else -> Modifier
+            }
 
           Row(
-            horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics
@@ -2272,7 +2296,8 @@ fun BottomSheetPlayer(
                 }
               } else {
                 Row(
-                  horizontalArrangement = Arrangement.spacedBy(if (isNothing) 8.dp else 6.dp),
+                  horizontalArrangement =
+                    Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   FilledIconButton(
@@ -2282,25 +2307,34 @@ fun BottomSheetPlayer(
                       IconButtonDefaults.filledIconButtonColors(
                         containerColor =
                           if (isDisliked)
-                            if (isNothing) nothingTokens.surface2
-                            else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                            when {
+                              isCyberpunk -> cyberTokens.accentMagenta.copy(alpha = 0.2f)
+                              isNothing -> nothingTokens.surface2
+                              else -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                            }
                           else actionButtonBg,
                         contentColor =
                           if (isDisliked)
-                            if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                            when {
+                              isCyberpunk -> cyberTokens.accentMagenta
+                              isNothing -> NothingRed
+                              else -> MaterialTheme.colorScheme.error
+                            }
                           else actionButtonFg,
                       ),
                     modifier =
                       Modifier.size(42.dp)
                         .then(
-                          if (isNothing) {
-                            Modifier.border(
-                              1.dp,
-                              if (isDisliked) NothingRed else nothingTokens.border,
-                              CircleShape,
-                            )
-                          } else {
-                            Modifier
+                          when {
+                            isCyberpunk ->
+                              Modifier.cyberpunkNeonBorder(middleShape, highlighted = isDisliked)
+                            isNothing ->
+                              Modifier.border(
+                                1.dp,
+                                if (isDisliked) NothingRed else nothingTokens.border,
+                                CircleShape,
+                              )
+                            else -> Modifier
                           },
                         ),
                   ) {
@@ -2312,7 +2346,11 @@ fun BottomSheetPlayer(
                       contentDescription = "Dislike",
                       tint =
                         if (isDisliked)
-                          if (isNothing) NothingRed else MaterialTheme.colorScheme.error
+                          when {
+                            isCyberpunk -> cyberTokens.accentMagenta
+                            isNothing -> NothingRed
+                            else -> MaterialTheme.colorScheme.error
+                          }
                         else actionButtonFg,
                       modifier = Modifier.size(22.dp),
                     )
@@ -2329,15 +2367,20 @@ fun BottomSheetPlayer(
                     modifier =
                       Modifier.size(42.dp)
                         .then(
-                          if (isNothing) {
-                            Modifier.border(
-                              1.dp,
-                              if (currentSong?.song?.liked == true) NothingRed
-                              else nothingTokens.border,
-                              CircleShape,
-                            )
-                          } else {
-                            Modifier
+                          when {
+                            isCyberpunk ->
+                              Modifier.cyberpunkNeonBorder(
+                                favShape,
+                                highlighted = currentSong?.song?.liked == true,
+                              )
+                            isNothing ->
+                              Modifier.border(
+                                1.dp,
+                                if (currentSong?.song?.liked == true) NothingRed
+                                else nothingTokens.border,
+                                CircleShape,
+                              )
+                            else -> Modifier
                           },
                         ),
                   ) {
@@ -2353,11 +2396,29 @@ fun BottomSheetPlayer(
           }
         } else {
           val legacyBg =
-            if (isNothing) nothingTokens.surface1 else textButtonColor.copy(alpha = 0.2f)
-          val legacyFg = if (isNothing) nothingTokens.textPrimary else textButtonColor
-          val legacyShape = if (isNothing) CircleShape else RoundedCornerShape(24.dp)
+            when {
+              isCyberpunk -> cyberTokens.surface1
+              isNothing -> nothingTokens.surface1
+              else -> textButtonColor.copy(alpha = 0.2f)
+            }
+          val legacyFg =
+            when {
+              isCyberpunk -> cyberTokens.accentCyan
+              isNothing -> nothingTokens.textPrimary
+              else -> textButtonColor
+            }
+          val legacyShape =
+            when {
+              isCyberpunk -> cyberTokens.pillShape
+              isNothing -> CircleShape
+              else -> RoundedCornerShape(24.dp)
+            }
           val legacyBorder =
-            if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
+            when {
+              isCyberpunk -> Modifier.cyberpunkNeonBorder(cyberTokens.pillShape)
+              isNothing -> Modifier.border(1.dp, nothingTokens.border, CircleShape)
+              else -> Modifier
+            }
 
           AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics ->
             if (showLyrics) {
@@ -2427,14 +2488,20 @@ fun BottomSheetPlayer(
                     else legacyBg,
                   )
                   .then(
-                    if (isNothing) {
-                      Modifier.border(
-                        1.dp,
-                        if (isDisliked) NothingRed else nothingTokens.border,
-                        CircleShape,
-                      )
-                    } else {
-                      Modifier
+                    when {
+                      isCyberpunk ->
+                        Modifier.border(
+                          1.dp,
+                          if (isDisliked) cyberTokens.accentMagenta else cyberTokens.glowBorder,
+                          cyberTokens.pillShape,
+                        )
+                      isNothing ->
+                        Modifier.border(
+                          1.dp,
+                          if (isDisliked) NothingRed else nothingTokens.border,
+                          CircleShape,
+                        )
+                      else -> Modifier
                     },
                   )
                   .clickable(onClick = onToggleDislike),
@@ -2494,15 +2561,22 @@ fun BottomSheetPlayer(
                     .clip(legacyShape)
                     .background(legacyBg)
                     .then(
-                      if (isNothing) {
-                        Modifier.border(
-                          1.dp,
-                          if (currentSong?.song?.liked == true) NothingRed
-                          else nothingTokens.border,
-                          CircleShape,
-                        )
-                      } else {
-                        Modifier
+                      when {
+                        isCyberpunk ->
+                          Modifier.border(
+                            1.dp,
+                            if (currentSong?.song?.liked == true) cyberTokens.accentMagenta
+                            else cyberTokens.glowBorder,
+                            cyberTokens.pillShape,
+                          )
+                        isNothing ->
+                          Modifier.border(
+                            1.dp,
+                            if (currentSong?.song?.liked == true) NothingRed
+                            else nothingTokens.border,
+                            CircleShape,
+                          )
+                        else -> Modifier
                       },
                     )
                     .clickable(onClick = playerConnection::toggleLike),
@@ -2515,7 +2589,11 @@ fun BottomSheetPlayer(
                     ),
                   contentDescription = null,
                   tint =
-                    if (isNothing && currentSong?.song?.liked == true) NothingRed else legacyFg,
+                    when {
+                      isCyberpunk && currentSong?.song?.liked == true -> cyberTokens.accentMagenta
+                      isNothing && currentSong?.song?.liked == true -> NothingRed
+                      else -> legacyFg
+                    },
                   modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
               }
@@ -3231,23 +3309,35 @@ fun BottomSheetPlayer(
 
             val mainButtonSize =
               when {
-                isNothing && showSeekButtons -> 56.dp
-                isNothing -> 82.dp
+                (isNothing || isCyberpunk) && showSeekButtons -> 56.dp
+                isNothing || isCyberpunk -> 82.dp
                 showSeekButtons -> 58.dp
                 else -> 88.dp
               }
             val sideTransportSize =
               when {
-                isNothing && showSeekButtons -> 50.dp
-                isNothing -> 64.dp
+                (isNothing || isCyberpunk) && showSeekButtons -> 50.dp
+                isNothing || isCyberpunk -> 64.dp
                 else -> mainButtonSize
               }
             val mainButtonSquircle =
-              if (isNothing) CircleShape
-              else RoundedCornerShape(if (showSeekButtons) 18.dp else 26.dp)
-            val seekButtonSquircle = if (isNothing) CircleShape else RoundedCornerShape(15.dp)
+              when {
+                isCyberpunk -> cyberTokens.cardShape
+                isNothing -> CircleShape
+                else -> RoundedCornerShape(if (showSeekButtons) 18.dp else 26.dp)
+              }
+            val seekButtonSquircle =
+              when {
+                isCyberpunk -> cyberTokens.pillShape
+                isNothing -> CircleShape
+                else -> RoundedCornerShape(15.dp)
+              }
             val nothingSideBorder =
-              if (isNothing) Modifier.border(1.dp, nothingTokens.border, CircleShape) else Modifier
+              when {
+                isCyberpunk -> Modifier.cyberpunkNeonBorder(mainButtonSquircle)
+                isNothing -> Modifier.border(1.dp, nothingTokens.border, CircleShape)
+                else -> Modifier
+              }
 
             Row(
               horizontalArrangement =
@@ -3350,22 +3440,26 @@ fun BottomSheetPlayer(
                   }
                 },
                 shape =
-                  if (!isNothing && wavyPlayPause && cookieIndent > 0f)
+                  if (!isNothing && !isCyberpunk && wavyPlayPause && cookieIndent > 0f)
                     WavyShape(9, cookieIndent, rotation)
                   else mainButtonSquircle,
                 interactionSource = playPauseInteractionSource,
                 colors =
                   IconButtonDefaults.filledIconButtonColors(
-                    containerColor = textButtonColor,
-                    contentColor = iconButtonColor,
+                    containerColor =
+                      if (isCyberpunk) cyberTokens.surface2 else textButtonColor,
+                    contentColor =
+                      if (isCyberpunk) cyberTokens.accentCyan else iconButtonColor,
                   ),
                 modifier =
                   Modifier.size(mainButtonSize)
                     .then(
-                      if (isNothing && effectiveIsPlaying) {
-                        Modifier.border(2.dp, NothingRed, CircleShape).padding(3.dp)
-                      } else {
-                        Modifier
+                      when {
+                        isCyberpunk ->
+                          Modifier.cyberpunkNeonBorder(mainButtonSquircle, highlighted = true)
+                        isNothing && effectiveIsPlaying ->
+                          Modifier.border(2.dp, NothingRed, CircleShape).padding(3.dp)
+                        else -> Modifier
                       },
                     )
                     .graphicsLayer {
@@ -3450,7 +3544,90 @@ fun BottomSheetPlayer(
               }
             }
           } else {
-            if (isNothing) {
+            if (isCyberpunk) {
+              Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerHorizontalPadding),
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier =
+                    Modifier.size(60.dp)
+                      .cyberpunkNeonBorder(cyberTokens.pillShape)
+                      .clip(cyberTokens.pillShape)
+                      .background(cyberTokens.surface1)
+                      .clickable(enabled = (canSkipPrevious || isLanRemote) && !isListenTogetherGuest) {
+                        playerConnection.seekToPrevious()
+                      },
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.skip_previous),
+                    contentDescription = null,
+                    tint = cyberTokens.textPrimary,
+                    modifier = Modifier.size(28.dp),
+                  )
+                }
+                Spacer(Modifier.width(20.dp))
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier =
+                    Modifier.size(78.dp)
+                      .cyberpunkNeonBorder(cyberTokens.cardShape, highlighted = true)
+                      .clip(cyberTokens.cardShape)
+                      .background(cyberTokens.surface2)
+                      .clickable {
+                        if (isListenTogetherGuest) {
+                          playerConnection.toggleMute()
+                        } else if (isCasting) {
+                          if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                        } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                          playerConnection.player.seekTo(0, 0)
+                          playerConnection.player.playWhenReady = true
+                        } else {
+                          playerConnection.togglePlayPause()
+                        }
+                      },
+                ) {
+                  Icon(
+                    painter =
+                      painterResource(
+                        if (isListenTogetherGuest) {
+                          if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                        } else if (!isLanRemote && playbackState == STATE_ENDED) {
+                          R.drawable.replay
+                        } else if (effectiveIsPlaying) {
+                          R.drawable.pause
+                        } else {
+                          R.drawable.play
+                        },
+                      ),
+                    contentDescription = null,
+                    tint = cyberTokens.accentCyan,
+                    modifier = Modifier.size(34.dp),
+                  )
+                }
+                Spacer(Modifier.width(20.dp))
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier =
+                    Modifier.size(60.dp)
+                      .cyberpunkNeonBorder(cyberTokens.pillShape)
+                      .clip(cyberTokens.pillShape)
+                      .background(cyberTokens.surface1)
+                      .clickable(enabled = (canSkipNext || isLanRemote) && !isListenTogetherGuest) {
+                        playerConnection.seekToNext()
+                      },
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.skip_next),
+                    contentDescription = null,
+                    tint = cyberTokens.textPrimary,
+                    modifier = Modifier.size(28.dp),
+                  )
+                }
+              }
+            } else if (isNothing) {
               Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -4464,9 +4641,26 @@ private fun BestPartPill(
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val pillContainerColor = if (isNothing) tokens.surface1 else Color.Transparent
-  val pillBorderColor = if (isNothing) tokens.border else contentColor.copy(alpha = 0.28f)
-  val effectiveContentColor = if (isNothing) tokens.textPrimary else contentColor
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val pillContainerColor =
+    when {
+      isCyberpunk -> cyber.surface1
+      isNothing -> tokens.surface1
+      else -> Color.Transparent
+    }
+  val pillBorderColor =
+    when {
+      isCyberpunk -> cyber.glowBorder
+      isNothing -> tokens.border
+      else -> contentColor.copy(alpha = 0.28f)
+    }
+  val effectiveContentColor =
+    when {
+      isCyberpunk -> cyber.accentYellow
+      isNothing -> tokens.textPrimary
+      else -> contentColor
+    }
 
   var bestPartMs by remember(songId) { mutableStateOf<Long?>(null) }
   LaunchedEffect(songId, durationMs, isLocal) {
@@ -4517,8 +4711,9 @@ private fun BestPartPill(
   ) {
     val label = stringResource(R.string.best_part)
     val description = stringResource(R.string.best_part_description)
+    val pillShape = if (isCyberpunk) cyber.pillShape else CircleShape
     Surface(
-      shape = CircleShape,
+      shape = pillShape,
       color = pillContainerColor,
       contentColor = effectiveContentColor,
       border = BorderStroke(1.dp, pillBorderColor),
@@ -4530,7 +4725,7 @@ private fun BestPartPill(
         Row(
           verticalAlignment = Alignment.CenterVertically,
           modifier =
-            Modifier.clip(CircleShape)
+            Modifier.clip(pillShape)
               .clickable(
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClick = {
@@ -4553,17 +4748,18 @@ private fun BestPartPill(
           )
           Spacer(Modifier.width(5.dp))
           Text(
-            text = if (isNothing) label.uppercase() else label,
+            text = if (isNothing || isCyberpunk) label.uppercase() else label,
             maxLines = 1,
             style =
-              if (isNothing) {
-                NothingTextStyles.monoBadge
-              } else {
-                MaterialTheme.typography.labelMedium.copy(
-                  fontWeight = FontWeight.Medium,
-                  fontSize = 12.sp,
-                  letterSpacing = 0.15.sp,
-                )
+              when {
+                isCyberpunk -> CyberpunkTextStyles.monoBadge
+                isNothing -> NothingTextStyles.monoBadge
+                else ->
+                  MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    letterSpacing = 0.15.sp,
+                  )
               },
             color = effectiveContentColor,
           )

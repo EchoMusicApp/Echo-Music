@@ -899,6 +899,7 @@ enum class AppFont(val value: String) {
   SANS_FLEX("sans_flex"),
   OUTFIT("outfit"),
   PLUS_JAKARTA_SANS("plus_jakarta_sans"),
+  SHARE_TECH_MONO("share_tech_mono"),
   CUSTOM("custom");
 
   companion object {

@@ -155,6 +155,7 @@ import echo.music.iad1tya.ui.theme.OutfitFontFamily
 import echo.music.iad1tya.ui.theme.PlayerSliderColors
 import echo.music.iad1tya.ui.theme.PlusJakartaSansFontFamily
 import echo.music.iad1tya.ui.theme.SansFlexFontFamily
+import echo.music.iad1tya.ui.theme.ShareTechMonoFontFamily
 import echo.music.iad1tya.ui.utils.backToMain
 import echo.music.iad1tya.utils.AppIconType
 import echo.music.iad1tya.utils.IconUtils
@@ -187,6 +188,7 @@ fun AppearanceSettings(
         AppFont.SANS_FLEX -> SansFlexFontFamily
         AppFont.OUTFIT -> OutfitFontFamily
         AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
+        AppFont.SHARE_TECH_MONO -> ShareTechMonoFontFamily
         AppFont.CUSTOM -> {
           try {
             if (customFontPathValue.isNotEmpty() && java.io.File(customFontPathValue).exists()) {
@@ -1186,6 +1188,8 @@ fun AppearanceSettings(
                             AppFont.OUTFIT -> stringResource(echo.music.iad1tya.R.string.font_outfit)
                             AppFont.PLUS_JAKARTA_SANS ->
                               stringResource(echo.music.iad1tya.R.string.font_plus_jakarta_sans)
+                            AppFont.SHARE_TECH_MONO ->
+                              stringResource(echo.music.iad1tya.R.string.font_share_tech_mono)
                             AppFont.CUSTOM -> stringResource(echo.music.iad1tya.R.string.font_custom)
                           }
                         Text(fontLabel)

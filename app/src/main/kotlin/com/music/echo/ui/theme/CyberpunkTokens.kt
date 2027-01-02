@@ -16,6 +16,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,7 +87,6 @@ val CyberpunkLightTokens =
 object CyberpunkTextStyles {
   val displayHeader =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 24.sp,
       lineHeight = 30.sp,
@@ -96,7 +96,6 @@ object CyberpunkTextStyles {
 
   val screenTitle =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 19.sp,
       lineHeight = 25.sp,
@@ -106,7 +105,6 @@ object CyberpunkTextStyles {
 
   val sectionHeader =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 12.sp,
       lineHeight = 16.sp,
@@ -116,7 +114,6 @@ object CyberpunkTextStyles {
 
   val trackTitle =
     TextStyle(
-      fontFamily = NothingFonts.Sans,
       fontWeight = FontWeight.SemiBold,
       fontSize = 15.sp,
       lineHeight = 20.sp,
@@ -125,7 +122,6 @@ object CyberpunkTextStyles {
 
   val monoTimer =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Medium,
       fontSize = 12.sp,
       lineHeight = 16.sp,
@@ -135,7 +131,6 @@ object CyberpunkTextStyles {
 
   val monoBadge =
     TextStyle(
-      fontFamily = NothingFonts.Mono,
       fontWeight = FontWeight.Bold,
       fontSize = 10.sp,
       lineHeight = 14.sp,
@@ -242,11 +237,11 @@ fun cyberpunkColorScheme(darkTheme: Boolean): ColorScheme {
   }
 }
 
-fun cyberpunkTypography(): Typography =
+fun cyberpunkTypography(fontFamily: FontFamily = ShareTechMonoFontFamily): Typography =
   Typography(
     displayLarge =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 40.sp,
         lineHeight = 46.sp,
@@ -254,7 +249,7 @@ fun cyberpunkTypography(): Typography =
       ),
     displayMedium =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
@@ -262,7 +257,7 @@ fun cyberpunkTypography(): Typography =
       ),
     displaySmall =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
@@ -270,7 +265,7 @@ fun cyberpunkTypography(): Typography =
       ),
     headlineLarge =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
@@ -278,7 +273,7 @@ fun cyberpunkTypography(): Typography =
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
@@ -286,7 +281,7 @@ fun cyberpunkTypography(): Typography =
       ),
     headlineSmall =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 17.sp,
         lineHeight = 23.sp,
@@ -294,7 +289,7 @@ fun cyberpunkTypography(): Typography =
       ),
     titleLarge =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
@@ -302,7 +297,7 @@ fun cyberpunkTypography(): Typography =
       ),
     titleMedium =
       TextStyle(
-        fontFamily = NothingFonts.Sans,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
@@ -310,7 +305,7 @@ fun cyberpunkTypography(): Typography =
       ),
     titleSmall =
       TextStyle(
-        fontFamily = NothingFonts.Sans,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 19.sp,
@@ -318,7 +313,7 @@ fun cyberpunkTypography(): Typography =
       ),
     bodyLarge =
       TextStyle(
-        fontFamily = NothingFonts.Sans,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 22.sp,
@@ -326,7 +321,7 @@ fun cyberpunkTypography(): Typography =
       ),
     bodyMedium =
       TextStyle(
-        fontFamily = NothingFonts.Sans,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -334,7 +329,7 @@ fun cyberpunkTypography(): Typography =
       ),
     bodySmall =
       TextStyle(
-        fontFamily = NothingFonts.Sans,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -342,7 +337,7 @@ fun cyberpunkTypography(): Typography =
       ),
     labelLarge =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -351,7 +346,7 @@ fun cyberpunkTypography(): Typography =
       ),
     labelMedium =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp,
@@ -360,7 +355,7 @@ fun cyberpunkTypography(): Typography =
       ),
     labelSmall =
       TextStyle(
-        fontFamily = NothingFonts.Mono,
+        fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
         lineHeight = 14.sp,

@@ -171,8 +171,11 @@ import echo.music.iad1tya.ui.component.shimmer.ShimmerHost
 import echo.music.iad1tya.ui.component.shimmer.TextPlaceholder
 import echo.music.iad1tya.ui.screens.settings.DarkMode
 import echo.music.iad1tya.ui.screens.settings.LyricsPosition
+import echo.music.iad1tya.ui.theme.CyberpunkTextStyles
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
+import echo.music.iad1tya.ui.theme.isCyberpunkTheme
 import echo.music.iad1tya.ui.theme.isNothingTheme
 import echo.music.iad1tya.ui.theme.nothing
 import echo.music.iad1tya.ui.utils.fadingEdge
@@ -522,8 +525,20 @@ fun Lyrics(
 
   val isNothing = MaterialTheme.isNothingTheme
   val nothingTokens = MaterialTheme.nothing
-  val expressiveAccent = if (isNothing) nothingTokens.textPrimary else Color.White
-  val textColor = if (isNothing) nothingTokens.textPrimary else Color.White
+  val isCyberpunk = MaterialTheme.isCyberpunkTheme
+  val cyber = MaterialTheme.cyberpunk
+  val expressiveAccent =
+    when {
+      isCyberpunk -> cyber.accentCyan
+      isNothing -> nothingTokens.textPrimary
+      else -> Color.White
+    }
+  val textColor =
+    when {
+      isCyberpunk -> cyber.textPrimary
+      isNothing -> nothingTokens.textPrimary
+      else -> Color.White
+    }
 
   var currentLineIndex by remember { mutableIntStateOf(-1) }
 
@@ -902,14 +917,24 @@ fun Lyrics(
           item {
             Text(
               text =
-                if (isNothing) "LYRICS // ${lyricsEntity?.provider?.uppercase()}"
-                else "Lyrics from ${lyricsEntity?.provider}",
+                when {
+                  isCyberpunk -> "// LYRICS // ${lyricsEntity?.provider?.uppercase()}"
+                  isNothing -> "LYRICS // ${lyricsEntity?.provider?.uppercase()}"
+                  else -> "Lyrics from ${lyricsEntity?.provider}"
+                },
               style =
-                if (isNothing) NothingTextStyles.monoBadge else MaterialTheme.typography.labelSmall,
-              fontSize = if (isNothing) 11.sp else 12.sp,
+                when {
+                  isCyberpunk -> CyberpunkTextStyles.monoBadge
+                  isNothing -> NothingTextStyles.monoBadge
+                  else -> MaterialTheme.typography.labelSmall
+                },
+              fontSize = if (isNothing || isCyberpunk) 11.sp else 12.sp,
               color =
-                if (isNothing) nothingTokens.textSecondary
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                when {
+                  isCyberpunk -> cyber.accentCyan
+                  isNothing -> nothingTokens.textSecondary
+                  else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                },
               fontWeight = FontWeight.Medium,
               modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             )
