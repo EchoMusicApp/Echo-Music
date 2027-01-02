@@ -91,6 +91,7 @@ import echo.music.iad1tya.constants.AutoDownloadLimitKey
 import echo.music.iad1tya.constants.AutoLoadMoreKey
 import echo.music.iad1tya.constants.AutoSkipNextOnErrorKey
 import echo.music.iad1tya.constants.AutomixCrossfadeKey
+import echo.music.iad1tya.constants.BlockedArtistsKey
 import echo.music.iad1tya.constants.CrossfadeDurationKey
 import echo.music.iad1tya.constants.CrossfadeEnabledKey
 import echo.music.iad1tya.constants.CrossfadeManualSkipKey
@@ -188,8 +189,10 @@ import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.playback.queues.Queue
 import echo.music.iad1tya.playback.queues.YouTubePlaylistQueue
 import echo.music.iad1tya.playback.queues.YouTubeQueue
+import echo.music.iad1tya.playback.queues.filterBlockedArtists
 import echo.music.iad1tya.playback.queues.filterExplicit
 import echo.music.iad1tya.playback.queues.filterVideoSongs
+import echo.music.iad1tya.playback.queues.isByBlockedArtist
 import echo.music.iad1tya.ui.screens.settings.DiscordPresenceManager
 import echo.music.iad1tya.utils.CoilBitmapLoader
 import echo.music.iad1tya.utils.NetworkConnectivityObserver
@@ -2339,6 +2342,20 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       .distinctUntilChanged()
       .collect(scope) { cachedPreloadLyrics = it }
 
+    // Only newly blocked artists are removed, so a blocked song later picked by hand can play.
+    var knownBlockedArtists: Set<String>? = null
+    dataStore.data
+      .map { it[BlockedArtistsKey] ?: emptySet() }
+      .distinctUntilChanged()
+      .collect(scope) { blocked ->
+        val previous = knownBlockedArtists
+        knownBlockedArtists = blocked
+        if (previous != null && playerInitialized.value) {
+          val added = blocked - previous
+          if (added.isNotEmpty()) removeBlockedFromQueue(added)
+        }
+      }
+
     if (dataStore.get(PersistentQueueKey, true)) {
       scope.launch(Dispatchers.IO) {
         playerInitialized.first { it }
@@ -3411,6 +3428,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
             dataStore.get(HideVideoSongsKey, false) ||
               dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
           )
+          // The song picked to start from stays: the rest of the queue is built around it.
+          .filterBlockedArtists(
+            dataStore.get(BlockedArtistsKey, emptySet()),
+            keepMediaId = queue.preloadItem?.id,
+          )
       }
     if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return
     if (initialStatus.title != null) {
@@ -3511,6 +3533,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 dataStore.get(HideVideoSongsKey, false) ||
                   dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
               )
+              .filterBlockedArtists(dataStore.get(BlockedArtistsKey, emptySet()))
           }
 
         if (initialStatus.title != null) {
@@ -3565,6 +3588,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     dataStore.get(HideVideoSongsKey, false) ||
                       dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
                   )
+                  .filterBlockedArtists(dataStore.get(BlockedArtistsKey, emptySet()))
 
               if (radioItems.isNotEmpty()) {
                 val itemCount = player.mediaItemCount
@@ -3851,7 +3875,35 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player.pauseAtEndOfMediaItems = pause
   }
 
-  fun playNext(items: List<MediaItem>) {
+  /** Drops blocked artists from a batch of songs. A single song picked by hand is left alone. */
+  private fun withoutBlockedArtists(items: List<MediaItem>): List<MediaItem> =
+    if (items.size > 1) {
+      items.filterBlockedArtists(dataStore.get(BlockedArtistsKey, emptySet()))
+    } else {
+      items
+    }
+
+  /** Takes a just blocked artist's songs out of what is queued, the one playing included. */
+  private fun removeBlockedFromQueue(blockedArtists: Set<String>) {
+    automixItems.value = automixItems.value.filterBlockedArtists(blockedArtists)
+    var removed = false
+    for (i in player.mediaItemCount - 1 downTo 0) {
+      if (player.getMediaItemAt(i).isByBlockedArtist(blockedArtists)) {
+        player.removeMediaItem(i)
+        removed = true
+      }
+    }
+    if (!removed) return
+    resyncCastQueueIfCasting()
+    if (dataStore.get(PersistentQueueKey, true)) {
+      saveQueueToDisk()
+    }
+  }
+
+  fun playNext(requested: List<MediaItem>) {
+    val items = withoutBlockedArtists(requested)
+    if (items.isEmpty()) return
+
     val isCasting = castConnectionHandler?.isCasting?.value == true
     Timber.d(
       "CastFlow.playNext: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
@@ -3935,7 +3987,10 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
   }
 
-  fun addToQueue(items: List<MediaItem>) {
+  fun addToQueue(requested: List<MediaItem>) {
+    val items = withoutBlockedArtists(requested)
+    if (items.isEmpty()) return
+
     val isCasting = castConnectionHandler?.isCasting?.value == true
     Timber.d(
       "CastFlow.addToQueue: items=${items.size}, isCasting=$isCasting, playerItemCount=${player.mediaItemCount}",
@@ -4565,6 +4620,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   dataStore.get(HideVideoSongsKey, false) ||
                     dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
                 )
+                .filterBlockedArtists(dataStore.get(BlockedArtistsKey, emptySet()))
             }
           if (
             isActive &&
@@ -4702,6 +4758,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 dataStore.get(HideVideoSongsKey, false) ||
                   dataStore.get(echo.music.iad1tya.constants.DataSaverEnabledKey, false),
               )
+              .filterBlockedArtists(dataStore.get(BlockedArtistsKey, emptySet()))
               .items
           }
         if (
