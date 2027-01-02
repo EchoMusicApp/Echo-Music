@@ -6,9 +6,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -326,27 +330,7 @@ fun MusicFlowPage(
           ),
     )
 
-    // 3. Top lyric preview capsule floating right under the Discover header
-    Box(
-      modifier =
-        Modifier.align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .windowInsetsPadding(
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-          )
-          .padding(top = TOP_BAR_HEIGHT + 4.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      if (showLyrics && lyricsAvailable && !lyricsText.isNullOrBlank()) {
-        LyricPreviewCapsule(
-          lyricsText = lyricsText,
-          position = position,
-          onClick = actions.onLyrics,
-        )
-      }
-    }
-
-    // 4. Center play/pause or video loading indicator over the full-bleed artwork
+    // 3. Center play/pause or video loading indicator over the full-bleed artwork
     Box(
       modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp),
       contentAlignment = Alignment.Center,
@@ -398,8 +382,7 @@ fun MusicFlowPage(
       }
     }
 
-    // 5. Bottom controls stack (matching reference layout: Song/Video pills -> Title/Artist ->
-    // Slider -> Big transport icons)
+    // 4. Bottom controls stack (Lyrics -> Song/Video pills -> Title/Artist -> Slider -> Transport)
     Column(
       modifier =
         Modifier.align(Alignment.BottomCenter)
@@ -409,18 +392,16 @@ fun MusicFlowPage(
           )
           .padding(bottom = 22.dp),
     ) {
-      if (showModeToggle) {
-        MediaModeTogglePill(
-          videoMode = videoMode,
-          onSelectVideoMode = { enable ->
-            if (currentHaptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            actions.onToggleVideoMode(enable)
-          },
-          modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
+      if (showLyrics && lyricsAvailable && !lyricsText.isNullOrBlank()) {
+        LyricPreviewCapsule(
+          lyricsText = lyricsText,
+          position = position,
+          onClick = actions.onLyrics,
+          modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 88.dp, bottom = 14.dp),
         )
       }
 
-      // Metadata (bottom-left) leaving clear room for the right-side Instagram action panel
+      // Metadata (bottom-left) leaving clear room for the right-side action panel
       MetadataSection(
         title = song.title,
         artistName = artistName,
@@ -502,8 +483,6 @@ private fun CenterPlayPauseIndicator(
     modifier =
       Modifier.size(72.dp)
         .clip(CircleShape)
-        .background(Color.Black.copy(alpha = 0.50f))
-        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -522,8 +501,8 @@ private fun CenterPlayPauseIndicator(
       Icon(
         painter = painterResource(R.drawable.play),
         contentDescription = playPauseLabel,
-        tint = Color.White.copy(alpha = 0.90f),
-        modifier = Modifier.size(36.dp).offset(x = 2.dp),
+        tint = Color.White.copy(alpha = 0.85f),
+        modifier = Modifier.size(56.dp).offset(x = 2.dp),
       )
     }
   }
@@ -768,63 +747,109 @@ private fun LyricPreviewCapsule(
     }
 
   val currentPosition = position()
-  val activeLine =
-    remember(currentPosition, parsedLines, lyricsText) {
+  val activeIndex =
+    remember(currentPosition, parsedLines) {
       if (parsedLines.isNotEmpty()) {
         val idx = parsedLines.indexOfLast { it.time <= currentPosition }
-        parsedLines.getOrNull(if (idx >= 0) idx else 0)?.text.orEmpty()
+        if (idx >= 0) idx else 0
+      } else {
+        0
+      }
+    }
+  val activeLine =
+    remember(activeIndex, parsedLines, lyricsText) {
+      if (parsedLines.isNotEmpty()) {
+        parsedLines.getOrNull(activeIndex)?.text.orEmpty()
       } else {
         lyricsText?.lines()?.firstOrNull { it.isNotBlank() }.orEmpty()
+      }
+    }
+  val nextLine =
+    remember(activeIndex, parsedLines) {
+      if (parsedLines.isNotEmpty()) {
+        parsedLines.getOrNull(activeIndex + 1)?.text.orEmpty()
+      } else {
+        ""
       }
     }
 
   AnimatedVisibility(
     visible = activeLine.isNotBlank(),
-    enter = fadeIn() + slideInVertically { -it / 2 },
-    exit = fadeOut() + slideOutVertically { -it / 2 },
+    enter = fadeIn(animationSpec = tween(260)) + slideInVertically { it / 3 },
+    exit = fadeOut(animationSpec = tween(180)),
     modifier = modifier,
   ) {
-    Box(
+    Column(
+      horizontalAlignment = Alignment.Start,
       modifier =
-        Modifier.padding(horizontal = 24.dp)
-          .clip(RoundedCornerShape(22.dp))
-          .background(Color.Black.copy(alpha = 0.45f))
-          .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
-          .clickable(
-            role = Role.Button,
-            onClickLabel = stringResource(R.string.lyrics),
-            onClick = onClick,
-          )
-          .padding(horizontal = 14.dp, vertical = 7.dp),
-      contentAlignment = Alignment.Center,
+        Modifier.clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          role = Role.Button,
+          onClickLabel = stringResource(R.string.lyrics),
+          onClick = onClick,
+        ),
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          painter = painterResource(R.drawable.lyrics),
-          contentDescription = null,
-          tint = Color.White.copy(alpha = 0.88f),
-          modifier = Modifier.size(16.dp),
-        )
-        AnimatedContent(
-          targetState = activeLine,
-          transitionSpec = {
-            (fadeIn() + slideInVertically { it / 2 })
-              .togetherWith(fadeOut() + slideOutVertically { -it / 2 })
-              .using(SizeTransform(clip = false))
-          },
-          label = "LyricPreviewText",
-        ) { line ->
+      AnimatedContent(
+        targetState = activeLine to nextLine,
+        transitionSpec = {
+          val enter =
+            fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)) +
+              slideInVertically(
+                animationSpec = tween(320, easing = FastOutSlowInEasing),
+                initialOffsetY = { it / 2 },
+              )
+          val exit =
+            fadeOut(animationSpec = tween(180)) +
+              slideOutVertically(
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                targetOffsetY = { -it / 3 },
+              )
+          enter.togetherWith(exit).using(SizeTransform(clip = false))
+        },
+        label = "MusicFlowLyrics",
+      ) { (current, upcoming) ->
+        Column(horizontalAlignment = Alignment.Start) {
           Text(
-            text = line,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            text = current,
+            style =
+              MaterialTheme.typography.titleMedium.copy(
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+                shadow =
+                  androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 10f,
+                  ),
+              ),
             color = Color.White,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
+          if (upcoming.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+              text = upcoming,
+              style =
+                MaterialTheme.typography.bodyMedium.copy(
+                  fontSize = 13.sp,
+                  lineHeight = 18.sp,
+                  fontWeight = FontWeight.Medium,
+                  shadow =
+                    androidx.compose.ui.graphics.Shadow(
+                      color = Color.Black.copy(alpha = 0.55f),
+                      offset = Offset(0f, 1.5f),
+                      blurRadius = 8f,
+                    ),
+                ),
+              color = Color.White.copy(alpha = 0.52f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
         }
       }
     }
@@ -850,51 +875,29 @@ private fun MetadataSection(
       modifier = Modifier.fillMaxWidth().basicMarquee(initialDelayMillis = 1500, velocity = 30.dp),
     )
     Spacer(Modifier.height(3.dp))
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Text(
-        text = artistName,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-        color = Color.White.copy(alpha = 0.80f),
-        maxLines = 1,
-        modifier =
-          Modifier.weight(1f, fill = false)
-            .basicMarquee(initialDelayMillis = 1500, velocity = 30.dp),
-      )
-      if (primaryArtistId != null) {
-        Spacer(Modifier.width(8.dp))
-        Box(
-          modifier =
-            Modifier.clip(RoundedCornerShape(16.dp))
-              .background(Color.White.copy(alpha = 0.10f))
-              .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-              .clickable(role = Role.Button) { onArtist(primaryArtistId) }
-              .padding(horizontal = 10.dp, vertical = 3.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = stringResource(R.string.view_artist),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.95f),
+    Text(
+      text = artistName,
+      style = MaterialTheme.typography.bodyLarge,
+      fontWeight = FontWeight.Medium,
+      color = Color.White.copy(alpha = 0.80f),
+      maxLines = 1,
+      modifier =
+        Modifier.fillMaxWidth()
+          .then(
+            if (primaryArtistId != null) {
+              Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+              ) {
+                onArtist(primaryArtistId)
+              }
+            } else {
+              Modifier
+            },
           )
-        }
-      }
-    }
-    if (!albumName.isNullOrBlank()) {
-      Spacer(Modifier.height(2.dp))
-      Text(
-        text = albumName,
-        style = MaterialTheme.typography.bodySmall,
-        color = Color.White.copy(alpha = 0.60f),
-        maxLines = 1,
-        modifier =
-          Modifier.fillMaxWidth().basicMarquee(initialDelayMillis = 2000, velocity = 25.dp),
-      )
-    }
+          .basicMarquee(initialDelayMillis = 1500, velocity = 30.dp),
+    )
   }
 }
 
@@ -1006,11 +1009,13 @@ private fun PlaybackControlsSection(
           disabledActiveTrackColor = Color.White.copy(alpha = 0.4f),
           disabledInactiveTrackColor = Color.White.copy(alpha = 0.16f),
         ),
-      modifier = Modifier.fillMaxWidth().height(24.dp),
+      modifier = Modifier.fillMaxWidth().height(28.dp),
     )
 
+    Spacer(Modifier.height(10.dp))
+
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1125,14 +1130,8 @@ private fun FlowGlassIconButton(
   Box(
     contentAlignment = Alignment.Center,
     modifier =
-      Modifier.size(40.dp)
+      Modifier.size(44.dp)
         .clip(CircleShape)
-        .background(if (active) tint.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.48f))
-        .border(
-          1.dp,
-          if (active) tint.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.22f),
-          CircleShape,
-        )
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
         .semantics { contentDescription = label },
   ) {
@@ -1140,7 +1139,7 @@ private fun FlowGlassIconButton(
       painter = painterResource(icon),
       contentDescription = null,
       tint = if (enabled) tint else tint.copy(alpha = 0.35f),
-      modifier = Modifier.size(20.dp),
+      modifier = Modifier.size(26.dp),
     )
   }
 }
@@ -1165,10 +1164,8 @@ private fun DownloadGlassButton(
       Box(
         contentAlignment = Alignment.Center,
         modifier =
-          Modifier.size(40.dp)
+          Modifier.size(44.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.48f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
       ) {

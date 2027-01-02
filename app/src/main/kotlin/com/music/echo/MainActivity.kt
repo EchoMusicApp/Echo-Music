@@ -949,10 +949,10 @@ class MainActivity : ComponentActivity() {
           rememberPreference(ListenTogetherInTopBarKey, defaultValue = true)
         val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
         val navigationItems =
-          remember(listenTogetherInTopBar, musicFlowEnabled) {
+          remember(listenTogetherInTopBar) {
             Screens.MainScreens.filter { screen ->
               (!listenTogetherInTopBar || screen != Screens.ListenTogether) &&
-                (musicFlowEnabled || screen != Screens.Discover)
+                screen != Screens.Discover
             }
           }
         val (useNewMiniPlayerDesign) =
