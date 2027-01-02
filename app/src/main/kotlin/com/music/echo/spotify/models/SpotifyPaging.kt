@@ -8,6 +8,7 @@
 package echo.music.iad1tya.spotify.models
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class SpotifyPaging<T>(
@@ -18,4 +19,7 @@ data class SpotifyPaging<T>(
   val next: String? = null,
   val previous: String? = null,
   val href: String? = null,
+  // Unfiltered page size returned by the backend so callers advance offset without truncation when
+  // entries are skipped.
+  @Transient val rawItemCount: Int = items.size,
 )

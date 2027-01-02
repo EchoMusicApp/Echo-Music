@@ -8,13 +8,16 @@ import com.music.echo.spotify.SpotifyQueue
 import com.music.innertube.models.SongItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import echo.music.iad1tya.models.toMediaMetadata
-import echo.music.iad1tya.spotify.Spotify
 import echo.music.iad1tya.spotify.models.SpotifyTrack
 import echo.music.iad1tya.spotifyimport.SpotifyImportRepository
 import echo.music.iad1tya.utils.reportException
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,12 +39,31 @@ data class SpotifyPlaylistDetailUiState(
 
 @HiltViewModel
 class SpotifyPlaylistDetailViewModel
-@Inject
-constructor(
+internal constructor(
   savedStateHandle: SavedStateHandle,
-  private val spotifyImportRepository: SpotifyImportRepository,
   private val spotifyPlaybackResolver: SpotifyPlaybackResolver,
+  private val restoreSpotifySession: suspend () -> Unit,
+  private val fetchPagedTracks:
+    suspend (
+      playlistId: String,
+      onPageLoaded: suspend (tracks: List<SpotifyTrack>, total: Int, hasMore: Boolean) -> Unit,
+    ) -> List<SpotifyTrack>,
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+
+  @Inject
+  constructor(
+    savedStateHandle: SavedStateHandle,
+    spotifyImportRepository: SpotifyImportRepository,
+    spotifyPlaybackResolver: SpotifyPlaybackResolver,
+  ) : this(
+    savedStateHandle = savedStateHandle,
+    spotifyPlaybackResolver = spotifyPlaybackResolver,
+    restoreSpotifySession = { spotifyImportRepository.restoreSession() },
+    fetchPagedTracks = { id, onPageLoaded ->
+      spotifyImportRepository.fetchPlaylistTracks(id, onPageLoaded)
+    },
+  )
 
   private val playlistId: String = savedStateHandle.get<String>("playlistId").orEmpty()
   private val initialTitle: String = savedStateHandle.get<String>("title") ?: "Playlist"
@@ -59,6 +81,8 @@ constructor(
     )
   val uiState: StateFlow<SpotifyPlaylistDetailUiState> = _uiState.asStateFlow()
 
+  private var activeFetchJob: Deferred<Boolean>? = null
+
   init {
     loadTracks()
   }
@@ -68,44 +92,45 @@ constructor(
   }
 
   fun loadTracks() {
-    viewModelScope.launch {
-      fetchTracks()
-    }
+    startFetch()
   }
 
-  suspend fun refreshAndAwait(): Boolean = fetchTracks()
+  suspend fun refreshAndAwait(): Boolean = startFetch().await()
+
+  private fun startFetch(): Deferred<Boolean> {
+    val previous = activeFetchJob
+    return viewModelScope
+      .async {
+        previous?.cancelAndJoin()
+        fetchTracks()
+      }
+      .also { activeFetchJob = it }
+  }
 
   private suspend fun fetchTracks(): Boolean =
-    withContext(Dispatchers.IO) {
+    withContext(ioDispatcher) {
       _uiState.update { it.copy(isLoading = true, error = null) }
+      var prewarmed = false
       try {
-        spotifyImportRepository.restoreSession()
+        restoreSpotifySession()
 
-        val tracksList = mutableListOf<SpotifyTrack>()
-        var total = 0
-
-        if (playlistId == "liked") {
-          val result = Spotify.likedSongs(limit = 50, offset = 0)
-          val page = result.getOrThrow()
-          tracksList.addAll(page.items.map { it.track })
-          total = page.total
-        } else {
-          val result = Spotify.playlistTracks(playlistId = playlistId, limit = 50, offset = 0)
-          val page = result.getOrThrow()
-          tracksList.addAll(page.items.mapNotNull { it.track })
-          total = page.total
+        fetchPagedTracks(playlistId) { tracks, total, hasMore ->
+          _uiState.update {
+            it.copy(
+              tracks = tracks,
+              totalCount = total,
+              isLoading = hasMore,
+              error = null,
+            )
+          }
+          if (!prewarmed && tracks.isNotEmpty()) {
+            prewarmed = true
+            prewarmTracks(tracks)
+          }
         }
-
-        _uiState.update {
-          it.copy(
-            tracks = tracksList,
-            totalCount = total,
-            isLoading = false,
-            error = null,
-          )
-        }
-        prewarmTracks(tracksList)
         true
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         reportException(e)
         _uiState.update {
@@ -119,7 +144,7 @@ constructor(
     }
 
   private fun prewarmTracks(tracks: List<SpotifyTrack>) {
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       val toPrewarm = tracks.take(15)
       for (t in toPrewarm) {
         if (!isActive) break
