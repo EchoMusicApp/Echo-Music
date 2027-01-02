@@ -453,8 +453,11 @@ constructor(
       null
     }
 
-  private fun fetchStream(url: String): AddonStreamResponse? =
-    try {
+  private fun fetchStream(url: String): AddonStreamResponse? {
+    // The one place every stream request goes through, so a host that asked for a cooldown is not
+    // asked again by a path that skipped the check above it.
+    if (isPacing(url)) return null
+    return try {
       httpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
         if (isPacingStatus(response.code)) noteRateLimit(url, response.code)
         val body = response.body?.string()
@@ -472,6 +475,7 @@ constructor(
       android.util.Log.e("ExtensionManager", "Add-on stream request failed", e)
       null
     }
+  }
 
   /**
    * True when [e], thrown by `Call.execute()`, means the host itself could not be reached (DNS,
