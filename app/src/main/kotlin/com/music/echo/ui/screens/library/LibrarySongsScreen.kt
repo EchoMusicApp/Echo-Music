@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import echo.music.iad1tya.LocalPlayerAwareWindowInsets
@@ -61,8 +63,10 @@ import echo.music.iad1tya.constants.SongSortType
 import echo.music.iad1tya.constants.SongSortTypeKey
 import echo.music.iad1tya.constants.YtmSyncKey
 import echo.music.iad1tya.extensions.toMediaItem
+import echo.music.iad1tya.playback.ExoDownloadService
 import echo.music.iad1tya.playback.queues.ListQueue
 import echo.music.iad1tya.ui.component.ChipsRow
+import echo.music.iad1tya.ui.component.DefaultDialog
 import echo.music.iad1tya.ui.component.HideOnScrollFAB
 import echo.music.iad1tya.ui.component.LocalMenuState
 import echo.music.iad1tya.ui.component.SongListItem
@@ -106,6 +110,64 @@ fun LibrarySongsScreen(
     selection.clear()
   }
 
+  val filteredSongs =
+    if (hideExplicit) {
+      songs.filter { !it.song.explicit }
+    } else {
+      songs
+    }
+
+  LaunchedEffect(filteredSongs) {
+    val visibleIds = filteredSongs.mapTo(mutableSetOf()) { it.song.id }
+    selection.retainAll { it in visibleIds }
+  }
+
+  var showRemoveSelectedDownloadsDialog by remember { mutableStateOf(false) }
+
+  if (showRemoveSelectedDownloadsDialog) {
+    val visibleSelectedIds =
+      filteredSongs.asSequence().map { it.song.id }.filter { it in selection }.toList()
+    DefaultDialog(
+      onDismiss = { showRemoveSelectedDownloadsDialog = false },
+      content = {
+        Text(
+          text =
+            pluralStringResource(
+              R.plurals.remove_selected_downloads_confirm,
+              visibleSelectedIds.size,
+              visibleSelectedIds.size,
+            ),
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(horizontal = 18.dp),
+        )
+      },
+      buttons = {
+        TextButton(
+          onClick = { showRemoveSelectedDownloadsDialog = false },
+        ) {
+          Text(text = stringResource(android.R.string.cancel))
+        }
+
+        TextButton(
+          onClick = {
+            showRemoveSelectedDownloadsDialog = false
+            visibleSelectedIds.forEach { songId ->
+              DownloadService.sendRemoveDownload(
+                context,
+                ExoDownloadService::class.java,
+                songId,
+                false,
+              )
+            }
+            onExitSelectionMode()
+          },
+        ) {
+          Text(text = stringResource(android.R.string.ok))
+        }
+      },
+    )
+  }
+
   LaunchedEffect(Unit) {
     if (ytmSync) {
       when (filter) {
@@ -129,13 +191,6 @@ fun LibrarySongsScreen(
       backStackEntry?.savedStateHandle?.set("scrollToTop", false)
     }
   }
-
-  val filteredSongs =
-    if (hideExplicit) {
-      songs.filter { !it.song.explicit }
-    } else {
-      songs
-    }
 
   Box(
     modifier = Modifier.fillMaxSize(),
@@ -177,7 +232,12 @@ fun LibrarySongsScreen(
                   SongFilter.EXPORTED to stringResource(R.string.action_exported),
                 ),
               currentValue = filter,
-              onValueUpdate = { filter = it },
+              onValueUpdate = {
+                if (it != filter) {
+                  filter = it
+                  onExitSelectionMode()
+                }
+              },
               modifier = Modifier.weight(1f),
             )
           }
@@ -213,6 +273,15 @@ fun LibrarySongsScreen(
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.secondary,
             )
+
+            if (!inSelectMode && filteredSongs.isNotEmpty() && filter == SongFilter.DOWNLOADED) {
+              IconButton(onClick = { inSelectMode = true }) {
+                Icon(
+                  painter = painterResource(R.drawable.select_all),
+                  contentDescription = stringResource(R.string.select_songs),
+                )
+              }
+            }
           }
         }
 
@@ -314,6 +383,17 @@ fun LibrarySongsScreen(
             }
           },
           actions = {
+            if (filter == SongFilter.DOWNLOADED) {
+              IconButton(
+                enabled = filteredSongs.any { it.song.id in selection },
+                onClick = { showRemoveSelectedDownloadsDialog = true },
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.delete),
+                  contentDescription = stringResource(R.string.remove_download),
+                )
+              }
+            }
             Checkbox(
               checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
               onCheckedChange = {
@@ -330,7 +410,8 @@ fun LibrarySongsScreen(
               onClick = {
                 menuState.show {
                   SelectionSongMenu(
-                    songSelection = selection.mapNotNull { id -> songs.find { it.song.id == id } },
+                    songSelection =
+                      selection.mapNotNull { id -> filteredSongs.find { it.song.id == id } },
                     onDismiss = menuState::dismiss,
                     clearAction = onExitSelectionMode,
                   )

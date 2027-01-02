@@ -154,6 +154,7 @@ fun SelectionSongMenu(
         TextButton(
           onClick = {
             showRemoveDownloadDialog = false
+            onDismiss()
             songSelection.forEach { song ->
               DownloadService.sendRemoveDownload(
                 context,
@@ -162,6 +163,7 @@ fun SelectionSongMenu(
                 false,
               )
             }
+            clearAction()
           },
         ) {
           Text(text = stringResource(android.R.string.ok))
@@ -566,6 +568,7 @@ fun SelectionMediaMetadataMenu(
         TextButton(
           onClick = {
             showRemoveDownloadDialog = false
+            onDismiss()
             songSelection.forEach { song ->
               DownloadService.sendRemoveDownload(
                 context,
@@ -574,6 +577,7 @@ fun SelectionMediaMetadataMenu(
                 false,
               )
             }
+            clearAction()
           },
         ) {
           Text(text = stringResource(android.R.string.ok))
