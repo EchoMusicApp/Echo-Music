@@ -291,6 +291,12 @@ constructor(
     return api.getCoverArtUrl(creds, coverArtId)
   }
 
+  suspend fun awaitCoverArtUrl(coverArtId: String): String? =
+    withContext(Dispatchers.IO) {
+      val creds = awaitCredentials() ?: return@withContext null
+      api.getCoverArtUrl(creds, coverArtId)
+    }
+
   suspend fun syncPlaylistsAndSongs(): Result<Int> =
     withContext(Dispatchers.IO) {
       val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
