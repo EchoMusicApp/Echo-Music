@@ -908,7 +908,7 @@ fun WhatsNewDialog(
     if (isNothing) CircleShape
     else AbsoluteSmoothCornerShape(18.dp, 60)
 
-  val (effectiveDescription, effectiveSections) =
+  val (rawDescription, effectiveSections) =
     remember(info) {
       if (info.changelog.isNotEmpty()) {
         Pair(info.description?.takeIf { it.isNotBlank() }, info.changelog)
@@ -916,6 +916,32 @@ fun WhatsNewDialog(
         parseMarkdownToSections(info.description)
       } else {
         Pair(null, emptyList())
+      }
+    }
+  val (imageUrls, effectiveDescription) =
+    remember(rawDescription) {
+      if (rawDescription.isNullOrBlank()) {
+        emptyList<String>() to null
+      } else {
+        val htmlImgRegex =
+          Regex(
+            """<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*/?>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+          )
+        val mdImgRegex = Regex("""!\[[^\]]*]\((https?://[^)\s]+)\)""")
+        val urls = mutableListOf<String>()
+        var cleaned =
+          htmlImgRegex.replace(rawDescription) { match ->
+            urls.add(match.groupValues[1])
+            ""
+          }
+        cleaned =
+          mdImgRegex.replace(cleaned) { match ->
+            urls.add(match.groupValues[1])
+            ""
+          }
+        urls.distinct() to
+          cleaned.replace(Regex("""\n{3,}"""), "\n\n").trim().takeIf { it.isNotBlank() }
       }
     }
 
@@ -1009,6 +1035,18 @@ fun WhatsNewDialog(
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
             )
+
+            imageUrls.forEach { imageUrl ->
+              AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .heightIn(max = 190.dp)
+                    .clip(RoundedCornerShape(14.dp)),
+              )
+            }
 
             effectiveDescription?.let { description ->
               Text(

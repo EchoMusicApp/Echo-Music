@@ -503,6 +503,24 @@ fun AccountSettingsScreen(
               onClick = { navController.navigate("settings/lastfm") },
             ),
             Material3SettingsItem(
+              isHighlighted =
+                (highlightKey == "ListenBrainz" ||
+                  highlightKey == stringResource(R.string.listenbrainz_scrobbling)),
+              icon = painterResource(R.drawable.ic_listenbrainz),
+              title = { Text("ListenBrainz") },
+              description = {
+                Text(
+                  when {
+                    listenBrainzEnabled && listenBrainzToken.isNotBlank() ->
+                      "Scrobbling enabled"
+                    listenBrainzToken.isNotBlank() -> "Connected (paused)"
+                    else -> stringResource(R.string.listenbrainz_scrobbling_description)
+                  },
+                )
+              },
+              onClick = { navController.navigate("settings/listenbrainz") },
+            ),
+            Material3SettingsItem(
               isHighlighted = (highlightKey == stringResource(R.string.listen_together)),
               icon = painterResource(R.drawable.group),
               title = { Text(stringResource(R.string.listen_together)) },
