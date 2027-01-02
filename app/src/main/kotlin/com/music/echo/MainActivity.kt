@@ -2058,7 +2058,20 @@ class MainActivity : ComponentActivity() {
           )
 
           if (showAudioDeviceBottomSheet) {
-            AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+            AudioDeviceBottomSheet(
+              onDismiss = { showAudioDeviceBottomSheet = false },
+              onLaunchListenTogether = {
+                coroutineScope.launch {
+                  if (
+                    !playerBottomSheetState.isDismissedOrDismissing &&
+                      playerBottomSheetState.progress > 0f
+                  ) {
+                    playerBottomSheetState.collapseSoftAndWait()
+                  }
+                  navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
+                }
+              },
+            )
           }
 
           val incomingPair by lanSyncManager.incomingPairRequest.collectAsState()
