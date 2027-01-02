@@ -104,22 +104,26 @@ constructor(
   private val ADDONS_KEY = stringPreferencesKey("extensions_addons_list")
   private val json = Json { ignoreUnknownKeys = true }
 
-    /** When the host last answered 429/503, "too many requests right now". */
-    @Volatile
-    private var lastRateLimitAtMs = 0L
+    /** Per-host cooldowns for hosts that answered 429/503. */
+    private val pacing = AddonPacing(RATE_LIMIT_COOLDOWN_MS)
 
     /**
-     * True while the add-on host is still pacing requests. A lookup while it is would only extend
-     * the pacing window, and the song can play from YouTube at once instead.
+     * True while [url]'s host is still pacing requests. A lookup while it is would only extend the
+     * pacing window, and the song can play from YouTube at once instead.
      */
-    fun isPacing(now: Long = System.currentTimeMillis()): Boolean =
-        lastRateLimitAtMs != 0L && now - lastRateLimitAtMs < RATE_LIMIT_COOLDOWN_MS
+    fun isPacing(url: String, now: Long = System.currentTimeMillis()): Boolean =
+        pacing.isPacing(pacingHostOf(url), now)
 
-    /** The host answered 429/503: recorded once, so the caller can skip it for a while. */
+    /** True while any host is pacing, for the callers that only need to explain a fallback. */
+    fun isAnyHostPacing(now: Long = System.currentTimeMillis()): Boolean =
+        pacing.anyPacing(now)
+
+    /** The host answered 429/503: recorded against that host alone, so it can be skipped for a while. */
     @androidx.annotation.VisibleForTesting
-    internal fun noteRateLimit(code: Int, now: Long = System.currentTimeMillis()) {
-        lastRateLimitAtMs = now
-        android.util.Log.i("ExtensionManager", "Add-on host is pacing requests (HTTP $code)")
+    internal fun noteRateLimit(url: String, code: Int, now: Long = System.currentTimeMillis()) {
+        val host = pacingHostOf(url)
+        pacing.noteRateLimit(host, now)
+        android.util.Log.i("ExtensionManager", "Add-on host is pacing requests (HTTP $code): $host")
     }
 
     private fun isPacingStatus(code: Int): Boolean = code == 429 || code == 503
@@ -449,25 +453,31 @@ constructor(
       for (addon in addons) {
         try {
           val baseUrl = baseUrlFor(addon)
+          // A host that asked to be left alone is skipped on its own; the other add-ons still run.
+          if (isPacing(baseUrl)) continue
           val searchUrl = "${baseUrl.removeSuffix("/")}/search?q=${encodeQuery(query)}"
           val request = Request.Builder().url(searchUrl).build()
-          val response = httpClient.newCall(request).execute()
-          val body = response.body?.string()
+          httpClient.newCall(request).execute().use { response ->
+            // Before the body read: a read that throws must not lose the fact that the host asked
+            // for a cooldown.
+            if (isPacingStatus(response.code)) noteRateLimit(searchUrl, response.code)
+            val body = response.body?.string()
 
-          if (response.isSuccessful && !body.isNullOrEmpty()) {
-            val addonResponse: AddonSearchResponse = json.decodeFromString(body)
-            val addonResults = addonResponse.tracks
-            results.addAll(
-              addonResults.map {
-                SongItem(
-                  id = "addon_${addon.id}_${it.id}",
-                  title = it.title,
-                  artists = listOf(Artist(name = it.artist, id = null)),
-                  thumbnail = it.artworkURL ?: it.albumArtworkURL ?: "",
-                  duration = it.duration,
-                )
-              },
-            )
+            if (response.isSuccessful && !body.isNullOrEmpty()) {
+              val addonResponse: AddonSearchResponse = json.decodeFromString(body)
+              val addonResults = addonResponse.tracks
+              results.addAll(
+                addonResults.map {
+                  SongItem(
+                    id = "addon_${addon.id}_${it.id}",
+                    title = it.title,
+                    artists = listOf(Artist(name = it.artist, id = null)),
+                    thumbnail = it.artworkURL ?: it.albumArtworkURL ?: "",
+                    duration = it.duration,
+                  )
+                },
+              )
+            }
           }
         } catch (e: Exception) {
           e.printStackTrace()
@@ -485,17 +495,20 @@ constructor(
 
       try {
         val baseUrl = baseUrlFor(addon)
+        if (isPacing(baseUrl)) return@withContext null
         // BitChord contract is /stream/:id (path param), not /stream?id=.
         // Encoded as a single path segment so ? # / in ids can't split the URL.
         val streamUrlReq =
           "${baseUrl.removeSuffix("/")}/stream/${Uri.encode(trackId)}?quality=LOSSLESS"
         val request = Request.Builder().url(streamUrlReq).build()
-        val response = httpClient.newCall(request).execute()
-        val body = response.body?.string()
+        httpClient.newCall(request).execute().use { response ->
+          if (isPacingStatus(response.code)) noteRateLimit(streamUrlReq, response.code)
+          val body = response.body?.string()
 
-        if (response.isSuccessful && !body.isNullOrEmpty()) {
-          val streamRes: AddonStreamResponse = json.decodeFromString(body)
-          return@withContext streamRes.url
+          if (response.isSuccessful && !body.isNullOrEmpty()) {
+            val streamRes: AddonStreamResponse = json.decodeFromString(body)
+            return@withContext streamRes.url
+          }
         }
       } catch (e: Exception) {
         e.printStackTrace()
@@ -619,6 +632,8 @@ constructor(
 
       for (addon in selectedAddons) {
         val baseUrl = baseUrlFor(addon)
+        // One add-on pacing must not stop the next one from answering.
+        if (isPacing(baseUrl)) continue
         // BitChord source prefixes can fail independently. Preserve its
         // root-provider retry behavior for both automatic and manual picks.
         val searchBases = buildList {
@@ -633,6 +648,7 @@ constructor(
         }
 
         for (searchBase in searchBases) {
+          if (isPacing(searchBase)) continue
           var match: AddonTrack? = null
           for ((query, wantTitle, wantArtist) in candidates) {
             android.util.Log.d("ExtensionManager", "Searching add-on $searchBase for $query")
@@ -660,6 +676,7 @@ constructor(
             val currentMatch =
               try {
                 searchResponse.use { response ->
+                  if (isPacingStatus(response.code)) noteRateLimit(searchUrl, response.code)
                   val body = response.body?.string()
                   if (!response.isSuccessful || body.isNullOrEmpty()) {
                     android.util.Log.e(
@@ -681,6 +698,9 @@ constructor(
                 android.util.Log.e("ExtensionManager", "Add-on response failed for $searchBase", e)
                 null
               }
+
+            // This base asked for a cooldown: stop asking it, and let the next base or add-on try.
+            if (isPacing(searchBase)) break
 
             if (currentMatch != null) {
               match = currentMatch
@@ -709,9 +729,13 @@ constructor(
       null
     }
 
-  private fun fetchStream(url: String): AddonStreamResponse? =
-    try {
+  private fun fetchStream(url: String): AddonStreamResponse? {
+    // The one place every stream request goes through, so a host that asked for a cooldown is not
+    // asked again by a path that skipped the check above it.
+    if (isPacing(url)) return null
+    return try {
       httpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (isPacingStatus(response.code)) noteRateLimit(url, response.code)
         val body = response.body?.string()
         if (response.isSuccessful && !body.isNullOrEmpty()) {
           json.decodeFromString<AddonStreamResponse>(body)
@@ -727,6 +751,7 @@ constructor(
       android.util.Log.e("ExtensionManager", "Add-on stream request failed", e)
       null
     }
+  }
 
   /**
    * True when [e], thrown by `Call.execute()`, means the host itself could not be reached (DNS,

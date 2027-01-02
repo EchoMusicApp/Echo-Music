@@ -6212,7 +6212,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                   // A lookup that answered after the load timeout moved the song to YouTube.
                   ?.takeIf { addonAllowedFor(mediaId) }
               } else null
-            if (extStream == null && canUseAddon && hasEnabledAddons && extensionManager.isPacing()) {
+            if (extStream == null && canUseAddon && hasEnabledAddons && extensionManager.isAnyHostPacing()) {
               // The add-on host answered "too many requests": this song plays from YouTube now,
               // and skips the addon for a while, instead of failing its playback.
               markAddonFailed(mediaId, paced = true)
@@ -9853,7 +9853,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
               // Try extension first
               var extStream: com.music.echo.extensions.AddonStreamResponse? = null
-              if (canUseAddon && hasEnabledAddons && !extensionManager.isPacing()) {
+              if (canUseAddon && hasEnabledAddons) {
                 val queueItem = runCatching {
                   kotlinx.coroutines.withContext(Dispatchers.Main) {
                     player.findNextMediaItemById(mediaId)
@@ -9901,7 +9901,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                     )
                 // A pacing host pauses this prefetch too: the next song's head would only keep it
                 // pacing, and the song plays from YouTube meanwhile.
-                if (extStream == null && extensionManager.isPacing()) {
+                if (extStream == null && extensionManager.isAnyHostPacing()) {
                   noteAddonPacing()
                   return@runCatching
                 }
