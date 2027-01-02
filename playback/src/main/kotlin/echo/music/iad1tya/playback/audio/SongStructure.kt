@@ -512,6 +512,20 @@ object SongStructure {
     if (voices == null) encoded
     else (encoded ?: "") + "#" + (listOf(voices.fromMs.toString()) + voices.ranges.map { "${it.first}-${it.last}" } + voices.breaths.map { "b$it" }).joinToString(";")
 
+  /** [s] (all of it, as stored) with every time in it [ms] earlier. */
+  fun earlier(s: String?, ms: Long): String? {
+    if (s == null || ms == 0L) return s
+    fun t(x: String) = x.toLongOrNull()?.let { maxOf(0L, it - ms).toString() } ?: x
+    /** The fields of "a:b:c" at [times] put earlier. */
+    fun part(p: String, times: IntRange) = p.split(':').mapIndexed { i, f -> if (i in times) t(f) else f }.joinToString(":")
+    fun list(x: String, one: (String) -> String) = x.split(';').joinToString(";", transform = one)
+    val main = s.substringBefore('#')
+    val sections = list(main.substringBefore('|')) { part(it, 1..2) }
+    val parts = if ('|' in main) "|" + list(main.substringAfter('|')) { part(it, 0..1) } else ""
+    val voices = if ('#' in s) "#" + list(s.substringAfter('#')) { v -> if (v.startsWith('b')) "b" + t(v.drop(1)) else v.split('-').joinToString("-", transform = ::t) } else ""
+    return sections + parts + voices
+  }
+
   fun decodeVoices(s: String?): Voices? {
     val f = s?.substringAfter('#', "")?.takeIf { it.isNotBlank() }?.split(';') ?: return null
     val from = f[0].toLongOrNull() ?: return null

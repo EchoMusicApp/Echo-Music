@@ -23,6 +23,8 @@
     "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
   ],
   "bug_fixes": [
+    "Mix: transitions rewritten around one search for where to leave a song and where the next one takes over: at the end of a part or of a sung line, never two voices or two drops at once, club blends on the phrases of both songs; tempos up to 6 % apart are matched with the pitch kept, and stunts are added to the end of the blend instead of replacing it",
+    "Mix: the tempo is read from the attacks of the whole song and beats are placed on the song's own clock whichever file was analyzed, so far fewer blends fall back to a plain fade; the songs ahead are analyzed only while something plays, up to 20 of them on battery and mobile data too, a pause makes the analysis wait instead of starting over, and a seek keeps the transition already rendered",
     "Mix: a song that still sings is left only between two of its parts, never inside a verse or a chorus, and never with a one-bar cut; with the special effects on, rap and other sung songs can end on a stunt too (echo out, backspin, rewind, tape stop, vocal hand-off)",
     "Lyrics: fix the crash on every online lyrics search in release builds, where R8 renamed the Rust metadata cleaner's model classes and narrowed a constructor signature so the JNI call failed with NoSuchMethodError; keep com.music.echo.metadata.models intact (#1119, #1128, #1140)",
     "Player: the mini player no longer stays hidden when the app is reopened while the car has already started the music",

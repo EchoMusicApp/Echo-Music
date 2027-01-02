@@ -216,25 +216,6 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
       if (!super.handleBuffer(it, pendingPtsUs, 1)) return false
       pendingOut = null
     }
-    if (synchronized(engine) { engine.holdingPlayer }) {
-      // The outgoing song's loop: the player waits (this buffer is not taken), the engine plays the
-      // loop meanwhile, as fast as the output plays it.
-      val played = super.getCurrentPositionUs(false)
-      val buffered = if (played == AudioSink.CURRENT_POSITION_NOT_SET) 0L else outputUs - played
-      if (buffered < FILL_AHEAD_US) {
-        var nextUs: Long? = null
-        val chunk =
-          synchronized(engine) {
-            nextUs = engine.incomingPositionFrame?.let { it * 1_000_000L / MIX_RATE }
-            engine.processHeld(MIX_RATE / 100)
-          }
-        if (chunk.isNotEmpty()) {
-          writeOut(chunk, null, nextUs)
-          pendingOut?.let { if (super.handleBuffer(it, pendingPtsUs, 1)) pendingOut = null }
-        }
-      }
-      return false
-    }
     if (!buffer.hasRemaining()) return true
     val songUs = presentationTimeUs - streamOffsetUs
     if (songUs > MAX_SONG_US && !offsetWarned) {
@@ -469,7 +450,7 @@ class MixAudioSink(private val delegate: AudioSink, val engine: MixEngine) : For
 
   override fun hasPendingData(): Boolean =
     if (!isMixFormat) super.hasPendingData()
-    else pendingOut != null || inHandover || engine.holdingPlayer || super.hasPendingData()
+    else pendingOut != null || inHandover || super.hasPendingData()
 
   override fun isEnded(): Boolean = if (!isMixFormat) super.isEnded() else pendingOut == null && super.isEnded()
 

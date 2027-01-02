@@ -39,11 +39,16 @@ class BlendBench {
     // mixbench-out/pairs-cache), rendered to WAV: a pair that sounded bad, heard before an APK.
     val pairArg = System.getProperty("mix.pair")?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }
     assumeTrue("set -Pmix.dir or -Pmix.pair to run the blend bench", !dirs.isNullOrEmpty() || (pairArg?.size ?: 0) >= 2)
+    // As on the phone, for the render too: analyses kept from before never got to turn them on.
+    BeatAnalyzer.tracker = beatThis
+    BeatAnalyzer.vocals = silero
     // -Pmix.classify=true: what the planner decides for each pair (no render).
     // The listener's length preset: -Pmix.length=SHORT|MEDIUM|LONG.
     benchLength = AutomixPlanner.lengthOf(System.getProperty("mix.length"))
     // -Pmix.fx=true: the "Mix special effects" setting on (the stunts).
     AutomixPlanner.specialEffects = System.getProperty("mix.fx") == "true"
+    // -Pmix.long=true: long mixes in stages between songs that go together.
+    AutomixPlanner.longMixes = System.getProperty("mix.long") == "true"
     // The slow filter of a club blend: -Pmix.sweep=-1 (drawn per pair, the app's default), 0 none, 1..6.
     AutomixPlanner.clubSweep = System.getProperty("mix.sweep")?.toIntOrNull() ?: -1
     // One crossmix style for every club blend: -Pmix.style=<name> (YumaPlayer's, e.g. GateFade).
@@ -54,6 +59,10 @@ class BlendBench {
     val everyStyle = styleArg.equals("all", true) || (styleList?.size ?: 0) > 1
     AutomixPlanner.forcedStyle = styleArg?.let { n -> echo.music.iad1tya.playback.mix.styles.CrossmixStyle.entries.firstOrNull { it.name.equals(n, true) } }
     if (System.getProperty("mix.classify") == "true" && !dirs.isNullOrEmpty()) return classify(dirs)
+    // -Pmix.plans=true: the plans alone, of the queue by name and of -Pmix.random=<n> pairs drawn from the folders (no render).
+    if (System.getProperty("mix.plans") == "true" && !dirs.isNullOrEmpty()) return plans(dirs)
+    // -Pmix.find=true: every pair of the songs of the folders that would play a long mix (no render).
+    if (System.getProperty("mix.find") == "true" && !dirs.isNullOrEmpty()) return find(dirs)
     val maxPairs = System.getProperty("mix.pairs")?.toIntOrNull() ?: 40
     val wav = System.getProperty("mix.wav") == "true" || pairArg != null
     val outDir = File("../../mixbench-out/blend").canonicalFile.apply { mkdirs() }
@@ -70,9 +79,7 @@ class BlendBench {
     val scan = System.getProperty("mix.scan")?.toIntOrNull() ?: 14
     // -Pmix.chain=true: each song into the next one by name, as a queue played them.
     val chain = System.getProperty("mix.chain") == "true"
-    BlendRenderer.benchKeepClosest = System.getProperty("mix.force") == "true"
     // The tempo ride before a stretched blend: -Pmix.ramp=<beats> (0: none).
-    BlendRenderer.benchRampBeats = System.getProperty("mix.ramp")?.toIntOrNull() ?: 16
     val pairs =
       if (pairArg != null) pairArg.map { songFile(it) }.zipWithNext() // A;B;C: A into B, B into C
       else if (chain) dirs!!.flatMap { d ->
@@ -121,12 +128,11 @@ class BlendBench {
         if (everyStyle) "%02d %s".format(i + 1, style!!.name)
         else "%02d %s -> %s".format(i + 1, fa.nameWithoutExtension.take(40), fb.nameWithoutExtension.take(40))
       try {
-        val a = decode(fa.path)
-        val b = decode(fb.path)
-        val aMs = a.size / 2 * 1000L / rate
-        val bMs = b.size / 2 * 1000L / rate
-        val ra = analyze(a)
-        val rb = analyze(b)
+        val (a, ra) = heard(fa)
+        val (b, rb) = heard(fb)
+        // Replaying a phone's log, the lengths are the player's (-Dmix.outms=<ms>) and the analysis': they draw the blend.
+        val aMs = System.getProperty("mix.outms")?.toLong() ?: (a.size / 2 * 1000L / rate)
+        val bMs = rb?.durationMs?.takeIf { System.getProperty("mix.log") != null } ?: (b.size / 2 * 1000L / rate)
         if (ra == null || rb == null) {
           failed++
           log("$tag: analysis failed")
@@ -136,9 +142,9 @@ class BlendBench {
         val lastOut = ra.lastVocalMs?.let { "%.1f s before its end".format((aMs - it) / 1000.0) } ?: "-"
         val firstIn = rb.firstVocalMs?.let { "%.1f s".format(it / 1000.0) } ?: "-"
         log("$tag: voice, outgoing ${voice(a, aMs)}; next ${voice(b, bMs)}; last line out $lastOut, first line next $firstIn")
-        val secA = sectionsOf(a, ra)
+        val secA = analysis(fa, a).second!!
         val plan =
-          AutomixPlanner.plan(track(ra, aMs, secA), track(rb, bMs, sectionsOf(b, rb)), positionMs = 0, fadeMs = 8_000, tailRoomMs = 7_000L, length = benchLength)
+          AutomixPlanner.plan(track(ra, aMs, secA), track(rb, bMs, analysis(fb, b).second!!), positionMs = 0, fadeMs = 8_000, tailRoomMs = maxOf(4_000L, (maxOf(8 * 60_000.0 / ra.bpm, AutomixPlanner.TAIL_FILL_MS.toDouble()) + 1_500).toLong()), length = benchLength)
         log(
           "$tag: outgoing sections " + (secA.first?.joinToString { "${it.kind} %.1f-%.1f s".format(it.startMs / 1000.0, it.endMs / 1000.0) } ?: "none") +
             "; parts " + (secA.second?.joinToString(" ") { "%.1f-%.1f:%d".format(it.startMs / 1000.0, it.endMs / 1000.0, it.repeat) } ?: "none") +
@@ -150,7 +156,7 @@ class BlendBench {
           continue
         }
         run {
-          val at = if (plan.dropOnCue) 1f else plan.bassSwapAt
+          val at = plan.bassSwapAt
           if (plan.underwater) {
             // What the listener hears of both: the frames with both levels over 0.3.
             val heard = (0 until 1_000).count { AutomixPlanner.mixAt(plan, it / 1_000f).let { m -> m.outGain > 0.3f && m.inGain > 0.3f } } * plan.overlapMs / 1_000_000.0
@@ -165,12 +171,12 @@ class BlendBench {
         }
         // The windows the phone decodes (IncomingDecoder from these starts, these lengths).
         val outFrom = (plan.triggerMs - BlendRenderer.preMs(plan)).coerceAtLeast(0)
-        val incFrom = (plan.incomingStartMs - BlendRenderer.INCOMING_LEAD_MS).coerceAtLeast(0)
+        val incFrom = (plan.incomingStartMs - BlendRenderer.incLeadMs(plan)).coerceAtLeast(0)
         val src =
           BlendSources(
             slice(a, outFrom, BlendRenderer.outLengthMs(plan)), outFrom * rate / 1000,
             slice(b, incFrom, BlendRenderer.incLengthMs(plan)), incFrom * rate / 1000,
-            rate,
+            rate, level(fb) / level(fa), level(fa),
           )
         val notes = ArrayList<String>()
         val r = BlendRenderer.render(src, plan, beatThis, aMs, log = { notes += it })
@@ -179,6 +185,7 @@ class BlendBench {
           log("$tag: not rendered (${plan.reason})")
           continue
         }
+        audit(tag, plan, src, r)
         if (!r.synced) {
           fallback++
           val recipe =
@@ -192,6 +199,12 @@ class BlendBench {
         }
         synced++
         if (abs(r.stretch - 1) > 1e-6) outStretched++
+        if (System.getProperty("mix.audit") != null) {
+          // The audit judges the render; the beats' own measures are for the other runs.
+          log("$tag: ${r.report}")
+          notes.forEach { log("      $it") }
+          continue
+        }
         // Measured on what plays: both songs as summed over the blend.
         val seg = segments(r.checkOut!!, r.checkIn!!, r.beatMs)
         val trk = trackerPairs(r.checkOut, r.checkIn, r.beatMs)
@@ -211,7 +224,7 @@ class BlendBench {
         perPairMax += mx
         verifyAll += r.residualsMs.map { abs(it) }
         log(
-          "$tag: ${r.report}\n      measured: %d segments p50 %.1f p95 %.1f max %.1f ms | Beat This! %d beats p50 %.1f p95 %.1f max %.1f ms".format(
+          "$tag: ${r.report.replace("%", "%%")}\n      measured: %d segments p50 %.1f p95 %.1f max %.1f ms | Beat This! %d beats p50 %.1f p95 %.1f max %.1f ms".format(
             seg.size, BlendRenderer.percentile(seg, 0.5), BlendRenderer.percentile(seg, 0.95), mx,
             trk.size, BlendRenderer.percentile(trk, 0.5), BlendRenderer.percentile(trk, 0.95), trk.maxOrNull() ?: 0.0,
           ),
@@ -362,8 +375,54 @@ class BlendBench {
     return res
   }
 
+  /** Each song at the level the phone plays it (normalized to -14 LUFS), from -Dmix.loud=<name\tLUFS file>; else as it is. */
+  private val loudness by lazy {
+    System.getProperty("mix.loud")?.let { f -> File(f).readLines().associate { it.substringBefore('\t') to it.substringAfter('\t').toDouble() } }.orEmpty()
+  }
+
+  private fun level(f: File): Float = loudness[f.name]?.let { Math.pow(10.0, (-14.0 - it) / 20).toFloat() } ?: 1f
+
+  /** -Dmix.audit=<dir>: the transition as heard, 16 kHz mono, with what a listener would judge it by, for the audit script. */
+  private fun audit(tag: String, planned: AutomixPlanner.Plan, src: BlendSources, r: RenderedBlend) {
+    val dir = System.getProperty("mix.audit") ?: return
+    val plan = r.played ?: planned
+    val own = plan.crossmix?.takeIf { r.synced || (it.entersAtEnd && !it.needsBeatMatch) }?.let { ":" + it.name }
+      ?: if ("long fade" in r.report) ":longfade" else if ("echo cut" in r.report) ":echocut" else ""
+    val name = tag.replace(Regex("[^A-Za-z0-9 _.-]"), "_")
+    File(dir).mkdirs()
+    val n = r.pcm.size / 6
+    writeWav(File(dir, "$name.wav"), FloatArray(n * 2) { i -> val k = i / 2 * 6; (r.pcm[k] + r.pcm[k + 1] + r.pcm[k + 2] + r.pcm[k + 3] + r.pcm[k + 4] + r.pcm[k + 5]) / 6 }, 16_000)
+    fun ranges(x: FloatArray) = silero.vocals(MonoPcm(FloatArray(x.size / 2) { (x[it * 2] + x[it * 2 + 1]) / 2 }, rate))
+    val trigger = r.triggerIndex.toDouble() / rate
+    val end = r.blendEndIndex.toDouble() / rate
+    // Both songs' voices in the render's own time.
+    val outAt = (src.outStartFrame - r.outStartFrame).toDouble() / rate
+    fun outT(s: Double) = (outAt + s).let { if (it <= trigger) it else trigger + (it - trigger) / r.stretch }
+    val inAt = (src.incStartFrame + r.incIndexOffset).toDouble() / rate
+    // Each song alone in the same time (left the outgoing one, right the next one), what the mix is held against.
+    fun at(x: FloatArray, s: Double, g: Float): Float {
+      val k = (s * rate).toInt()
+      return if (k < 1 || k + 2 > x.size / 2) 0f else (x[k * 2 - 2] + x[k * 2 - 1] + x[k * 2] + x[k * 2 + 1] + x[k * 2 + 2] + x[k * 2 + 3]) / 6 * g
+    }
+    writeWav(File(dir, "$name.raw.wav"), FloatArray(n * 2) { i ->
+      val t = (i / 2) / 16_000.0
+      if (i % 2 == 0) at(src.out, (if (t <= trigger) t else trigger + (t - trigger) * r.stretch) - outAt, src.outLevel)
+      else at(src.inc, t - inAt, src.outLevel * src.incLevel)
+    }, 16_000)
+    val vo = ranges(src.out).joinToString(",") { "%.2f-%.2f".format(java.util.Locale.ROOT, outT(it.first / 1000.0), outT(it.last / 1000.0)) }
+    val vi = ranges(src.inc).joinToString(",") { "%.2f-%.2f".format(java.util.Locale.ROOT, inAt + it.first / 1000.0, inAt + it.last / 1000.0) }
+    val curve = (0..100).joinToString(" ") { i ->
+      val m = AutomixPlanner.mixAt(plan, i / 100f)
+      "%.2f/%.2f/%.2f/%.2f/%.2f/%.2f/%.2f/%.2f".format(java.util.Locale.ROOT, m.outGain, m.inGain, m.outBassCut, m.inBassCut, m.outLowPass, m.inHighPass, m.outMidCut, m.inMidCut)
+    }
+    File(dir, "$name.txt").writeText(
+      "trigger %.3f\nend %.3f\nswitch %.3f\nbeat %.1f\nsynced ${r.synced}\nstretch %.4f\nkind ${if (plan.staged != null) "long" else if (plan.underwater) "underwater" else if (plan.club) "club" else plan.style.name}$own\nvout $vo\nvin $vi\ncurve $curve\nreport ${r.report.replace("%", "%%")}\nreason ${plan.reason.replace("%", "%%")}\n"
+        .format(java.util.Locale.ROOT, trigger, end, trigger + (plan.bassSwapAt) * (end - trigger), r.beatMs, r.stretch))
+  }
+
   /** Silero on the last 30 s: how much of it has a voice, and its ranges of 1.5 s or more. */
   private fun voice(x: FloatArray, durMs: Long): String {
+    if (System.getProperty("mix.quick") == "true") return "-"
     val frames = x.size / 2
     val from = ((durMs - 30_000).coerceAtLeast(0) * rate / 1000).toInt()
     val m = MonoPcm(FloatArray(frames - from) { (x[(from + it) * 2] + x[(from + it) * 2 + 1]) / 2 }, rate)
@@ -384,6 +443,7 @@ class BlendBench {
 
   /** Silero's voice ranges within 10 s of [atMs], in song seconds. */
   private fun voiceNear(x: FloatArray, atMs: Long): String {
+    if (System.getProperty("mix.quick") == "true") return "-"
     val frames = x.size / 2
     val from = ((atMs - 10_000).coerceAtLeast(0) * rate / 1000).toInt().coerceIn(0, frames)
     val to = ((atMs + 10_000) * rate / 1000).toInt().coerceIn(from, frames)
@@ -414,6 +474,95 @@ class BlendBench {
    * fade) is this bench's reading of the style, not the planner's: the planner has no families yet.
    * Report: mixbench-out/blend/classify.txt.
    */
+  private fun plans(dirs: List<String>) {
+    val out = File("../../mixbench-out/blend").canonicalFile.apply { mkdirs() }
+    val exts = setOf("mp3", "flac", "m4a", "opus", "webm", "ogg", "wav")
+    val folders = dirs.map { d -> File(d).listFiles { f -> f.extension.lowercase() in exts }?.sortedBy { it.name }.orEmpty() }
+    val tracks = HashMap<File, AutomixPlanner.Track?>()
+    fun trackOf(f: File) = tracks.getOrPut(f) { runCatching { val (r, sec, ms) = analysis(f); r?.let { track(it, ms, sec!!) } }.getOrNull() }
+    val rnd = java.util.Random(11)
+    val all = folders.flatten().distinctBy { it.name }
+    val drawn = List(System.getProperty("mix.random")?.toIntOrNull() ?: 0) { all[rnd.nextInt(all.size)] to all[rnd.nextInt(all.size)] }.filter { it.first.name != it.second.name }
+    val report = StringBuilder()
+    fun line(set: String, i: Int, fa: File, fb: File) {
+      val a = trackOf(fa) ?: return
+      val b = trackOf(fb) ?: return
+      val p = AutomixPlanner.plan(a, b, positionMs = 0, fadeMs = 8_000, tailRoomMs = 7_000L, length = benchLength)
+      val at = p?.let { it.bassSwapAt } ?: 0f
+      report.appendLine(listOf(
+        set, "%02d".format(i), fa.nameWithoutExtension.take(40), fb.nameWithoutExtension.take(40),
+        when { p == null -> "none"; p.underwater -> "underwater"; p.club -> "club"; p.style == AutomixPlanner.Style.SMOOTH -> "fade"; else -> p.style.name },
+        p?.crossmix?.name ?: "", p?.triggerMs ?: 0, p?.overlapMs ?: 0, p?.let { (it.triggerMs + at * it.overlapMs).toLong() } ?: 0,
+        p?.let { (it.incomingStartMs + at * it.overlapMs * it.incomingSpeed).toLong() } ?: 0,
+        a.durationMs, a.audibleEndMs.toLong(), a.bpm, a.confidence, b.bpm, a.lastVocalMs ?: -1, b.firstVocalMs ?: -1,
+        a.sections?.joinToString(",") { "${it.kind.code}${it.startMs}-${it.endMs}" }.orEmpty(), a.parts?.joinToString(",") { "${it.startMs}-${it.endMs}" }.orEmpty(),
+        b.sections?.joinToString(",") { "${it.kind.code}${it.startMs}-${it.endMs}" }.orEmpty(),
+        a.tailVoices?.let { v -> "${v.fromMs}:" + v.ranges.joinToString(",") { "${it.first}-${it.last}" } }.orEmpty(),
+        if (p?.pastEnd == true) "past" else "", p?.fit ?: 0f, p?.reason.orEmpty(),
+      ).joinToString("\t"))
+    }
+    dirs.zip(folders).forEach { (d, fs) -> fs.zipWithNext().forEachIndexed { i, (x, y) -> line(File(d).name, i + 1, x, y) } }
+    drawn.forEachIndexed { i, (x, y) -> line("random", i + 1, x, y) }
+    File(out, "report.txt").writeText(report.toString())
+  }
+
+  private fun find(dirs: List<String>) {
+    val out = File("../../mixbench-out/blend").canonicalFile.apply { mkdirs() }
+    val report = StringBuilder()
+    fun log(s: String) {
+      report.appendLine(s)
+      File(out, "report.txt").writeText(report.toString())
+    }
+    val exts = setOf("mp3", "flac", "m4a", "opus", "webm", "ogg", "wav")
+    val songs = dirs.flatMap { d -> File(d).listFiles { f -> f.extension.lowercase() in exts }?.sortedBy { it.name }.orEmpty() }.mapNotNull { f ->
+      runCatching {
+        val (r, sec, ms) = analysis(f)
+        if (r == null) return@runCatching null
+        val t = track(r, ms, sec!!)
+        log("SONG ${f.path} | %.2f bpm conf %.2f key ${t.keyPitchClass}${if (t.keyIsMinor == true) "m" else ""} dance ${t.dance} sung ${t.sung} first voice ${t.firstVocalMs} drums ${t.drumsInMs} drop ${t.dropMs} sections ${t.sections?.joinToString(" ") { "${it.kind.code}${it.startMs / 1000}" }}".format(t.bpm, t.confidence))
+        f to t
+      }.getOrNull()
+    }
+    var tried = 0
+    for ((fa, a) in songs) for ((fb, b) in songs) {
+      if (fa == fb) continue
+      tried++
+      val plan = AutomixPlanner.plan(a, b, positionMs = 0, fadeMs = 8_000, tailRoomMs = 7_000L, length = benchLength) ?: continue
+      val st = plan.staged ?: continue
+      log("PAIR ${fa.path};${fb.path} | loop x${st.repeats} | %.1f s instead of %.1f s | gap %.1f %% | ${plan.reason}".format(
+        plan.overlapMs / 1000.0, st.base.overlapMs / 1000.0, abs(AutomixPlanner.foldRatio(a.bpm / b.bpm) - 1f) * 100))
+    }
+    // The next song as the app picks it, among queues drawn from the same songs.
+    val rnd = java.util.Random(7)
+    val was = AutomixPlanner.longMixes
+    for (size in listOf(8, 20)) for (long in listOf(false, true)) {
+      var staged = 0
+      var tier2 = 0
+      var n = 0
+      var gap = 0.0
+      var keys = 0
+      rnd.setSeed(7)
+      repeat(8) {
+        for ((fa, a) in songs) {
+          val queue = songs.filter { it.first != fa }.shuffled(rnd).take(size).map { it.second }
+          AutomixPlanner.longMixes = long
+          val best = AutomixPlanner.pickBestNext(a, queue, benchLength) ?: 0
+          AutomixPlanner.longMixes = true
+          val b = queue[best]
+          val m = AutomixPlanner.match(a, b, benchLength)
+          n++
+          if (m.tier == 2) tier2++
+          if (AutomixPlanner.plan(a, b, positionMs = 0, fadeMs = 8_000, tailRoomMs = 7_000L, length = benchLength)?.staged != null) staged++
+          gap += abs(AutomixPlanner.foldRatio(a.bpm / b.bpm) - 1f) * 100
+          if (AutomixPlanner.keysCompatible(a, b) == true) keys++
+        }
+      }
+      log("PICK of $size, long mixes ${if (long) "on" else "off"}: %.0f %% could be long, tier 2 %.0f %%, tempo gap %.1f %%, keys together %.0f %%".format(100.0 * staged / n, 100.0 * tier2 / n, gap / n, 100.0 * keys / n))
+    }
+    AutomixPlanner.longMixes = was
+    log("${songs.size} songs, $tried pairs")
+  }
+
   private fun classify(dirs: List<String>) {
     val out = File("../../mixbench-out/blend").canonicalFile.apply { mkdirs() }
     val report = StringBuilder()
@@ -472,16 +621,14 @@ class BlendBench {
         val family = when {
           plan == null -> "C"
           plan.underwater -> "A"
-          plan.fade -> "C"
-          plan.style == AutomixPlanner.Style.BEAT_MATCH || plan.style == AutomixPlanner.Style.LOOP_ROLL -> "B"
-          plan.style == AutomixPlanner.Style.ECHO_OUT && a.track.sung -> "A"
+          plan.style == AutomixPlanner.Style.BEAT_MATCH -> "B"
           else -> "C"
         }
         log("${a.name} -> ${b.name}: family $family, ${plan?.style ?: "no plan"} '${plan?.reason ?: "-"}', tempo gap %.1f %%".format(gap))
         log("      out: ${desc(a)}")
         log("      in:  ${desc(b)}")
         if (plan != null) {
-          val at = if (plan.dropOnCue) 1f else plan.bassSwapAt
+          val at = plan.bassSwapAt
           val landOut = (plan.triggerMs + at * plan.overlapMs).toLong()
           val landIn = (plan.incomingStartMs + at * plan.overlapMs * plan.incomingSpeed).toLong()
           log("      lands out %.1f s (voice near: %s), in %.1f s (voice near: %s)".format(
@@ -601,6 +748,70 @@ class BlendBench {
     return x.copyOfRange(s * 2, e * 2)
   }
 
+  /** The last two songs, decoded and analysed: in a chain each song but the ends is in two pairs. */
+  private val lastHeard = LinkedHashMap<String, Pair<FloatArray, BeatAnalyzer.Result?>>()
+
+  /** What the bench keeps of a song: its analysis, its sections, its length. */
+  private fun analysis(f: File, pcm: FloatArray? = null): Triple<BeatAnalyzer.Result?, Triple<List<SongStructure.Section>?, List<SongStructure.Part>?, Long?>?, Long> =
+    fromLog(f) ?:
+    // -Dmix.from=<folder>: analysed from the file of the same number there, as the phone does with the
+    // light stream, and played from its own; -Dmix.drop: the ms taken off the start of what it decodes to.
+    System.getProperty("mix.from")?.let { d -> File(d).listFiles()?.firstOrNull { it.name.take(3) == f.name.take(3) } }?.let { other ->
+      val drop = System.getProperty("mix.drop")?.toInt() ?: 0
+      BenchStore.cached(File("../../../ana"), "from3 $drop " + other.length() + " " + other.name) {
+        val x = decode(other.path).let { it.copyOfRange(drop * rate / 1000 * 2, it.size) }
+        val a = analyze(x)
+        Triple(a, a?.let { sectionsOf(x, it) }, x.size / 2 * 1000L / rate)
+      }
+    } ?: BenchStore.cached(File("../../../ana"), "v3 " + f.length() + " " + f.name.replace(Regex("^\\d\\d (?=\\S)"), "")) {
+      val x = pcm ?: decode(f.path)
+      val a = analyze(x)
+      Triple(a, a?.let { sectionsOf(x, it) }, x.size / 2 * 1000L / rate)
+    }
+
+  private val retimed = HashMap<String, Triple<BeatAnalyzer.Result?, Triple<List<SongStructure.Section>?, List<SongStructure.Part>?, Long?>?, Long>>()
+
+  /** -Dmix.log=<a phone's mix log>: the analysis the phone had of the song whose id the file is named by, [mix.clock] ms earlier. */
+  private fun fromLog(f: File): Triple<BeatAnalyzer.Result?, Triple<List<SongStructure.Section>?, List<SongStructure.Part>?, Long?>?, Long>? {
+    val log = System.getProperty("mix.log") ?: return null
+    // -Dmix.kept=true: as the app keeps it (none when it would not); -Dmix.retime=true: and with its tempo read.
+    val kept = System.getProperty("mix.kept") == "true"
+    val id = f.nameWithoutExtension.drop(3)
+    val l = File(log).useLines { lines -> lines.filter { "analysis $id: " in it && " bpm conf " in it }.lastOrNull() } ?: return null
+    fun number(r: String) = Regex(r).find(l)!!.groupValues[1].replace(',', '.').toFloat()
+    val by = if (kept) BeatAnalyzer.onSongClock(22, number("conf ([\\d,.]+)"), Regex(" dur (\\d+)").find(l)!!.groupValues[1].toLong(), false) ?: return null
+      else System.getProperty("mix.clock")?.toLong() ?: 0L
+    fun at(name: String) = Regex(" $name (-?\\d+)").find(l)?.groupValues?.get(1)?.toLong()?.let { if (it > 0) (it - by).coerceAtLeast(0) else it }
+    fun span(name: String) = Regex(" $name (\\S+)\\.\\.(\\S+)").find(l)?.destructured?.let { (a, b) -> a.toLongOrNull()?.minus(by) to b.toLongOrNull()?.minus(by) }
+    val coded = SongStructure.earlier(l.substringAfter("; sections "), by)
+    val r = BeatAnalyzer.Result(
+      bpm = Regex(": ([\\d,.]+) bpm").find(l)!!.groupValues[1].replace(',', '.').toFloat(),
+      firstBeatOffsetMs = at("beat")!!, confidence = Regex("conf ([\\d,.]+)").find(l)!!.groupValues[1].replace(',', '.').toFloat(),
+      mixInPointMs = at("mixIn"), mixOutPointMs = at("mixOut"), keyPitchClass = Regex(" key (\\d+)").find(l)?.groupValues?.get(1)?.toInt(),
+      keyIsMinor = Regex(" key \\d+m").containsMatchIn(l), downbeatOffsetMs = at("bar"), headAnchorMs = at("headBar"), tailAnchorMs = at("tailBar"),
+      firstSoundMs = span("sound")?.first, lastSoundMs = span("sound")?.second, durationMs = at("dur")!!, phaseNote = "from the phone's log",
+      firstVocalMs = span("vocal")?.first, lastVocalMs = span("vocal")?.second, tailVoices = SongStructure.decodeVoices(coded), tracked = true,
+    )
+    fun kept(r: BeatAnalyzer.Result, s: String?) = Triple(r, Triple(SongStructure.decode(s), SongStructure.decodeParts(s), SongStructure.decodeDrumsIn(s)), r.durationMs)
+    if (System.getProperty("mix.retime") != "true") return kept(r, coded)
+    return retimed.getOrPut(id) {
+      val x = decode(f.path)
+      val mono = FloatArray(x.size / 2) { (x[it * 2] + x[it * 2 + 1]) / 2 }
+      val song = BeatAnalyzer.Listened(echo.music.iad1tya.playback.audio.SongPulse(rate), SongStructure.Features(rate), r.durationMs, true)
+      for (i in mono.indices step 4_096) mono.copyOfRange(i, minOf(mono.size, i + 4_096)).let { song.pulse.add(it); song.features.add(it) }
+      val now = BeatAnalyzer.retimed(r.bpm, r.firstBeatOffsetMs, r.downbeatOffsetMs, r.headAnchorMs, r.tailAnchorMs, coded, song)
+      println("RETIMED $id %.2f -> %s".format(r.bpm, now?.bpm?.let { "%.2f".format(it) } ?: "as it was"))
+      if (now == null) kept(r, coded)
+      else kept(r.copy(bpm = now.bpm, firstBeatOffsetMs = now.firstBeatOffsetMs, downbeatOffsetMs = now.downbeatOffsetMs, headAnchorMs = now.headAnchorMs, tailAnchorMs = now.tailAnchorMs, phaseNote = "from the phone's log, its tempo read"), now.sections)
+    }
+  }
+
+  private fun heard(f: File): Pair<FloatArray, BeatAnalyzer.Result?> {
+    lastHeard.remove(f.path)?.let { lastHeard[f.path] = it; return it }
+    while (lastHeard.size > 1) lastHeard.remove(lastHeard.keys.first())
+    return decode(f.path).let { it to analysis(f, it).first }.also { lastHeard[f.path] = it }
+  }
+
   private fun sectionsOf(x: FloatArray, r: BeatAnalyzer.Result): Triple<List<SongStructure.Section>?, List<SongStructure.Part>?, Long?> {
     val feat = SongStructure.Features(rate)
     val frames = x.size / 2
@@ -671,6 +882,7 @@ class BlendBench {
         headStartMs = head.second,
         tail = tail.first,
         tailStartMs = tail.second,
+        pulse = echo.music.iad1tya.playback.audio.SongPulse(rate).also { it.add(mono(0, durationMs).first.samples) },
       )
     )
   }

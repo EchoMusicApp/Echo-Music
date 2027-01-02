@@ -66,7 +66,6 @@ class MixBench {
         positionMs = 0,
         fadeMs = 8_000,
         tailRoomMs = 7_000L,
-        force = System.getProperty("mix.style")?.takeIf { it != "NOSTEMS" && it != "STEMS" }?.let { AutomixPlanner.Style.valueOf(it) },
         stems = separator != null && System.getProperty("mix.style") == "STEMS",
       ) ?: error("no plan")
     // -Pmix.flavour=<Smart Crossmix style> (-Pmix.length=SHORT|MEDIUM|LONG): a manual style, as the
@@ -84,8 +83,6 @@ class MixBench {
       "plan: ${plan.reason}: mix at %.2f s for %.1f s, B from %.2f s at x%.4f, bass swap at %.2f"
         .format(plan.triggerMs / 1000.0, plan.overlapMs / 1000.0, plan.incomingStartMs / 1000.0, plan.incomingSpeed, plan.bassSwapAt)
     )
-    plan.outLoop?.let { l -> log("outgoing loop up to %.2f s: %s".format(l.endMs / 1000.0, l.pieces.joinToString { "%.0f ms x%d".format(it.lenMs, it.repeats) })) }
-    plan.inLoop?.let { l -> log("next song's loop up to %.2f s: %s".format(l.endMs / 1000.0, l.pieces.joinToString { "%.0f ms x%d".format(it.lenMs, it.repeats) })) }
 
     val engine = MixEngine(rate)
     // As the app does: the whole transition in the mixer (the stretch eased back over 16 beats),
@@ -151,7 +148,7 @@ class MixBench {
     }
     engine.arm(
       "a", "b", plan, arraySource(b, plan.incomingStartMs * rate / 1000), null, 0, plan.overlapMs,
-      easeMs = plan.easeMs.takeIf { it >= 0 } ?: maxOf((beatMs * 8).toLong(), AutomixPlanner.TAIL_FILL_MS),
+      easeMs = maxOf((beatMs * 8).toLong(), AutomixPlanner.TAIL_FILL_MS),
       stems = stems,
       outLastLineMs = ra.lastVocalMs,
     )
@@ -162,11 +159,6 @@ class MixBench {
     var f = from
     val aFrames = a.size / 2
     while (!engine.handoverDue && f < aFrames) {
-      if (engine.holdingPlayer) {
-        // The outgoing loop: the player waits, the engine plays it.
-        out.add(engine.processHeld(BLOCK))
-        continue
-      }
       val n = minOf(BLOCK, aFrames - f)
       out.add(engine.processOutgoing(a.copyOfRange(f * 2, (f + n) * 2), n, f.toLong()))
       f += n
@@ -279,6 +271,35 @@ class MixBench {
   }
 
   /** -Pmix.structure=<file or folder>: the sections of each song, to check them by ear. */
+  /** -Dmix.stretch=<dir> -Dmix.out=<dir>: 24 s of each song as it is and 5.5 % faster and slower with [BeatStretch], as the renderer calls it. */
+  @Test
+  fun stretch() {
+    val dir = System.getProperty("mix.stretch")
+    assumeTrue(dir != null)
+    val to = File(System.getProperty("mix.out")!!).apply { mkdirs() }
+    val lines = StringBuilder()
+    for (f in File(dir!!).listFiles()!!.sorted().filter { it.isFile }) {
+      val x = decode(f.path)
+      val r = analyze(x) ?: continue
+      val period = 60_000.0 / r.bpm
+      var step = period * rate / 1000
+      while (step > rate * 0.45) step /= 2
+      val pre = rate * 14 / 1000
+      val n0 = Math.ceil((0.45 * x.size / 2 - (r.downbeatOffsetMs ?: r.firstBeatOffsetMs).toDouble() * rate / 1000) / step)
+      val beats = (24 * rate / step).toInt()
+      val from = LongArray(beats + 1) { Math.round((r.downbeatOffsetMs ?: r.firstBeatOffsetMs).toDouble() * rate / 1000 + (n0 + it) * step - pre) }
+      val base = from[0].toInt() * 2
+      writeWav(File(to, "${f.nameWithoutExtension}~orig.wav"), x.copyOfRange(base, minOf(x.size, base + (beats * step * 2).toInt() / 2 * 2)))
+      for (faster in listOf(1.055, 0.945)) {
+        val made = BeatStretch.render(x, rate, from, LongArray(beats + 1) { from[0] + Math.round(it * step / faster) })
+        writeWav(File(to, "${f.nameWithoutExtension}~$faster.wav"), made.pcm)
+        val l = made.likeness.sorted()
+        lines.append("${f.nameWithoutExtension}\t$faster\t${step / rate}\t${l.size}\t${l[l.size / 2]}\t${l[l.size / 10]}\n")
+      }
+    }
+    File(to, "stretch.tsv").writeText(lines.toString())
+  }
+
   @Test
   fun structure() {
     val path = System.getProperty("mix.structure")

@@ -39,24 +39,95 @@ object BeatAnalyzer {
    * middle of its last verse). 14 was the tracked grid of 13. 17: a short line just before the
    * first one counts as its start ("WAP WAP" was blended in with its first words under the outgoing
    * voice). 16 was the tracked grid of 15. 21: a tempo the beats did not hold is searched for (18 was
-   * the tracked grid of 17, kept where the beats held: see [isCurrent]).
+   * the tracked grid of 17). 25: on the song's own clock, whatever file it was read from
+   * ([AacClock]); the tracked grids of 18 and 22 are put on it where the file is known ([onSongClock]).
    */
-  const val VERSION = 21
+  const val VERSION = 25
 
   /**
    * The version of a grid found by Beat This! — the analysis the PC bench mixes on. A grid from the
    * onset statistics (the model off) keeps [VERSION], so when the model comes back those songs are
    * measured once more with it instead of the mix working on a lesser grid.
    */
-  const val TRACKED_VERSION = VERSION + 1
+  const val TRACKED_VERSION = VERSION + 2
 
-  /** The tracked analysis before the tempo search: the same measure where the beats held the tempo. */
-  const val PREVIOUS_TRACKED_VERSION = 18
+  /**
+   * A tracked grid from before the tempo was read from the whole song ([SongPulse]): a finished
+   * analysis, but for its tempo, which is read from the song once it comes near ([retimed]).
+   */
+  const val KEPT_VERSION = VERSION + 1
 
   /** Whether a stored analysis still counts, [expected] being the version asked for now. */
-  fun isCurrent(version: Int, confidence: Float, expected: Int): Boolean =
-    version >= expected || (version == PREVIOUS_TRACKED_VERSION && confidence >= SHAKY_GRID)
+  fun isCurrent(version: Int, expected: Int): Boolean = version >= expected || version == KEPT_VERSION
 
+  /** The tracked analyses from before [AacClock]: the same measure, some of them on a late clock. */
+  private const val CLOCKLESS_TRACKED_VERSION = 22
+  private const val CLOCKLESS_KEPT_VERSION = 18
+
+  /**
+   * How many ms earlier a stored analysis of [version] is to be put to stand on the song's clock,
+   * or null when it cannot be told (it is made again) or does not need it.
+   */
+  fun onSongClock(version: Int, confidence: Float, durationMs: Long, local: Boolean): Long? {
+    if (version != CLOCKLESS_TRACKED_VERSION && !(version == CLOCKLESS_KEPT_VERSION && confidence >= SHAKY_GRID)) return null
+    if (local) return 0L
+    return when (AacClock.storedFrom(durationMs)) {
+      AacClock.StoredFrom.OPUS -> 0L
+      AacClock.StoredFrom.LATE_AAC -> AacClock.HE_LATE_MS.toLong()
+      AacClock.StoredFrom.UNKNOWN -> null
+    }
+  }
+
+  /** A whole song gone through once, without the beat tracker: seconds instead of a minute. */
+  class Listened(val pulse: SongPulse, val features: SongStructure.Features, val durationMs: Long, /** To its end. */ val complete: Boolean, val note: String = "")
+
+  /** What changes of a stored analysis when its tempo does. */
+  class Retimed(val bpm: Float, val firstBeatOffsetMs: Long, val downbeatOffsetMs: Long?, val headAnchorMs: Long?, val tailAnchorMs: Long?, val sections: String?)
+
+  /**
+   * A stored analysis on the tempo of the whole song: its beats stay where the tracker heard them, at
+   * the start, in the middle and at the end, and are counted at that tempo between them; its sections
+   * are measured on those bars (0.5 % off, they were two beats out at the end of a song). Null when
+   * it has that tempo already, or the song keeps none.
+   */
+  fun retimed(bpm: Float, firstBeatMs: Long, downbeatMs: Long?, headAnchorMs: Long?, tailAnchorMs: Long?, sections: String?, song: Listened): Retimed? {
+    val was = 60_000.0 / bpm
+    val now = song.pulse.periodMs(was)?.takeIf { abs(it / was - 1) > SAME_TEMPO } ?: return null
+    // Both were heard in the middle window, and counted back to the start of the song from there.
+    val heardFrom = max(0.0, song.durationMs / 2.0 - WINDOW_US / 2_000)
+    fun heard(at: Long, beats: Int) = snapUp(heardFrom, at.toDouble(), was * beats)
+    val at = listOfNotNull(headAnchorMs?.toDouble(), heard(firstBeatMs, 1), tailAnchorMs?.toDouble())
+    // Beats fitted at a tempo that is not the song's are up to 60 ms off it, each window its own way:
+    // which beat they are still holds, where it falls is told by the attacks.
+    val line = if (abs(now / was - 1) > MISREAD_TEMPO) song.pulse.beatNear(now, at) else null
+    fun placed(x: Double) = if (line == null) x else snapNearest(x, line, now)
+    val newBpm = (60_000 / now).toFloat()
+    val beat = positiveMod(placed(heard(firstBeatMs, 1)), now).roundToLong()
+    val bar = downbeatMs?.let { positiveMod(placed(heard(it, 4)), now * 4).roundToLong() }
+    val head = headAnchorMs?.let { placed(it.toDouble()).let { x -> if (x < 0) x + 4 * now else x }.roundToLong() }
+    val tail = tailAnchorMs?.let { placed(it.toDouble()).roundToLong() }
+    val measured = sectionsOf(song.features, newBpm, (head ?: bar ?: beat).toDouble(), song.durationMs)
+    return Retimed(newBpm, beat, bar, head, tail, SongStructure.withVoices(measured, SongStructure.decodeVoices(sections)))
+  }
+
+  /** Under this, two tempos are one: 20 ms over a song. */
+  private const val SAME_TEMPO = 0.0001
+
+  /** Over this, the beats of a window drift from the grid they were fitted to (27 ms over its 18 s). */
+  private const val MISREAD_TEMPO = 0.0015
+
+  /** The song's sections, parts and first drums as they are stored; null when none could be measured. */
+  private fun sectionsOf(f: SongStructure.Features, bpm: Float, anchorMs: Double, durationMs: Long, shouldCancel: () -> Boolean = { false }): String? =
+    runCatching {
+        val secs = SongStructure.analyze(f, bpm, anchorMs, durationMs)
+        if (shouldCancel()) return@runCatching null
+        val parts = runCatching { SongStructure.parts(f, bpm, anchorMs, durationMs) }.getOrNull()
+        if (shouldCancel()) return@runCatching null
+        val drumsIn = runCatching { SongStructure.drumsInMs(f, bpm, anchorMs) }.getOrNull()
+        if (secs == null && parts == null) null else SongStructure.encode(secs.orEmpty(), parts, drumsIn)
+      }
+      .onFailure { Timber.tag(TAG).d("Sections not measured (%s)", it.message) }
+      .getOrNull()
   data class Result(
     val bpm: Float,
     /** A beat of the grid measured in the middle: beats are at this + k * 60000 / bpm. */
@@ -116,6 +187,8 @@ object BeatAnalyzer {
     val voiceTailStartMs: Long = 0L,
     /** What went wrong reading the windows, for the log. */
     val note: String = "",
+    /** The whole song's attacks, when it was decoded whole. */
+    val pulse: SongPulse? = null,
   )
 
   private const val TAG = "BeatAnalyzer"
@@ -149,6 +222,9 @@ object BeatAnalyzer {
 
   /** Under this share of the beats on it, a grid is not believed. */
   const val SHAKY_GRID = 0.5
+
+  /** From this share of its beats on the grid, a window says where the song's beats and bars are. */
+  private const val LEADING_GRID = 0.75
 
   /**
    * The beat period (60 to 200 bpm, in steps of 0.4 %) with the best [score]; twice as long when that
@@ -216,7 +292,99 @@ object BeatAnalyzer {
      * cutting it at 12 MB left no end, no last voice and no sections.
      */
     maxBytes: Long = MAX_FETCH_BYTES,
-  ): CachedAnalysis? {
+    /**
+     * Blocks while the phone is wanted by something else. Asked between the steps of the analysis,
+     * never during the fetch: a connection left open for a minute is dropped by its host, and the
+     * song would count as cut short.
+     */
+    waitTurn: () -> Unit = {},
+  ): CachedAnalysis? =
+    fetched(dataSourceFactory, mediaId, tempDir, shouldCancel, maxBytes) { file, complete, fetchNote ->
+      val result =
+        analyzeSource(shouldCancel = { waitTurn(); shouldCancel() }) { extractor -> extractor.setDataSource(file.absolutePath) }
+      CachedAnalysis(result?.let { it.copy(phaseNote = listOf(it.phaseNote, fetchNote).filter { n -> n.isNotBlank() }.joinToString("; ")) }, complete)
+    }
+
+  /** [analyzeStream] without the tracker: the song's attacks and loudness alone, for [retimed]. */
+  @UnstableApi
+  fun listenStream(
+    dataSourceFactory: androidx.media3.datasource.DataSource.Factory,
+    mediaId: String,
+    tempDir: java.io.File,
+    shouldCancel: () -> Boolean = { false },
+    maxBytes: Long = MAX_FETCH_BYTES,
+    waitTurn: () -> Unit = {},
+  ): Listened? =
+    fetched(dataSourceFactory, mediaId, tempDir, shouldCancel, maxBytes) { file, complete, fetchNote ->
+      listen({ it.setDataSource(file.absolutePath) }, complete, fetchNote) { waitTurn(); shouldCancel() }
+    }
+
+  fun listenUri(context: Context, uri: Uri, shouldCancel: () -> Boolean = { false }): Listened? =
+    listen({ it.setDataSource(context, uri, null) }, complete = true, note = "", shouldCancel)
+
+  private fun listen(setSource: (MediaExtractor) -> Unit, complete: Boolean, note: String, shouldCancel: () -> Boolean): Listened? {
+    val extractor = MediaExtractor()
+    try {
+      if (shouldCancel()) return null
+      setSource(extractor)
+      val format = selectAudio(extractor) ?: return null
+      val from = System.nanoTime()
+      var pulse: SongPulse? = null
+      var features: SongStructure.Features? = null
+      var frames = 0L
+      var rateHeard = 0
+      val whole = decodeSong(extractor, format, shouldCancel) { mono, rate, _ ->
+        (pulse ?: SongPulse(rate).also { pulse = it }).add(mono)
+        (features ?: SongStructure.Features(rate).also { features = it }).add(mono)
+        frames += mono.size
+        rateHeard = rate
+      }
+      if (shouldCancel()) return null
+      // As the analysis states it: the file's own length.
+      val durationMs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1000 else frames * 1000 / maxOf(1, rateHeard)
+      return Listened(pulse ?: return null, features ?: return null, durationMs, complete && whole, listOf("decode %.1f s".format((System.nanoTime() - from) / 1e9), note).filter { it.isNotBlank() }.joinToString("; "))
+    } catch (e: Exception) {
+      Timber.tag(TAG).w(e, "The song could not be gone through")
+      return null
+    } finally {
+      extractor.release()
+    }
+  }
+
+  /** The first audio track, selected. */
+  private fun selectAudio(extractor: MediaExtractor): MediaFormat? {
+    for (i in 0 until extractor.trackCount) {
+      val f = extractor.getTrackFormat(i)
+      if (f.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+        extractor.selectTrack(i)
+        return f
+      }
+    }
+    return null
+  }
+
+  /** The whole song block by block, on its own clock: AAC without what its encoder put before it, and by its samples from there on (no time then: -1). */
+  private fun decodeSong(extractor: MediaExtractor, format: MediaFormat, shouldCancel: () -> Boolean, onBlock: (FloatArray, Int, Long) -> Unit): Boolean {
+    val late = AacClock.lateMs(format)
+    var drop = -1
+    return decodeEach(extractor, format, shouldCancel) { block, rate, ptsUs ->
+      if (drop < 0) drop = (late ?: 0) * rate / 1000
+      val skip = minOf(drop, block.size)
+      drop -= skip
+      onBlock(if (skip == 0) block else block.copyOfRange(skip, block.size), rate, if (late == null) ptsUs else -1L)
+    }
+  }
+
+  /** The song's stream in a file of its own while [use] reads it, with whether it is all there. */
+  @UnstableApi
+  private fun <T> fetched(
+    dataSourceFactory: androidx.media3.datasource.DataSource.Factory,
+    mediaId: String,
+    tempDir: java.io.File,
+    shouldCancel: () -> Boolean,
+    maxBytes: Long,
+    use: (java.io.File, Boolean, String) -> T?,
+  ): T? {
     val tempFile = java.io.File(tempDir, "beat_${mediaId.hashCode()}.tmp")
     val fetchStart = System.nanoTime()
     try {
@@ -268,14 +436,8 @@ object BeatAnalyzer {
       if (copied < 256 * 1024) return null
 
       if (shouldCancel()) return null
-      val fetchS = (System.nanoTime() - fetchStart) / 1e9
-      val result =
-        analyzeSource(shouldCancel = shouldCancel) { extractor ->
-          extractor.setDataSource(tempFile.absolutePath)
-        }
       // Where the time went, in the log: on the phone a song took 30-120 s against 4 s on the PC.
-      val fetchNote = "fetch %.1f MB in %.1f s".format(copied / 1e6, fetchS)
-      return CachedAnalysis(result?.let { it.copy(phaseNote = listOf(it.phaseNote, fetchNote).filter { n -> n.isNotBlank() }.joinToString("; ")) }, reachedEnd)
+      return use(tempFile, reachedEnd, "fetch %.1f MB in %.1f s".format(copied / 1e6, (System.nanoTime() - fetchStart) / 1e9))
     } finally {
       tempFile.delete()
     }
@@ -312,16 +474,7 @@ object BeatAnalyzer {
     val extractor = MediaExtractor()
     try {
       extractor.setDataSource(source)
-      var format: MediaFormat? = null
-      for (i in 0 until extractor.trackCount) {
-        val f = extractor.getTrackFormat(i)
-        if (f.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
-          extractor.selectTrack(i)
-          format = f
-          break
-        }
-      }
-      if (format == null) return null
+      val format = selectAudio(extractor) ?: return null
       val startUs = startMs.coerceAtLeast(0) * 1000
       extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
       if (extractor.sampleTime in 0 until startUs - 3_000_000) {
@@ -355,18 +508,7 @@ object BeatAnalyzer {
       if (shouldCancel()) return null
       setSource(extractor)
 
-      var trackIndex = -1
-      var format: MediaFormat? = null
-      for (i in 0 until extractor.trackCount) {
-        val f = extractor.getTrackFormat(i)
-        if (f.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
-          trackIndex = i
-          format = f
-          break
-        }
-      }
-      if (trackIndex < 0 || format == null) return null
-      extractor.selectTrack(trackIndex)
+      val format = selectAudio(extractor) ?: return null
       val headerUs =
         if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION)
         else 0L
@@ -413,6 +555,7 @@ object BeatAnalyzer {
       // (up to 15 s) of a 26 s analysis, the whole-song decode 14 s (up to 48 s).
       val single = wantHead && wantMiddle && wantTail
       var wholeFeatures: SongStructure.Features? = null
+      var pulse: SongPulse? = null
       var wholeOk = false
       var chunkNs = 0L
       var chunks = 0
@@ -425,17 +568,18 @@ object BeatAnalyzer {
       if (single) {
         val collect = WindowCollector(durationUs / 1000, HEAD_WINDOW_US / 1000, WINDOW_US / 1000, TAIL_WINDOW_US / 1000, VOICE_HEAD_MS, VOICE_TAIL_MS)
         wholeOk =
-          decodeEach(extractor, format, shouldCancel) { mono, rate, ptsUs ->
+          decodeSong(extractor, format, shouldCancel) { mono, rate, ptsUs ->
             val t0 = System.nanoTime()
             collect.add(mono, rate, ptsUs)
             (wholeFeatures ?: SongStructure.Features(rate).also { wholeFeatures = it }).add(mono)
+            (pulse ?: SongPulse(rate).also { pulse = it }).add(mono)
             chunkNs += System.nanoTime() - t0
             chunks++
           }
         if (shouldCancel()) return null
         // Where the time goes on the phone: the codec, or the measuring done on what it gives.
-        decodeNote = "decoded %.0f s in %d buffers, %.1f s of it measuring; clock end %d ms".format(
-          collect.decodedMs / 1000.0, chunks, chunkNs / 1e9, collect.endedAtMs)
+        decodeNote = "decoded %.0f s in %d buffers, %.1f s of it measuring; clock end %d ms%s".format(
+          collect.decodedMs / 1000.0, chunks, chunkNs / 1e9, collect.endedAtMs, AacClock.lateMs(format)?.let { ", AAC %d ms late".format(it) } ?: "")
         head = if (durationUs > HEAD_WINDOW_US) collect.head()?.let { it to 0L } else null
         voiceHead = collect.voiceHead()
         // Only an end that reaches the song's end says where its last line is, as for the tail.
@@ -493,6 +637,7 @@ object BeatAnalyzer {
             voiceTail = voiceTail?.first,
             voiceTailStartMs = voiceTail?.second ?: 0L,
             note = notes.joinToString("; "),
+            pulse = pulse,
           ),
           knownBpm,
           shouldCancel,
@@ -504,21 +649,8 @@ object BeatAnalyzer {
       // Its sections, from the loudness per band measured in the same decode, on the grid just found.
       if (shouldCancel()) return null
       if (!single || tail == null || result.bpm <= 0f) return result.copy(sections = SongStructure.withVoices(result.sections, result.tailVoices))
-      val sections =
-        if (single) {
-          runCatching {
-              val f = wholeFeatures?.takeIf { wholeOk } ?: return@runCatching null
-              val anchor = (result.headAnchorMs ?: result.downbeatOffsetMs ?: result.firstBeatOffsetMs).toDouble()
-              val secs = SongStructure.analyze(f, result.bpm, anchor, durationUs / 1000)
-              if (shouldCancel()) return@runCatching null
-              val parts = runCatching { SongStructure.parts(f, result.bpm, anchor, durationUs / 1000) }.getOrNull()
-              if (shouldCancel()) return@runCatching null
-              val drumsIn = runCatching { SongStructure.drumsInMs(f, result.bpm, anchor) }.getOrNull()
-              if (secs == null && parts == null) null else SongStructure.encode(secs.orEmpty(), parts, drumsIn)
-            }
-            .onFailure { Timber.tag(TAG).d("Sections not measured (%s)", it.message) }
-            .getOrNull()
-        } else null
+      val anchor = (result.headAnchorMs ?: result.downbeatOffsetMs ?: result.firstBeatOffsetMs).toDouble()
+      val sections = wholeFeatures?.takeIf { wholeOk }?.let { sectionsOf(it, result.bpm, anchor, durationUs / 1000, shouldCancel) }
       if (shouldCancel()) return null
       return result.copy(sections = SongStructure.withVoices(sections, result.tailVoices), phaseNote = listOf(result.phaseNote, timing(true), decodeNote).filter { it.isNotBlank() }.joinToString("; "))
     } catch (e: Exception) {
@@ -882,7 +1014,7 @@ object BeatAnalyzer {
     var period = ibis[ibis.size / 2]
     if (period < 200 || period > 2_000) return null
 
-    class Fit(val win: Win, val period: Double, val firstMs: Double, val onGrid: Double)
+    class Fit(val win: Win, val period: Double, val firstMs: Double, val onGrid: Double, /** The window its beats are counted from, when its own do not say. */ val led: Fit? = null)
     fun fit(w: Win, p: Double): Fit {
       // The grid's phase from all beats at once (a circular mean), then each beat's number on it:
       // a stray beat between two others, or a missed one, does not shift the rest.
@@ -952,6 +1084,28 @@ object BeatAnalyzer {
         if (abs(refined / period - 1) < 0.001) period = refined
       }
     }
+    // The whole song says it better still, wherever its attacks come back at one tempo.
+    val whole = windows.pulse?.periodMs(period)
+    if (whole != null) {
+      if (abs(whole / period - 1) > 0.0003) fits = wins.map { w ->
+        // The tempo is known: only where each window's beats are on it is left to find.
+        val sx = w.beats.sumOf { kotlin.math.cos(2 * Math.PI * it / whole) }
+        val sy = w.beats.sumOf { kotlin.math.sin(2 * Math.PI * it / whole) }
+        fun off(t: Double, at: Double) = t - at - Math.round((t - at) / whole) * whole
+        var phase = kotlin.math.atan2(sy, sx) / (2 * Math.PI) * whole
+        repeat(2) { w.beats.map { off(it, phase) }.filter { abs(it) < ON_GRID_MS }.let { if (it.size >= 4) phase += it.average() } }
+        Fit(w, whole, w.startMs + phase + Math.round((w.beats.first() - phase) / whole) * whole, w.beats.count { abs(off(it, phase)) < ON_GRID_MS }.toDouble() / w.beats.size)
+      }
+      period = whole
+      // One tempo all through is one line of beats: a window where the tracker groped (a breakdown,
+      // drums in half time) is counted from the one that held best, bars too, not from what it
+      // caught there, which put the end of a song a beat off its own middle.
+      val surest = fits.maxByOrNull { it.onGrid } ?: return null
+      if (surest.onGrid >= LEADING_GRID) fits = fits.map { f ->
+        if (f.onGrid >= LEADING_GRID) f
+        else Fit(f.win, whole, surest.firstMs + Math.round((f.firstMs - surest.firstMs) / whole) * whole, f.onGrid, led = surest)
+      }
+    }
     // (A window that does not hold the tempo searched for has no tempo of its own to compare.)
     val held = if (resolved) fits.filter { it.onGrid >= SHAKY_GRID }.ifEmpty { fits } else fits
     val spread = held.maxOf { it.period } / held.minOf { it.period } - 1
@@ -971,6 +1125,7 @@ object BeatAnalyzer {
     if (spread > 0.02) confidence *= 0.5
 
     fun barAnchor(f: Fit): Double? {
+      if (f.led != null) return barAnchor(f.led)?.let { it + Math.round((f.firstMs - it) / (4 * period)) * 4 * period }
       if (f.win.downs.isEmpty()) return null
       val votes = IntArray(4)
       for (d in f.win.downs) {
@@ -987,7 +1142,8 @@ object BeatAnalyzer {
     val key = windows.middle?.let { BeatDsp.keyOf(it) }
     val note =
       "beat this: " +
-        fits.joinToString(", ") { "%s %d beats %.0f%% on grid".format(it.win.name, it.win.beats.size, it.onGrid * 100) }
+        fits.joinToString(", ") { "%s %d beats %.0f%% on grid".format(it.win.name, it.win.beats.size, it.onGrid * 100) } +
+        (whole?.let { ", the whole song at %.2f bpm".format(60_000 / it) } ?: "")
     return Grid(
       periodMs = period,
       confidence = confidence.toFloat().coerceIn(0f, 1f),

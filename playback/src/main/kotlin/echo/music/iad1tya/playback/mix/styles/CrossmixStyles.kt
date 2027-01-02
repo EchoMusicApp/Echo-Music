@@ -9,6 +9,7 @@
 
 package echo.music.iad1tya.playback.mix.styles
 
+import echo.music.iad1tya.playback.crossfade.AutomixPlanner
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -126,6 +127,20 @@ enum class CrossmixStyle(
     /** the beat the low end changes hands and the next song's landing is heard: the end for a drop, otherwise up to two bars before it */
     fun swapAt(length: Int): Int = if (entersAtEnd) length else length - min(8, length / 2)
 
+    /** the last beats before the hand-over in which a voice cannot be made out any more: the record pulled back or stopped, the filter closed */
+    val spoilsBeats: Float
+        get() = when (this) {
+            Backspin -> 2f
+            RewindWash, TapeStop -> 3f
+            PowerDown -> 4f
+            DubThrow -> 2f
+            else -> 0f
+        }
+
+    /** how much of the level a stunt may have (as power) it is left once it changes the sound: a rewind is all highs, with a room ringing on it, and is heard louder than it measures */
+    val levelPower: Double
+        get() = if (this == RewindWash) 0.35 else 1.0
+
     /** both songs really play together in it: not a drop at the very end, not one fading away behind the other */
     val blendsBoth: Boolean get() = !entersAtEnd && this != FarAway && this != Dampen
 
@@ -226,9 +241,10 @@ enum class CrossmixStyle(
             RewindWash -> if (outgoing) {
                 val t = ramp(beat, length - 2f, length)
                 if (t > 0f) { out.deck = FxParams.Deck.SpinBack; out.deckAmount = t }
-                out.reverbSend = 0.75f * ramp(beat, length - 3f, length - 1f) * cutAt(beat, length + 0.01f).coerceAtLeast(0f)
+                // pulled back three times as fast it is all highs, and its room rings on top of it: at the song's own level it was heard louder than both songs
+                out.reverbSend = 0.5f * ramp(beat, length - 3f, length - 1f) * cutAt(beat, length + 0.01f).coerceAtLeast(0f)
                 out.reverbSize = 0.92f
-                out.gain = cutAt(beat, length)
+                out.gain = (1f - 0.35f * ramp(beat, length - 2.25f, length - 1.75f)) * cutAt(beat, length)
             } else {
                 out.gain = entry(beat, length, 0.25f)
                 out.highCutHz = sweepUp(ramp(beat, length, length + 4f), 700f, OpenHz)
@@ -456,11 +472,14 @@ enum class CrossmixStyle(
             out.gain *= 1f - 0.25f * a * smooth(ramp(p, 0.1f, 0.6f))
             // after the swap its voice is gone in half the time the fader would take
             out.gain *= 1f - a * smooth(ramp(beat, swap, swap + (length - swap) * 0.5f))
+            out.midBand = min(out.midBand, 1f - AutomixPlanner.VOICE_CUT * smooth(ramp(beat, swap, swap + 2f)))
         } else if (beat >= 0f) {
             // the next voice is kept to its air until close to the swap, then let in quickly
             val openBy = (swap / length).coerceIn(0.1f, 1f)
             val top = 700f + 1_700f * a
-            out.lowCutHz = max(out.lowCutHz, sweepDown(ramp(p, openBy * (0.3f + 0.4f * a), openBy), top, 0f))
+            val from = max(openBy * (0.3f + 0.4f * a), openBy - AutomixPlanner.VOICE_IN_BEATS / length)
+            out.lowCutHz = max(out.lowCutHz, sweepDown(ramp(p, from, openBy), top, 0f))
+            out.midBand = min(out.midBand, 1f - AutomixPlanner.VOICE_CUT * (1f - smooth(ramp(p, from, openBy))))
         }
     }
 }

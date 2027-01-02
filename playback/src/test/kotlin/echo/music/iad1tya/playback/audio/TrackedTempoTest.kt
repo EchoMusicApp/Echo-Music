@@ -57,15 +57,6 @@ class TrackedTempoTest {
     assertTrue("${r.bpm} ${r.confidence}", r.confidence < 0.6f)
   }
 
-  /** Only the songs whose beats did not hold their tempo are analysed again. */
-  @Test
-  fun steadyAnalysesAreKept() {
-    assertEquals(true, BeatAnalyzer.isCurrent(18, 0.9f, BeatAnalyzer.TRACKED_VERSION))
-    assertEquals(false, BeatAnalyzer.isCurrent(18, 0.3f, BeatAnalyzer.TRACKED_VERSION))
-    assertEquals(true, BeatAnalyzer.isCurrent(BeatAnalyzer.TRACKED_VERSION, 0.3f, BeatAnalyzer.TRACKED_VERSION))
-    assertEquals(false, BeatAnalyzer.isCurrent(BeatAnalyzer.TRACKED_VERSION - 2, 0.9f, BeatAnalyzer.TRACKED_VERSION))
-  }
-
   private companion object {
     val NO14 = listOf(
       doubleArrayOf(20.0, 340.0, 680.0, 1020.0, 1340.0, 1680.0, 2000.0, 2340.0, 2680.0, 3340.0, 3680.0, 4000.0, 4360.0, 4680.0, 5020.0, 5680.0, 6360.0, 7020.0, 7700.0, 8360.0, 9020.0, 9680.0, 10340.0, 11020.0, 11680.0, 12340.0, 13020.0, 13680.0, 14020.0, 14360.0, 15020.0, 15680.0, 16340.0, 17040.0, 17680.0),

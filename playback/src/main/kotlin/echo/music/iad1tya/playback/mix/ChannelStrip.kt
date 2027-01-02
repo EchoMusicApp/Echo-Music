@@ -49,6 +49,12 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
 
   private var echoFeedback = 0.5f
 
+  /**
+   * The echo hears the song as the listener does, at the level it is down to: it goes on from there.
+   * Fed the song before its fader, it came back louder than the song it was the echo of.
+   */
+  var echoAsHeard = false
+
   private var curGain = 0f
   private var curBass = 0f
   private var curMid = 0f
@@ -162,7 +168,8 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
           // The repeats: what was sent a delay ago, fed back a little quieter each time, darker.
           val k = echoPos * channels + c
           val delayed = echoBuffer[k]
-          echoBuffer[k] = (v.toFloat() * curEcho + delayed * echoFeedback)
+          val sent = if (echoAsHeard) v * curGain else v
+          echoBuffer[k] = (sent.toFloat() * curEcho + delayed * echoFeedback)
           outV += delayed
         }
         dst[dstOffset + f * channels + c] += outV
@@ -212,7 +219,7 @@ class ChannelStrip(private val sampleRate: Int, private val channels: Int) {
     private const val EQ_EASE_MS = 40.0
     private const val EQ_OFF = 0.0005f
     /** The mid and high shelves' deepest cut (a DJ mixer's EQ, not a full kill). */
-    private const val SHELF_DB = -26.0
+    internal const val SHELF_DB = -26.0
     private const val MIN_HP_HZ = 20.0
     private const val MAX_HP_HZ = 900.0
     private const val MAX_LP_HZ = 20_000.0

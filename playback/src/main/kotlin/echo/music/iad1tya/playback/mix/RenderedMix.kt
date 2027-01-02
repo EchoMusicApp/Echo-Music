@@ -57,6 +57,18 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
   val incomingFrame: Long?
     get() = if (joined && state != MixEngine.State.DONE) blend.incomingFrameAt(pos) else null
 
+  /**
+   * Where the player is to be sent: the frame heard now, but when the outgoing song ends under the
+   * blend not before the last [HANDOVER_TAIL_S] of it: joined after it, on the next song alone, which
+   * is all there is to match the player's audio to.
+   */
+  val handoverFrame: Long?
+    get() = incomingFrame?.let { maxOf(it, blend.incomingFrameAt(blend.blendEndIndex) - blend.rate * HANDOVER_TAIL_S / 10).coerceAtLeast(0) }
+
+  /** Whether what is heard is the render already: the player may be moved from here on. */
+  val playing: Boolean
+    get() = joined
+
   fun processOutgoing(block: FloatArray, frames: Int, songFrame: Long): FloatArray {
     if (state == MixEngine.State.SWITCHING || state == MixEngine.State.MIXING) return fill(frames)
     if (state == MixEngine.State.DONE) return block
@@ -295,6 +307,8 @@ internal class RenderedMix(val blend: RenderedBlend, private val channels: Int) 
     /** 150 ms: what a decoder is given to settle after the seek before its audio is heard. */
     const val SETTLE_FRAMES = 7_200
     private const val WEAK_FADE = 14_400
+    /** In tenths of a second. */
+    private const val HANDOVER_TAIL_S = 15
     /** Unmatched this close to the blend, the render is joined on the labels. */
     private const val JOIN_GUARD = 4_800
   }

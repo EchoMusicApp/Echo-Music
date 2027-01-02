@@ -25,6 +25,7 @@ class AnalysisQueueTest {
     var nowMs = 0L
     var isPaused = false
     var shouldCount = true
+    val rough = HashSet<String>()
 
     fun queue() =
       AnalysisQueue(
@@ -35,17 +36,46 @@ class AnalysisQueueTest {
           delay(1_000)
           running--
           analyzed += id
-          if (id in failing) false else stored.add(id)
+          if (id in failing) id in stored else { rough -= id; stored += id; true }
         },
         limits = { limits },
         log = { logs += it },
         now = { nowMs },
         paused = { isPaused },
         shouldCountFailure = { shouldCount },
+        refinable = { it in rough },
       )
   }
 
   private fun TestScope.start(q: AnalysisQueue) = backgroundScope.launch { q.run() }
+
+  @Test
+  fun aStoredAnalysisWithItsTempoToReadIsGoneThroughInItsTurn() = runTest {
+    val f = Fake()
+    f.stored += listOf("b", "c", "e")
+    f.rough += listOf("b", "c", "e")
+    f.failing += "e"
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c", "d", "e"))
+    advanceTimeBy(300_000)
+    // "e", which stays as it was, is given up after two tries.
+    assertEquals(listOf("b", "c", "d", "e", "e"), f.analyzed)
+    assertEquals(4, q.progress.value.ready)
+  }
+
+  @Test
+  fun aRoughAnalysisIsLeftAloneOnALowBattery() = runTest {
+    val f = Fake()
+    f.stored += listOf("b", "c")
+    f.rough += "c"
+    f.limits = AnalysisQueue.Limits(lowBattery = true)
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(100_000)
+    assertEquals(emptyList<String>(), f.analyzed)
+  }
 
   @Test
   fun theSongsToComeAreAnalyzedInOrderOneAtATime() = runTest {
@@ -70,6 +100,22 @@ class AnalysisQueueTest {
     assertEquals(emptyList<String>(), f.analyzed)
     q.idle = false
     advanceTimeBy(5_000)
+    assertEquals(listOf("b", "c"), f.analyzed)
+  }
+
+  /** On the charger and Wi-Fi it goes on with nothing playing; a song that fails there is still left after two tries. */
+  @Test
+  fun nothingIsAnalyzedWhileNothingPlaysOnTheChargerNeither() = runTest {
+    val f = Fake()
+    f.limits = AnalysisQueue.Limits(plugged = true)
+    val q = f.queue()
+    q.idle = true
+    start(q)
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(20_000)
+    assertEquals(emptyList<String>(), f.analyzed)
+    q.idle = false
+    advanceTimeBy(20_000)
     assertEquals(listOf("b", "c"), f.analyzed)
   }
 
@@ -119,9 +165,10 @@ class AnalysisQueueTest {
     f.limits = AnalysisQueue.Limits(metered = true)
     val q = f.queue()
     start(q)
-    q.setUpcoming(listOf("b", "c", "d", "e", "f"))
-    advanceTimeBy(20_000)
-    assertEquals(listOf("b", "c", "d"), f.analyzed)
+    val queue = (1..AnalysisQueue.METERED_AHEAD + 4).map { "t$it" }
+    q.setUpcoming(queue)
+    advanceTimeBy(30_000)
+    assertEquals(queue.take(AnalysisQueue.METERED_AHEAD), f.analyzed)
     assertTrue(f.logs.toString(), f.logs.any { "metered" in it })
   }
 
@@ -131,7 +178,7 @@ class AnalysisQueueTest {
     f.limits = AnalysisQueue.Limits(plugged = false)
     val q = f.queue()
     start(q)
-    val queue = (1..12).map { "t$it" }
+    val queue = (1..AnalysisQueue.UNPLUGGED_AHEAD + 4).map { "t$it" }
     q.setUpcoming(queue)
     advanceTimeBy(30_000)
     assertEquals(queue.take(AnalysisQueue.UNPLUGGED_AHEAD), f.analyzed)
@@ -264,6 +311,22 @@ class AnalysisQueueTest {
     assertTrue(AnalysisQueue.analysisIsReady(version, 128f, version, cutShort = false))
     // A file cut short still has its grid.
     assertTrue(AnalysisQueue.analysisIsReady(version - 1, 128f, version, cutShort = true))
+  }
+
+  /** A blend coming: the song under way is kept, no other one is started until it is over. */
+  @Test
+  fun suspendedItKeepsTheSongItIsOnAndStartsNoOther() = runTest {
+    val f = Fake()
+    val q = f.queue()
+    start(q)
+    q.setUpcoming(listOf("b", "c"))
+    advanceTimeBy(500)
+    q.suspended = true
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b"), f.analyzed)
+    q.suspended = false
+    advanceTimeBy(10_000)
+    assertEquals(listOf("b", "c"), f.analyzed)
   }
 
   @Test
