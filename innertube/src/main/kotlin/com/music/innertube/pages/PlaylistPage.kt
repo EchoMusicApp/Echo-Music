@@ -17,6 +17,8 @@ data class PlaylistPage(
   val songsContinuation: String?,
   val continuation: String?,
   val related: List<YTItem>? = null,
+  /** True when the fetch stopped before the playlist ended, so [songs] is not the whole playlist. */
+  val truncated: Boolean = false,
 ) {
   companion object {
     fun fromMusicResponsiveListItemRenderer(renderer: MusicResponsiveListItemRenderer): SongItem? {

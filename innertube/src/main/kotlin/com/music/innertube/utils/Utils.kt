@@ -58,6 +58,9 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
     songs = songs,
     songsContinuation = null,
     continuation = page.continuation,
+    // A token still in hand means the loop left early (cap, repeated token, empty pages), so the
+    // caller must not read this list as the whole playlist.
+    truncated = continuation != null,
   )
 }
   .rethrowCancellation()
@@ -97,7 +100,7 @@ suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
 
     continuation = continuationPage.continuation
   }
-  LibraryPage(items = items, continuation = null)
+  LibraryPage(items = items, continuation = null, truncated = continuation != null)
 }
   .rethrowCancellation()
 

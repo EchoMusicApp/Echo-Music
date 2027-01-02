@@ -17,6 +17,8 @@ import com.music.innertube.utils.parseTime
 data class LibraryPage(
   val items: List<YTItem>,
   val continuation: String?,
+  /** True when the fetch stopped before the collection ended, so [items] is not the whole library. */
+  val truncated: Boolean = false,
 ) {
   companion object {
     fun fromMusicTwoRowItemRenderer(renderer: MusicTwoRowItemRenderer): YTItem? {
