@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_flow">Music Flow</string>
+    <string name="music_flow_caption">スワイプして見つける</string>
+    <string name="music_flow_open">Music Flowを開く</string>
+    <string name="music_flow_offline">オフラインです。新しい音楽を見つけるにはインターネットに接続してください。</string>
+    <string name="music_flow_offline_banner">オフライン · ダウンロード済みの曲を表示中</string>
+    <string name="music_flow_empty">まだ見つけられる曲がありません。何曲か聴くか、もう一度お試しください。</string>
+    <string name="music_flow_failed">おすすめを読み込めませんでした。</string>
+    <string name="music_flow_end">このFlowの最後に到達しました</string>
+    <string name="music_flow_start_over">新しいFlowを始める</string>
+    <string name="music_flow_next">次の曲</string>
+    <string name="music_flow_previous">前の曲</string>
+    <string name="music_flow_unlike">高評価を取り消す</string>
+    <string name="music_flow_open_player">プレーヤーを開く</string>
+    <string name="music_flow_restore_queue">前のキューに戻す</string>
+    <string name="music_flow_queue_restored">前のキューに戻しました</string>
+    <string name="music_flow_queue_restore_unavailable">前のキューはもう利用できません</string>
+    <string name="music_flow_feedback">フィードバック</string>
+    <string name="music_flow_not_interested">興味なし</string>
+    <string name="music_flow_never_recommend">今後おすすめしない</string>
+    <string name="music_flow_less_like_this">こういう曲を減らす</string>
+    <string name="music_flow_feedback_saved">ありがとうございます。Flowが調整します</string>
+    <string name="music_flow_blocked_casting">キャスト中はMusic Flowで曲を切り替えられません</string>
+    <string name="music_flow_blocked_listen_together">Listen Togetherではホストだけが曲を変更できます</string>
+    <string name="music_flow_external">別のキューから再生中 · 再生をタップしてここで聴く</string>
+    <string name="music_flow_playback_error">この曲を再生できませんでした</string>
+    <string name="music_flow_skip">スキップ</string>
+    <string name="music_flow_buffering">曲を読み込み中</string>
+    <string name="music_flow_settings_description">縦スワイプで見つける</string>
+    <string name="music_flow_enable">Music Flowを表示</string>
+    <string name="music_flow_enable_description">ホームにMusic Flowのショートカットを追加する</string>
+    <string name="music_flow_autoplay">自動再生</string>
+    <string name="music_flow_autoplay_description">曲が表示されたらすぐに再生を始める</string>
+    <string name="music_flow_auto_next">自動で次へ進む</string>
+    <string name="music_flow_auto_next_description">曲が終わったら次の曲へ進む</string>
+    <string name="music_flow_animated_background">アニメーション背景</string>
+    <string name="music_flow_animated_background_description">利用できる場合はCanvasのループを表示する。データセーバーではオフになります</string>
+    <string name="music_flow_lyrics">歌詞プレビュー</string>
+    <string name="music_flow_lyrics_description">各曲に現在の歌詞の行を表示する</string>
+    <string name="music_flow_cellular_prefetch">モバイルデータでアートワークを先読みする</string>
+    <string name="music_flow_cellular_prefetch_description">先読みするのはアートワークと曲の詳細だけで、音声は先読みしません</string>
+    <string name="music_flow_hide_recent">最近再生した曲を非表示</string>
+    <string name="music_flow_hide_recent_description">最近再生した曲をスキップする</string>
+</resources>
