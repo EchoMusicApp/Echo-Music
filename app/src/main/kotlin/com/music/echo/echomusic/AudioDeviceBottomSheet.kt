@@ -42,8 +42,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Cast
@@ -141,8 +143,13 @@ enum class AudioDeviceType {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AudioDeviceBottomSheet(
+  onDismiss: () -> Unit,
+  onLaunchListenTogether: () -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
   val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
   var audioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
   var isLoading by remember { mutableStateOf(true) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -367,6 +374,7 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
         Modifier.fillMaxWidth()
           .padding(horizontal = 16.dp)
           .padding(bottom = 24.dp)
+          .verticalScroll(rememberScrollState())
           .animateContentSize(),
     ) {
       val enabledAddons = availableAddons.filter { it.enabled }
@@ -380,6 +388,45 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
       }
 
       EchoConnectQuickSwitcher(onDismiss = onDismiss)
+
+      Surface(
+        onClick = {
+          coroutineScope.launch {
+            bottomSheetState.hide()
+            onDismiss()
+            onLaunchListenTogether()
+          }
+        },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.PhoneAndroid,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.play_on_another_device),
+              style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+              text = stringResource(R.string.play_on_another_device_desc),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
 
       when {
         isLoading -> {
@@ -417,7 +464,24 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
               onClick = {
                 errorMessage = null
                 isLoading = true
-                refreshDevices()
+                if (checkBluetoothPermission(context)) {
+                  loadDevices(
+                    context,
+                    service?.preferredDeviceId,
+                    onSuccess = { devices ->
+                      audioDevices = devices
+                      isLoading = false
+                    },
+                    onError = { error ->
+                      errorMessage = error
+                      isLoading = false
+                    },
+                  )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                  bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                } else {
+                  isLoading = false
+                }
               },
             ) {
               Text(text = stringResource(R.string.retry))

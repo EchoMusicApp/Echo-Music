@@ -81,6 +81,7 @@ jobs:
           body = "\n".join(lines)
           body = re.sub(r'(?m)^(\s*)[*+]\s+', r'\1- ', body)
           body = re.sub(r'(?m)^\s*(#{2,3}\s+.*\S)\s*$', r'\1', body)
+          body = re.sub(r'([^\n#\s`\[\(/])(#{2,3} )', r'\1\n\n\2', body)
           body = re.sub(r'([^\n])\n(#{2,3}\s)', r'\1\n\n\2', body)
           body = re.sub(r'\n{3,}', '\n\n', body).strip()
           body = re.sub(r"(?im)^#{1,6}\s+what's changed\s*\n+(?=#{1,6}\s|\Z)", '', body).strip()

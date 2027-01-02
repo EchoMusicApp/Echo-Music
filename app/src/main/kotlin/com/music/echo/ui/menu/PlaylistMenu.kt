@@ -264,7 +264,7 @@ fun PlaylistMenu(
       onDismiss = { showDeletePlaylistDialog = false },
       content = {
         Text(
-          text = stringResource(R.string.delete_playlist_confirm, playlist.playlist.name),
+          text = stringResource(R.string.delete_playlist_confirm_youtube, playlist.playlist.name),
           style = MaterialTheme.typography.bodyLarge,
           modifier = Modifier.padding(horizontal = 18.dp),
         )
@@ -272,6 +272,25 @@ fun PlaylistMenu(
       buttons = {
         TextButton(onClick = { showDeletePlaylistDialog = false }) {
           Text(text = stringResource(android.R.string.cancel))
+        }
+
+        TextButton(
+          onClick = {
+            showDeletePlaylistDialog = false
+            onDismiss()
+            // Takes the playlist out of the library instead of deleting it: the unlike leaves it
+            // on YouTube, and because it is no longer in the library the next sync does not bring
+            // the local copy back.
+            database.transaction {
+              if (playlist.playlist.bookmarkedAt != null) {
+                update(playlist.playlist.toggleLike())
+              }
+
+              delete(playlist.playlist)
+            }
+          },
+        ) {
+          Text(text = stringResource(R.string.remove_from_library))
         }
 
         TextButton(
@@ -292,7 +311,7 @@ fun PlaylistMenu(
             }
           },
         ) {
-          Text(text = stringResource(android.R.string.ok))
+          Text(text = stringResource(R.string.delete))
         }
       },
     )

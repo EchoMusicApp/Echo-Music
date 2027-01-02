@@ -158,10 +158,9 @@ fun FloatingNavigationToolbar(
             shape = toolbarShape,
           )
       } else {
-        androidx.compose.ui.Modifier
-          .then(
+        androidx.compose.ui.Modifier.then(
             if (isCyberpunk) Modifier.cyberpunkNeonBorder(toolbarShape, highlighted = true)
-            else Modifier
+            else Modifier,
           )
           .clip(toolbarShape)
           .background(toolbarContainerColor)
@@ -175,11 +174,12 @@ fun FloatingNavigationToolbar(
           )
         } else {
           Modifier
-        }
+        },
       )
 
   val hasOverflowMenu =
-    (onShuffleClick != null && shuffleIconRes != null) ||
+    onMusicFlowClick != null ||
+      (onShuffleClick != null && shuffleIconRes != null) ||
       (onAiHubClick != null && aiHubIconRes != null) ||
       onMusicRecognitionClick != null
   val hasFabAction = onFabClick != null && fabIconRes != null
@@ -382,12 +382,14 @@ private fun ToolbarItemsContainer(
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
+      val compactItems = items.size >= 5
       items.forEach { screen ->
         val selected = isSelected(screen)
         FloatingNavigationToolbarItem(
           screen = screen,
           selected = selected,
           showSelectedLabel = showSelectedLabels,
+          compact = compactItems,
           pureBlack = pureBlack,
           onClick = { onItemClick(screen, selected) },
           onLongClick = if (screen == Screens.Search) onSearchLongClick else null,
@@ -493,6 +495,28 @@ fun FloatingToolbarOverflowMenuButton(
             compact = true,
             items =
               buildList {
+                if (onMusicFlowClick != null && musicFlowIconRes != null) {
+                  add(
+                    Material3SettingsItem(
+                      title = {
+                        Text(
+                          musicFlowContentDescription.ifEmpty {
+                            stringResource(R.string.music_flow_discover)
+                          },
+                        )
+                      },
+                      icon = painterResource(musicFlowIconRes),
+                      onClick = {
+                        scope.launch {
+                          sheetState.hide()
+                          showSheet = false
+                          onMusicFlowClick()
+                        }
+                      },
+                    ),
+                  )
+                }
+
                 if (onAiHubClick != null && aiHubIconRes != null) {
                   add(
                     Material3SettingsItem(
@@ -579,13 +603,14 @@ private fun FloatingNavigationToolbarItem(
   screen: Screens,
   selected: Boolean,
   showSelectedLabel: Boolean,
+  compact: Boolean = false,
   pureBlack: Boolean,
   onClick: () -> Unit,
   onLongClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val shape = RoundedCornerShape(24.dp)
-  val showLabel = selected && showSelectedLabel
+  val showLabel = selected && showSelectedLabel && !compact
   val transition = updateTransition(targetState = selected, label = "navItem_${screen.route}")
 
   val contentColor by
@@ -620,7 +645,11 @@ private fun FloatingNavigationToolbarItem(
       },
       label = "horizontalPadding",
     ) { isSelected ->
-      if (isSelected && showSelectedLabel) 16.dp else 12.dp
+      when {
+        isSelected && showLabel -> 14.dp
+        compact -> 8.dp
+        else -> 12.dp
+      }
     }
 
   val interactionSource = remember { MutableInteractionSource() }
@@ -648,7 +677,7 @@ private fun FloatingNavigationToolbarItem(
           onClick = onClick,
           onLongClick = onLongClick,
         )
-        .widthIn(min = 48.dp)
+        .widthIn(min = if (compact) 42.dp else 48.dp)
         .padding(
           horizontal = horizontalPadding,
           vertical = if (MaterialTheme.isNothingTheme) 8.dp else 12.dp,
@@ -676,7 +705,9 @@ private fun FloatingNavigationToolbarItem(
       if (MaterialTheme.isCyberpunkTheme && selected) {
         Spacer(modifier = Modifier.size(2.dp))
         Box(
-          modifier = Modifier.size(width = 10.dp, height = 2.dp).background(MaterialTheme.cyberpunk.accentCyan),
+          modifier =
+            Modifier.size(width = 10.dp, height = 2.dp)
+              .background(MaterialTheme.cyberpunk.accentCyan),
         )
       } else if (MaterialTheme.isNothingTheme && selected) {
         Spacer(modifier = Modifier.size(2.dp))

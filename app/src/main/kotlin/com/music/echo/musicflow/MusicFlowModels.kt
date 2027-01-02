@@ -57,6 +57,7 @@ data class MusicFlowUiState(
   val selectedIndex: Int = 0,
   val isInitialLoading: Boolean = false,
   val isLoadingMore: Boolean = false,
+  val isRefreshing: Boolean = false,
   val error: MusicFlowFeedError? = null,
   val hasMore: Boolean = true,
   val playbackStatus: MusicFlowPlaybackStatus = MusicFlowPlaybackStatus.Idle,

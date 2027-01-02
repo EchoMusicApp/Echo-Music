@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="music_flow">Music Flow</string>
+    <string name="music_flow_discover">Discover</string>
     <string name="music_flow_caption">Swipe to discover</string>
     <string name="music_flow_open">Open Music Flow</string>
     <string name="music_flow_offline">You\'re offline. Connect to the internet to discover new music.</string>
@@ -27,10 +28,14 @@
     <string name="music_flow_playback_error">This song couldn\'t be played</string>
     <string name="music_flow_skip">Skip</string>
     <string name="music_flow_buffering">Loading song</string>
+    <string name="music_flow_mode_song">Song</string>
+    <string name="music_flow_mode_video">Video</string>
+    <string name="music_flow_video_loading">Loading video…</string>
+    <string name="music_flow_video_unavailable">No music video found</string>
 
     <string name="music_flow_settings_description">Vertical swipe discovery</string>
-    <string name="music_flow_enable">Show Music Flow</string>
-    <string name="music_flow_enable_description">Adds a Music Flow shortcut to Home</string>
+    <string name="music_flow_enable">Show Discover tab</string>
+    <string name="music_flow_enable_description">Adds the vertical Discover music feed to the bottom bar</string>
     <string name="music_flow_autoplay">Autoplay</string>
     <string name="music_flow_autoplay_description">Start playing as soon as a song is shown</string>
     <string name="music_flow_auto_next">Auto-advance</string>
@@ -43,4 +48,35 @@
     <string name="music_flow_cellular_prefetch_description">Only artwork and song details are preloaded, never audio</string>
     <string name="music_flow_hide_recent">Hide recently played</string>
     <string name="music_flow_hide_recent_description">Skip songs you played recently</string>
+
+    <string name="music_flow_section_layout">Layout &amp; Visuals</string>
+    <string name="music_flow_section_interaction">Controls &amp; Interaction</string>
+    <string name="music_flow_default_video">Open in Video Reel mode</string>
+    <string name="music_flow_default_video_description">Start Discover in full-screen music video mode when available</string>
+    <string name="music_flow_card_corner">Card corner style</string>
+    <string name="music_flow_card_corner_sharp">Sharp (8dp)</string>
+    <string name="music_flow_card_corner_soft">Soft (16dp)</string>
+    <string name="music_flow_card_corner_rounded">Rounded (24dp)</string>
+    <string name="music_flow_card_corner_pill">Extra round (36dp)</string>
+    <string name="music_flow_card_size">Artwork card size</string>
+    <string name="music_flow_card_size_compact">Compact (240dp)</string>
+    <string name="music_flow_card_size_medium">Medium (280dp)</string>
+    <string name="music_flow_card_size_large">Large (310dp)</string>
+    <string name="music_flow_bg_blur">Background blur</string>
+    <string name="music_flow_bg_blur_none">None (dark gradient)</string>
+    <string name="music_flow_bg_blur_soft">Soft (40dp)</string>
+    <string name="music_flow_bg_blur_deep">Deep (80dp)</string>
+    <string name="music_flow_bg_blur_ultra">Ultra (120dp)</string>
+    <string name="music_flow_show_actions">Show right action buttons</string>
+    <string name="music_flow_show_actions_description">Display like, playlist, lyrics, download, and share buttons on the right</string>
+    <string name="music_flow_show_mode_toggle">Show Song / Video switcher</string>
+    <string name="music_flow_show_mode_toggle_description">Display the pill toggle to switch between artwork card and Video Reel</string>
+    <string name="music_flow_show_album_info">Show album &amp; artist chip</string>
+    <string name="music_flow_show_album_info_description">Display album name and the View artist button under the song title</string>
+    <string name="music_flow_show_transport">Show playback buttons</string>
+    <string name="music_flow_show_transport_description">Display Previous, Play/Pause, and Next buttons below the seek bar</string>
+    <string name="music_flow_double_tap_like">Double-tap to like</string>
+    <string name="music_flow_double_tap_like_description">Double-tap anywhere on a song card or reel to like or unlike it</string>
+    <string name="music_flow_haptics">Haptic feedback</string>
+    <string name="music_flow_haptics_description">Subtle vibration when swiping songs, toggling video mode, or liking</string>
 </resources>

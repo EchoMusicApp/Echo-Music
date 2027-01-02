@@ -1,5 +1,6 @@
 {
   "features": [
+    "Dual Connect: add a Listen Together shortcut to the audio output sheet so synchronized playback can be started or joined from the player",
     "Android Auto: \"Lossless\" and \"Mix\" after the artist when they apply, a button to turn the Mix on or off for the queue playing, and the radio button next to like so the small player shows it",
     "Local Taste Engine: Offline, account-free algorithmic recommendation engine with skip tracking and taste mix generation",
     "Local Taste Engine (Slice 2): Multi-source Last.fm recommendation pipeline (similar tracks, similar artists, top genres) with 1-hour taste snapshot caching and additive scoring bonuses",
@@ -20,7 +21,8 @@
     "Mix (Beta), Smart Crossmix made real: transitions mixed like a DJ on one audio stream and one sample clock, so beats line up the same on any phone. Automatic style: the songs to come are analyzed ahead (Beat This! beats and bars, phrases, voices), the next song lands on the first beat of a bar, stretched to the same tempo, its drop where the outgoing phrase ends, basslines swapped with EQ, then back to its own tempo and the player takes over on the same sample. Manual styles (Smooth Blend, Bass Swap, Echo Fade, Filter Sweep, Energy Lift, Chill Drop, Tape Stop) and the length preset are rendered by the same engine, beat-aligned where both songs have a beat. Turned on per playlist, album or radio (on its page or in the queue); optional: play next the song that mixes best. Plain crossfade stays a global setting",
     "Share as card: song menus (player, library, YouTube) get a new \"Share as card\" action that makes a 9:16 card from the cover art and colors, shared either as a still PNG image or as an animated looping GIF (moving glow, floating cover, equalizer bars) with a live preview",
     "Search: a Top results section with what the search is most likely for, of any kind, then the sections by kind with the most relevant first; results are asked for while typing, so they open ready",
-    "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent"
+    "Launch intro: opening the app from its icon plays a short Echo logo intro with sound that fades into the app; tap or press back to skip it, and turn it off under Settings → Appearance → Launch intro. Its sound stays off while music plays or the phone is on silent",
+    "Discover (Music Flow): add the full-screen vertical Reels-style music feed directly to the bottom navigation bar (gated by Settings → Music Flow), with blurred artwork backdrop, centered sharp cover, right-side action panel (Like, Playlist, Lyrics, Download, Share, More), album name display, double-tap like/unlike toggle, interactive seek scrubber with timestamps and Previous/Play-Pause/Next controls, buffering indicator, top-bar Search button, and lifecycle-aware position polling"
   ],
   "bug_fixes": [
     "Player: fix the crash when swiping the artwork while the same song is in the queue twice in a row (#890)",
@@ -48,6 +50,10 @@
     "Home: show YouTube Music shelves made of list rows (Quick picks) and podcast episode cards, which were dropped",
     "Home: hide the live 'Listen together' stations in every language, and respect the Show speed dial setting",
     "Spotify: resolve login failures and session expiration using Vivi Music's mobile user-agent WebView flow, resilient nuance caching with GitHub Gist API fallback, server-time offset fallback, and automatic anonymous token recovery (#854, #884)",
+    "Playback: a failing lossless addon stream is replaced by the YouTube one without a player error and without stopping the player; songs no longer drift to Opus after a 429 or on a slow measure, beat analysis no longer pulls FLACs from the addon host, and a song still loading after 8 s plays from YouTube (unless Lossless is chosen in the settings)",
+    "Playback: addon lookups drop credits and video labels, try the title alone, and no longer serve live, acoustic or remixed takes for the studio song; the FLAC quality label always shows the sample rate",
+    "Video mode: play only an official video of the song, never another song's video, a trailer or a fan upload",
+    "Search: show podcasts, episodes, playlists and YouTube Music mixes among the suggestions, as YouTube Music does",
     "Artist page: the artist's video, or the Apple Music motion art of a top song, plays behind the photo instead of in a small square next to the name, with a chip naming the song; no more stretched YouTube clips, and a lighter fade over the header",
     "Player: the progress bar shows the right length for each song, instead of a previous song's length after skipping or a shorter catalog length; seeking no longer jumps to the next song",
     "Playback: pressing a headset/Bluetooth play button while Echo isn't playing no longer makes Android report \"Echo Music isn't responding\"",
@@ -57,7 +63,9 @@
     "Playback: parse Monochrome artistNames and millisecond durations in ExtraAudioSources, and enforce core-title matching plus alternate-version rejection in TrackMatcher so soundtrack/remake mismatches fall back cleanly (#1033)",
     "Playback: prevent SponsorBlock intro segments and pending silence skips from carrying over seek offsets to the next track during automatic queue transitions (#912)",
     "Mix (Beta): bound background look-ahead analysis on battery, metered networks, low battery, thermal pressure, and low OS memory; shrink ONNX CPU memory arenas after inference, lazily load/release Beat This! models, trim image/render buffers on memory pressure, serialize active beat-analysis jobs, propagate cancellation into Beat This! / Silero VAD inference, and reuse Silero buffers with early vocal-head exit to eliminate severe battery, data, and 2 GB+ RAM drain / background kills (#1135)",
-    "Video: the app follows auto-rotate again after returning from the video screen (#1097)"
+    "Video: the app follows auto-rotate again after returning from the video screen (#1097)",
+    "Song Editor: keep a custom song cover after leaving and reopening its album, instead of replacing it with the original cover when the album refreshes (#1233)",
+    "Queue: \"Play next\" on a shuffled queue no longer plays the songs already heard again, and the queue goes on from where it was (#1192)"
   ],
   "contributors": [
     "PurveshShinde"

@@ -82,53 +82,120 @@ constructor(
     )
   private val ipVersion by enumPreference(context, IpVersionKey, IpVersion.AUTO)
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
+  private val resolvedContentLengths = ConcurrentHashMap<String, Long>()
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
-  private val resolvingDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
-    ResolvingDataSource.Factory(
-      // Read already-streamed bytes from playerCache instead of re-downloading them:
-      // a song played before being downloaded would otherwise be fetched twice.
-      CacheDataSource.Factory()
-        .setCache(playerCache)
-        .setUpstreamDataSourceFactory(
-          // Same ranged fetch as playback: googlevideo only reliably serves ~1 MB per range
-          // (512 KB for some clients, see PlayerClient.rangeBytesFor), and larger ranges get
-          // refused. It also reports refusals to InnerTubeX so the next resolve picks a
-          // different client.
-          com.music.echo.playback.ChunkedDataSource.Factory(
-            OkHttpDataSource.Factory(
-              OkHttpClient.Builder()
-                .dns(
-                  object : Dns {
-                    override fun lookup(hostname: String): List<InetAddress> {
-                      val addresses = Dns.SYSTEM.lookup(hostname)
-                      return when (this@DownloadUtil.ipVersion) {
-                        IpVersion.IPV4 ->
-                          addresses.filter { it is Inet4Address }.ifEmpty { addresses }
-                        IpVersion.IPV6 ->
-                          addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                        IpVersion.AUTO -> addresses
-                      }
-                    }
-                  },
-                )
-                .proxy(YouTube.proxy)
-                .proxyAuthenticator { _, response ->
-                  YouTube.proxyAuth?.let { auth ->
-                    response.request.newBuilder().header("Proxy-Authorization", auth).build()
-                  } ?: response.request
+  private val upstreamDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+    // Same ranged fetch as playback: googlevideo only reliably serves ~1 MB per range
+    // (512 KB for some clients, see PlayerClient.rangeBytesFor), and larger ranges get
+    // refused. It also reports refusals to InnerTubeX so the next resolve picks a
+    // different client.
+    com.music.echo.playback.ChunkedDataSource.Factory(
+      OkHttpDataSource.Factory(
+        OkHttpClient.Builder()
+          .dns(
+            object : Dns {
+              override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = Dns.SYSTEM.lookup(hostname)
+                return when (this@DownloadUtil.ipVersion) {
+                  IpVersion.IPV4 ->
+                    addresses.filter { it is Inet4Address }.ifEmpty { addresses }
+                  IpVersion.IPV6 ->
+                    addresses.filter { it is Inet6Address }.ifEmpty { addresses }
+                  IpVersion.AUTO -> addresses
                 }
-                .build(),
-            ),
-            1024L * 1024L,
-          ),
-        )
-        .setCacheWriteDataSinkFactory(null)
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR),
-    ) { dataSpec ->
+              }
+            },
+          )
+          .proxy(YouTube.proxy)
+          .proxyAuthenticator { _, response ->
+            YouTube.proxyAuth?.let { auth ->
+              response.request.newBuilder().header("Proxy-Authorization", auth).build()
+            } ?: response.request
+          }
+          .build(),
+      ),
+      1024L * 1024L,
+    )
+
+  private val playerCacheDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+    // Read already-streamed bytes from playerCache only when they came from YouTube at the
+    // same content length; mixing addon/320kbps or mismatched-quality bytes corrupts the file.
+    CacheDataSource.Factory()
+      .setCache(playerCache)
+      .setUpstreamDataSourceFactory(upstreamDataSourceFactory)
+      .setCacheWriteDataSinkFactory(null)
+      .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+  private val guardedBaseDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+    androidx.media3.datasource.DataSource.Factory {
+      object : androidx.media3.datasource.DataSource {
+        private var active: androidx.media3.datasource.DataSource? = null
+        private var activeMediaId: String? = null
+        private var activeExpectedLength: Long = -1L
+        private var usingPlayerCache: Boolean = false
+        private val transferListeners =
+          mutableListOf<androidx.media3.datasource.TransferListener>()
+
+        override fun addTransferListener(
+          transferListener: androidx.media3.datasource.TransferListener,
+        ) {
+          transferListeners += transferListener
+          active?.addTransferListener(transferListener)
+        }
+
+        override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+          val mediaId = dataSpec.key
+          val expectedLength = mediaId?.let { resolvedContentLengths[it] } ?: -1L
+          val usePlayerCache =
+            mediaId != null &&
+              !mediaId.endsWith("_canvas") &&
+              canReusePlayerCache(playerCache, mediaId, expectedLength)
+          val source =
+            if (usePlayerCache) playerCacheDataSourceFactory.createDataSource()
+            else upstreamDataSourceFactory.createDataSource()
+          transferListeners.forEach { source.addTransferListener(it) }
+          active = source
+          activeMediaId = mediaId
+          activeExpectedLength = expectedLength
+          usingPlayerCache = usePlayerCache
+          return source.open(dataSpec)
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+          if (usingPlayerCache) {
+            val id = activeMediaId
+            if (id == null || !canReusePlayerCache(playerCache, id, activeExpectedLength)) {
+              throw java.io.IOException("playerCache invalidated mid-download; retrying from upstream")
+            }
+          }
+          return active?.read(buffer, offset, length)
+            ?: androidx.media3.common.C.RESULT_END_OF_INPUT
+        }
+
+        override fun getUri(): android.net.Uri? = active?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> =
+          active?.responseHeaders ?: emptyMap()
+
+        override fun close() {
+          try {
+            active?.close()
+          } finally {
+            active = null
+            activeMediaId = null
+            activeExpectedLength = -1L
+            usingPlayerCache = false
+          }
+        }
+      }
+    }
+
+  private val resolvingDataSourceFactory: androidx.media3.datasource.DataSource.Factory =
+    ResolvingDataSource.Factory(guardedBaseDataSourceFactory) { dataSpec ->
       // If this is a Canvas request (e.g., Apple Music or Tidal), bypass YouTube resolution!
       if (
         dataSpec.uri.toString().contains("apple.com") ||
@@ -158,6 +225,12 @@ constructor(
           }
           .getOrThrow()
       val format = playbackData.format
+      val resolvedLen = format.contentLength?.takeIf { it > 0L }
+      if (resolvedLen != null) {
+        resolvedContentLengths[mediaId] = resolvedLen
+      } else {
+        resolvedContentLengths.remove(mediaId)
+      }
 
       database.query {
         upsert(
@@ -454,6 +527,25 @@ constructor(
   companion object {
     /** Prefix stored in DownloadRequest.data to distinguish auto-downloads from manual ones. */
     const val AUTO_DOWNLOAD_DATA_PREFIX = "echomusic:auto-download:"
+
+    /**
+     * Returns true only when [playerCache] holds a YouTube stream for [mediaId] whose recorded
+     * content length matches [expectedContentLength] (when known). Prevents splicing addon/320kbps
+     * or mismatched-quality cache spans into a YouTube download.
+     */
+    internal fun canReusePlayerCache(
+      playerCache: androidx.media3.datasource.cache.Cache,
+      mediaId: String,
+      expectedContentLength: Long,
+    ): Boolean {
+      if (expectedContentLength <= 0L) return false
+      val metadata = playerCache.getContentMetadata(mediaId)
+      val source = metadata.get(MusicService.CACHE_SOURCE_KEY, null as String?)
+      if (source != MusicService.CACHE_SOURCE_YOUTUBE) return false
+      val cachedLength =
+        androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata)
+      return cachedLength > 0L && cachedLength == expectedContentLength
+    }
 
     fun autoDownloadData(title: String): ByteArray =
       (AUTO_DOWNLOAD_DATA_PREFIX + title).toByteArray(Charsets.UTF_8)

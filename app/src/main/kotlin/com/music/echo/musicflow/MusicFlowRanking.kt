@@ -4,16 +4,19 @@ import echo.music.iad1tya.generate.trackKeyOf
 
 data class MusicFlowRankingConfig(
   val artistSpacing: Int = 2,
-  val likedArtistBoost: Float = 1.0f,
-  val lessLikeThisPenalty: Float = 2.5f,
+  val likedArtistBoost: Float = 2.2f,
+  val topArtistBoost: Float = 2.6f,
+  val recentArtistBoost: Float = 1.6f,
+  val lessLikeThisPenalty: Float = 3.0f,
   val positionDecay: Float = 0.02f,
   val sourceWeights: Map<MusicFlowSource, Float> =
     mapOf(
-      MusicFlowSource.HISTORY to 0.6f,
-      MusicFlowSource.LIKED to 0.8f,
-      MusicFlowSource.QUICK_PICKS to 0.5f,
-      MusicFlowSource.CATALOG to 0.2f,
-      MusicFlowSource.OFFLINE to 0.4f,
+      MusicFlowSource.NOW_PLAYING to 1.5f,
+      MusicFlowSource.LIKED to 1.6f,
+      MusicFlowSource.HISTORY to 1.4f,
+      MusicFlowSource.QUICK_PICKS to 0.9f,
+      MusicFlowSource.OFFLINE to 0.5f,
+      MusicFlowSource.CATALOG to 0.1f,
     ),
 )
 
@@ -48,15 +51,17 @@ fun filterMusicFlowCandidates(
 }
 
 /**
- * Scores candidates by source weight, liked-artist affinity and "less like this" feedback, then
- * reorders greedily so the same primary artist never lands within
- * [MusicFlowRankingConfig.artistSpacing] pages of itself, including across the boundary with the
- * already visible [feedTailArtists].
+ * Scores candidates by source weight, personal listening taste (top played artists, liked artists,
+ * recent artists), and "less like this" feedback, then reorders greedily so the same primary artist
+ * never lands within [MusicFlowRankingConfig.artistSpacing] pages of itself, including across the
+ * boundary with the already visible [feedTailArtists].
  */
 fun rankMusicFlowCandidates(
   candidates: List<MusicFlowItem>,
   feedTailArtists: List<String?> = emptyList(),
   likedArtists: Set<String> = emptySet(),
+  topArtists: Set<String> = emptySet(),
+  recentArtists: Set<String> = emptySet(),
   lessLikeArtists: Set<String> = emptySet(),
   config: MusicFlowRankingConfig = MusicFlowRankingConfig(),
 ): List<MusicFlowItem> {
@@ -66,7 +71,9 @@ fun rankMusicFlowCandidates(
         val artist = item.primaryArtistKey
         var score = config.sourceWeights[item.source] ?: 0f
         score -= index * config.positionDecay
+        if (artist != null && artist in topArtists) score += config.topArtistBoost
         if (artist != null && artist in likedArtists) score += config.likedArtistBoost
+        if (artist != null && artist in recentArtists) score += config.recentArtistBoost
         if (artist != null && artist in lessLikeArtists) score -= config.lessLikeThisPenalty
         item to score
       }

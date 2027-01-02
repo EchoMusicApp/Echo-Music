@@ -1,0 +1,33 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an idea. Please use one idea per discussion with a clear, specific title.
+
+        Before posting, check that the feature does not already exist in the app and search existing discussions to make sure it has not already been suggested.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem would this solve, and when would you use it?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed feature
+      description: Describe the feature you are suggesting.
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: How should it work?
+      description: Explain the expected behaviour step by step.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives, mockups or screenshots (optional)
+      description: Add alternatives you considered, or mockups and screenshots if they help.

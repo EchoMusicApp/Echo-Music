@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -75,6 +76,31 @@ class BottomSheetStateTest {
     frames(200)
     assertEquals(0.dp, state.value)
     assertTrue(state.isDismissed && state.isDismissedOrDismissing)
+    scope.cancel()
+  }
+
+  @Test
+  fun collapseSoftAndWaitReturnsAfterThePlayerIsCollapsed() = runTest {
+    val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + clock)
+    val state = open(scope)
+    state.expandSoft()
+    frames(200)
+    assertEquals(800.dp, state.value)
+
+    var completed = false
+    val collapse = scope.launch {
+      state.collapseSoftAndWait()
+      completed = true
+    }
+
+    frames(4)
+    assertFalse(completed)
+    assertTrue(state.value > 140.dp)
+
+    frames(200)
+    collapse.join()
+    assertTrue(completed)
+    assertEquals(140.dp, state.value)
     scope.cancel()
   }
 }
