@@ -89,8 +89,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import echo.music.iad1tya.ui.component.cyberpunkScanlines
-import echo.music.iad1tya.ui.theme.cyberpunk
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -210,6 +208,7 @@ import echo.music.iad1tya.ui.component.RingtoneProgressDialog
 import echo.music.iad1tya.ui.component.RingtoneTrimmerDialog
 import echo.music.iad1tya.ui.component.backdrop.backdrops.layerBackdrop
 import echo.music.iad1tya.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import echo.music.iad1tya.ui.component.cyberpunkScanlines
 import echo.music.iad1tya.ui.component.floatingtabbar.rememberFloatingTabBarScrollConnection
 import echo.music.iad1tya.ui.component.shimmer.getShimmerTheme
 import echo.music.iad1tya.ui.menu.YouTubeSongMenu
@@ -225,6 +224,7 @@ import echo.music.iad1tya.ui.theme.ColorSaver
 import echo.music.iad1tya.ui.theme.DefaultThemeColor
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
+import echo.music.iad1tya.ui.theme.cyberpunk
 import echo.music.iad1tya.ui.theme.echomusicTheme
 import echo.music.iad1tya.ui.theme.extractThemeColor
 import echo.music.iad1tya.ui.theme.isNothingTheme
@@ -947,17 +947,16 @@ class MainActivity : ComponentActivity() {
 
         val (listenTogetherInTopBar) =
           rememberPreference(ListenTogetherInTopBarKey, defaultValue = true)
+        val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
         val navigationItems =
-          remember(listenTogetherInTopBar) {
-            if (listenTogetherInTopBar) {
-              Screens.MainScreens.filter { it != Screens.ListenTogether }
-            } else {
-              Screens.MainScreens
+          remember(listenTogetherInTopBar, musicFlowEnabled) {
+            Screens.MainScreens.filter { screen ->
+              (!listenTogetherInTopBar || screen != Screens.ListenTogether) &&
+                (musicFlowEnabled || screen != Screens.Discover)
             }
           }
         val (useNewMiniPlayerDesign) =
           rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
-        val (musicFlowEnabled) = rememberPreference(MusicFlowEnabledKey, defaultValue = true)
         val defaultOpenTab = remember {
           dataStore[DefaultOpenTabKey].toEnum(defaultValue = NavigationTab.HOME)
         }
@@ -1006,18 +1005,19 @@ class MainActivity : ComponentActivity() {
 
         val shouldShowNavigationBar =
           remember(currentRoute, navigationItemRoutes) {
-            currentRoute == null ||
-              navigationItemRoutes.contains(currentRoute) ||
-              currentRoute!!.startsWith("search/") ||
-              currentRoute!!.startsWith("album/") ||
-              currentRoute!!.startsWith("online_playlist/") ||
-              currentRoute!!.startsWith("local_playlist/") ||
-              currentRoute!!.startsWith("spotify_playlist/") ||
-              currentRoute!!.startsWith("auto_playlist/") ||
-              currentRoute!!.startsWith("cache_playlist/") ||
-              currentRoute!!.startsWith("top_playlist/") ||
-              currentRoute!!.startsWith("bottom_playlist/") ||
-              currentRoute!!.startsWith("artist/")
+            currentRoute != "music_flow" &&
+              (currentRoute == null ||
+                navigationItemRoutes.contains(currentRoute) ||
+                currentRoute!!.startsWith("search/") ||
+                currentRoute!!.startsWith("album/") ||
+                currentRoute!!.startsWith("online_playlist/") ||
+                currentRoute!!.startsWith("local_playlist/") ||
+                currentRoute!!.startsWith("spotify_playlist/") ||
+                currentRoute!!.startsWith("auto_playlist/") ||
+                currentRoute!!.startsWith("cache_playlist/") ||
+                currentRoute!!.startsWith("top_playlist/") ||
+                currentRoute!!.startsWith("bottom_playlist/") ||
+                currentRoute!!.startsWith("artist/"))
           }
 
         // Unified floating pill navigation toolbar across both portrait and landscape views
@@ -1309,6 +1309,7 @@ class MainActivity : ComponentActivity() {
             Screens.Library.route -> stringResource(R.string.filter_library)
             Screens.ListenTogether.route -> stringResource(R.string.together)
             Screens.Podcast.route -> stringResource(R.string.podcast)
+            Screens.Discover.route -> stringResource(R.string.music_flow_discover)
             else -> ""
           }
 
@@ -1762,12 +1763,9 @@ class MainActivity : ComponentActivity() {
                       FloatingNavigationToolbar(
                         items = navigationItems,
                         pureBlack = pureBlack,
-                        onMusicFlowClick =
-                          if (musicFlowEnabled) {
-                            { navController.navigate("music_flow") { launchSingleTop = true } }
-                          } else null,
+                        onMusicFlowClick = null,
                         musicFlowIconRes = R.drawable.swipe_vertical,
-                        musicFlowContentDescription = stringResource(R.string.music_flow),
+                        musicFlowContentDescription = stringResource(R.string.music_flow_discover),
                         onShuffleClick = onShuffleClick,
                         shuffleEnabled = shuffleEnabled,
                         shuffleIconRes = R.drawable.shuffle,
@@ -1850,25 +1848,27 @@ class MainActivity : ComponentActivity() {
                   )
                 }
 
-                Box(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .align(Alignment.BottomCenter)
-                      .height(bottomInsetDp)
-                      .graphicsLayer {
-                        val progress = playerBottomSheetState.progress
-                        alpha =
-                          if (
-                            progress > 0f ||
-                              useFloatingNavBar ||
-                              !shouldShowNavigationBar ||
-                              (useNewMiniPlayerDesign && !shouldShowNavigationBar)
-                          )
-                            0f
-                          else 1f
-                      }
-                      .background(baseBg),
-                )
+                if (currentRoute != "music_flow") {
+                  Box(
+                    modifier =
+                      Modifier.fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .height(bottomInsetDp)
+                        .graphicsLayer {
+                          val progress = playerBottomSheetState.progress
+                          alpha =
+                            if (
+                              progress > 0f ||
+                                useFloatingNavBar ||
+                                !shouldShowNavigationBar ||
+                                (useNewMiniPlayerDesign && !shouldShowNavigationBar)
+                            )
+                              0f
+                            else 1f
+                        }
+                        .background(baseBg),
+                  )
+                }
               }
             },
             modifier =
