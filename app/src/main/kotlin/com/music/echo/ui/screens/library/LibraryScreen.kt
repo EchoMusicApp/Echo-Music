@@ -292,11 +292,16 @@ fun LibraryScreen(navController: NavController) {
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
           androidx.compose.material3.FloatingActionButton(
             onClick = { showFabMenu = true },
-            shape = if (isNothing) CircleShape else RoundedCornerShape(16.dp),
+            shape = CircleShape,
+            elevation =
+              androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+                defaultElevation = 2.dp,
+                pressedElevation = 4.dp,
+              ),
             containerColor =
-              if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.onSurface,
+              if (isNothing) nothingTokens.textPrimary else MaterialTheme.colorScheme.primary,
             contentColor =
-              if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.surface,
+              if (isNothing) nothingTokens.canvas else MaterialTheme.colorScheme.onPrimary,
           ) {
             Icon(painter = painterResource(R.drawable.add), contentDescription = "Add")
           }

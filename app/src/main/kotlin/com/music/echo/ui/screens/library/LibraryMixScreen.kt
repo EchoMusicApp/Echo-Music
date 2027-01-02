@@ -1,10 +1,17 @@
 package echo.music.iad1tya.ui.screens.library
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import echo.music.iad1tya.ui.theme.isNothingTheme
+import echo.music.iad1tya.ui.theme.nothing
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -252,7 +259,8 @@ fun LibraryMixScreen(
     @Composable {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
+        modifier =
+          Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
       ) {
         SortHeader(
           sortType = sortType,
@@ -303,11 +311,11 @@ fun LibraryMixScreen(
           ) {
             FlowRow(
               maxItemsInEachRow = 2,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 2.dp),
+                  .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             ) {
               val itemModifier = Modifier.weight(1f)
               if (showLiked) {
@@ -394,11 +402,8 @@ fun LibraryMixScreen(
               key = "playlists_empty",
               contentType = CONTENT_TYPE_HEADER,
             ) {
-              Text(
-                text = stringResource(R.string.library_playlist_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+              LibraryPlaylistsEmptyCard(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
               )
             }
           } else {
@@ -561,11 +566,11 @@ fun LibraryMixScreen(
           ) {
             FlowRow(
               maxItemsInEachRow = 2,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 2.dp),
+                  .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             ) {
               val itemModifier = Modifier.weight(1f)
               if (showLiked) {
@@ -654,11 +659,8 @@ fun LibraryMixScreen(
               span = { GridItemSpan(maxLineSpan) },
               contentType = CONTENT_TYPE_HEADER,
             ) {
-              Text(
-                text = stringResource(R.string.library_playlist_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+              LibraryPlaylistsEmptyCard(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
               )
             }
           } else {
@@ -764,6 +766,58 @@ fun LibraryMixScreen(
             }
           }
         }
+    }
+  }
+}
+
+@Composable
+private fun LibraryPlaylistsEmptyCard(modifier: Modifier = Modifier) {
+  val isNothing = MaterialTheme.isNothingTheme
+  val tokens = MaterialTheme.nothing
+  androidx.compose.material3.Surface(
+    shape = RoundedCornerShape(24.dp),
+    color =
+      if (isNothing) tokens.surface1
+      else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+    border =
+      if (isNothing) androidx.compose.foundation.BorderStroke(1.dp, tokens.border) else null,
+    tonalElevation = 0.dp,
+    shadowElevation = 0.dp,
+    modifier = modifier.fillMaxWidth(),
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+          Modifier.size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+              if (isNothing) tokens.surface2
+              else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            ),
+      ) {
+        Icon(
+          painter = painterResource(R.drawable.queue_music),
+          contentDescription = null,
+          tint = if (isNothing) tokens.accentRed else MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(24.dp),
+        )
+      }
+      Text(
+        text = stringResource(R.string.library_playlist_empty),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = "Tap + to create or import a playlist",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }
