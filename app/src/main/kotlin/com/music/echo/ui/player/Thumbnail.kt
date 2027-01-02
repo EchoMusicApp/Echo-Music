@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,7 +123,25 @@ data class ThumbnailDimensions(
   val cornerRadius: Dp,
 )
 
-@Immutable data class MediaItemsData(val items: List<MediaItem>, val currentIndex: Int)
+@Immutable
+data class MediaItemsData(
+  val items: List<MediaItem>,
+  val keys: List<String>,
+  val currentIndex: Int,
+)
+
+/**
+ * One key per artwork page. The queue may hold the same song twice in a row, and Compose crashes
+ * when two visible items share a key, so a repeated ID gets its occurrence number added.
+ */
+internal fun uniqueThumbnailKeys(mediaIds: List<String>): List<String> {
+  val seen = mutableMapOf<String, Int>()
+  return mediaIds.map { id ->
+    val occurrence = seen.getOrDefault(id, 0)
+    seen[id] = occurrence + 1
+    "$occurrence:$id"
+  }
+}
 
 @Stable
 private fun calculateThumbnailDimensions(
@@ -188,9 +206,15 @@ private fun getMediaItems(player: Player, swipeThumbnail: Boolean): MediaItemsDa
     } else null
 
   val items = listOfNotNull(previousMediaItem, currentMediaItem, nextMediaItem)
-  val currentMediaIndex = items.indexOf(currentMediaItem)
+  // By position, not indexOf: a repeated song equals its neighbour and would give the wrong page.
+  val currentMediaIndex =
+    when {
+      currentMediaItem == null -> -1
+      previousMediaItem != null -> 1
+      else -> 0
+    }
 
-  return MediaItemsData(items, currentMediaIndex)
+  return MediaItemsData(items, uniqueThumbnailKeys(items.map { it.mediaId }), currentMediaIndex)
 }
 
 @Stable
@@ -317,6 +341,7 @@ fun Thumbnail(
     }
 
   val mediaItems = mediaItemsData.items
+  val thumbnailKeys = mediaItemsData.keys
   val currentMediaIndex = mediaItemsData.currentIndex
 
   val thumbnailSnapLayoutInfoProvider =
@@ -469,12 +494,13 @@ fun Thumbnail(
                 Modifier.fillMaxSize()
               },
           ) {
-            items(
+            itemsIndexed(
               items = mediaItems,
-              key = { item -> item.mediaId.ifEmpty { "unknown_${item.hashCode()}" } },
-            ) { item ->
+              key = { index, _ -> thumbnailKeys[index] },
+            ) { index, item ->
               ThumbnailItem(
                 item = item,
+                itemKey = thumbnailKeys[index],
                 dimensions = dimensions,
                 hidePlayerThumbnail = hidePlayerThumbnail,
                 cropAlbumArt = cropAlbumArt,
@@ -554,6 +580,7 @@ private fun ThumbnailHeader(
 @Composable
 private fun ThumbnailItem(
   item: MediaItem,
+  itemKey: String,
   dimensions: ThumbnailDimensions,
   hidePlayerThumbnail: Boolean,
   cropAlbumArt: Boolean,
@@ -605,7 +632,6 @@ private fun ThumbnailItem(
         .padding(horizontal = PlayerHorizontalPadding)
         .graphicsLayer {
           val layoutInfo = lazyGridState.layoutInfo
-          val itemKey = item.mediaId.ifEmpty { "unknown_${item.hashCode()}" }
           val visibleItem = layoutInfo.visibleItemsInfo.find { it.key == itemKey }
           if (visibleItem != null) {
             val center = layoutInfo.viewportEndOffset / 2f
