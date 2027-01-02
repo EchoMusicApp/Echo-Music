@@ -36,6 +36,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * The artistId navigation argument as a String.
+ *
+ * Some artists have a purely numeric browse id. Navigation argument parsing stores such a
+ * value as a number in the saved state, so reading it back as a String crashes with a wrong
+ * argument type error before the artist screen can open. Converting whatever was stored
+ * keeps the id intact for both numeric and channel style ids.
+ */
+internal fun artistIdArgument(value: Any?): String = value!!.toString()
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ArtistViewModel
@@ -45,7 +55,7 @@ constructor(
   database: MusicDatabase,
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-  val artistId = savedStateHandle.get<String>("artistId")!!
+  val artistId = artistIdArgument(savedStateHandle.get<Any>("artistId"))
   var artistPage by mutableStateOf<ArtistPage?>(null)
 
   private val _artistVideoUrl = MutableStateFlow<String?>(null)
