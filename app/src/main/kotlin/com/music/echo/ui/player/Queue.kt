@@ -183,6 +183,7 @@ fun Queue(
   playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
   isEpisode: Boolean = false,
   onToggleLyrics: () -> Unit = {},
+  onOpenShadowing: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val haptic = LocalHapticFeedback.current
@@ -431,6 +432,19 @@ fun Queue(
               textBackgroundColor = TextBackgroundColor,
               playerBackground = playerBackground,
             )
+            val shadowUiState by echo.music.iad1tya.shadowing.ShadowingSessionManager.state.collectAsState()
+            PlayerQueueButton(
+              icon = R.drawable.graphic_eq,
+              onClick = { onOpenShadowing() },
+              isActive = shadowUiState.isRunning || shadowUiState.isPaused,
+              shape = middleShape,
+              modifier = Modifier.size(buttonSize),
+              textButtonColor = textButtonColor,
+              iconButtonColor = iconButtonColor,
+              iconSize = iconSize,
+              textBackgroundColor = TextBackgroundColor,
+              playerBackground = playerBackground,
+            )
           }
 
           if (showCommentButton) {
@@ -619,6 +633,19 @@ fun Queue(
           }
 
           if (!isEpisode) {
+            TextButton(onClick = { onOpenShadowing() }, modifier = Modifier.wrapContentWidth()) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+              ) {
+                Icon(
+                  painter = painterResource(id = R.drawable.graphic_eq),
+                  contentDescription = stringResource(R.string.shadowing_practice),
+                  modifier = Modifier.size(28.dp),
+                  tint = TextBackgroundColor,
+                )
+              }
+            }
             TextButton(onClick = { onToggleLyrics() }, modifier = Modifier.wrapContentWidth()) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,

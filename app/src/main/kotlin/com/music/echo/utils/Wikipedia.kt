@@ -44,7 +44,7 @@ object Wikipedia {
 
   suspend fun fetchSummary(title: String): WikiSummary? = runCatching {
     client
-      .get("page/summary/${title.replace(" ", "_").encodeURLQueryComponent()}")
+      .get("page/summary/${title.replace(" ", "_").encodeURLPathPart()}")
       .body<WikiSummary>()
   }
     .onFailure {

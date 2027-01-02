@@ -2710,6 +2710,24 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "AI Hub",
           "settings/ai",
         ),
+        SearchableSetting(
+          "Shadowing Practice",
+          "Learn English through songs — 4-step listening loop, natural voice & explanations",
+          "Shadowing Practice",
+          "settings/shadowing",
+        ),
+        SearchableSetting(
+          "Human-Like Voice (TTS)",
+          "Configure AI neural voice, ElevenLabs, or HQ on-device English voice",
+          "Shadowing Practice",
+          "settings/shadowing",
+        ),
+        SearchableSetting(
+          "Song Explanations",
+          "Plain English meaning, idioms, cultural references, and connected-speech tips",
+          "Shadowing Practice",
+          "settings/shadowing",
+        ),
       )
       .distinctBy { it.title to it.route }
 }

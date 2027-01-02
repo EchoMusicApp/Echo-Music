@@ -52,10 +52,14 @@ internal class ScreenOffVolumeKeyController(
   private val onFastForwardRequested: () -> Unit = {},
   private val onRewindRequested: () -> Unit = {},
   private val onStopRequested: () -> Unit = {},
+  private val isShadowingActive: () -> Boolean = { false },
+  private val onDoubleTapVolumeUp: () -> Unit = {},
+  private val onDoubleTapVolumeDown: () -> Unit = {},
 ) {
   companion object {
     private const val TAG = "ScreenOffVolumeKeys"
     private const val LONG_PRESS_TIMEOUT_MS = 500L
+    private const val DOUBLE_TAP_VOLUME_TIMEOUT_MS = 550L
 
     /**
      * A VolumeProvider only receives directions, not key events, so an adjustment that is not
@@ -78,6 +82,8 @@ internal class ScreenOffVolumeKeyController(
   private var longPressTriggered = false
   private var longPressRunnable: Runnable? = null
   private var stalePressRunnable: Runnable? = null
+  private var pendingVolumeTapDirection = 0
+  private var pendingVolumeTapRunnable: Runnable? = null
   private var currentPlaybackState = PlaybackState.STATE_NONE
   private var playPauseToggleGestureConsumed = false
   private var pendingPlayPauseToggle: Runnable? = null
@@ -238,27 +244,31 @@ internal class ScreenOffVolumeKeyController(
   ) {
     lastPlayWhenReady = playWhenReady
     lastPlaybackState = playbackState
+    val shadowingActive = isShadowingActive()
     val playbackActive =
-      playWhenReady &&
-        (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
-    if (!playWhenReady) cancelPendingPress()
+      shadowingActive ||
+        (playWhenReady &&
+          (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY))
+    if (!playWhenReady && !shadowingActive) cancelPendingPress(flushSingleTap = true)
     // Independent of `enabled`: a tap accepted before the screen turned on must still be
     // dropped if playback then pauses, ends or goes idle; READY/BUFFERING updates keep it.
     if (!playbackActive) cancelPendingPlayPauseToggle()
 
-    // Remote playback drops the mute key and hijacks Bluetooth AVRCP / car head-unit displays,
-    // so keep the main MediaLibrarySession in charge when those routes or settings apply.
+    val isCarMode = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+    val skipForAudioRoute = if (shadowingActive) isCarMode else hasBluetoothOrCarAudioRoute()
+    // Remote playback drops the mute key and hijacks car head-unit displays; keep main session
+    // in charge there, while allowing Bluetooth earbuds during active Shadowing Practice.
     val shouldIntercept =
       shouldInterceptScreenOffVolumeKeys(
         playbackActive = playbackActive,
         isInteractive = powerManager.isInteractive,
-        userEnabled = userEnabled,
+        userEnabled = userEnabled || shadowingActive,
         hasExternalMuteKey = hasExternalMuteKey(),
-        hasBluetoothOrCarAudio = hasBluetoothOrCarAudioRoute(),
+        hasBluetoothOrCarAudio = skipForAudioRoute,
       )
     if (shouldIntercept) {
       currentPlaybackState =
-        if (playbackState == Player.STATE_BUFFERING) {
+        if (!shadowingActive && playbackState == Player.STATE_BUFFERING) {
           PlaybackState.STATE_BUFFERING
         } else {
           PlaybackState.STATE_PLAYING
@@ -279,7 +289,7 @@ internal class ScreenOffVolumeKeyController(
     } else if (enabled) {
       enabled = false
       currentPlaybackState = PlaybackState.STATE_NONE
-      cancelPendingPress()
+      cancelPendingPress(flushSingleTap = true)
       playPauseToggleGestureConsumed = false
       mediaSession.setActive(false)
       mediaSession.setPlaybackToLocal(
@@ -333,6 +343,25 @@ internal class ScreenOffVolumeKeyController(
       return
     }
 
+    if (isShadowingActive() && pendingVolumeTapDirection == direction && pendingVolumeTapRunnable != null) {
+      pendingVolumeTapRunnable?.let(handler::removeCallbacks)
+      pendingVolumeTapRunnable = null
+      pendingVolumeTapDirection = 0
+      pressedDirection = direction
+      longPressTriggered = true
+      if (direction == AudioManager.ADJUST_RAISE) {
+        Timber.tag(TAG).d("Double tap volume up (on press): next shadowing sentence")
+        onDoubleTapVolumeUp()
+        refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_NEXT)
+      } else {
+        Timber.tag(TAG).d("Double tap volume down (on press): previous shadowing sentence")
+        onDoubleTapVolumeDown()
+        refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_PREVIOUS)
+      }
+      scheduleStalePressReset()
+      return
+    }
+
     pressedDirection = direction
     longPressTriggered = false
     val runnable =
@@ -377,23 +406,83 @@ internal class ScreenOffVolumeKeyController(
     stalePressRunnable = null
 
     if (!longPressTriggered) {
-      // A tap remains a normal volume adjustment; only a hold is remapped.
-      audioManager.adjustStreamVolume(
-        AudioManager.STREAM_MUSIC,
-        pressedDirection,
-        AudioManager.FLAG_SHOW_UI
-      )
+      val dir = pressedDirection
+      if (isShadowingActive()) {
+        if (pendingVolumeTapDirection == dir && pendingVolumeTapRunnable != null) {
+          // Rapid double press detected! Skip to next/previous sentence without changing volume.
+          pendingVolumeTapRunnable?.let(handler::removeCallbacks)
+          pendingVolumeTapRunnable = null
+          pendingVolumeTapDirection = 0
+          if (dir == AudioManager.ADJUST_RAISE) {
+            Timber.tag(TAG).d("Double tap volume up: next shadowing sentence")
+            onDoubleTapVolumeUp()
+            refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_NEXT)
+          } else {
+            Timber.tag(TAG).d("Double tap volume down: previous shadowing sentence")
+            onDoubleTapVolumeDown()
+            refreshSessionPriority(PlaybackState.STATE_SKIPPING_TO_PREVIOUS)
+          }
+        } else {
+          // Flush any opposite pending tap first, then wait briefly to see if a second press arrives.
+          flushPendingVolumeTap()
+          pendingVolumeTapDirection = dir
+          val runnable =
+            Runnable {
+              val pendingDir = pendingVolumeTapDirection
+              pendingVolumeTapDirection = 0
+              pendingVolumeTapRunnable = null
+              if (pendingDir != 0) {
+                audioManager.adjustStreamVolume(
+                  AudioManager.STREAM_MUSIC,
+                  pendingDir,
+                  AudioManager.FLAG_SHOW_UI,
+                )
+              }
+            }
+          pendingVolumeTapRunnable = runnable
+          handler.postDelayed(runnable, DOUBLE_TAP_VOLUME_TIMEOUT_MS)
+        }
+      } else {
+        // A tap remains a normal volume adjustment; only a hold is remapped.
+        audioManager.adjustStreamVolume(
+          AudioManager.STREAM_MUSIC,
+          dir,
+          AudioManager.FLAG_SHOW_UI,
+        )
+      }
     }
 
     pressedDirection = 0
     longPressTriggered = false
   }
 
-  private fun cancelPendingPress() {
+  private fun flushPendingVolumeTap() {
+    val runnable = pendingVolumeTapRunnable ?: return
+    val pendingDir = pendingVolumeTapDirection
+    handler.removeCallbacks(runnable)
+    pendingVolumeTapRunnable = null
+    pendingVolumeTapDirection = 0
+    if (pendingDir != 0) {
+      audioManager.adjustStreamVolume(
+        AudioManager.STREAM_MUSIC,
+        pendingDir,
+        AudioManager.FLAG_SHOW_UI,
+      )
+    }
+  }
+
+  private fun cancelPendingPress(flushSingleTap: Boolean = false) {
     longPressRunnable?.let(handler::removeCallbacks)
     longPressRunnable = null
     stalePressRunnable?.let(handler::removeCallbacks)
     stalePressRunnable = null
+    if (flushSingleTap) {
+      flushPendingVolumeTap()
+    } else {
+      pendingVolumeTapRunnable?.let(handler::removeCallbacks)
+      pendingVolumeTapRunnable = null
+      pendingVolumeTapDirection = 0
+    }
     pressedDirection = 0
     longPressTriggered = false
   }

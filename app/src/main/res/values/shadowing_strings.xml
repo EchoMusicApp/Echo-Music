@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shadowing_practice">Shadowing Practice</string>
+    <string name="shadowing_practice_subtitle">Learn English through songs</string>
+    <string name="shadowing_practice_menu_desc">Listen, understand meaning, and replay with natural voice</string>
+    <string name="shadowing_settings">Practice settings</string>
+    <string name="shadowing_finding_lyrics">Finding synced lyrics for this track…</string>
+    <string name="shadowing_no_synced_lyrics">No time-synced lyrics were found for this track yet. Tap Search Lyrics to choose a synced source.</string>
+    <string name="shadowing_search_lyrics">Search Lyrics</string>
+    <string name="shadowing_phase_listen">1 Listen</string>
+    <string name="shadowing_phase_understand">2 Understand</string>
+    <string name="shadowing_phase_speak">3 Speak</string>
+    <string name="shadowing_phase_replay">4 Replay</string>
+    <string name="shadowing_phase_replay_short">3 Replay</string>
+    <string name="shadowing_spoken_clearly">Normal English</string>
+    <string name="shadowing_meaning_title">What it means</string>
+    <string name="shadowing_references_title">Phrases &amp; references</string>
+    <string name="shadowing_listening_tip_title">Listening tip</string>
+    <string name="shadowing_explain_song">Explain Song</string>
+    <string name="shadowing_explaining">Explaining…</string>
+    <string name="shadowing_refresh_explanation">Refresh</string>
+    <string name="shadowing_group_sentences">Group lines into sentences</string>
+    <string name="shadowing_group_sentences_desc">Combine chopped lyric phrases into complete thoughts</string>
+    <string name="shadowing_expand_contractions">Expand sung contractions</string>
+    <string name="shadowing_expand_contractions_desc">Turn words like wanna, gonna, burnin\' into clear English</string>
+    <string name="shadowing_auto_advance">Auto-advance to next sentence</string>
+    <string name="shadowing_auto_advance_desc">Continue through the song automatically after replay</string>
+    <string name="shadowing_enable_speak_step">Enable Speak step</string>
+    <string name="shadowing_enable_speak_step_desc">Pause after Understand so you can repeat aloud (off by default)</string>
+    <string name="shadowing_slow_replay">Slow first replay</string>
+    <string name="shadowing_slow_replay_desc">Replay the original line slightly slower first to catch blurred words</string>
+    <string name="shadowing_normal_replay">Normal-speed second replay</string>
+    <string name="shadowing_normal_replay_desc">Replay the original line again at normal speed to confirm comprehension</string>
+    <string name="shadowing_speak_explanation">Speak meaning aloud</string>
+    <string name="shadowing_speak_explanation_desc">Read the short meaning explanation during Step 2 (Understand)</string>
+    <string name="shadowing_auto_explain">Auto-explain loaded songs</string>
+    <string name="shadowing_auto_explain_desc">Automatically generate and cache meaning, idioms, and listening tips</string>
+    <string name="shadowing_show_references">Show idioms &amp; cultural references</string>
+    <string name="shadowing_show_listening_tips">Show connected-speech tips</string>
+    <string name="shadowing_use_echo_ai">Use Echo AI Settings</string>
+    <string name="shadowing_use_echo_ai_desc">Reuse your provider &amp; key from Settings → AI Settings (free Kilo works out of the box)</string>
+    <string name="shadowing_test_voice">Test voice</string>
+    <string name="shadowing_clear_cache">Clear voice &amp; explanation cache</string>
+</resources>

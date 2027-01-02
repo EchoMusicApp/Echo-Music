@@ -443,6 +443,9 @@ fun NavGraphBuilder.navigationBuilder(
 
   composable("settings/appearance/theme") { ThemeScreen(navController) }
   composable("settings/music_flow") { MusicFlowSettings(navController, scrollBehavior) }
+  composable("settings/shadowing") {
+    echo.music.iad1tya.ui.screens.settings.ShadowingSettingsScreen(navController, scrollBehavior)
+  }
   composable(
     route = "settings/appearance/haptics?highlightKey={highlightKey}",
     arguments =

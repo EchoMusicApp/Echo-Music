@@ -87,6 +87,7 @@ fun LyricsMenu(
   mediaMetadataProvider: () -> MediaMetadata,
   onDismiss: () -> Unit,
   onShowOffsetDialog: () -> Unit = {},
+  onOpenShadowing: () -> Unit = {},
   viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
   val context = LocalContext.current
@@ -469,6 +470,23 @@ fun LyricsMenu(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
+                },
+              ),
+            )
+
+            add(
+              Material3MenuItemData(
+                title = { Text(stringResource(R.string.shadowing_practice)) },
+                description = { Text(stringResource(R.string.shadowing_practice_subtitle)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.graphic_eq),
+                    contentDescription = null,
+                  )
+                },
+                onClick = {
+                  onDismiss()
+                  onOpenShadowing()
                 },
               ),
             )

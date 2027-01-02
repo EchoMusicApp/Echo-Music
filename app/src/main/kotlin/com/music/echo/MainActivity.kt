@@ -405,6 +405,44 @@ class MainActivity : ComponentActivity() {
     super.onConfigurationChanged(newConfig)
   }
 
+  private var lastShadowVolKeyCode = 0
+  private var lastShadowVolKeyTimeMs = 0L
+  private var consumedShadowVolKeyCode = 0
+
+  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    val code = event.keyCode
+    if (
+      (code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+        code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
+    ) {
+      if (event.action == android.view.KeyEvent.ACTION_UP && code == consumedShadowVolKeyCode) {
+        consumedShadowVolKeyCode = 0
+        return true
+      }
+      if (
+        event.action == android.view.KeyEvent.ACTION_DOWN &&
+          event.repeatCount == 0 &&
+          echo.music.iad1tya.shadowing.ShadowingSessionManager.isVolumeSkipActive()
+      ) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (code == lastShadowVolKeyCode && (now - lastShadowVolKeyTimeMs) <= 550L) {
+          lastShadowVolKeyCode = 0
+          lastShadowVolKeyTimeMs = 0L
+          consumedShadowVolKeyCode = code
+          if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+            echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeSkipNext()
+          } else {
+            echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeSkipPrevious()
+          }
+          return true
+        }
+        lastShadowVolKeyCode = code
+        lastShadowVolKeyTimeMs = now
+      }
+    }
+    return super.dispatchKeyEvent(event)
+  }
+
   override fun onDestroy() {
     super.onDestroy()
     val wasPlaying = playerConnection?.isPlaying?.value == true

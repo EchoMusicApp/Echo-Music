@@ -277,6 +277,7 @@ fun TextFieldDialog(
   maxLines: Int = if (singleLine) 1 else 10,
   isInputValid: (String) -> Boolean = { it.isNotEmpty() },
   keyboardType: KeyboardType = KeyboardType.Text,
+  visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
   onDone: (String) -> Unit = {},
   onReset: (() -> Unit)? = null,
   resetText: String? = null,
@@ -347,6 +348,7 @@ fun TextFieldDialog(
             maxLines = maxLines,
             colors = OutlinedTextFieldDefaults.colors(),
             shape = RoundedCornerShape(24.dp),
+            visualTransformation = visualTransformation,
             keyboardOptions =
               KeyboardOptions(
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.None,
@@ -376,6 +378,7 @@ fun TextFieldDialog(
           maxLines = maxLines,
           colors = OutlinedTextFieldDefaults.colors(),
           shape = RoundedCornerShape(24.dp),
+          visualTransformation = visualTransformation,
           keyboardOptions =
             KeyboardOptions(
               imeAction = if (singleLine) ImeAction.Done else ImeAction.None,

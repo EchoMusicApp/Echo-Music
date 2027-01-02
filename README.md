@@ -105,7 +105,36 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 ### What's New
 
+> **Shadowing Practice — Learn English Through Songs (New!)** — Turn English (and mixed-language) songs with synced lyrics into a calm, interactive listening tutor right from the player bar. Loop lines through **Listen → Understand → optional Speak → Double Replay** with downloadable offline **Piper / Kokoro-82M** neural voices, instant explanations, opt-in Deep Fetch, and screen-off volume-key navigation.
+
 > **Music DNA (New!)** — Instantly uncover the backstory of any track. Echo Music queries Genius for deep track annotations, and intelligently falls back to Wikipedia API extracts for regional or obscure tracks where crowd-sourced meanings are missing.
+
+<details>
+<summary><b>Shadowing Practice — Learn English Through Songs</b></summary>
+<br>
+
+**Why it's useful:** Non-native English learners often miss blended sounds (`wanna`, `burnin'`, `'cause`) or cultural metaphors. **Shadowing Practice** brings tutor-style listening & comprehension directly into Echo Music with a calm, uncluttered interface.
+
+**How it works:**
+1. **Listen** — Plays the original sung sentence (adjustable speed slider, default `1.0x`).
+2. **Understand** — Speaks the lyric clearly (faithful to the singer's words, never a loose paraphrase) plus an optional concise meaning explanation, clickable idiom/reference chips, and listening tip.
+3. **Speak *(optional — off by default)*** — Silent countdown pause to repeat aloud.
+4. **Replay *(double replay by default)*** — Slow first replay (smooth inline slider, default `0.85x`) followed by original-speed replay (`1.0x`).
+
+**Flow, mixed languages & background reliability:**
+- **Flow-preserving repeats & ad-libs:** Repeated choruses and vocalizations (`Ooh, ooh`, `Aye, aye`) stay in song order and play cleanly once without repeating TTS or explanations.
+- **Mixed-language songs work smoothly:** Songs mixing English and Spanish/other languages play foreign lines normally and apply full shadowing & explanations to English lines. Purely non-English/Hindi/Hinglish tracks pause with a clear message.
+- **Runs cleanly in the background:** A process-level `ShadowingSessionManager` keeps your place and lyrics alive when minimizing the app or turning off the screen — only tapping **X** stops the session.
+- **Screen-off volume skip:** Double-tap **Volume Up / Down** while the screen is off to jump to the next or previous lyric sentence (single tap still changes volume; skipped on Bluetooth/car/external-mute routes).
+
+**Voices & Explanations:**
+- **Downloadable Offline Neural Voices (zero APK bloat):** Download **Piper Medium** (`~63 MB`, US/UK) or **Kokoro-82M Quantized** (`~92 MB`, studio-grade) once inside **Settings → Shadowing Practice** — runs 100% locally on Echo Music's existing `onnxruntime-android` runtime with instant cached playback and automatic System TTS fallback. Also supports **Gemini free-tier TTS**, OpenAI-compatible endpoints, and ElevenLabs.
+- **Fast-lane Explanations + Opt-in Deep Fetch:** Fetches the active sentence + next line immediately (no waiting on Wikipedia!) and streams the rest in small batches. Tap **Deep Fetch** on the Shadowing screen per song to combine **Wikipedia** (song + artist), **YouTube description/credits**, and optional **official Genius API annotations** (free Client Access Token in Settings — no scraping).
+- **Smooth, responsive UI:** Clickable step pills, lyric card, meaning card, idiom chips, and queue rows, single centered Play/Pause button with progress ring, and zero-lag speed sliders (saved on release).
+
+*Contributed by: Shadowing Practice contributor*
+
+</details>
 
 <br>
 

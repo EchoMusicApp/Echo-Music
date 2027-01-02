@@ -2253,6 +2253,17 @@ fun BottomSheetPlayer(
                             ShowOffsetDialog(songProvider = { currentSong?.song })
                           }
                         },
+                        onOpenShadowing = {
+                          bottomSheetPageState.show {
+                            echo.music.iad1tya.ui.menu.ShadowingSheet(
+                              onDismiss = bottomSheetPageState::dismiss,
+                              onOpenSettings = {
+                                bottomSheetPageState.dismiss()
+                                navController.navigate("settings/shadowing")
+                              },
+                            )
+                          }
+                        },
                       )
                     }
                   },
@@ -2474,6 +2485,17 @@ fun BottomSheetPlayer(
                           onShowOffsetDialog = {
                             bottomSheetPageState.show {
                               ShowOffsetDialog(songProvider = { currentSong?.song })
+                            }
+                          },
+                          onOpenShadowing = {
+                            bottomSheetPageState.show {
+                              echo.music.iad1tya.ui.menu.ShadowingSheet(
+                                onDismiss = bottomSheetPageState::dismiss,
+                                onOpenSettings = {
+                                  bottomSheetPageState.dismiss()
+                                  navController.navigate("settings/shadowing")
+                                },
+                              )
                             }
                           },
                         )
@@ -3975,6 +3997,17 @@ fun BottomSheetPlayer(
         playerBackground = playerBackground,
         isEpisode = isEpisode,
         onToggleLyrics = { showInlineLyrics = !showInlineLyrics },
+        onOpenShadowing = {
+          bottomSheetPageState.show {
+            echo.music.iad1tya.ui.menu.ShadowingSheet(
+              onDismiss = bottomSheetPageState::dismiss,
+              onOpenSettings = {
+                bottomSheetPageState.dismiss()
+                navController.navigate("settings/shadowing")
+              },
+            )
+          }
+        },
       )
     }
   }
