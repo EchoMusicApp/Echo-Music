@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
+import echo.music.iad1tya.R
 import androidx.core.content.edit
 import androidx.datastore.preferences.core.edit
 import androidx.media3.common.Player
@@ -36,13 +37,27 @@ import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECPoint
+import java.security.spec.ECPublicKeySpec
+import java.math.BigInteger
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
+import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +73,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -133,8 +149,118 @@ class LanSyncManager private constructor(private val appContext: Context) {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_PAIRED_PEER_ID = "paired_peer_id"
     private const val KEY_PAIRED_PEER_NAME = "paired_peer_name"
-    private const val KEY_PAIR_TOKEN = "pair_token"
+    internal const val KEY_PAIR_TOKEN = "pair_token"
+    internal const val KEY_SYNC_KEY = "sync_key"
+    internal const val PAIR_TOKEN_HEADER = "X-Echo-Pair"
+    internal const val SYNC_ENC_VERSION = "aes-256-gcm-v1"
+    internal const val MAX_PAIR_ATTEMPTS = 5
+    internal const val MAX_WIRE_SYNC_BYTES = 8 * 1024 * 1024
+    private const val MAX_HTTP_LINE_BYTES = 8 * 1024
+    private val secureRandom = SecureRandom()
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+    internal fun generateEcdhKeyPair(): Pair<KeyPair, String> {
+      val gen = KeyPairGenerator.getInstance("EC")
+      gen.initialize(ECGenParameterSpec("secp256r1"), secureRandom)
+      val kp = gen.generateKeyPair()
+      val pub = kp.public as ECPublicKey
+      val x = toFixed32(pub.w.affineX)
+      val y = toFixed32(pub.w.affineY)
+      val uncompressed = ByteArray(65)
+      uncompressed[0] = 0x04
+      System.arraycopy(x, 0, uncompressed, 1, 32)
+      System.arraycopy(y, 0, uncompressed, 33, 32)
+      return kp to Base64.getEncoder().encodeToString(uncompressed)
+    }
+
+    internal fun deriveSyncKey(keyPair: KeyPair, peerPubB64: String, pairToken: String): String {
+      require(peerPubB64.isNotBlank() && pairToken.isNotBlank()) { "missing ECDH key material" }
+      val pubBytes = Base64.getDecoder().decode(peerPubB64.trim())
+      require(pubBytes.size == 65 && pubBytes[0] == 0x04.toByte()) { "invalid P-256 public key" }
+      val x = BigInteger(1, pubBytes.copyOfRange(1, 33))
+      val y = BigInteger(1, pubBytes.copyOfRange(33, 65))
+      val params = (keyPair.public as ECPublicKey).params
+      val peerPub = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), params))
+      val agreement = KeyAgreement.getInstance("ECDH")
+      agreement.init(keyPair.private)
+      agreement.doPhase(peerPub, true)
+      val sharedHex = agreement.generateSecret().joinToString("") { "%02x".format(it) }
+      val digest = MessageDigest.getInstance("SHA-256")
+      val derived =
+        digest.digest("echo-lansync-ecdh-v1:$sharedHex:${pairToken.trim()}".toByteArray(StandardCharsets.UTF_8))
+      return derived.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun toFixed32(value: BigInteger): ByteArray {
+      val raw = value.toByteArray()
+      if (raw.size == 32) return raw
+      val out = ByteArray(32)
+      if (raw.size > 32) {
+        System.arraycopy(raw, raw.size - 32, out, 0, 32)
+      } else {
+        System.arraycopy(raw, 0, out, 32 - raw.size, raw.size)
+      }
+      return out
+    }
+
+    internal fun hexToBytes(hex: String): ByteArray {
+      val clean = hex.trim()
+      require(clean.length == 64) { "invalid sync key" }
+      return ByteArray(32) { i -> clean.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+    }
+
+    internal fun isPairTokenValid(expectedRaw: String?, providedRaw: String?): Boolean {
+      val expected = expectedRaw?.trim().orEmpty()
+      val actual = providedRaw?.trim().orEmpty()
+      if (expected.isEmpty() || actual.isEmpty()) return false
+      return MessageDigest.isEqual(
+        actual.toByteArray(StandardCharsets.UTF_8),
+        expected.toByteArray(StandardCharsets.UTF_8),
+      )
+    }
+
+    internal fun hasUsableSavedPairing(peerId: String?, pairToken: String?, syncKeyHex: String?): Boolean {
+      if (peerId.isNullOrBlank() || pairToken.isNullOrBlank()) return false
+      return runCatching { hexToBytes(syncKeyHex.orEmpty()) }.isSuccess
+    }
+
+    internal fun needsPairingReset(peerId: String?, pairToken: String?, syncKeyHex: String?): Boolean {
+      val hasAnySavedValue =
+        !peerId.isNullOrBlank() || !pairToken.isNullOrBlank() || !syncKeyHex.isNullOrBlank()
+      return hasAnySavedValue && !hasUsableSavedPairing(peerId, pairToken, syncKeyHex)
+    }
+
+    internal fun canSendUnpairToken(pairedPeerId: String?, targetPeerId: String?, pairToken: String?): Boolean =
+      !pairedPeerId.isNullOrBlank() && pairedPeerId == targetPeerId && !pairToken.isNullOrBlank()
+
+    internal fun syncKey(syncKeyHex: String): SecretKeySpec =
+      SecretKeySpec(hexToBytes(syncKeyHex), "AES")
+
+    internal fun encryptSyncBundle(syncKeyHex: String, bundle: JSONObject): JSONObject {
+      val nonce = ByteArray(12).also { secureRandom.nextBytes(it) }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, syncKey(syncKeyHex), GCMParameterSpec(128, nonce))
+      cipher.updateAAD(SYNC_ENC_VERSION.toByteArray(StandardCharsets.UTF_8))
+      val ciphertext = cipher.doFinal(bundle.toString().toByteArray(StandardCharsets.UTF_8))
+      return JSONObject()
+        .put("enc", SYNC_ENC_VERSION)
+        .put("nonce", Base64.getEncoder().encodeToString(nonce))
+        .put("ciphertext", Base64.getEncoder().encodeToString(ciphertext))
+    }
+
+    internal fun decryptSyncBundle(syncKeyHex: String, envelope: JSONObject): JSONObject {
+      require(envelope.optString("enc") == SYNC_ENC_VERSION) {
+        "invalid encrypted sync envelope"
+      }
+      val nonce = Base64.getDecoder().decode(envelope.getString("nonce"))
+      val ciphertext = Base64.getDecoder().decode(envelope.getString("ciphertext"))
+      require(nonce.size == 12) { "invalid nonce length" }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.DECRYPT_MODE, syncKey(syncKeyHex), GCMParameterSpec(128, nonce))
+      cipher.updateAAD(SYNC_ENC_VERSION.toByteArray(StandardCharsets.UTF_8))
+      val plain = cipher.doFinal(ciphertext)
+      return JSONObject(String(plain, StandardCharsets.UTF_8))
+    }
 
     @Volatile private var instance: LanSyncManager? = null
 
@@ -183,12 +309,19 @@ class LanSyncManager private constructor(private val appContext: Context) {
   )
 
   private val prefs by lazy { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+  private val savedPairingNeedsReset =
+    needsPairingReset(
+      prefs.getString(KEY_PAIRED_PEER_ID, null),
+      prefs.getString(KEY_PAIR_TOKEN, null),
+      prefs.getString(KEY_SYNC_KEY, null),
+    )
 
-  private val _pairedPeerId = MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_ID, null))
+  private val _pairedPeerId =
+    MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_ID, null).takeUnless { savedPairingNeedsReset })
   val pairedPeerId: StateFlow<String?> = _pairedPeerId.asStateFlow()
 
   private val _pairedPeerName =
-    MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_NAME, null))
+    MutableStateFlow<String?>(prefs.getString(KEY_PAIRED_PEER_NAME, null).takeUnless { savedPairingNeedsReset })
   val pairedPeerName: StateFlow<String?> = _pairedPeerName.asStateFlow()
 
   private val _pairingSession = MutableStateFlow<PairingSession?>(null)
@@ -213,7 +346,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private val _syncLogs = MutableStateFlow<List<String>>(emptyList())
   val syncLogs: StateFlow<List<String>> = _syncLogs.asStateFlow()
 
+  private val pairingLock = Any()
+  private val clientSlots = Semaphore(4)
   private var pairingJob: Job? = null
+  private var pairingAttempts = 0
 
   private val _peers = MutableStateFlow<List<LanPeer>>(emptyList())
   val peers: StateFlow<List<LanPeer>> = _peers.asStateFlow()
@@ -221,8 +357,24 @@ class LanSyncManager private constructor(private val appContext: Context) {
   private val _remoteStates = MutableStateFlow<Map<String, LanPeerState>>(emptyMap())
   val remoteStates: StateFlow<Map<String, LanPeerState>> = _remoteStates.asStateFlow()
 
-  private val _statusMessage = MutableStateFlow<String?>(null)
+  private val _statusMessage =
+    MutableStateFlow<String?>(
+      if (savedPairingNeedsReset) appContext.getString(R.string.echo_connect_pairing_upgrade_required)
+      else null,
+    )
   val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+  init {
+    if (savedPairingNeedsReset) {
+      prefs.edit {
+        remove(KEY_PAIRED_PEER_ID)
+        remove(KEY_PAIRED_PEER_NAME)
+        remove(KEY_PAIR_TOKEN)
+        remove(KEY_SYNC_KEY)
+      }
+      appendSyncLog(appContext.getString(R.string.echo_connect_pairing_upgrade_required))
+    }
+  }
 
   private val _activeRemotePeer = MutableStateFlow<LanPeer?>(null)
   val activeRemotePeer: StateFlow<LanPeer?> = _activeRemotePeer.asStateFlow()
@@ -379,7 +531,17 @@ class LanSyncManager private constructor(private val appContext: Context) {
       while (isActive && running) {
         try {
           val client = ss.accept()
-          launch { handleHttpClient(client) }
+          if (!clientSlots.tryAcquire()) {
+            client.close()
+            continue
+          }
+          launch {
+            try {
+              handleHttpClient(client)
+            } finally {
+              clientSlots.release()
+            }
+          }
         } catch (_: Exception) {
           if (!running) break
         }
@@ -624,13 +786,32 @@ class LanSyncManager private constructor(private val appContext: Context) {
     return true
   }
 
+  private fun currentPairToken(): String = prefs.getString(KEY_PAIR_TOKEN, null)?.trim().orEmpty()
+
+  private fun currentSyncKey(): String = prefs.getString(KEY_SYNC_KEY, null)?.trim().orEmpty()
+
+  private fun tokenForPeer(peer: LanPeer, path: String, tokenOverride: String? = null): String {
+    if (path == "/v1/pair/start" || path == "/v1/pair/verify") return ""
+    if (!tokenOverride.isNullOrBlank()) return tokenOverride.trim()
+    val pairedId = _pairedPeerId.value
+    if (pairedId.isNullOrBlank() || peer.id != pairedId) return ""
+    return currentPairToken()
+  }
+
+  private fun isPairTokenValid(provided: String?): Boolean =
+    isPairTokenValid(currentPairToken(), provided)
+
   private fun executeGetWithFallback(peer: LanPeer, path: String): String? {
+    val token = tokenForPeer(peer, path)
+    // Do not fall back to 127.0.0.1 for token-bearing requests; any local app can bind the port.
     val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
+      if (peer.host == "127.0.0.1" || token.isNotEmpty()) listOf("${peer.baseUrl}$path")
       else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     for (url in urls) {
       try {
-        val req = Request.Builder().url(url).get().build()
+        val builder = Request.Builder().url(url).get()
+        if (token.isNotEmpty()) builder.header(PAIR_TOKEN_HEADER, token)
+        val req = builder.build()
         httpClient.newCall(req).execute().use { resp ->
           if (resp.isSuccessful) return resp.body.string()
         }
@@ -639,14 +820,23 @@ class LanSyncManager private constructor(private val appContext: Context) {
     return null
   }
 
-  private fun executePostWithFallback(peer: LanPeer, path: String, jsonBody: String): String? {
+  private fun executePostWithFallback(
+    peer: LanPeer,
+    path: String,
+    jsonBody: String,
+    tokenOverride: String? = null,
+  ): String? {
+    val token = tokenForPeer(peer, path, tokenOverride)
     val urls =
-      if (peer.host == "127.0.0.1") listOf("${peer.baseUrl}$path")
+      if (peer.host == "127.0.0.1" || token.isNotEmpty() || path == "/v1/sync")
+        listOf("${peer.baseUrl}$path")
       else listOf("${peer.baseUrl}$path", "http://127.0.0.1:${peer.port}$path")
     var lastError: Exception? = null
     for (url in urls) {
       try {
-        val req = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA)).build()
+        val builder = Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_MEDIA))
+        if (token.isNotEmpty()) builder.header(PAIR_TOKEN_HEADER, token)
+        val req = builder.build()
         httpClient.newCall(req).execute().use { resp ->
           if (resp.isSuccessful) return resp.body.string()
         }
@@ -838,22 +1028,20 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   fun syncEpisodesWithAllPeers() {
-    val activePeers = _peers.value
-    if (activePeers.isEmpty()) return
+    val pairedId = _pairedPeerId.value ?: return
+    val pairedPeer = _peers.value.firstOrNull { it.id == pairedId } ?: return
     val localEps = localEpisodes()
     scope.launch {
-      for (peer in activePeers) {
-        try {
-          val payload =
-            JSONObject().apply {
-              put("episodes", JSONArray().apply { localEps.forEach { put(episodeToJson(it)) } })
-            }
-          val body =
-            executePostWithFallback(peer, "/v1/episodes/sync", payload.toString()) ?: continue
-          val arr = JSONObject(body).optJSONArray("episodes") ?: continue
-          mergeRemoteEpisodes(parseEpisodes(arr))
-        } catch (_: Exception) {}
-      }
+      try {
+        val payload =
+          JSONObject().apply {
+            put("episodes", JSONArray().apply { localEps.forEach { put(episodeToJson(it)) } })
+          }
+        val body =
+          executePostWithFallback(pairedPeer, "/v1/episodes/sync", payload.toString()) ?: return@launch
+        val arr = JSONObject(body).optJSONArray("episodes") ?: return@launch
+        mergeRemoteEpisodes(parseEpisodes(arr))
+      } catch (_: Exception) {}
     }
   }
 
@@ -869,22 +1057,48 @@ class LanSyncManager private constructor(private val appContext: Context) {
         if (parts.size < 2) return
         val method = parts[0]
         val path = parts[1].substringBefore("?")
-        var contentLength = 0
+        var contentLength = 0L
+        var invalidContentLength = false
+        var pairHeader: String? = null
         while (true) {
           val header = readLine(input) ?: break
           if (header.isEmpty()) break
           if (header.startsWith("Content-Length:", ignoreCase = true)) {
-            contentLength = header.substringAfter(":").trim().toIntOrNull() ?: 0
+            val parsedLength = header.substringAfter(":").trim().toLongOrNull()
+            if (parsedLength == null) invalidContentLength = true else contentLength = parsedLength
+          } else if (header.startsWith("$PAIR_TOKEN_HEADER:", ignoreCase = true)) {
+            pairHeader = header.substringAfter(":").trim()
           }
         }
+
+        // Authenticate before allocating or reading any caller-controlled request body.
+        val requiresAuth = path != "/v1/pair/start" && path != "/v1/pair/verify"
+        if (requiresAuth && !isPairTokenValid(pairHeader)) {
+          writeHttpResponse(sock, 401, "Unauthorized", """{"error":"unauthorized"}""")
+          return
+        }
+
+        val maxBodyBytes = if (path == "/v1/sync") MAX_WIRE_SYNC_BYTES else 4 * 1024 * 1024
+        if (invalidContentLength || contentLength < 0L) {
+          writeHttpResponse(sock, 400, "Bad Request", """{"error":"invalid content length"}""")
+          return
+        }
+        if (contentLength > maxBodyBytes.toLong()) {
+          writeHttpResponse(sock, 413, "Payload Too Large", """{"error":"request body too large"}""")
+          return
+        }
         val bodyBytes =
-          if (contentLength > 0 && contentLength < 4 * 1024 * 1024) {
-            ByteArray(contentLength).also { buf ->
+          if (contentLength > 0L) {
+            ByteArray(contentLength.toInt()).also { buffer ->
               var read = 0
-              while (read < contentLength) {
-                val n = input.read(buf, read, contentLength - read)
-                if (n <= 0) break
-                read += n
+              while (read < buffer.size) {
+                val count = input.read(buffer, read, buffer.size - read)
+                if (count <= 0) break
+                read += count
+              }
+              if (read != buffer.size) {
+                writeHttpResponse(sock, 400, "Bad Request", """{"error":"truncated request body"}""")
+                return
               }
             }
           } else {
@@ -952,6 +1166,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
                   peerId = obj.optString("deviceId"),
                   peerName = obj.optString("deviceName"),
                   code = obj.optString("code"),
+                  clientPubKey = obj.optString("pubKey"),
                 )
                 .toString()
             }
@@ -964,9 +1179,16 @@ class LanSyncManager private constructor(private val appContext: Context) {
               JSONObject().put("ok", true).toString()
             }
             method == "POST" && path == "/v1/sync" -> {
-              val incoming = JSONObject(bodyStr)
+              val syncKeyHex = currentSyncKey()
+              val incoming =
+                try {
+                  decryptSyncBundle(syncKeyHex, JSONObject(bodyStr))
+                } catch (_: Exception) {
+                  writeHttpResponse(sock, 400, "Bad Request", """{"error":"invalid encrypted payload"}""")
+                  return
+                }
               applyIncomingSyncBundle(incoming)
-              buildLocalSyncBundle().toString()
+              encryptSyncBundle(syncKeyHex, buildLocalSyncBundle()).toString()
             }
             else -> {
               writeHttpResponse(sock, 404, "Not Found", """{"error":"not found"}""")
@@ -986,7 +1208,10 @@ class LanSyncManager private constructor(private val appContext: Context) {
       val b = input.read()
       if (b == -1) return if (out.size() == 0) null else out.toString(StandardCharsets.UTF_8.name())
       if (b == '\n'.code) break
-      if (b != '\r'.code) out.write(b)
+      if (b != '\r'.code) {
+        if (out.size() >= MAX_HTTP_LINE_BYTES) return null
+        out.write(b)
+      }
     }
     return out.toString(StandardCharsets.UTF_8.name())
   }
@@ -1294,9 +1519,11 @@ class LanSyncManager private constructor(private val appContext: Context) {
 
   fun startPairing(peer: LanPeer) {
     pairingJob?.cancel()
+    synchronized(pairingLock) { pairingAttempts = 0 }
     pairingJob = scope.launch {
       while (isActive && _pairedPeerId.value != peer.id) {
-        val code = Random.nextInt(100_000, 1_000_000).toString()
+        val code = (100_000 + secureRandom.nextInt(900_000)).toString()
+        synchronized(pairingLock) { pairingAttempts = 0 }
         val expiresAt = System.currentTimeMillis() + 60_000L
         _pairingSession.value =
           PairingSession(peer = peer, code = code, expiresAtMs = expiresAt, secondsLeft = 60)
@@ -1344,20 +1571,25 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _incomingPairRequest.value = req.copy(busy = true, error = null)
     scope.launch {
       try {
+        val (keyPair, pubB64) = generateEcdhKeyPair()
         val payload =
           JSONObject().apply {
             put("deviceId", deviceId)
             put("deviceName", deviceName)
             put("code", trimmed)
+            put("pubKey", pubB64)
           }
         val body = executePostWithFallback(req.peer, "/v1/pair/verify", payload.toString())
         val resp = if (body != null) JSONObject(body) else null
         if (resp?.optBoolean("ok", false) == true) {
           val token = resp.optString("pairToken")
+          val peerPub = resp.optString("pubKey")
+          val syncKeyHex = deriveSyncKey(keyPair, peerPub, token)
           prefs.edit {
             putString(KEY_PAIRED_PEER_ID, req.peer.id)
             putString(KEY_PAIRED_PEER_NAME, req.peer.name)
             putString(KEY_PAIR_TOKEN, token)
+            putString(KEY_SYNC_KEY, syncKeyHex)
           }
           _pairedPeerId.value = req.peer.id
           _pairedPeerName.value = req.peer.name
@@ -1366,7 +1598,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
           appendSyncLog("Paired with ${req.peer.name}")
         } else {
           val err =
-            resp?.optString("error")?.takeIf { it.isNotBlank() } ?: "Invalid or expired code"
+            resp?.optString("error")?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.echo_connect_invalid_or_expired_code)
           _incomingPairRequest.value = req.copy(busy = false, error = err)
         }
       } catch (e: Exception) {
@@ -1376,15 +1608,19 @@ class LanSyncManager private constructor(private val appContext: Context) {
   }
 
   fun unpair(peer: LanPeer?) {
-    val target = peer ?: _peers.value.firstOrNull { it.id == _pairedPeerId.value }
+    val oldPairedPeerId = _pairedPeerId.value
+    val target = peer ?: _peers.value.firstOrNull { it.id == oldPairedPeerId }
+    val oldToken = currentPairToken()
+    val mayNotifyRemote = canSendUnpairToken(oldPairedPeerId, target?.id, oldToken)
     clearPairingStorage("Unpaired")
-    if (target != null) {
+    if (target != null && mayNotifyRemote) {
       scope.launch {
         try {
           executePostWithFallback(
             target,
             "/v1/pair/unpair",
             JSONObject().put("deviceId", deviceId).toString(),
+            tokenOverride = oldToken,
           )
         } catch (_: Exception) {}
       }
@@ -1396,6 +1632,7 @@ class LanSyncManager private constructor(private val appContext: Context) {
       remove(KEY_PAIRED_PEER_ID)
       remove(KEY_PAIRED_PEER_NAME)
       remove(KEY_PAIR_TOKEN)
+      remove(KEY_SYNC_KEY)
     }
     _pairedPeerId.value = null
     _pairedPeerName.value = null
@@ -1404,31 +1641,60 @@ class LanSyncManager private constructor(private val appContext: Context) {
     appendSyncLog(reason)
   }
 
-  private fun handlePairVerify(peerId: String, peerName: String, code: String): JSONObject {
+  private fun handlePairVerify(
+    peerId: String,
+    peerName: String,
+    code: String,
+    clientPubKey: String,
+  ): JSONObject = synchronized(pairingLock) {
     val session = _pairingSession.value
     val now = System.currentTimeMillis()
     if (session == null || now > session.expiresAtMs) {
-      return JSONObject()
+      return@synchronized JSONObject()
         .put("ok", false)
-        .put("error", "Code expired. Check your phone for the new code.")
+        .put("error", appContext.getString(R.string.echo_connect_pairing_code_expired))
     }
-    if (code.trim() != session.code) {
-      return JSONObject().put("ok", false).put("error", "Incorrect 6-digit code.")
+    val matches =
+      MessageDigest.isEqual(
+        code.trim().toByteArray(StandardCharsets.UTF_8),
+        session.code.toByteArray(StandardCharsets.UTF_8),
+      )
+    if (!matches) {
+      pairingAttempts++
+      if (pairingAttempts >= MAX_PAIR_ATTEMPTS) {
+        cancelPairing()
+        return@synchronized JSONObject()
+          .put("ok", false)
+          .put("error", appContext.getString(R.string.echo_connect_pairing_too_many_attempts))
+      }
+      return@synchronized JSONObject().put("ok", false).put("error", appContext.getString(R.string.echo_connect_pairing_code_incorrect))
     }
-    val token = UUID.randomUUID().toString().replace("-", "")
+    pairingAttempts = 0
+    val tokenBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
+    val token = tokenBytes.joinToString("") { "%02x".format(it) }
+    val (keyPair, srvPubB64) = generateEcdhKeyPair()
+    val syncKeyHex =
+      try {
+        deriveSyncKey(keyPair, clientPubKey, token)
+      } catch (_: Exception) {
+        return@synchronized JSONObject()
+          .put("ok", false)
+          .put("error", appContext.getString(R.string.echo_connect_pairing_key_invalid))
+      }
     val boundId = peerId.ifBlank { session.peer.id }
     val boundName = peerName.ifBlank { session.peer.name }
     prefs.edit {
       putString(KEY_PAIRED_PEER_ID, boundId)
       putString(KEY_PAIRED_PEER_NAME, boundName)
       putString(KEY_PAIR_TOKEN, token)
+      putString(KEY_SYNC_KEY, syncKeyHex)
     }
     _pairedPeerId.value = boundId
     _pairedPeerName.value = boundName
     cancelPairing()
     _statusMessage.value = "Paired with $boundName"
     appendSyncLog("Paired with $boundName")
-    return JSONObject().put("ok", true).put("pairToken", token)
+    JSONObject().put("ok", true).put("pairToken", token).put("pubKey", srvPubB64)
   }
 
   fun forceSyncNow(peerOverride: LanPeer? = null) {
@@ -1437,10 +1703,12 @@ class LanSyncManager private constructor(private val appContext: Context) {
     _syncBusy.value = true
     scope.launch {
       try {
+        val syncKeyHex = currentSyncKey()
         val bundle = buildLocalSyncBundle()
-        val body = executePostWithFallback(target, "/v1/sync", bundle.toString())
+        val encrypted = encryptSyncBundle(syncKeyHex, bundle)
+        val body = executePostWithFallback(target, "/v1/sync", encrypted.toString())
         if (body != null) {
-          applyIncomingSyncBundle(JSONObject(body))
+          applyIncomingSyncBundle(decryptSyncBundle(syncKeyHex, JSONObject(body)))
           _statusMessage.value = "Sync complete with ${target.name}"
         } else {
           _statusMessage.value = "Sync failed: empty response"

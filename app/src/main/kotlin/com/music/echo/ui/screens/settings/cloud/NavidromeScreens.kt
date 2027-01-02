@@ -468,7 +468,12 @@ fun NavidromeDashboardScreen(
                 modifier = Modifier.padding(12.dp).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                val coverUrl = pl.coverArt?.let { repository.getCoverArtUrl(it) }
+                val coverUrl by produceState<String?>(
+                  initialValue = null,
+                  key1 = pl.coverArt,
+                ) {
+                  value = pl.coverArt?.let { repository.awaitCoverArtUrl(it) }
+                }
                 if (!coverUrl.isNullOrBlank()) {
                   AsyncImage(
                     model = coverUrl,

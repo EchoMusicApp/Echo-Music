@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow cleartext traffic for Listen Together local servers -->
-    <!-- We're already using WSS for the prod server -->
+    <!-- Android network_security_config has no RFC1918 subnet rule, so Echo Connect LAN HTTP
+         requires base-config cleartext; sync payloads are AES-256-GCM encrypted and token-gated. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

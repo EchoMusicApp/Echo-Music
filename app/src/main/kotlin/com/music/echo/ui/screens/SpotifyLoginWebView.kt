@@ -217,6 +217,7 @@ internal fun String.isWebViewLoadableUrl(): Boolean {
   return scheme == "https" || scheme == "http"
 }
 
+// Only extract browser_fallback_url; do not launch or return the parsed Intent directly.
 internal fun String.intentBrowserFallbackUrl(): String? =
   runCatching { Intent.parseUri(this, Intent.URI_INTENT_SCHEME) }
     .getOrNull()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="echo_connect_pairing_upgrade_required">Your saved Echo Connect pairing needs to be set up again. Pair this device again to resume syncing.</string>
+    <string name="echo_connect_invalid_or_expired_code">Invalid or expired pairing code.</string>
+    <string name="echo_connect_pairing_code_expired">Pairing code expired. Check the other device for a new code.</string>
+    <string name="echo_connect_pairing_too_many_attempts">Too many incorrect attempts. Start pairing again.</string>
+    <string name="echo_connect_pairing_code_incorrect">Incorrect 6-digit pairing code.</string>
+    <string name="echo_connect_pairing_key_invalid">The other device did not provide a valid encryption key.</string>
+</resources>

@@ -1487,7 +1487,7 @@ private fun EchoConnectQuickSwitcher(onDismiss: () -> Unit) {
 private fun EchoConnectLanSection(onDismiss: () -> Unit) {
   val context = LocalContext.current
   val (lanSyncEnabled) =
-    rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = true)
+    rememberPreference(echo.music.iad1tya.constants.LanSyncEnabledKey, defaultValue = false)
   if (!lanSyncEnabled) return
 
   val lanManager =
