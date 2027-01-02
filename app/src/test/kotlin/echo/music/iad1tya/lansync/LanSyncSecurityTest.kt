@@ -29,6 +29,23 @@ class LanSyncSecurityTest {
   }
 
   @Test
+  fun legacySavedPairingsWithoutSyncKeyAreInvalidated() {
+    assertTrue(LanSyncManager.needsPairingReset("desktop-1", "legacy-token", null))
+    assertTrue(LanSyncManager.needsPairingReset("desktop-1", null, randomSyncKey()))
+    assertTrue(LanSyncManager.needsPairingReset(null, "orphan-token", randomSyncKey()))
+    assertFalse(LanSyncManager.needsPairingReset("desktop-1", "pair-token", randomSyncKey()))
+    assertFalse(LanSyncManager.needsPairingReset(null, null, null))
+  }
+
+  @Test
+  fun unpairTokenIsOnlySentToTheCurrentlyPairedPeer() {
+    assertTrue(LanSyncManager.canSendUnpairToken("desktop-1", "desktop-1", "saved-token"))
+    assertFalse(LanSyncManager.canSendUnpairToken("desktop-1", "other-peer", "saved-token"))
+    assertFalse(LanSyncManager.canSendUnpairToken(null, "other-peer", "saved-token"))
+    assertFalse(LanSyncManager.canSendUnpairToken("desktop-1", "desktop-1", ""))
+  }
+
+  @Test
   fun ecdhKeyExchange_derivesMatchingSyncKey() {
     val (cPriv, cPub) = LanSyncManager.generateEcdhKeyPair()
     val (sPriv, sPub) = LanSyncManager.generateEcdhKeyPair()

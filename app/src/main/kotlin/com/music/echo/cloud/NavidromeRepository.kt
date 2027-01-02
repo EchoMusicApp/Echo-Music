@@ -2,6 +2,7 @@ package com.music.echo.cloud
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -21,6 +22,7 @@ import echo.music.iad1tya.db.entities.SongEntity
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +30,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import timber.log.Timber
 
 @Singleton
@@ -64,6 +68,9 @@ constructor(
   val usernameFlow: StateFlow<String?> = _usernameFlow.asStateFlow()
 
   private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val credentialLock = Any()
+  private val credentialGeneration = AtomicLong(0L)
+  private val credentialsReady = CompletableDeferred<Unit>()
   @Volatile private var cachedCredentials: NavidromeCredentials? = null
 
   init {
@@ -74,7 +81,21 @@ constructor(
     _serverUrlFlow.value = server
     _usernameFlow.value = user
     if (_isLoggedInFlow.value) {
-      ioScope.launch { cachedCredentials = loadCredentialsFromStorage() }
+      val generation = credentialGeneration.get()
+      ioScope.launch {
+        try {
+          val restored = loadCredentialsFromStorage(generation)
+          synchronized(credentialLock) {
+            if (credentialGeneration.get() == generation && _isLoggedInFlow.value) {
+              cachedCredentials = restored
+            }
+          }
+        } finally {
+          credentialsReady.complete(Unit)
+        }
+      }
+    } else {
+      credentialsReady.complete(Unit)
     }
   }
 
@@ -118,14 +139,36 @@ constructor(
 
   fun getCredentials(): NavidromeCredentials? = cachedCredentials
 
-  private fun loadCredentialsFromStorage(): NavidromeCredentials? {
+  private suspend fun awaitCredentials(): NavidromeCredentials? {
+    credentialsReady.await()
+    return cachedCredentials.takeIf { _isLoggedInFlow.value }
+  }
+
+  private fun credentialsForSynchronousAccess(): NavidromeCredentials? {
+    cachedCredentials?.let { return it }
+    // Never block the main thread while Android Keystore restoration is pending.
+    if (Looper.myLooper() == Looper.getMainLooper()) return null
+    return runBlocking(Dispatchers.IO) { awaitCredentials() }
+  }
+
+  private fun loadCredentialsFromStorage(generation: Long): NavidromeCredentials? {
     val server = prefs.getString(KEY_SERVER_URL, null) ?: return null
     val user = prefs.getString(KEY_USERNAME, null) ?: return null
     val storedPass = prefs.getString(KEY_PASSWORD, null) ?: return null
     val pass = runCatching { decryptPassword(storedPass) }.getOrNull() ?: return null
     if (!storedPass.startsWith(ENC_PREFIX)) {
-      runCatching { encryptPassword(pass) }.getOrNull()?.let { enc ->
-        prefs.edit().putString(KEY_PASSWORD, enc).apply()
+      runCatching { encryptPassword(pass) }.getOrNull()?.let { encrypted ->
+        synchronized(credentialLock) {
+          val stillSameAccount =
+            credentialGeneration.get() == generation &&
+              prefs.getBoolean(KEY_CONNECTED, false) &&
+              prefs.getString(KEY_SERVER_URL, null) == server &&
+              prefs.getString(KEY_USERNAME, null) == user &&
+              prefs.getString(KEY_PASSWORD, null) == storedPass
+          if (stillSameAccount) {
+            prefs.edit().putString(KEY_PASSWORD, encrypted).apply()
+          }
+        }
       }
     }
     val methodStr = prefs.getString(KEY_AUTH_METHOD, NavidromeAuthMethod.TOKEN.name)
@@ -145,6 +188,7 @@ constructor(
 
   suspend fun login(serverUrl: String, username: String, password: String): Result<Unit> =
     withContext(Dispatchers.IO) {
+      val requestedGeneration = credentialGeneration.get()
       val initialCreds =
         NavidromeCredentials(
           serverUrl = serverUrl.trim().trimEnd('/'),
@@ -161,23 +205,37 @@ constructor(
                 Timber.e(it, "$TAG: Failed to encrypt password with AndroidKeyStore")
                 return@fold Result.failure(it)
               }
-          prefs
-            .edit()
-            .putString(KEY_SERVER_URL, verifiedCreds.serverUrl)
-            .putString(KEY_USERNAME, verifiedCreds.username)
-            .putString(KEY_PASSWORD, storedPassword)
-            .putString(KEY_AUTH_METHOD, verifiedCreds.authMethod.name)
-            .putBoolean(KEY_CONNECTED, true)
-            .apply()
+          val published =
+            synchronized(credentialLock) {
+              if (credentialGeneration.get() != requestedGeneration) {
+                false
+              } else {
+                credentialGeneration.incrementAndGet()
+                prefs
+                  .edit()
+                  .putString(KEY_SERVER_URL, verifiedCreds.serverUrl)
+                  .putString(KEY_USERNAME, verifiedCreds.username)
+                  .putString(KEY_PASSWORD, storedPassword)
+                  .putString(KEY_AUTH_METHOD, verifiedCreds.authMethod.name)
+                  .putBoolean(KEY_CONNECTED, true)
+                  .apply()
 
-          cachedCredentials = verifiedCreds
-          _isLoggedInFlow.value = true
-          _serverUrlFlow.value = verifiedCreds.serverUrl
-          _usernameFlow.value = verifiedCreds.username
-          Timber.d(
-            "$TAG: Connected to Subsonic server: ${verifiedCreds.serverUrl} as ${verifiedCreds.username}",
-          )
-          Result.success(Unit)
+                cachedCredentials = verifiedCreds
+                _isLoggedInFlow.value = true
+                _serverUrlFlow.value = verifiedCreds.serverUrl
+                _usernameFlow.value = verifiedCreds.username
+                credentialsReady.complete(Unit)
+                true
+              }
+            }
+          if (!published) {
+            Result.failure(IllegalStateException("Login was superseded by an account change"))
+          } else {
+            Timber.d(
+              "$TAG: Connected to Subsonic server: ${verifiedCreds.serverUrl} as ${verifiedCreds.username}",
+            )
+            Result.success(Unit)
+          }
         },
         onFailure = {
           Timber.e(it, "$TAG: Connection failed to $serverUrl")
@@ -187,51 +245,55 @@ constructor(
     }
 
   fun logout() {
-    cachedCredentials = null
-    prefs.edit().clear().apply()
-    _isLoggedInFlow.value = false
-    _serverUrlFlow.value = null
-    _usernameFlow.value = null
+    synchronized(credentialLock) {
+      credentialGeneration.incrementAndGet()
+      cachedCredentials = null
+      prefs.edit().clear().apply()
+      _isLoggedInFlow.value = false
+      _serverUrlFlow.value = null
+      _usernameFlow.value = null
+      credentialsReady.complete(Unit)
+    }
     Timber.d("$TAG: Logged out from Subsonic")
   }
 
   suspend fun ping(): Result<String> =
     withContext(Dispatchers.IO) {
-      val creds = getCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
+      val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
       api.ping(creds).map { "Subsonic Server Online (${it.serverUrl})" }
     }
 
   suspend fun getPlaylists(): Result<List<NavidromePlaylist>> =
     withContext(Dispatchers.IO) {
-      val creds = getCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
+      val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
       api.getPlaylists(creds)
     }
 
   suspend fun getPlaylistSongs(playlistId: String): Result<List<NavidromeSong>> =
     withContext(Dispatchers.IO) {
-      val creds = getCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
+      val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
       api.getPlaylistSongs(creds, playlistId)
     }
 
   suspend fun getRandomSongs(size: Int = 50): Result<List<NavidromeSong>> =
     withContext(Dispatchers.IO) {
-      val creds = getCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
+      val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
       api.getRandomSongs(creds, size)
     }
 
   fun getStreamUrl(songId: String): String? {
-    val creds = getCredentials() ?: return null
+    val creds = credentialsForSynchronousAccess() ?: return null
     return api.getStreamUrl(creds, songId)
   }
 
   fun getCoverArtUrl(coverArtId: String): String? {
-    val creds = getCredentials() ?: return null
+    val creds = credentialsForSynchronousAccess() ?: return null
     return api.getCoverArtUrl(creds, coverArtId)
   }
 
   suspend fun syncPlaylistsAndSongs(): Result<Int> =
     withContext(Dispatchers.IO) {
-      val creds = getCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
+      val creds = awaitCredentials() ?: return@withContext Result.failure(Exception("Not logged in"))
       try {
         var syncedSongsCount = 0
         val playlistsResult = api.getPlaylists(creds)
