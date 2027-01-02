@@ -359,6 +359,7 @@ fun BottomPlaylistScreen(
                           title = name,
                           items = songs!!.map { it.toMediaItem() },
                           startIndex = songs!!.indexOfFirst { it.id == song.id },
+                          sourceKey = "bottom-playlist:$name",
                         ),
                       )
                     }
@@ -578,6 +579,7 @@ private fun BottomPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.shuffled().map { it.toMediaItem() },
+                sourceKey = "bottom-playlist:$name",
               ),
             )
           },
@@ -622,6 +624,7 @@ private fun BottomPlaylistHeader(
               ListQueue(
                 title = name,
                 items = songs.map { it.toMediaItem() },
+                sourceKey = "bottom-playlist:$name",
               ),
             )
           },
