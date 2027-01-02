@@ -143,6 +143,7 @@ import echo.music.iad1tya.ui.menu.PlayerMenu
 import echo.music.iad1tya.ui.menu.QueueMenu
 import echo.music.iad1tya.ui.menu.SelectionMediaMetadataMenu
 import echo.music.iad1tya.ui.screens.CommentSheet
+import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.ui.theme.NothingRed
 import echo.music.iad1tya.ui.theme.NothingTextStyles
 import echo.music.iad1tya.ui.theme.cyberpunk
@@ -298,6 +299,17 @@ fun Queue(
   val (showCommentButton) = rememberPreference(ShowCommentButtonKey, defaultValue = false)
 
   val coroutineScope = rememberCoroutineScope()
+  val launchListenTogether: () -> Unit = {
+    coroutineScope.launch {
+      if (!state.isDismissedOrDismissing && state.progress > 0f) {
+        state.collapseSoft()
+      }
+      if (!playerBottomSheetState.isDismissedOrDismissing && playerBottomSheetState.progress > 0f) {
+        playerBottomSheetState.collapseSoftAndWait()
+      }
+      navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
+    }
+  }
   val snackbarHostState = remember { SnackbarHostState() }
   var dismissJob: Job? by remember { mutableStateOf(null) }
 
@@ -499,6 +511,7 @@ fun Queue(
                       mediaMetadata = mediaMetadata,
                       navController = navController,
                       playerBottomSheetState = playerBottomSheetState,
+                      onLaunchListenTogether = launchListenTogether,
                       isQueueLocked = locked,
                       inSelectMode = inSelectMode,
                       onShowDetailsDialog = {
@@ -638,7 +651,10 @@ fun Queue(
         }
       }
       if (showAudioDeviceBottomSheet) {
-        AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+        AudioDeviceBottomSheet(
+          onDismiss = { showAudioDeviceBottomSheet = false },
+          onLaunchListenTogether = launchListenTogether,
+        )
       }
 
       if (showSleepTimerDialog) {
@@ -922,6 +938,7 @@ fun Queue(
                     mediaMetadata = mediaMetadata,
                     navController = navController,
                     playerBottomSheetState = playerBottomSheetState,
+                    onLaunchListenTogether = launchListenTogether,
                     isQueueLocked = locked,
                     inSelectMode = inSelectMode,
                     onShowDetailsDialog = {

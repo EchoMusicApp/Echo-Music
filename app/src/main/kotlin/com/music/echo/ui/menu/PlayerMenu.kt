@@ -108,6 +108,7 @@ import echo.music.iad1tya.ui.component.NewAction
 import echo.music.iad1tya.ui.component.NewActionGrid
 import echo.music.iad1tya.ui.component.SongShareCardDialog
 import echo.music.iad1tya.ui.component.SongShareOptionsDialog
+import echo.music.iad1tya.ui.screens.Screens
 import echo.music.iad1tya.utils.PodcastProgress
 import echo.music.iad1tya.utils.SongCardData
 import echo.music.iad1tya.utils.rememberPreference
@@ -120,6 +121,7 @@ fun PlayerMenu(
   mediaMetadata: MediaMetadata?,
   navController: NavController,
   playerBottomSheetState: BottomSheetState,
+  onLaunchListenTogether: (() -> Unit)? = null,
   isQueueTrigger: Boolean? = false,
   isQueueLocked: Boolean? = null,
   inSelectMode: Boolean = false,
@@ -281,6 +283,20 @@ fun PlayerMenu(
   if (showAudioDeviceBottomSheet) {
     echo.music.iad1tya.echomusic.AudioDeviceBottomSheet(
       onDismiss = { showAudioDeviceBottomSheet = false },
+      onLaunchListenTogether = {
+        onDismiss()
+        if (onLaunchListenTogether != null) {
+          onLaunchListenTogether()
+        } else {
+          if (
+            !playerBottomSheetState.isDismissedOrDismissing &&
+              playerBottomSheetState.progress > 0f
+          ) {
+            playerBottomSheetState.collapseSoft()
+          }
+          navController.navigate(Screens.ListenTogether.route) { launchSingleTop = true }
+        }
+      },
     )
   }
 

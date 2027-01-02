@@ -542,7 +542,7 @@ constructor(
   database: MusicDatabase,
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-  private val artistId = savedStateHandle.get<String>("artistId")!!
+  private val artistId = artistIdArgument(savedStateHandle.get<Any>("artistId"))
   val artist = database.artist(artistId).stateIn(viewModelScope, SharingStarted.Lazily, null)
 
   val songs =

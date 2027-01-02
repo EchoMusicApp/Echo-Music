@@ -193,7 +193,7 @@ fun NavGraphBuilder.navigationBuilder(
     arguments = listOf(navArgument("artistId") { type = NavType.StringType }),
   ) { backStackEntry ->
     // A podcast episode's "artist" is its show (an MPSP browse id), which is a playlist.
-    val artistId = backStackEntry.arguments?.getString("artistId")
+    val artistId = backStackEntry.arguments?.get("artistId")?.toString()
     if (PodcastPage.isShowBrowseId(artistId)) {
       LaunchedEffect(artistId) {
         navController.navigate("online_playlist/${PodcastPage.showId(artistId!!)}") {
