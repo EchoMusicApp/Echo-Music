@@ -9,6 +9,7 @@ import com.music.echo.utils.LibrarySyncPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -245,6 +246,82 @@ class LibrarySyncPolicyTest {
     assertEquals(
       PendingLikeAction.Upload,
       pendingLikeAction(pendingUpload = pendingAfterRestamp, mayRemove = true),
+    )
+  }
+
+  @Test
+  fun aSongFirstSeenOnARefusedPassIsStampedWithTheWatermark() {
+    val fetchStamp = LocalDateTime.of(2027, 1, 2, 12, 0)
+    val watermark = LocalDateTime.of(2027, 1, 1, 9, 0)
+
+    val date =
+      likedDateAfterPass(
+        current = null,
+        fetchOrderStamp = fetchStamp,
+        passTrusted = false,
+        watermark = watermark,
+      )
+
+    assertEquals(watermark, date)
+  }
+
+  @Test
+  fun aSongFirstSeenOnATrustedPassTakesTheFetchOrderStamp() {
+    val fetchStamp = LocalDateTime.of(2027, 1, 2, 12, 0)
+    val watermark = LocalDateTime.of(2027, 1, 1, 9, 0)
+
+    val date =
+      likedDateAfterPass(
+        current = null,
+        fetchOrderStamp = fetchStamp,
+        passTrusted = true,
+        watermark = watermark,
+      )
+
+    assertEquals(fetchStamp, date)
+  }
+
+  @Test
+  fun aStoredDateIsStillKeptOnARefusedPassWhenAWatermarkIsGiven() {
+    val stored = LocalDateTime.of(2026, 12, 20, 8, 0)
+    val fetchStamp = LocalDateTime.of(2027, 1, 2, 12, 0)
+    val watermark = LocalDateTime.of(2027, 1, 1, 9, 0)
+
+    assertEquals(
+      stored,
+      likedDateAfterPass(
+        current = stored,
+        fetchOrderStamp = fetchStamp,
+        passTrusted = false,
+        watermark = watermark,
+      ),
+    )
+  }
+
+  /**
+   * The sequence he described: a refused pass sees a song, the user unlikes it on YouTube, and the
+   * next accepted pass must remove the like rather than read the fresh date as a like made on the
+   * phone and upload it back.
+   */
+  @Test
+  fun aLikeSeenOnlyOnARefusedPassIsRemovedWhenYouTubeStopsReturningIt() {
+    val fetchStamp = LocalDateTime.of(2027, 1, 2, 12, 0)
+    val watermark = LocalDateTime.of(2027, 1, 1, 9, 0)
+    val lastSync = watermark.toEpochSecond(ZoneOffset.UTC)
+
+    val date =
+      likedDateAfterPass(
+        current = null,
+        fetchOrderStamp = fetchStamp,
+        passTrusted = false,
+        watermark = watermark,
+      )
+    val pendingUpload = date!!.toEpochSecond(ZoneOffset.UTC) > lastSync
+
+    assertFalse(pendingUpload)
+    assertEquals(
+      PendingLikeAction.Remove,
+      pendingLikeAction(pendingUpload = pendingUpload, mayRemove = true),
     )
   }
 }

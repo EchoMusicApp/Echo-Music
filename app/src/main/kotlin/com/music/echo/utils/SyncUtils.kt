@@ -479,6 +479,12 @@ constructor(
                 val localSongs = database.likedSongsByNameAsc().first()
 
                 val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
+                // A song the first refused pass sees has no stored date to keep, and a null date
+                // counts as a pending like. The watermark is the newest date that cannot be read
+                // as a like made on the phone, so that is what a refused pass stamps instead.
+                val watermark =
+                  if (lastSync > 0) LocalDateTime.ofEpochSecond(lastSync, 0, ZoneOffset.UTC)
+                  else null
 
                 val mayRemove =
                   mayRemoveFromLibrary(
@@ -538,7 +544,17 @@ constructor(
                     database.transaction {
                       if (dbSong == null) {
                         insert(song.toMediaMetadata()) {
-                          it.copy(liked = true, likedDate = timestamp, isVideo = isVideoSong)
+                          it.copy(
+                            liked = true,
+                            likedDate =
+                              likedDateAfterPass(
+                                current = null,
+                                fetchOrderStamp = timestamp,
+                                passTrusted = passTrusted,
+                                watermark = watermark,
+                              ),
+                            isVideo = isVideoSong,
+                          )
                         }
                       } else {
                         // A refused pass leaves the stored date alone: restamping it would make a
@@ -549,6 +565,7 @@ constructor(
                             current = dbSong.song.likedDate,
                             fetchOrderStamp = timestamp,
                             passTrusted = passTrusted,
+                            watermark = watermark,
                           )
                         if (
                           !dbSong.song.liked ||

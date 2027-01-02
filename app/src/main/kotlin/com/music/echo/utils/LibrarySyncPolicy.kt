@@ -141,9 +141,14 @@ internal fun likedSongsPassCompleted(passTrusted: Boolean, allLikesPushed: Boole
  * A refused pass leaves the stored date alone: stamping it would give a song the user unlikes on
  * YouTube afterwards a date newer than the watermark, and the next pass would read it as a like made
  * on the phone and upload it again, putting back a song the user removed.
+ *
+ * A song the first pass sees, and so has no stored date, falls back to the watermark on a refused
+ * pass. Leaving it null is not enough: a null date counts as a pending like, and the song would be
+ * uploaded back for the same reason.
  */
 internal fun likedDateAfterPass(
   current: LocalDateTime?,
   fetchOrderStamp: LocalDateTime,
   passTrusted: Boolean,
-): LocalDateTime? = if (passTrusted) fetchOrderStamp else current
+  watermark: LocalDateTime? = null,
+): LocalDateTime? = if (passTrusted) fetchOrderStamp else current ?: watermark
